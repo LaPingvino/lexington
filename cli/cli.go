@@ -66,6 +66,13 @@ type Format struct {
 	Needs string
 	// Ext is the file extension, when it is not Key.
 	Ext string
+	// Modes: the format takes Options.Mode, writing what it has no place
+	// for as Fountain's markers (writer.Roundtrip) or leaving them out
+	// (writer.Clean); Clean is what clean leaves out or writes otherwise
+	// (the writer package's CleanDrops). A format without Modes writes
+	// no Fountain markers either way.
+	Modes bool
+	Clean []writer.Drop
 }
 
 // Extension is the format's file extension.
@@ -76,6 +83,9 @@ func (f Format) Extension() string {
 	return f.Key
 }
 
+// The keys of the formats with modes.
+const formatFadeIn, formatOSF, formatTrelby, formatCeltx = "fadein", "osf", "trelby", "celtx"
+
 // Formats are the output formats, Lexington's own first.
 var Formats = []Format{
 	{Key: internal.FormatPDF, Name: "PDF"},
@@ -83,11 +93,11 @@ var Formats = []Format{
 	{Key: "docx", Name: "Word (DOCX)"},
 	{Key: "odt", Name: "OpenDocument (ODT)"},
 	{Key: "fdx", Name: "Final Draft (FDX)"},
-	{Key: "fadein", Name: "Fade In"},
-	{Key: "osf", Name: "Open Screenplay Format (OSF)"},
-	{Key: "trelby", Name: "Trelby"},
+	{Key: formatFadeIn, Name: "Fade In", Modes: true, Clean: osf.CleanDrops},
+	{Key: formatOSF, Name: "Open Screenplay Format (OSF)", Modes: true, Clean: osf.CleanDrops},
+	{Key: formatTrelby, Name: "Trelby", Modes: true, Clean: trelby.CleanDrops},
 	{Key: "kitsp", Name: "KIT Scenarist"},
-	{Key: "celtx", Name: "Celtx"},
+	{Key: formatCeltx, Name: "Celtx", Modes: true, Clean: celtx.CleanDrops},
 	{Key: "fountain", Name: "Fountain"},
 	{Key: "latex", Name: "LaTeX", Ext: "tex"},
 	{Key: "lex", Name: "Lexington's own (lex)"},
@@ -267,6 +277,11 @@ type Options struct {
 	// OSFVersion is the Open Screenplay Format version an osf or fadein
 	// is written in: 4.0 (""), 2.0 or 1.2.
 	OSFVersion string
+	// Mode is how a format with Modes (Trelby, Celtx, Fade In, OSF)
+	// writes what it has no place for: writer.Roundtrip ("", the
+	// default), as Fountain's markers that read back as they were, or
+	// writer.Clean, only what the other program shows as its own.
+	Mode writer.Mode
 	// BundleForm is the form a bundle written (-o x.highland, .accolade,
 	// .textbundle, .textpack) takes: "zip", "folder", or "" for the
 	// bundle's own when it is rewritten, else its type's (bundle.FormOf).
@@ -421,6 +436,14 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.scripts, "scripts", false, "List the scripts of the Celtx project IN, for -script.")
 	fs.StringVar(&st.o.OSFVersion, "osfversion", "",
 		"The Open Screenplay Format version osf and fadein are written in: 5.0 (the default, Fade In 5's), 4.0, 2.0 or 1.2.")
+	fs.Func("mode", "How Trelby, Celtx, Fade In and OSF get what they have no place for: "+
+		"roundtrip (the default), as Fountain's markers (**bold**, BOB ^, > THE END <), which read back as they were; "+
+		"or clean, only what that program shows as its own "+
+		"(emphasis it cannot style dropped, dual dialogue as two speeches, centred text as its centring or action).",
+		func(v string) (err error) {
+			st.o.Mode, err = writer.ParseMode(v)
+			return err
+		})
 	fs.StringVar(&st.o.To, "to", "",
 		"Output file type. Choose from "+formatKeys(false)+", or external formats requiring other programs: "+
 			formatKeys(true)+".")
@@ -698,6 +721,9 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 	if !ok {
 		return fmt.Errorf("%s is not a supported output type; choose from %s, or with other programs %s",
 			o.To, formatKeys(false), formatKeys(true))
+	}
+	if _, err = writer.ParseMode(string(o.Mode)); err != nil {
+		return err
 	}
 	if mergesOmitted(o) {
 		screenplay = lex.MergeOmittedRuns(screenplay)
@@ -1263,15 +1289,15 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 	case internal.FormatLaTeX:
 		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, TitlePage: o.tpl}, nil
 	case "osf":
-		return &osf.OSFWriter{Version: o.OSFVersion}, nil
+		return &osf.OSFWriter{Version: o.OSFVersion, Mode: o.Mode}, nil
 	case "fadein":
-		return &fadeInWriter{osf.OSFWriter{Version: o.OSFVersion}}, nil
+		return &fadeInWriter{osf.OSFWriter{Version: o.OSFVersion, Mode: o.Mode}}, nil
 	case "trelby":
-		return &trelby.TrelbyWriter{}, nil
+		return &trelby.TrelbyWriter{Mode: o.Mode}, nil
 	case "kitsp":
 		return &kitsp.KITWriter{}, nil
 	case "celtx":
-		return &celtx.CeltxWriter{Tags: o.Breakdown, LineTags: o.LineTags}, nil
+		return &celtx.CeltxWriter{Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode}, nil
 	case "docx":
 		return &office.DOCXWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures}, nil
 	case "odt":

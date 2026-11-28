@@ -11,7 +11,7 @@ import (
 )
 
 // flagIn and flagOut are the input's and the output's flags.
-const flagIn, flagOut = "-i", "-o"
+const flagIn, flagOut, flagMode = "-i", "-o", "-mode"
 
 // Fountain through each other program's format and back to Fountain: a
 // line of notes before a centred line, a transition and a heading comes

@@ -1,5 +1,5 @@
 {
-  "about": "What each format keeps of a screenplay, made by cli/matrix_test.go (TestFormatMatrix): each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts.",
+  "about": "What each format keeps of a screenplay, made by cli/matrix_test.go (TestFormatMatrix): each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) and clean (only what the other program shows as its own).",
   "features": [
     {
       "key": "emphasis",
@@ -155,6 +155,38 @@
         "transitions": {
           "status": "survives"
         }
+      },
+      "clean": {
+        "acts": {
+          "status": "lost",
+          "note": "an act break is a plain note on the next paragraph",
+          "measured": "lost"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "degrades",
+          "note": "kept, the outline's plain notes among them",
+          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
+        },
+        "outline": {
+          "status": "degrades",
+          "note": "a section and a synopsis not on a heading are plain notes on the next paragraph",
+          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
       }
     },
     {
@@ -185,6 +217,38 @@
         "outline": {
           "status": "degrades",
           "note": "a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline",
+          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "clean": {
+        "acts": {
+          "status": "lost",
+          "note": "an act break is a plain note on the next paragraph",
+          "measured": "lost"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "degrades",
+          "note": "kept, the outline's plain notes among them",
+          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
+        },
+        "outline": {
+          "status": "degrades",
+          "note": "a section and a synopsis not on a heading are plain notes on the next paragraph",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
         },
         "titlepage": {
@@ -228,6 +292,43 @@
           "status": "degrades",
           "note": "a deeper section and a synopsis are notes (`## …`, `= …`)",
           "measured": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "clean": {
+        "acts": {
+          "status": "degrades",
+          "note": "in capitals (in the synthetic script)"
+        },
+        "centred": {
+          "status": "survives",
+          "note": "action indented to the centre; a line nearly as wide as the page plain action",
+          "measured": "survives"
+        },
+        "dual": {
+          "status": "lost",
+          "note": "the two speeches one after the other, without the caret",
+          "measured": "lost"
+        },
+        "emphasis": {
+          "status": "lost",
+          "note": "dropped, as Trelby styles only whole element types",
+          "measured": "lost"
+        },
+        "notes": {
+          "status": "degrades",
+          "note": "kept, the outline's plain notes among them",
+          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
+        },
+        "outline": {
+          "status": "lost",
+          "note": "a deeper section and a synopsis are plain notes",
+          "measured": "lost"
         },
         "titlepage": {
           "status": "survives"
@@ -298,6 +399,43 @@
           "status": "degrades",
           "note": "sections and synopses not on a heading as notes (`# …`, `= …`)",
           "measured": "survives"
+        },
+        "titlepage": {
+          "status": "degrades",
+          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "clean": {
+        "acts": {
+          "status": "lost",
+          "note": "an act break is a plain note",
+          "measured": "lost"
+        },
+        "centred": {
+          "status": "lost",
+          "note": "plain action, without `\u003e \u003c`: Celtx has no centring",
+          "measured": "lost"
+        },
+        "dual": {
+          "status": "lost",
+          "note": "the two speeches one after the other, without the caret",
+          "measured": "lost"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "degrades",
+          "note": "kept, the outline's plain notes among them",
+          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
+        },
+        "outline": {
+          "status": "degrades",
+          "note": "sections and synopses not on a heading are plain notes",
+          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
         },
         "titlepage": {
           "status": "degrades",

@@ -430,30 +430,52 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 |---|---|---|---|---|---|---|---|---|---|---|
 | PDF | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>1</sup> | ✓ | ✗ | ✗ |
 | Final Draft (FDX) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✓ | ✗ | ✗ |
-| Fade In | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
-| Open Screenplay Format (OSF) | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
-| Trelby | ✓ | ✓ | ~<sup>6</sup> | ~<sup>7</sup> | ✓ | ~<sup>8</sup> | ✓ | ✓ | ~<sup>9</sup> | ~<sup>10</sup> |
+| Fade In, roundtrip | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
+| Fade In, clean | ✓ | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✓ | ✓ | ✓ | ~<sup>7</sup> | ✗<sup>8</sup> |
+| Open Screenplay Format (OSF), roundtrip | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
+| Open Screenplay Format (OSF), clean | ✓ | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✓ | ✓ | ✓ | ~<sup>7</sup> | ✗<sup>8</sup> |
+| Trelby, roundtrip | ✓ | ✓ | ~<sup>9</sup> | ~<sup>10</sup> | ✓ | ~<sup>11</sup> | ✓ | ✓ | ~<sup>12</sup> | ~<sup>13</sup> |
+| Trelby, clean | ✓ | ✓ | ✗<sup>14</sup> | ✗<sup>15</sup> | ~<sup>6</sup> | ✓<sup>16</sup> | ✓ | ✓ | ✗<sup>17</sup> | ~<sup>18</sup> |
 | KIT Scenarist | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Celtx | ✓ | ✓ | ✓ | ~<sup>11</sup> | ✓ | ~<sup>12</sup> | ~<sup>13</sup> | ✓ | ~<sup>14</sup> | ✓ |
+| Celtx, roundtrip | ✓ | ✓ | ✓ | ~<sup>19</sup> | ✓ | ~<sup>20</sup> | ~<sup>21</sup> | ✓ | ~<sup>22</sup> | ✓ |
+| Celtx, clean | ✓ | ✓ | ✓ | ✗<sup>15</sup> | ~<sup>6</sup> | ✗<sup>23</sup> | ~<sup>21</sup> | ✓ | ~<sup>24</sup> | ✗<sup>25</sup> |
 | Fountain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lexington's own (lex) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it.
+✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`).
 
 1. 5 of 7 come back as they were (in the synthetic script).
 2. 7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
 3. the outline comes back in notes as well.
 4. a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline.
 5. in the next paragraph's note.
-6. as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types.
-7. a caret after the second speaker (`BOB ^`), the speeches one after the other.
-8. action indented to the centre, as Trelby's own Fountain import does; a line nearly as wide as the page keeps `> <`.
-9. a deeper section and a synopsis are notes (`## …`, `= …`).
-10. Trelby's act break, in capitals.
-11. a caret after the second speaker (`BOB ^`), as through Trelby.
-12. as Fountain's markers (`> THE END <`).
-13. 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
-14. sections and synopses not on a heading as notes (`# …`, `= …`).
+6. kept, the outline's plain notes among them.
+7. a section and a synopsis not on a heading are plain notes on the next paragraph.
+8. an act break is a plain note on the next paragraph.
+9. as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types.
+10. a caret after the second speaker (`BOB ^`), the speeches one after the other.
+11. action indented to the centre, as Trelby's own Fountain import does; a line nearly as wide as the page keeps `> <`.
+12. a deeper section and a synopsis are notes (`## …`, `= …`).
+13. Trelby's act break, in capitals.
+14. dropped, as Trelby styles only whole element types.
+15. the two speeches one after the other, without the caret.
+16. action indented to the centre; a line nearly as wide as the page plain action.
+17. a deeper section and a synopsis are plain notes.
+18. in capitals (in the synthetic script).
+19. a caret after the second speaker (`BOB ^`), as through Trelby.
+20. as Fountain's markers (`> THE END <`).
+21. 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
+22. sections and synopses not on a heading as notes (`# …`, `= …`).
+23. plain action, without `> <`: Celtx has no centring.
+24. sections and synopses not on a heading are plain notes.
+25. an act break is a plain note.
+
+What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers (each format's `CleanDrops`, as `cli.Format.Clean` has them):
+
+- **Fade In**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them.
+- **Open Screenplay Format (OSF)**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them.
+- **Trelby**: Emphasis: dropped, as Trelby styles only whole element types; Dual dialogue: the two speeches one after the other, without the caret; Centred text: action indented to the centre; a line nearly as wide as the page plain action; Sections and synopses: a deeper section and a synopsis are plain notes; Notes: kept, the outline's plain notes among them.
+- **Celtx**: Dual dialogue: the two speeches one after the other, without the caret; Centred text: plain action, without `> <`: Celtx has no centring; Lyrics: plain dialogue or action, without the `~`; Sections and synopses: sections and synopses not on a heading are plain notes; Notes: kept, the outline's plain notes among them; Act breaks: an act break is a plain note.
 
 Written only: HTML, Word (DOCX), OpenDocument (ODT), LaTeX, PDF through HTML (wkhtmltopdf), PDF through LaTeX (LaTeX), EPUB (pandoc), Kindle (AZW3) (Calibre), Mobipocket (MOBI) (Calibre), Mobipocket (PRC) (Calibre), FictionBook (FB2) (Calibre), eReader (PDB) (Calibre), Sony Reader (LRF) (Calibre), Microsoft Reader (LIT) (Calibre), Rich Text (RTF) (pandoc), Markdown (pandoc), reStructuredText (pandoc), Pandoc JSON (pandoc), Pandoc native (pandoc), Manual page (pandoc), Textile (pandoc), MediaWiki (pandoc), Org mode (pandoc), AsciiDoc (pandoc).
 <!-- formats:end -->
@@ -475,6 +497,20 @@ lexington film.celtx -script 2 stage.fountain         # its second script (by nu
 lexington -i film.fountain -o film.fadein -form folder    # an unzipped .fadein
 lexington -i film.fountain -o film.osf -osfversion 1.2    # an older Fade In's OSF
 lexington -i download -o film.fountain                # no extension: told by its content
+```
+
+**Two modes** for Trelby, Celtx, Fade In and OSF, whose formats lack places for some of Fountain's
+elements: `-mode roundtrip`, the default, keeps those as Fountain's markers in the text (`**bold**` in
+Trelby, `MARY ^`, `> THE END <` in Celtx, `## A section` in a note), which the other program shows as they
+are and Lexington reads back as they were, so that nothing is lost; `-mode clean` writes only what that
+program shows as its own, for a file to hand on: emphasis it cannot style is dropped, dual dialogue is two
+speeches one after the other, a centred line is its centring (Trelby's indent) or else action, and the
+outline is plain notes. What clean leaves out, per format, is listed under the table of formats above
+(and is `cli.Format.Clean` for programs, from each writer's `CleanDrops`; the writers take `Mode
+writer.Mode`). KIT Scenarist and Final Draft have a place of their own for all of it and take no mode.
+
+```bash
+lexington -mode clean film.fountain film.trelby       # for someone who writes in Trelby
 ```
 
 | Program | Read | Written | What it keeps |

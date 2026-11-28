@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // CeltxWriter writes a screenplay as a Celtx project: project.rdf and
@@ -26,6 +27,19 @@ type CeltxWriter struct {
 	LineTags map[int][]lex.LineTag
 	// Now is the time the project is saved at (zero: now).
 	Now time.Time
+	// Mode is how what Celtx has no place for is written (CleanDrops).
+	Mode writer.Mode
+}
+
+// CleanDrops are what writer.Clean leaves out, or writes otherwise,
+// that writer.Roundtrip keeps as Fountain's markers.
+var CleanDrops = []writer.Drop{
+	{Feature: writer.FeatDual, Note: "the two speeches one after the other, without the caret"},
+	{Feature: writer.FeatCentred, Note: "plain action, without `> <`: Celtx has no centring"},
+	{Feature: writer.FeatLyrics, Note: "plain dialogue or action, without the `~`"},
+	{Feature: writer.FeatOutline, Note: "sections and synopses not on a heading are plain notes"},
+	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
+	{Feature: writer.FeatActs, Note: "an act break is a plain note"},
 }
 
 // departments are the Celtx departments the writer writes tags of: the
@@ -162,11 +176,13 @@ func (pw *projectWriter) script(s lex.Screenplay) []byte {
 		for _, n := range p.Before {
 			pw.notePara(&b, n)
 		}
-		if p.Type == lex.TypeLyrics && !inSpeech {
-			p.Type = lex.TypeAction // lyrics of their own: action with their ~s
-			p.Text = lyricLines(p.Text)
-		} else if p.Type == lex.TypeLyrics {
-			p.Text = lyricLines(p.Text)
+		if p.Type == lex.TypeLyrics {
+			if !pw.w.Mode.Clean() {
+				p.Text = lyricLines(p.Text)
+			}
+			if !inSpeech {
+				p.Type = lex.TypeAction // lyrics of their own: action (with their ~s)
+			}
 		}
 		switch p.Type {
 		case lex.TypeSpeaker:
@@ -212,24 +228,37 @@ var classes = map[lex.ElementType]string{
 	lex.TypeLyrics: "dialog", lex.TypeCenter: "action",
 }
 
+// synopsis is a synopsis as a note: "= …" as Fountain marks one, the
+// text alone when clean.
+func (pw *projectWriter) synopsis(text string) string {
+	if pw.w.Mode.Clean() {
+		return lex.Unstyled(text)
+	}
+	return "= " + text
+}
+
 // para writes a paragraph.
 func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
+	clean := pw.w.Mode.Clean()
 	switch p.Type {
 	case lex.TypeBoneyard:
 		return
 	case lex.TypeSection:
 		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" {
-			pw.notePara(b, strings.Repeat("#", max(p.Level, 1))+" "+t)
+			if !clean {
+				t = strings.Repeat("#", max(p.Level, 1)) + " " + t
+			}
+			pw.notePara(b, t)
 		}
 		for _, n := range p.Notes {
 			pw.notePara(b, n)
 		}
 		for _, s := range p.Synopses {
-			pw.notePara(b, "= "+s)
+			pw.notePara(b, pw.synopsis(s))
 		}
 		return
 	case lex.TypeSynopsis:
-		pw.notePara(b, "= "+p.Text)
+		pw.notePara(b, pw.synopsis(p.Text))
 		return
 	}
 	if strings.TrimSpace(p.Text) == "" && len(p.Notes) == 0 {
@@ -240,14 +269,15 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 		class = "action"
 	}
 	text := p.Text
-	switch p.Type {
-	case lex.TypeCenter:
+	switch {
+	case clean:
+	case p.Type == lex.TypeCenter:
 		lines := strings.Split(text, "\n")
 		for i, l := range lines {
 			lines[i] = "> " + strings.TrimSpace(l) + " <"
 		}
 		text = strings.Join(lines, "\n")
-	case lex.TypeSpeaker:
+	case p.Type == lex.TypeSpeaker:
 		if p.Dual == lex.DualSecond {
 			text += " ^"
 		}

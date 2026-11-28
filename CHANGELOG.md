@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Two writing modes: `-mode roundtrip` (the default) and `-mode clean`.** Trelby, Celtx, Fade In and OSF
+  keep what they have no place for as Fountain's markers in the text (Trelby's `**bold**`, a caret after the
+  second speaker, `> THE END <`, `## a section` and `= a synopsis` as notes), so that nothing is lost on a
+  round trip; `lexington -mode clean IN OUT` writes only what that program shows as its own: emphasis it
+  cannot style dropped, dual dialogue as two speeches, a centred line as Trelby's indent or plain action,
+  the outline as plain notes. For programs, the writers take `Mode writer.Mode` (`writer.Roundtrip`, the
+  zero value, or `writer.Clean`), `cli.Options.Mode` passes it, and `cli.Format.Modes` and `.Clean` (each
+  writer's `CleanDrops`) say which formats take one and what clean leaves out. The format matrix measures
+  both modes (`web/formats.json`'s `clean`, a row each on the Formats page and in the README, with what
+  clean drops per format) and fails when a format's clean keeps less than its `Clean` says; the tests check
+  that clean writes no Fountain markers, Trelby's, Celtx's, KIT's and Fade In's own files among them.
+
 ## [1.67.3] - 2026-11-28
 
 ### Added

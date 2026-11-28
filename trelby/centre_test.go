@@ -92,7 +92,7 @@ func TestCentredPadding(t *testing.T) {
 		{strings.Repeat("x", 57), "> " + strings.Repeat("x", 57) + " <"},
 		{strings.Repeat("x", 56), "  " + strings.Repeat("x", 56)},
 	} {
-		if got := centre(c.in, defaultActionWidth); got != c.want {
+		if got := centre(c.in, defaultActionWidth, false); got != c.want {
 			t.Errorf("centre(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}

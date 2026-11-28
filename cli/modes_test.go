@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: MIT
+
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/LaPingvino/lexington/internal"
+	"github.com/LaPingvino/lexington/internal/formattest"
+)
+
+// modeFixtures are the other programs' own files among the tests, and
+// the synthetic script, by name.
+func modeFixtures(t *testing.T) []string {
+	t.Helper()
+	dir := t.TempDir()
+	src := filepath.Join(dir, "script.fountain")
+	if err := os.WriteFile(src, []byte(formattest.Script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := []string{src}
+	for _, g := range []string{"../trelby/testdata/*.trelby", "../celtx/testdata/*.celtx",
+		"../kitsp/testdata/real-kit/*.kitsp", "../osf/testdata/*.fadein"} {
+		files, err := filepath.Glob(g)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no %s: %v", g, err)
+		}
+		out = append(out, files...)
+	}
+	return out
+}
+
+// TestModes: lexington -mode clean IN OUT writes a format with modes
+// otherwise than the default (roundtrip) for a script with what it has
+// no place for, and the same as -mode roundtrip; a format without modes
+// the same either way, its output having no markers to leave out; and
+// an unknown mode is refused.
+func TestModes(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	for _, f := range Formats {
+		readable := false
+		for _, in := range Inputs {
+			readable = readable || in.Key == f.Key
+		}
+		if !readable || f.Needs != "" || f.Key == internal.FormatPDF {
+			continue
+		}
+		differs := false
+		for i, in := range modeFixtures(t) {
+			written := map[string][]byte{}
+			for _, mode := range []string{"", "roundtrip", "clean"} {
+				out := filepath.Join(dir, f.Key+"-"+mode+"-"+string(rune('a'+i))+"."+f.Extension())
+				args := []string{in, out}
+				if mode != "" {
+					args = append([]string{flagMode, mode}, args...)
+				}
+				if code := Main(ctx, args); code != 0 {
+					t.Fatalf("%s %s %s: exit %d", f.Key, mode, in, code)
+				}
+				data, err := os.ReadFile(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				written[mode] = data
+			}
+			// (a Celtx project has the time it is saved in it)
+			if f.Key != keyCeltx && !bytes.Equal(written[""], written["roundtrip"]) {
+				t.Errorf("%s, %s: -mode roundtrip is not the default", f.Key, in)
+			}
+			same := bytes.Equal(written["roundtrip"], written["clean"])
+			if !f.Modes && !same {
+				t.Errorf("%s, %s: no modes, but clean differs", f.Key, in)
+			}
+			differs = differs || !same
+		}
+		if f.Modes && !differs {
+			t.Errorf("%s: clean is roundtrip for every test file", f.Key)
+		}
+		if !f.Modes && len(f.Clean) > 0 {
+			t.Errorf("%s: no modes, but what clean drops", f.Key)
+		}
+	}
+	src := modeFixtures(t)[0]
+	if code := Main(ctx, []string{flagMode, "tidy", src, filepath.Join(dir, "x.trelby")}); code == 0 {
+		t.Error("an unknown mode is taken")
+	}
+}

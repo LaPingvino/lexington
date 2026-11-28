@@ -42,26 +42,36 @@
 			only.push(f.needs ? f.name + " (" + f.needs + ")" : f.name);
 			continue;
 		}
-		const row = body.insertRow();
-		const th = document.createElement("th");
-		th.scope = "row";
-		th.textContent = f.name;
-		row.append(th);
-		for (const yes of [f.read, f.write]) row.insertCell().textContent = yes ? "✓" : "✗";
-		for (const ft of m.features) {
-			const cell = row.insertCell();
-			const c = f.features[ft.key];
-			if (!c) continue;
-			cell.className = c.status;
-			cell.textContent = marks[c.status];
-			cell.title = ft.name + " " + words[c.status] + (c.note ? ": " + c.note.replaceAll("`", "") : "");
-			if (c.note) {
-				let i = notes.indexOf(c.note);
-				if (i < 0) i = notes.push(c.note) - 1;
-				const sup = document.createElement("sup");
-				sup.textContent = i + 1;
-				cell.append(sup);
+		const row = (name, cells) => {
+			const tr = body.insertRow();
+			const th = document.createElement("th");
+			th.scope = "row";
+			th.textContent = name;
+			tr.append(th);
+			for (const yes of [f.read, f.write]) tr.insertCell().textContent = yes ? "✓" : "✗";
+			for (const ft of m.features) {
+				const cell = tr.insertCell();
+				const c = cells[ft.key];
+				if (!c) continue;
+				cell.className = c.status;
+				cell.textContent = marks[c.status];
+				cell.title = ft.name + " " + words[c.status] + (c.note ? ": " + c.note.replaceAll("`", "") : "");
+				if (c.note) {
+					let i = notes.indexOf(c.note);
+					if (i < 0) i = notes.push(c.note) - 1;
+					const sup = document.createElement("sup");
+					sup.textContent = i + 1;
+					cell.append(sup);
+				}
 			}
+		};
+		// a format with modes: a row each, roundtrip (Fountain's markers
+		// where it has no place) and clean (only what it shows as its own)
+		if (f.clean) {
+			row(f.name + ", roundtrip", f.features);
+			row(f.name + ", clean", f.clean);
+		} else {
+			row(f.name, f.features);
 		}
 	}
 	for (const n of notes) note($("notes").appendChild(document.createElement("li")), n);

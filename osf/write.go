@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // OSFWriter writes a screenplay as an OSF document.
@@ -16,10 +17,22 @@ import (
 // print either: a section (# Act One) and a synopsis not on a scene
 // heading are notes on the paragraph after them, "# Act One" and "= …"; a
 // boneyard is left out. A scene heading's synopses are its synopsis.
+// Clean (Mode), those notes are the section's and the synopsis's text
+// alone.
 type OSFWriter struct {
 	// Version is the OSF version written: "5.0" (the default, Fade In
 	// 5's), "4.0", "2.0" or "1.2".
 	Version string
+	// Mode is how what OSF has no place for is written (CleanDrops).
+	Mode writer.Mode
+}
+
+// CleanDrops are what writer.Clean leaves out, or writes otherwise,
+// that writer.Roundtrip keeps as Fountain's markers.
+var CleanDrops = []writer.Drop{
+	{Feature: writer.FeatOutline, Note: "a section and a synopsis not on a heading are plain notes on the next paragraph"},
+	{Feature: writer.FeatActs, Note: "an act break is a plain note on the next paragraph"},
+	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
 }
 
 // version is the writer's version as a number: 50, 40, 20 or 12.
@@ -85,17 +98,22 @@ func (w *OSFWriter) Document(s lex.Screenplay) []byte {
 	writeStyles(&b, v, base)
 	b.WriteString("  <paragraphs>\n")
 	var pending []string // notes for the next paragraph
+	clean := w.Mode.Clean()
 	for _, p := range paras {
 		switch p.Type {
 		case lex.TypeBoneyard:
 			pending = append(pending, p.Before...)
 			continue
 		case lex.TypeSection:
-			pending = append(append(pending, p.Before...), strings.Repeat("#", max(p.Level, 1))+" "+p.Text)
-			pending = append(append(pending, p.Notes...), synopsisNotes(p.Synopses)...)
+			section := strings.Repeat("#", max(p.Level, 1)) + " " + p.Text
+			if clean {
+				section = lex.Unstyled(p.Text)
+			}
+			pending = append(append(pending, p.Before...), section)
+			pending = append(append(pending, p.Notes...), synopsisNotes(p.Synopses, clean)...)
 			continue
 		case lex.TypeSynopsis:
-			pending = append(append(pending, p.Before...), synopsisNotes([]string{p.Text})...)
+			pending = append(append(pending, p.Before...), synopsisNotes([]string{p.Text}, clean)...)
 			continue
 		}
 		p.Notes = append(append(pending, p.Before...), p.Notes...)
@@ -114,10 +132,14 @@ func (w *OSFWriter) Document(s lex.Screenplay) []byte {
 	return []byte(b.String())
 }
 
-func synopsisNotes(ss []string) []string {
+func synopsisNotes(ss []string, clean bool) []string {
 	var out []string
 	for _, s := range ss {
-		out = append(out, "= "+s)
+		if clean {
+			out = append(out, lex.Unstyled(s))
+		} else {
+			out = append(out, "= "+s)
+		}
 	}
 	return out
 }

@@ -9,13 +9,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // TrelbyWriter writes a screenplay as a Trelby screenplay (format 3).
-type TrelbyWriter struct{}
+type TrelbyWriter struct {
+	// Mode is how what Trelby has no place for is written (CleanDrops).
+	Mode writer.Mode
+}
+
+// CleanDrops are what writer.Clean leaves out, or writes otherwise,
+// that writer.Roundtrip keeps as Fountain's markers.
+var CleanDrops = []writer.Drop{
+	{Feature: writer.FeatEmphasis, Note: "dropped, as Trelby styles only whole element types"},
+	{Feature: writer.FeatDual, Note: "the two speeches one after the other, without the caret"},
+	{Feature: writer.FeatCentred, Note: "action indented to the centre; a line nearly as wide as the page plain action"},
+	{Feature: writer.FeatOutline, Note: "a deeper section and a synopsis are plain notes"},
+	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
+}
 
 // Write writes the screenplay.
 func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
+	clean := w.Mode.Clean()
 	bw := bufio.NewWriter(out)
 	title, paras := lex.Paragraphs(s)
 	bw.WriteString("\ufeff#Version 3\n")
@@ -25,7 +40,8 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 	bw.WriteString("#Header-String 1,0,r,,${PAGE}.\n#Header-Empty-Lines 1\n#Start-Script \n")
 	n := 0
 	// element writes an element's text as it is: Fountain's emphasis
-	// markers in it, as Trelby has no styles in its text.
+	// markers in it, as Trelby has no styles in its text (clean: the
+	// text without them).
 	// A centred element's lines are padded after the trim (centre).
 	element := func(typ byte, text string, centred ...bool) {
 		text = strings.TrimSpace(text)
@@ -36,7 +52,7 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 				end = endLast
 			}
 			if len(centred) > 0 && centred[0] {
-				l = centre(strings.TrimSpace(l), defaultActionWidth)
+				l = centre(strings.TrimSpace(l), defaultActionWidth, clean)
 			}
 			bw.WriteString(string([]byte{end, typ}) + strings.ReplaceAll(strings.TrimRight(l, " \t"), "\t", " ") + "\n")
 		}
@@ -79,16 +95,23 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 		case lex.TypeBoneyard:
 			continue
 		case lex.TypeSection:
-			if p.Level <= 1 {
+			switch {
+			case p.Level <= 1:
 				element(typeActBreak, lex.Unstyled(p.Text))
-			} else {
+			case clean:
+				element(typeNote, lex.Unstyled(p.Text))
+			default:
 				element(typeNote, strings.Repeat("#", p.Level)+" "+lex.Unstyled(p.Text))
 			}
 		case lex.TypeSynopsis:
-			element(typeNote, "= "+lex.Unstyled(p.Text))
+			element(typeNote, synopsis(p.Text, clean))
 		default:
 			text := p.Text
 			if strings.TrimSpace(text) == "" {
+				break
+			}
+			if clean {
+				element(typeOf(p.Type), lex.Unstyled(text), p.Type == lex.TypeCenter)
 				break
 			}
 			if p.Type == lex.TypeSpeaker && p.Dual == lex.DualSecond {
@@ -98,7 +121,7 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 		}
 		notes(p.Notes)
 		for _, syn := range p.Synopses {
-			note("= " + lex.Unstyled(syn))
+			note(synopsis(syn, clean))
 		}
 	}
 	release()
@@ -106,6 +129,15 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 		element(typeAction, "") // Trelby reads no script without a line
 	}
 	return bw.Flush()
+}
+
+// synopsis is a synopsis as a note: "= …" as Fountain marks one, the
+// text alone when clean.
+func synopsis(text string, clean bool) string {
+	if clean {
+		return lex.Unstyled(text)
+	}
+	return "= " + lex.Unstyled(text)
 }
 
 func typeOf(t lex.ElementType) byte {
@@ -252,13 +284,16 @@ const defaultActionWidth = 60
 // "                        THE END". A line as wide as the width or
 // wider cannot be centred so: it keeps Fountain's markers, and reads
 // back as centred by them, as does one nearly so wide, whose indent of a
-// space or none would not tell it from action.
-func centre(line string, width int) string {
+// space or none would not tell it from action; clean, it is action.
+func centre(line string, width int, clean bool) string {
 	n := utf8.RuneCountInString(line)
 	if n == 0 {
 		return line
 	}
 	if (width-n)/2 < 2 {
+		if clean {
+			return line
+		}
 		return "> " + line + " <"
 	}
 	return strings.Repeat(" ", (width-n)/2) + line

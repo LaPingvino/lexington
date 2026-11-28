@@ -161,7 +161,7 @@ func writeFadeIn(o Options, screenplay lex.Screenplay) error {
 	if err != nil {
 		return err
 	}
-	return osf.WriteFadeIn(o.Output, form, (&osf.OSFWriter{Version: o.OSFVersion}).Document(screenplay))
+	return osf.WriteFadeIn(o.Output, form, (&osf.OSFWriter{Version: o.OSFVersion, Mode: o.Mode}).Document(screenplay))
 }
 
 // ReadScreenplay reads a screenplay from a file in any format Lexington

@@ -15,6 +15,7 @@ import (
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/internal/formattest"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 var updateFormats = flag.Bool("update-formats", false, "rewrite web/formats.json and the README's table of formats")
@@ -54,7 +55,9 @@ type Cell struct {
 }
 
 // MatrixFormat is a format: whether it is read and written, what it
-// needs, and its features' cells (round-trip formats only).
+// needs, and its features' cells (round-trip formats only), written in
+// the default mode (roundtrip); Clean are its cells written -mode clean,
+// for a format with modes (Format.Modes).
 type MatrixFormat struct {
 	Key      string          `json:"key"`
 	Name     string          `json:"name"`
@@ -62,6 +65,7 @@ type MatrixFormat struct {
 	Write    bool            `json:"write"`
 	Needs    string          `json:"needs,omitempty"`
 	Features map[string]Cell `json:"features,omitempty"`
+	Clean    map[string]Cell `json:"clean,omitempty"`
 }
 
 // Matrix is web/formats.json.
@@ -115,9 +119,11 @@ func actBreak(p string) bool { return strings.HasPrefix(p, "# ") }
 
 // The features' keys, and the formats' that need it here.
 const (
-	featEmphasis, featDual, featNotes, featCentred = "emphasis", "dual", "notes", "centred"
-	featTitle, featTrans, featOutline, featActs    = "titlepage", "transitions", "outline", "acts"
-	keyTrelby, keyCeltx                            = "trelby", "celtx"
+	featEmphasis, featDual = writer.FeatEmphasis, writer.FeatDual
+	featNotes, featCentred = writer.FeatNotes, writer.FeatCentred
+	featTitle, featTrans   = writer.FeatTitlePage, writer.FeatTransitions
+	featOutline, featActs  = writer.FeatOutline, writer.FeatActs
+	keyTrelby, keyCeltx    = formatTrelby, formatCeltx
 )
 
 var matrixFeatures = []matrixFeature{
@@ -237,11 +243,11 @@ func scriptName(name string) string {
 	return "testdata/input/" + name
 }
 
-// roundTrip writes src as format and reads it back.
-func roundTrip(t *testing.T, dir, src, format string) (lex.Screenplay, error) {
+// roundTrip writes src as format, in mode, and reads it back.
+func roundTrip(t *testing.T, dir, src, format string, mode writer.Mode) (lex.Screenplay, error) {
 	f, _ := FormatFor(format)
 	out := filepath.Join(dir, strings.TrimSuffix(filepath.Base(src), ".fountain")+"."+f.Extension())
-	if code := Main(context.Background(), []string{flagIn, src, flagOut, out}); code != 0 {
+	if code := Main(context.Background(), []string{flagMode, string(mode), flagIn, src, flagOut, out}); code != 0 {
 		return nil, fmt.Errorf("writing %s: exit %d", format, code)
 	}
 	return ReadScreenplay(context.Background(), out, Options{})
@@ -287,12 +293,22 @@ func buildMatrix(t *testing.T) Matrix {
 	dir := t.TempDir()
 	m := Matrix{
 		About: "What each format keeps of a screenplay, made by cli/matrix_test.go (TestFormatMatrix): " +
-			"each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts.",
+			"each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; " +
+			"a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) " +
+			"and clean (only what the other program shows as its own).",
 		Features: matrixFeatures,
 	}
 	readable := map[string]bool{}
 	for _, in := range Inputs {
 		readable[in.Key] = true
+	}
+	srcs := map[string]string{}
+	for _, name := range names {
+		src := filepath.Join(dir, strings.TrimSuffix(name, ".fountain")+".fountain")
+		if err := os.WriteFile(src, []byte(scripts[name]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		srcs[name] = src
 	}
 	for _, f := range Formats {
 		mf := MatrixFormat{Key: f.Key, Name: f.Name, Read: readable[f.Key], Write: true, Needs: f.Needs}
@@ -300,75 +316,136 @@ func buildMatrix(t *testing.T) Matrix {
 			m.Formats = append(m.Formats, mf)
 			continue
 		}
+		measured := measure(t, dir, f.Key, writer.Roundtrip, names, srcs, reads)
 		mf.Features = map[string]Cell{}
-		worst := map[string]Cell{}
-		seen := map[string]int{}
-		lost := map[string]int{}
-		for _, name := range names {
-			if !reads(f.Key, name) {
-				continue
-			}
-			src := filepath.Join(dir, strings.TrimSuffix(name, ".fountain")+".fountain")
-			if err := os.WriteFile(src, []byte(scripts[name]), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			want, err := ReadScreenplay(context.Background(), src, Options{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			sub := filepath.Join(dir, f.Key)
-			if err = os.MkdirAll(sub, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			back, err := roundTrip(t, sub, src, f.Key)
-			if err != nil {
-				t.Fatalf("%s, %s: %v", f.Key, name, err)
-			}
-			for _, ft := range matrixFeatures {
-				w := ft.of(want)
-				if len(w) == 0 {
-					continue
-				}
-				seen[ft.Key]++
-				st, note := compare(w, ft.of(back))
-				switch st {
-				case Lost:
-					lost[ft.Key]++
-				case Degrades:
-					if worst[ft.Key].Status != Degrades {
-						worst[ft.Key] = Cell{Status: Degrades, Note: note + " (in " + scriptName(name) + ")"}
-					}
-				}
-			}
-		}
-		for _, ft := range matrixFeatures {
-			c := Cell{Status: Survives}
-			switch {
-			case seen[ft.Key] == 0:
-				continue
-			case lost[ft.Key] == seen[ft.Key]:
-				c = Cell{Status: Lost}
-			case worst[ft.Key].Status == Degrades:
-				c = worst[ft.Key]
-			case lost[ft.Key] > 0:
-				c = Cell{Status: Degrades, Note: fmt.Sprintf("lost in %d of %d scripts", lost[ft.Key], seen[ft.Key])}
-			}
-			if d, ok := declared[f.Key][ft.Key]; ok {
+		for k, c := range measured {
+			if d, ok := declared[f.Key][k]; ok {
 				if c.Status == Lost && d.Status != Lost {
-					t.Errorf("%s %s is declared %s (%s), but lost", f.Key, ft.Key, d.Status, d.Note)
+					t.Errorf("%s %s is declared %s (%s), but lost", f.Key, k, d.Status, d.Note)
 				}
-				measured := string(c.Status)
-				if c.Note != "" {
-					measured += ": " + c.Note
-				}
+				d.Measured = c.said()
 				c = d
-				c.Measured = measured
 			}
-			mf.Features[ft.Key] = c
+			mf.Features[k] = c
+		}
+		if f.Modes {
+			mf.Clean = cleanCells(t, f, measured, measure(t, dir, f.Key, writer.Clean, names, srcs, reads))
 		}
 		m.Formats = append(m.Formats, mf)
 	}
 	return m
+}
+
+// said is a measured cell as a declared one's Measured says it.
+func (c Cell) said() string {
+	if c.Note != "" {
+		return string(c.Status) + ": " + c.Note
+	}
+	return string(c.Status)
+}
+
+// statusRank orders the statuses from kept to lost.
+var statusRank = map[Status]int{Survives: 0, Degrades: 1, Lost: 2}
+
+// cleanCells are a format's cells written -mode clean: as measured,
+// with the note of the format's Clean on a feature it names; a feature
+// that clean keeps less of than roundtrip must be named there, as must
+// be what it names, so that what Accolade says clean drops (Format.Clean)
+// is what it drops.
+func cleanCells(t *testing.T, f Format, roundtrip, clean map[string]Cell) map[string]Cell {
+	t.Helper()
+	notes := map[string]string{}
+	for _, d := range f.Clean {
+		notes[d.Feature] = d.Note
+	}
+	out := map[string]Cell{}
+	for k, c := range clean {
+		note, named := notes[k]
+		if statusRank[c.Status] > statusRank[roundtrip[k].Status] && !named {
+			t.Errorf("%s clean: %s %s (roundtrip: %s), which its Clean does not name", f.Key, k, c.said(), roundtrip[k].said())
+		}
+		if named {
+			c = Cell{Status: c.Status, Note: note, Measured: c.said()}
+		}
+		out[k] = c
+	}
+	for _, d := range f.Clean {
+		known := slices.ContainsFunc(matrixFeatures, func(ft matrixFeature) bool { return ft.Key == d.Feature })
+		if _, ok := clean[d.Feature]; !ok && known {
+			t.Errorf("%s clean names %s, which no test script has", f.Key, d.Feature)
+		}
+	}
+	return out
+}
+
+// measure writes each script as format in mode and reads it back: its
+// features' cells, as measured.
+func measure(t *testing.T, dir, format string, mode writer.Mode, names []string, srcs map[string]string,
+	reads func(format, name string) bool) map[string]Cell {
+	t.Helper()
+	worst := map[string]Cell{}
+	seen := map[string]int{}
+	lost := map[string]int{}
+	for _, name := range names {
+		if !reads(format, name) {
+			continue
+		}
+		want, err := ReadScreenplay(context.Background(), srcs[name], Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sub := filepath.Join(dir, format+"-"+string(mode))
+		if err = os.MkdirAll(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		back, err := roundTrip(t, sub, srcs[name], format, mode)
+		if err != nil {
+			t.Fatalf("%s %s, %s: %v", format, mode, name, err)
+		}
+		for _, ft := range matrixFeatures {
+			w := ft.of(want)
+			if len(w) == 0 {
+				continue
+			}
+			seen[ft.Key]++
+			st, note := compare(w, ft.of(back))
+			switch st {
+			case Lost:
+				lost[ft.Key]++
+			case Degrades:
+				if worst[ft.Key].Status != Degrades {
+					worst[ft.Key] = Cell{Status: Degrades, Note: note + " (in " + scriptName(name) + ")"}
+				}
+			}
+		}
+	}
+	out := map[string]Cell{}
+	for _, ft := range matrixFeatures {
+		c := Cell{Status: Survives}
+		switch {
+		case seen[ft.Key] == 0:
+			continue
+		case lost[ft.Key] == seen[ft.Key]:
+			c = Cell{Status: Lost}
+		case worst[ft.Key].Status == Degrades:
+			c = worst[ft.Key]
+		case lost[ft.Key] > 0:
+			c = Cell{Status: Degrades, Note: fmt.Sprintf("lost in %d of %d scripts", lost[ft.Key], seen[ft.Key])}
+		}
+		out[ft.Key] = c
+	}
+	return out
+}
+
+// featureName is a feature's name, as the matrix has it ("lyrics" for
+// one it has not).
+func featureName(key string) string {
+	for _, f := range matrixFeatures {
+		if f.Key == key {
+			return f.Name
+		}
+	}
+	return strings.ToUpper(key[:1]) + key[1:]
 }
 
 // matrixMarks are the cells as the tables show them.
@@ -393,29 +470,50 @@ func readmeTable(m Matrix) string {
 			only = append(only, name)
 			continue
 		}
-		b.WriteString("| " + f.Name + " | ✓ | ✓ |")
-		for _, ft := range m.Features {
-			c, ok := f.Features[ft.Key]
-			switch {
-			case !ok:
-				b.WriteString(" |")
-			case c.Note != "":
-				i := slices.Index(notes, c.Note)
-				if i < 0 {
-					notes = append(notes, c.Note)
-					i = len(notes) - 1
+		row := func(name string, cells map[string]Cell) {
+			b.WriteString("| " + name + " | ✓ | ✓ |")
+			for _, ft := range m.Features {
+				c, ok := cells[ft.Key]
+				switch {
+				case !ok:
+					b.WriteString(" |")
+				case c.Note != "":
+					i := slices.Index(notes, c.Note)
+					if i < 0 {
+						notes = append(notes, c.Note)
+						i = len(notes) - 1
+					}
+					fmt.Fprintf(&b, " %s<sup>%d</sup> |", matrixMarks[c.Status], i+1)
+				default:
+					b.WriteString(" " + matrixMarks[c.Status] + " |")
 				}
-				fmt.Fprintf(&b, " %s<sup>%d</sup> |", matrixMarks[c.Status], i+1)
-			default:
-				b.WriteString(" " + matrixMarks[c.Status] + " |")
 			}
+			b.WriteString("\n")
 		}
-		b.WriteString("\n")
+		if f.Clean == nil {
+			row(f.Name, f.Features)
+			continue
+		}
+		row(f.Name+", roundtrip", f.Features)
+		row(f.Name+", clean", f.Clean)
 	}
 	b.WriteString("\n✓ survives the round trip, ~ degrades, ✗ is lost; " +
-		"an empty cell: the format is not tried with it.\n\n")
+		"an empty cell: the format is not tried with it. A format with two rows is written in either mode " +
+		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n")
 	for i, n := range notes {
 		fmt.Fprintf(&b, "%d. %s.\n", i+1, strings.TrimSuffix(n, "."))
+	}
+	b.WriteString("\nWhat `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers " +
+		"(each format's `CleanDrops`, as `cli.Format.Clean` has them):\n\n")
+	for _, f := range Formats {
+		if !f.Modes {
+			continue
+		}
+		var parts []string
+		for _, d := range f.Clean {
+			parts = append(parts, featureName(d.Feature)+": "+d.Note)
+		}
+		b.WriteString("- **" + f.Name + "**: " + strings.Join(parts, "; ") + ".\n")
 	}
 	b.WriteString("\nWritten only: " + strings.Join(only, ", ") + ".\n")
 	return b.String()
