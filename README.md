@@ -507,7 +507,8 @@ program shows as its own, for a file to hand on: emphasis it cannot style is dro
 speeches one after the other, a centred line is its centring (Trelby's indent) or else action, and the
 outline is plain notes. What clean leaves out, per format, is listed under the table of formats above
 (and is `cli.Format.Clean` for programs, from each writer's `CleanDrops`; the writers take `Mode
-writer.Mode`). KIT Scenarist and Final Draft have a place of their own for all of it and take no mode.
+writer.Mode`). KIT Scenarist and Final Draft write no Fountain markers in either mode (what Final Draft
+has no place for, the outline, is left out), so they take no mode: `-mode` changes nothing there.
 
 ```bash
 lexington -mode clean film.fountain film.trelby       # for someone who writes in Trelby
