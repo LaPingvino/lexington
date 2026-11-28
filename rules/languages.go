@@ -271,7 +271,8 @@ func defaultLanguages() map[string]Language {
 		"hi-Latn": hindiLatin(),
 		"hi-Deva": hindiDevanagari(),
 		"hi":      hindi(),
-		// "1. פנים. משרד דפנה – יום." (dlg.co.il), דיזולב ל: / קאט ל (akolnoa)
+		// "1. חוץ. רחוב עם בניינים גבוהים - יום." (Israel Film Fund sample), "1. פנים. משרד דפנה – יום."
+		// (dlg.co.il), דיזולב ל: / קאט ל (akolnoa); the dot is what real scripts write (docs/LANGUAGES.md)
 		"he": {
 			Scenes:          []string{"פנים.", "חוץ.", "פנים/חוץ", "חוץ/פנים"},
 			Headings:        []string{"{n}. {io} {any}"},

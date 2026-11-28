@@ -69,8 +69,15 @@ starts a heading (`ENE. KUIREJO`), and an action line starting with the
 word itself (`Ene de la domo…`, `Innen ist es still.`, `Open de deur.`,
 `insa tomo la…`) stays action. For the words in Latin letters this is the
 tree-sitter grammar's rule (a bare foreign scene word needs a dot);
-Hebrew's two go beyond it (the grammar reads `פנים` bare), as real Hebrew
-scripts write the dot (`1. פנים. משרד`, `חוץ. יום.`). Fountain's own words (`INT`, `EXT`,
+Hebrew's two go beyond it (the grammar reads `פנים` bare), on the
+evidence (checked again 2026-11-28, "How real scripts write scene
+headings" below): the Israel Film Fund's sample page, two Hebrew scripts
+(*Boker Tov Adon Fidelman*, *Ari*) and every Hebrew format guide found
+(icinemaspot, akolnoa, the Ministry of Education's and Makor fund's
+guides as search results quote them) write `פנים.` / `חוץ.` with the
+dot; none writes `פנים - סלון - יום`. And both words open ordinary
+sentences: `פנים` is "face(s)" or "inside" (`פנים חיוורות מביטות…`),
+`חוץ מזה` is "besides that". Fountain's own words (`INT`, `EXT`,
 `EST`, `I/E`) and words with a slash or a dot inside (`EN./EKST`,
 `BIN/BUI`, `פנים/חוץ`) start a heading followed by a dot or a space, as
 before. Left as they were: Hekaya's Arabic (its spec), Russian
@@ -254,7 +261,7 @@ verbatim; the Arabic and Japanese layouts are given in reading order.
 | Chinese (Taiwan) | `1. 內景 阿強家客廳 夜` (number, 內景/外景, place, time); the cue on its own line or with a colon; contest templates `場：1 景：捷運淡水站大廳` / `時：日 人：…` | 48th 優良電影劇本 template, ghsa.org.tw/esa/datas/upload/finder/files/20251112144310612.pdf; ed.arte.gov.tw/uploadfile/NewsFile/2369L_劇本格式(範例).pdf |
 | Japanese | `○` + place, `・` sub-place, time in `（）`: `○走る阪堺電車・外観（朝）`, `○警察署・外観（夜）`; cues `里子「…」`, `Ｍ「…」` (monologue), N, （OFF）, F・I, F・O | Sakai City's published script, city.sakai.lg.jp/…/omnibus_pdf.pdf; ja.wikipedia.org/wiki/脚本; koubo.jp/article/17953 |
 | Korean | `S#` and a number, place, time in brackets: `S#14. 지훈의 집 거실 (밤)`; cues with `(E)`; cues often on the dialogue's line (`지훈: …`) | not fetched: a web search's summary of Korean drama script samples (2026-11-28); Lexington's own until checked against a script |
-| Hebrew | interior/exterior first, numbered: `1. פנים. משרד דפנה – יום.`; also `חוץ. יום. גינתו של יוסף`; cue on its own line; `דיזולב ל:`, `קאט ל` | dlg.co.il/knowledge-base/sequence/; icinemaspot.com/index.php?p=tuts&tut=53; akolnoa.blogspot.com/2012/05/blog-post_1153.html; he.wikipedia.org/wiki/תסריט |
+| Hebrew | interior/exterior first with its dot, numbered: `1. חוץ. רחוב עם בניינים גבוהים - יום.` (Israel Film Fund's sample page), `1. פנים. סדנה. יום.` (*Boker Tov Adon Fidelman*), `פנים. משרד דפנה – יום.`; also `חוץ. יום. …`; once `22. פנים/ ביתו של אורי` (akolnoa); cue on its own line; `דיזולב ל:`, `קאט ל` | filmfund.org.il/Upload/Media/Tinymce/Files/תסריט – בפורמט הקרן_1_1.pdf; tasrit.im/wp-content/uploads/2012/restoration.pdf; estherkaye.com/documents/Scenario-Ari-hebrew.pdf; dlg.co.il/knowledge-base/sequence/; icinemaspot.com/index.php?p=tuts&tut=53; akolnoa.blogspot.com/2012/05/blog-post_1153.html; he.wikipedia.org/wiki/תסריט |
 | Arabic | numbered first, place in the middle, time/setting last: `مشهد 12  خارج شقة إنجي/البسطة  ن/د` (ن/د = نهار/داخلي), `مشهد (1)  غرفة الضيوف  ليل / داخلي`; cues on their own line or `إنجي : …`; Hekaya: `داخلي - قهوة بلدي - نهار` | Egyptian series شقة 6, episode 5 (a public Google Doc); University of Diyala lecture شكل السيناريو, colarts.uodiyala.edu.iq; michaelkmalak.github.io/hekaya |
 | German | place first, `INNEN/TAG` at the end: `18. GERICHTSSAAL INNEN/TAG`, `HOTEL DAVOR AUSSEN/NACHT`; also `INNEN, BÜRO – TAG`; `(OFF)`, `SCHNITT`, `SCHNITT AUF:` | MURER shooting script, drehbuchforum.at/media/drehbuch_murer_shooting_script.pdf; de.wikibooks.org/wiki/Wie_schreibe_ich_ein_Drehbuch/_Das_Layout_eines_Drehbuches |
 | French | place first: `5 - CHU GRENOBLE – INT/JOUR`, `2- BOIS (près du chalet) – EXT/JOUR`; or `SÉQUENCE 1 – INT. JOUR` with the place on the next line; `(OFF)`, `FONDU AU NOIR` | Anatomie d'une chute, wp.filmlinc.org/wp-content/uploads/2023/12/ANATOMY-OF-A-FALL-Script-French-English.pdf; quinzaine-cineastes.fr workshop scripts |
