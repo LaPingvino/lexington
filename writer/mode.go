@@ -53,6 +53,13 @@ const (
 	FeatBoneyard    = "boneyard"
 )
 
+// FeatureNames are the features' names, as people call them.
+var FeatureNames = map[string]string{
+	FeatEmphasis: "Emphasis", FeatDual: "Dual dialogue", FeatNotes: "Notes", FeatCentred: "Centred text",
+	FeatTitlePage: "Title page", FeatTransitions: "Transitions", FeatOutline: "Sections and synopses",
+	FeatActs: "Act breaks", FeatLyrics: "Lyrics", FeatBoneyard: "Boneyard",
+}
+
 // Drop is what a format's Clean mode leaves out of a feature, or how it
 // writes it instead, that Roundtrip keeps as Fountain's markup.
 type Drop struct {

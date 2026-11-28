@@ -127,7 +127,7 @@ const (
 )
 
 var matrixFeatures = []matrixFeature{
-	{Key: featEmphasis, Name: "Emphasis", of: func(s lex.Screenplay) []string {
+	{Key: featEmphasis, Name: writer.FeatureNames[featEmphasis], of: func(s lex.Screenplay) []string {
 		return outside(s, func(l lex.Line) []string {
 			var out []string
 			for _, sp := range lex.Emphasis(lex.StripNotes(string(l.Contents))) {
@@ -138,7 +138,7 @@ var matrixFeatures = []matrixFeature{
 			return out
 		})
 	}},
-	{Key: featDual, Name: "Dual dialogue", of: func(s lex.Screenplay) []string {
+	{Key: featDual, Name: writer.FeatureNames[featDual], of: func(s lex.Screenplay) []string {
 		var out []string
 		in := false
 		for _, l := range s {
@@ -159,7 +159,7 @@ var matrixFeatures = []matrixFeature{
 		}
 		return out
 	}},
-	{Key: featNotes, Name: "Notes", of: func(s lex.Screenplay) []string {
+	{Key: featNotes, Name: writer.FeatureNames[featNotes], of: func(s lex.Screenplay) []string {
 		return outside(s, func(l lex.Line) []string {
 			var out []string
 			for _, n := range lex.Notes(string(l.Contents)) {
@@ -170,8 +170,8 @@ var matrixFeatures = []matrixFeature{
 			return out
 		})
 	}},
-	{Key: featCentred, Name: "Centred text", of: ofType(lex.TypeCenter, nil)},
-	{Key: featTitle, Name: "Title page", of: func(s lex.Screenplay) []string {
+	{Key: featCentred, Name: writer.FeatureNames[featCentred], of: ofType(lex.TypeCenter, nil)},
+	{Key: featTitle, Name: writer.FeatureNames[featTitle], of: func(s lex.Screenplay) []string {
 		var out []string
 		inTitle := false
 		for _, l := range s {
@@ -188,12 +188,12 @@ var matrixFeatures = []matrixFeature{
 		slices.Sort(out) // the fields' order is the format's
 		return out
 	}},
-	{Key: featTrans, Name: "Transitions", of: ofType(lex.TypeTrans, nil)},
-	{Key: featOutline, Name: "Sections and synopses", of: func(s lex.Screenplay) []string {
+	{Key: featTrans, Name: writer.FeatureNames[featTrans], of: ofType(lex.TypeTrans, nil)},
+	{Key: featOutline, Name: writer.FeatureNames[featOutline], of: func(s lex.Screenplay) []string {
 		return slices.Concat(ofType(lex.TypeSection, func(p string) bool { return !actBreak(p) })(s),
 			ofType(lex.TypeSynopsis, nil)(s))
 	}},
-	{Key: featActs, Name: "Act breaks", of: ofType(lex.TypeSection, actBreak)},
+	{Key: featActs, Name: writer.FeatureNames[featActs], of: ofType(lex.TypeSection, actBreak)},
 }
 
 // declared are what a round trip cannot see, or says better: a feature
@@ -437,17 +437,6 @@ func measure(t *testing.T, dir, format string, mode writer.Mode, names []string,
 	return out
 }
 
-// featureName is a feature's name, as the matrix has it ("lyrics" for
-// one it has not).
-func featureName(key string) string {
-	for _, f := range matrixFeatures {
-		if f.Key == key {
-			return f.Name
-		}
-	}
-	return strings.ToUpper(key[:1]) + key[1:]
-}
-
 // matrixMarks are the cells as the tables show them.
 var matrixMarks = map[Status]string{Survives: "✓", Degrades: "~", Lost: "✗"}
 
@@ -511,7 +500,7 @@ func readmeTable(m Matrix) string {
 		}
 		var parts []string
 		for _, d := range f.Clean {
-			parts = append(parts, featureName(d.Feature)+": "+d.Note)
+			parts = append(parts, writer.FeatureNames[d.Feature]+": "+d.Note)
 		}
 		b.WriteString("- **" + f.Name + "**: " + strings.Join(parts, "; ") + ".\n")
 	}
