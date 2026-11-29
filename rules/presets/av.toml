@@ -1,0 +1,50 @@
+Name = "AV script (two-column)"
+Description = """
+The audio-visual script of commercials, documentaries and corporate \
+video: what is seen in the VIDEO column on the left, what is heard in \
+the AUDIO column on the right, each shot on the same row as the voice \
+over, sound and music that go with it. A shot is an action (WIDE: ...), \
+its sound the speeches after it (VO, SFX, MUSIC as names); a scene \
+heading is a segment across the page. Side by side in the PDF; the \
+other formats print a shot and its sound one after the other."""
+
+[Elements.sidebyside]
+
+[Elements.scene]
+Left = 1.0
+Right = 0.75
+Style = "b"
+
+[Elements.action]
+Left = 1.0
+Right = 4.75
+
+[Elements.speaker]
+Left = 4.25
+Right = 0.75
+Style = "b"
+Postfix = ":"
+
+[Elements.dialog]
+Left = 4.25
+Right = 0.75
+
+[Elements.paren]
+Left = 4.25
+Right = 0.75
+Style = "i"
+
+[Elements.lyrics]
+Left = 4.25
+Right = 0.75
+Style = "i"
+
+[Elements.trans]
+Left = 1.0
+Right = 4.75
+
+[Elements.section]
+Left = 1.0
+Right = 0.75
+Style = "b"
+Align = "C"

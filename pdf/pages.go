@@ -405,6 +405,7 @@ func (t *Tree) drawPages() {
 		}
 		for p := max(s.bodyFirst, 1); p <= pdf.PageCount(); p++ {
 			pdf.SetPage(p)
+			t.sideBySideHeaders(cell)
 			if t.drawPageTexts(p, labels[p], labels[pdf.PageCount()], pageWidth, pageHeight) || p == s.bodyFirst {
 				continue // (its header in place of its number; none on the first)
 			}

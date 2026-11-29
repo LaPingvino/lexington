@@ -72,3 +72,31 @@ func TestConfigurationHasThePresets(t *testing.T) {
 		t.Error("the file's own set is gone")
 	}
 }
+
+// The av preset prints a shot beside its sound (SideBySide): the shot's
+// column left of the speech's, the scene heading across both; the
+// switch counts no margin (IsSwitch) and is the av preset's alone.
+func TestAVPreset(t *testing.T) {
+	p, ok := GetPreset("av")
+	if !ok {
+		t.Fatal("no av preset")
+	}
+	if !p.Elements.SideBySide() || !IsSwitch(KeySideBySide.String()) || !KeySideBySide.IsValid() {
+		t.Error("av does not print side by side")
+	}
+	action, dialog, scene := p.Elements.Get("action"), p.Elements.Get("dialog"), p.Elements.Get("scene")
+	if 8.5-action.Right > dialog.Left || scene.Left != action.Left || scene.Right != dialog.Right {
+		t.Errorf("columns: action %+v, dialog %+v, scene %+v", action, dialog, scene)
+	}
+	if sp := p.Elements.Get("speaker"); sp.Postfix != ":" || sp.Left != dialog.Left {
+		t.Errorf("speaker %+v", sp)
+	}
+	for _, q := range Presets() {
+		if q.Key != "av" && q.Elements.SideBySide() {
+			t.Errorf("%s prints side by side", q.Key)
+		}
+	}
+	if (Set{"sidebyside": {Hide: true}}).SideBySide() {
+		t.Error("a hidden sidebyside is on")
+	}
+}

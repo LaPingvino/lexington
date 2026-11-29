@@ -52,10 +52,9 @@
 //   - a stage play (TheatreDocument, stageplay): its act a section;
 //   - an audio play (RadioDocument, radio): its sound, music and voice
 //     cues action, as typed;
-//   - an AV script (AVDocument): its shots, the picture column, action as
-//     typed, its speeches the sound column. Lexington has no AV preset:
-//     the closest is bd, the picture on the left half of the page and the
-//     words on the right;
+//   - an AV script (AVDocument, av): its shots, the picture column,
+//     action as typed, its speeches the sound column, which the av
+//     preset prints side by side;
 //   - a comic (ComicDocument, comic): a page a heading "PAGE 1" (the
 //     page's own text after it) with a page break before it, a panel
 //     action "Panel 1. …", a caption a speech of CAPTION, a balloon the
@@ -243,8 +242,8 @@ type Script struct {
 	// chapters, notes), or another of Celtx's.
 	Kind string
 	// Format is the preset of Lexington's that lays its kind out (-e,
-	// rules.GetPreset): stageplay, radio, comic, bd (an AV script's two
-	// columns); "" for the screenplay and a text document.
+	// rules.GetPreset): stageplay, radio, comic, av; "" for the
+	// screenplay and a text document.
 	Format string
 	res    string // its URI in project.rdf
 }
@@ -260,7 +259,7 @@ const (
 )
 
 // formats are the presets that lay the kinds out (Script.Format).
-var formats = map[string]string{KindTheatre: "stageplay", KindRadio: "radio", KindComic: "comic", KindAV: "bd"}
+var formats = map[string]string{KindTheatre: "stageplay", KindRadio: "radio", KindComic: "comic", KindAV: "av"}
 
 // KindName is the kind's name in words: "stage play", "audio play".
 func (s Script) KindName() string {

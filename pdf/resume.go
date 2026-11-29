@@ -187,7 +187,9 @@ func (t *Tree) pageStarted() {
 
 // resumable reports whether the tree draws pages one can start from.
 func (t *Tree) resumable() bool {
-	return t.revs == nil && t.lock == nil && t.measure == nil && t.pictures == nil && !t.hl().on
+	// (rows side by side are marked in the rows printed, which are then
+	// not t.F's one for one)
+	return t.revs == nil && t.lock == nil && t.measure == nil && t.pictures == nil && !t.hl().on && !t.Rules.SideBySide()
 }
 
 // startHere is the start of page (the PDF's), begun now.

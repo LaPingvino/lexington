@@ -57,7 +57,7 @@ ANNA ^
 // colours, revisions, styles, A4.
 func drawnCases(t *testing.T) []drawnCase {
 	var cs []drawnCase
-	presets := map[string]string{"bd": "bd", "comic": "comic", "musical": "musical", "radio": "radio",
+	presets := map[string]string{"av": "av", "bd": "bd", "comic": "comic", "musical": "musical", "radio": "radio",
 		"stageplay": "stageplay", "transcript": "transcript"}
 	files, _ := filepath.Glob("../examples/*.fountain")
 	inputs, _ := filepath.Glob("../testdata/input/*.fountain")

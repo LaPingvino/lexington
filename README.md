@@ -264,8 +264,9 @@ Direction = "rtl"   # a language of one's own
 
 Besides the screenplay (`default`), Lexington has presets for other
 kinds of scripts: US and UK stage plays, musicals, radio drama
-(hoorspel), comics, bande dessinée, transcripts, and the "Character:
-text" layout `inverse`. They work without a configuration file:
+(hoorspel), comics, bande dessinée, AV scripts (`av`: the two columns of
+commercials and documentaries, each shot beside its sound), transcripts,
+and the "Character: text" layout `inverse`. They work without a configuration file:
 
 ```bash
 lexington -presets
@@ -583,10 +584,11 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
   - an **audio play** (`RadioDocument`, `-e radio`): its sound, music and voice cues are action, as
     typed (`SOUND: …`, `MUSIC: …`), as the radio preset prints its effects. Read only: a cue read back
     from Fountain does not tell sound from music. Its cast list is not read.
-  - an **AV script** (`AVDocument`): its shots (the picture column) are action as typed, its speeches
-    the sound column. Lexington has no AV preset; the closest is `-e bd`, whose action takes the page's
-    left half and speech the right, as a two-column script has them (a row of picture beside its sound
-    is printed one after the other, not side by side). Read only.
+  - an **AV script** (`AVDocument`, `-e av`): its shots (the picture column) are action as typed, its
+    speeches the sound column, which the av preset prints side by side: each shot in the VIDEO column
+    beside the speeches after it in the AUDIO column, on the same row. Side by side in the PDF only; the
+    other formats (HTML, docx, odt, ...) print a shot and its sound one after the other, in their own
+    columns' margins. Read only.
   - a **comic** (`ComicDocument`, `-e comic`): page by page and panel by panel, as Lexington's comic
     preset writes one: a page is a heading `PAGE 2` with the page's own text after it and a page break
     before it, a panel action numbered in its page (`Panel 1. …`), a caption a speech of `CAPTION`, a

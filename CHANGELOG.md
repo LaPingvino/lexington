@@ -8,12 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **An AV script preset, `-e av`.** The two-column audio-visual script of commercials, documentaries and
+  corporate video: each shot (an action) in the VIDEO column on the left and its sound (the speeches after
+  it: VO, SFX, MUSIC, a character) in the AUDIO column on the right, on the same row, the row kept on one
+  page; segment headings (scene headings) across the page, VIDEO and AUDIO over the columns of each page.
+  Side by side in the PDF (a new switch, `[Elements.sidebyside]`, that a set of one's own can turn on
+  too); the other formats print a shot and its sound one after the other. A row taller than a page prints
+  one after the other as well. Sample: `examples/av.fountain`.
 - **Celtx's other kinds of documents, read as themselves.** A Celtx project's stage play, audio play, AV
   script and comic were read as a screenplay, and a novel (text documents only) did not read at all. Each
   is now read in Lexington's own terms and laid out as its preset when no `-e` is given: a stage play as
   `stageplay` (acts as sections), an audio play as `radio` (sound, music and voice cues as action), a comic
   as `comic` (`PAGE n` headings with a page break before each, `Panel n.` action, captions as a CAPTION
-  speech), an AV script as `bd`, the closest two-column layout (shots as typed). A text document reads as
+  speech), an AV script as `av` (shots as typed, beside their sound). A text document reads as
   prose: chapters as sections with their index cards as synopses, paragraphs as action. `-scripts` lists
   the text documents after the scripts, with each document's kind and preset; `-script` picks any. For
   programs: `celtx.Script.Kind`, `.Format` and `.KindName`, `Project.Texts` and `Documents`, and

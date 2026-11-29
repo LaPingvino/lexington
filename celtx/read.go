@@ -436,7 +436,7 @@ func inSpeech(paras []lex.Paragraph) bool {
 }
 
 // colonCue are the kinds whose presets print a name with a colon after
-// it (radio, comic, bd): a colon typed after one ("VOICE:") is left
+// it (radio, comic, av): a colon typed after one ("VOICE:") is left
 // out, as the preset puts it there.
 var colonCue = map[string]bool{KindRadio: true, KindComic: true, KindAV: true}
 

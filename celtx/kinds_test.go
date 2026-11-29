@@ -168,7 +168,7 @@ func TestKindsListed(t *testing.T) {
 	for _, s := range p.Documents() {
 		got = append(got, s.Title+" "+s.Kind+" "+s.Format)
 	}
-	want := []string{"Audio Play Radio radio", "AV AV bd", "Comic Book Comic comic", "The Tin Text "}
+	want := []string{"Audio Play Radio radio", "AV AV av", "Comic Book Comic comic", "The Tin Text "}
 	formattest.Same(t, "documents", want, got)
 	for pick, title := range map[string]string{"": "Audio Play", "4": novel, "the tin": novel, novelFile: novel} {
 		if s, perr := p.Script(pick); perr != nil || s.Title != title {

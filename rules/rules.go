@@ -53,6 +53,13 @@ const (
 	KeyCenter      ConfigKey = "center"
 	KeyLyrics      ConfigKey = "lyrics"
 	KeySection     ConfigKey = "section"
+	// KeySideBySide, when a set has it (visible), prints a shot and the
+	// sound after it side by side, as an AV script's two columns: an
+	// action and the speeches that follow it (until the next action,
+	// heading or other element) on the same row, each at its own
+	// margins (the action's left of the speeches'), the row kept on one
+	// page. In the PDF; the other formats print them one after the other.
+	KeySideBySide ConfigKey = "sidebyside"
 )
 
 // String returns the string representation of the key
@@ -65,7 +72,7 @@ func (k ConfigKey) IsValid() bool {
 	switch k {
 	case KeyAction, KeySpeaker, KeyDialog, KeyScene, KeyParen, KeyTrans,
 		KeyPrintNotes, KeyNoteColors, KeyAllCaps, KeyEmpty, KeyDualSpeaker, KeyDualDialog,
-		KeyDualParen, KeyTitle, KeyMeta, KeyCenter, KeyLyrics, KeySection, KeyPagination:
+		KeyDualParen, KeyTitle, KeyMeta, KeyCenter, KeyLyrics, KeySection, KeyPagination, KeySideBySide:
 		return true
 	default:
 		return false
@@ -118,10 +125,19 @@ func (s Set) ShowsColors() bool {
 	return ok && !f.Hide
 }
 
+// SideBySide reports whether the set prints a shot and its sound side by
+// side: whether it has a visible sidebyside rule.
+func (s Set) SideBySide() bool {
+	f, ok := s[KeySideBySide.String()]
+	return ok && !f.Hide
+}
+
 // IsSwitch reports whether a key of a set switches something on rather
-// than formats an element (notecolors, pagination): it has no margins to
-// count.
-func IsSwitch(key string) bool { return key == KeyNoteColors.String() || key == KeyPagination.String() }
+// than formats an element (notecolors, pagination, sidebyside): it has no
+// margins to count.
+func IsSwitch(key string) bool {
+	return key == KeyNoteColors.String() || key == KeyPagination.String() || key == KeySideBySide.String()
+}
 
 // WithColors is a copy of the set that prints colors (ShowsColors), in
 // the scheme it has (ColorScheme).

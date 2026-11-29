@@ -106,23 +106,26 @@ type Tree struct {
 	DualDialogue bool       // Track if we're in dual dialogue mode
 	DualColumn   int        // Track which column we're in (0 = left, 1 = right)
 	DualBuffer   []lex.Line // Buffer for dual dialogue elements
-	Fonts        *fonts     // the rules' fonts (nil: Courier only)
-	Scale        float64    // of horizontal positions: the page's width to Letter's (0: 1)
-	VScale       float64    // of vertical ones
-	bar          *colorBar  // the color bar being drawn (line style)
-	printing     *printing  // where the text being printed lands
-	pagination   rules.Pagination
-	foot         float64 // the page's bottom margin, while a row's break raises it (0: none)
-	heights      map[[2]string]int
-	measure      *measuring // where the scenes are printed, when measured (Measure)
-	revs         *lex.Revisions
-	revising     *revising // the revised rows as printed (revs set)
-	lock         *lex.PageLock
-	found        []bool // the lock's pages found in the text
-	continueds   bool
-	paper        string
-	pages        *pageState
-	rtl          bool // the language's direction, for lines with none of their own
+	// side: the dual dialogue is a row of a shot and its sound side by
+	// side (sidebyside.go), each line at its own margins
+	side       bool
+	Fonts      *fonts    // the rules' fonts (nil: Courier only)
+	Scale      float64   // of horizontal positions: the page's width to Letter's (0: 1)
+	VScale     float64   // of vertical ones
+	bar        *colorBar // the color bar being drawn (line style)
+	printing   *printing // where the text being printed lands
+	pagination rules.Pagination
+	foot       float64 // the page's bottom margin, while a row's break raises it (0: none)
+	heights    map[[2]string]int
+	measure    *measuring // where the scenes are printed, when measured (Measure)
+	revs       *lex.Revisions
+	revising   *revising // the revised rows as printed (revs set)
+	lock       *lex.PageLock
+	found      []bool // the lock's pages found in the text
+	continueds bool
+	paper      string
+	pages      *pageState
+	rtl        bool // the language's direction, for lines with none of their own
 	// the pages' starts (resume.go): where Render is, each page's start
 	// by PDF page, the script's lines on each page
 	loop      loopState
@@ -308,8 +311,8 @@ func (t *Tree) Render() {
 		sch = t.Rules.ColorScheme()
 		style = sch.Style
 	}
-	rows := t.F
-	info, colorOf := rowInfos(rows), map[int]string{} // the color block of each row, its color
+	rows, info := t.renderRows()
+	colorOf := map[int]string{} // the color block of each row, its color
 	t.colorOf = colorOf
 	for _, row := range rows {
 		if row.Block != 0 && colorOf[row.Block] == "" {
@@ -674,6 +677,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		return true
 	case "dualspeaker_open":
 		t.DualDialogue = true
+		t.side = row.Contents == sideRow
 		t.DualColumn = 0
 		t.DualBuffer = []lex.Line{}
 		return true
@@ -682,7 +686,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		return true
 	case "dualspeaker_close":
 		t.flushDualDialogue()
-		t.DualDialogue = false
+		t.DualDialogue, t.side = false, false
 		t.DualColumn = 0
 		t.DualBuffer = []lex.Line{}
 		return true
@@ -754,6 +758,20 @@ func (t *Tree) flushDualDialogue() {
 
 	// Store original position and margins
 	startY := t.PDF.GetY()
+	if t.side { // a shot and its sound: each line at its own margins
+		bottom := startY
+		for _, elements := range [][]lex.Line{leftElements, rightElements} {
+			y := startY
+			for _, line := range elements {
+				f, text, width := t.sideCell(line)
+				t.PDF.SetXY(f.Left, y)
+				y += t.renderDualDialogueLine(f, text, width)
+			}
+			bottom = max(bottom, y)
+		}
+		t.PDF.SetY(bottom)
+		return
+	}
 
 	// Store original margins for restoration
 	sc := t.sc()

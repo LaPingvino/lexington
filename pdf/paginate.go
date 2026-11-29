@@ -237,6 +237,7 @@ func (t *Tree) breaks(chars []string, width float64, core bool) []int {
 func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 	sc := t.sc()
 	col, height := 0, [2]int{}
+	side := rows[i].Contents == sideRow
 	j := i + 1
 	for ; j < len(rows) && rows[j].Type != lex.TypeDualClose; j++ {
 		r := rows[j]
@@ -246,6 +247,11 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 			continue
 		case lex.TypeNewPage, lex.TypeDualOpen:
 			return max(height[0], height[1]), j - 1
+		}
+		if side { // a shot and its sound (sidebyside.go)
+			f, text, w := t.sideCell(r)
+			height[col] += t.lines(f, text, w)
+			continue
 		}
 		key := r.Type
 		switch key {

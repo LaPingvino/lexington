@@ -105,7 +105,7 @@ func FormatFields() []Field {
 		{Key: "Style", Kind: "text", Doc: "b bold, i italic, u underlined, joined (\"bu\"). For notecolors, how colors show " +
 			"(line, marker, background, text, with +block, +tint, +patterns); for pagination, what is on (all, none, or keep+widows+more)."},
 		{Key: "Size", Kind: "number", Doc: "The font size in points (12 if none)."},
-		{Key: "Hide", Kind: "bool", Doc: "Not printed. For notecolors and pagination: off."},
+		{Key: "Hide", Kind: "bool", Doc: "Not printed. For notecolors, pagination and sidebyside: off."},
 		{Key: "Align", Kind: "choice", Choices: []string{"L", "C", "R"}, Doc: "Left (the default), centred or right."},
 		{Key: "Prefix", Kind: "text", Doc: "Printed before the line's text."},
 		{Key: "Postfix", Kind: "text", Doc: "Printed after the line's text (\":\" after a comic's speaker)."},
@@ -113,7 +113,8 @@ func FormatFields() []Field {
 }
 
 // ElementKeys are the elements of a set, in the order a script has
-// them; notecolors and pagination are switches (IsSwitch), not lines.
+// them; notecolors, pagination and sidebyside are switches (IsSwitch),
+// not lines.
 func ElementKeys() []Field {
 	return []Field{
 		{Key: KeyTitle.String(), Kind: "tables", Doc: "The title page's title."},
@@ -136,6 +137,8 @@ func ElementKeys() []Field {
 		{Key: KeyNoteColors.String(), Kind: "tables", Doc: "A switch: scene headings and sections in the color their notes give ([[red]]); its Style is how."},
 		{Key: KeyPagination.String(), Kind: "tables", Doc: "A switch: how page breaks keep things together; its Style says what is on " +
 			"(keep: headings and cues go over with what follows; widows: two lines of a paragraph on each page; more: (MORE) and CONT'D)."},
+		{Key: KeySideBySide.String(), Kind: "tables", Doc: "A switch: a shot (action) and the speeches after it printed side by side, " +
+			"each at its own margins, as an AV script's video and audio columns (in the PDF)."},
 	}
 }
 
