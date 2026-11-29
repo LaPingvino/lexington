@@ -498,8 +498,9 @@ lexington -i script.pdf -o script.fountain           # any screenplay PDF, read 
 lexington -i film.fadein -o film.fdx                  # Fade In to Final Draft
 lexington -i film.trelby -o film.kitsp                # Trelby to KIT Scenarist
 lexington script.pdf script.celtx                     # a screenplay PDF, to keep writing in Celtx 2.9
-lexington -scripts film.celtx                         # a Celtx project's scripts
+lexington -scripts film.celtx                         # a Celtx project's scripts and text documents
 lexington film.celtx -script 2 stage.fountain         # its second script (by number or title)
+lexington comic.celtx comic.pdf                       # a Celtx comic, printed as -e comic
 lexington -i film.fountain -o film.fadein -form folder    # an unzipped .fadein
 lexington -i film.fountain -o film.osf -osfversion 1.2    # an older Fade In's OSF
 lexington -i download -o film.fountain                # no extension: told by its content
@@ -525,7 +526,7 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
 | Fade In (`.fadein`, zipped or a folder; `.osf`) | OSF 1.2, 2.x, 3.0, 4.0, 5.0 | OSF 5.0, Fade In 5's (`-osfversion 4.0`, `2.0`, `1.2`) | all printed elements and emphasis, dual dialogue, scene numbers, page breaks, notes, a scene's synopsis; the title page |
 | Trelby (`.trelby`) | formats 1–3 | format 3 | the text of each element and its type, emphasis and dual dialogue as Fountain's markers in the text, centred lines indented as Trelby's own import indents them, notes, the title page; no scene numbers or page breaks |
 | KIT Scenarist (`.kitsp`) | its projects (0.7) | a new project, as KIT 0.7.2 makes one | all elements and emphasis, dual dialogue, scene numbers and colours, folders as sections, notes as review comments, the title page's fields; no page breaks |
-| Celtx (`.celtx`, desktop 2.x) | its projects: the first script, or `-script` | a project of one screenplay (*unverified* in Celtx) | all elements and emphasis, notes, a scene's index card as its synopsis, the title page Celtx has, and for programs the breakdown tags (Cast, Props, Sound written); dual dialogue, centred lines, lyrics and the outline as Fountain's markers; no scene numbers or page breaks |
+| Celtx (`.celtx`, desktop 2.x) | its projects: the first script, or `-script`; screenplays, stage plays, audio plays, AV scripts, comics and text documents | a project of one screenplay or stage play (*unverified* in Celtx) | all elements and emphasis, notes, a scene's index card as its synopsis, the title page Celtx has, and for programs the breakdown tags (Cast, Props, Sound written); dual dialogue, centred lines, lyrics and the outline as Fountain's markers; no scene numbers or page breaks |
 
 - **Fade In:** a `.fadein` is a zip holding the script as `document.xml`, in Fade In's Open Screenplay
   Format; like a `.highland` it can be a folder, and is written back in the form it has, what else is in it
@@ -573,6 +574,37 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
   lyrics, sections and synopses as notes (`# Act One`, `= …`). The writer follows what Celtx itself writes
   (the files stored, the catalogue's tree, a Master Catalog, the scenes by their headings' ids); no Celtx
   has opened one yet.
+- **Celtx's other kinds:** each document is read as its kind, in Lexington's own terms, and laid out as
+  the preset of that kind when no `-e` is given (`-scripts` shows which):
+  - a **stage play** (`TheatreDocument`, `-e stageplay`): its act breaks are sections (`# ACT I`), its
+    scenes headings. Written back as a stage play when the script is laid out as `stageplay` or
+    `stageplay-uk` (`CeltxWriter.Kind`, `celtx.KindFor`); the cast list on its title page is not read.
+  - an **audio play** (`RadioDocument`, `-e radio`): its sound, music and voice cues are action, as
+    typed (`SOUND: …`, `MUSIC: …`), as the radio preset prints its effects. Read only: a cue read back
+    from Fountain does not tell sound from music.
+  - an **AV script** (`AVDocument`): its shots (the picture column) are action as typed, its speeches
+    the sound column. Lexington has no AV preset; the closest is `-e bd`, whose action takes the page's
+    left half and speech the right, as a two-column script has them (a row of picture beside its sound
+    is printed one after the other, not side by side). Read only.
+  - a **comic** (`ComicDocument`, `-e comic`): page by page and panel by panel, as Lexington's comic
+    preset writes one: a page is a heading `PAGE 2` with the page's own text after it and a page break
+    before it, a panel action numbered in its page (`Panel 1. …`), a caption a speech of `CAPTION`, a
+    balloon the speech it is. Celtx numbers pages and panels as it shows them, so these numbers and
+    words are Lexington's. Read only: a page or a caption read back would be a heading and a speech.
+  - a **text document** (`TextDocument`: a novel's chapters, a synopsis, notes) is prose: its chapters
+    (`<h1>`, a lower heading deeper) are sections, with their index cards as synopses, its paragraphs
+    action, its notes and breakdown tags kept. `-script` picks it (numbered after the scripts; a project
+    of text documents alone reads its first). For programs, `Project.Markdown` gives it as Markdown, to
+    carry as a story's text: headings, paragraphs, lists, quotes, bold and italics; notes, pictures and
+    underlining are left out. Not written.
+  - templates hold no document to read (their catalogue names Celtx's own labels), and say so; the
+    storyboard, schedule, catalogue and bookmarks are not read.
+- **Carrying a text document into Accolade** (not done there yet): Accolade's adaptation reads its source
+  as Markdown, beside the script (`story.md`) or in the script's `/* Source */` block. To take a Celtx
+  novel as an adaptation's source it would read the project (`celtx.ReadProject`), offer its `Texts` (the
+  scripts still import as they do), and keep `Project.Markdown` of the one chosen as that source; its
+  import of a script would pass the document's `Format` as the script's format, and its Save As of a stage
+  play would pass `CeltxWriter.Kind`.
 - **For programs:** `cli.ReadScreenplay` reads a file in any of these formats as the command line does;
   `cli.Inputs` and `cli.Formats` list what is read and written; the `osf`, `trelby`, `kitsp` and `celtx`
   packages do each format alone.

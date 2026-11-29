@@ -432,8 +432,10 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"The form of a bundle written: zip or folder (default: the bundle's own when rewritten, else zip, a .textbundle a folder).")
 	fs.StringVar(&st.o.From, "from", "", "Input file type: "+inputKeys()+" (default: as the input's name, else its content, says).")
 	fs.StringVar(&st.o.Script, "script", "",
-		"The script to read of a Celtx project with several (a screenplay and its stage play): its number from 1 or its title (default: the first; -scripts lists them).")
-	fs.BoolVar(&st.scripts, "scripts", false, "List the scripts of the Celtx project IN, for -script.")
+		"The document to read of a Celtx project with several (a screenplay and its stage play, a novel's text): "+
+			"its number from 1 or its title (default: the first script; -scripts lists them).")
+	fs.BoolVar(&st.scripts, "scripts", false,
+		"List the documents of the Celtx project IN (scripts, then text documents), for -script.")
 	fs.StringVar(&st.o.OSFVersion, "osfversion", "",
 		"The Open Screenplay Format version osf and fadein are written in: 5.0 (the default, Fade In 5's), 4.0, 2.0 or 1.2.")
 	fs.Func("mode", "How Trelby, Celtx, Fade In and OSF get what they have no place for: "+
@@ -602,6 +604,7 @@ func convert(ctx context.Context, o Options) error {
 	if err := openFadeIn(&o); err != nil {
 		return err
 	}
+	celtxFormat(&o)
 	setDefaults(&o)
 	if _, ok := conf.Elements[o.Elements]; !ok && o.carried != nil && o.carried.chosen {
 		// one of Accolade's formats (TV series: the screenplay with
@@ -1297,7 +1300,7 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 	case "kitsp":
 		return &kitsp.KITWriter{}, nil
 	case "celtx":
-		return &celtx.CeltxWriter{Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode}, nil
+		return &celtx.CeltxWriter{Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode, Kind: celtx.KindFor(o.Elements)}, nil
 	case "docx":
 		return &office.DOCXWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures}, nil
 	case "odt":

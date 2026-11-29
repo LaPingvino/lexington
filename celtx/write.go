@@ -29,7 +29,27 @@ type CeltxWriter struct {
 	Now time.Time
 	// Mode is how what Celtx has no place for is written (CleanDrops).
 	Mode writer.Mode
+	// Kind is the document written: KindScript (or "") a screenplay,
+	// KindTheatre a stage play, its acts (first-level sections) Celtx's
+	// act breaks. Celtx's other kinds are read only: their cues (an audio
+	// play's sound and music, a comic's captions) are read as what
+	// Lexington has, which does not tell which they were.
+	Kind string
 }
+
+// KindFor is the kind of document a script laid out as the preset of
+// Lexington's (-e) is written as in Celtx: a stage play for a stage
+// play's presets, else a screenplay.
+func KindFor(preset string) string {
+	switch preset {
+	case "stageplay", "stageplay-uk":
+		return KindTheatre
+	}
+	return KindScript
+}
+
+// theatre tells whether the writer writes a stage play.
+func (w *CeltxWriter) theatre() bool { return w.Kind == KindTheatre }
 
 // CleanDrops are what writer.Clean leaves out, or writes otherwise,
 // that writer.Roundtrip keeps as Fountain's markers.
@@ -164,7 +184,12 @@ func (pw *projectWriter) script(s lex.Screenplay) []byte {
 	b.WriteString("  <title>" + html.EscapeString(pw.title) + "</title>\n")
 	b.WriteString(`  <link rel="stylesheet" type="text/css" href="chrome://celtx/content/editor.css">` + "\n")
 	b.WriteString(`  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">` + "\n")
-	b.WriteString(`  <link href="chrome://celtx/content/style/film/USLetter/Normal.css" type="text/css" rel="stylesheet">` + "\n")
+	style := "film"
+	if pw.w.theatre() {
+		style = "theatre"
+	}
+	b.WriteString(`  <link href="chrome://celtx/content/style/` + style +
+		`/USLetter/Normal.css" type="text/css" rel="stylesheet">` + "\n")
 	for _, m := range titleMetas {
 		if v, ok := metas[m.meta]; ok {
 			b.WriteString(`  <meta content="` + attrEscape(v) + `" name="` + m.meta + `">` + "\n")
@@ -244,7 +269,9 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 	case lex.TypeBoneyard:
 		return
 	case lex.TypeSection:
-		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" {
+		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" && p.Level <= 1 && pw.w.theatre() {
+			b.WriteString(`<p class="act">` + html.EscapeString(t) + "</p>\n")
+		} else if t != "" {
 			if !clean {
 				t = strings.Repeat("#", max(p.Level, 1)) + " " + t
 			}
@@ -531,8 +558,14 @@ func (pw *projectWriter) manifest() []byte {
 
 	// the script and its scenes
 	scenes := anon()
-	fmt.Fprintf(&b, "  <cx:Document RDF:about=\"%s\"\n                   dc:title=\"Screenplay\"\n                   cx:localFile=\"%s\">\n    <cx:doctype RDF:resource=\"%sScriptDocument\"/>\n    <cx:scenes RDF:resource=\"%s\"/>\n  </cx:Document>\n",
-		script, scriptFile, nsCX, scenes)
+	docTitle, docType := "Screenplay", "ScriptDocument"
+	if pw.w.theatre() {
+		docTitle, docType = "Stageplay", "TheatreDocument"
+	}
+	fmt.Fprintf(&b, "  <cx:Document RDF:about=\"%s\"\n                   dc:title=\"%s\"\n"+
+		"                   cx:localFile=\"%s\">\n"+
+		"    <cx:doctype RDF:resource=\"%s%s\"/>\n    <cx:scenes RDF:resource=\"%s\"/>\n  </cx:Document>\n",
+		script, docTitle, scriptFile, nsCX, docType, scenes)
 	b.WriteString(`  <RDF:Seq RDF:about="` + scenes + `">` + "\n")
 	for _, s := range pw.scenes {
 		b.WriteString(`    <RDF:li RDF:resource="` + s.res + `"/>` + "\n")

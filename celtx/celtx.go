@@ -40,11 +40,37 @@
 // place in Celtx and are left out.
 //
 // A project holds several documents, a script among them or more than
-// one (a screenplay and its stage adaptation): the reader reads the first
-// script in the project's tree, or the one asked for (Project.Script).
-// The writer writes a project of one screenplay, its catalogue and its
-// scenes. Whether desktop Celtx opens what it writes is *unverified*: it
-// follows what Celtx itself writes, but no Celtx has opened it yet.
+// one (a screenplay and its stage adaptation), and text documents (a
+// novel's chapters, notes): the reader reads the first script in the
+// project's tree, or the one asked for (Project.Script), the text
+// documents numbered after the scripts.
+//
+// Each kind of document is read as Lexington has that kind, and named by
+// the preset that lays it out (Script.Format; kinds.go):
+//
+//   - a screenplay (ScriptDocument) as above;
+//   - a stage play (TheatreDocument, stageplay): its act a section;
+//   - an audio play (RadioDocument, radio): its sound, music and voice
+//     cues action, as typed;
+//   - an AV script (AVDocument): its shots, the picture column, action as
+//     typed, its speeches the sound column. Lexington has no AV preset:
+//     the closest is bd, the picture on the left half of the page and the
+//     words on the right;
+//   - a comic (ComicDocument, comic): a page a heading "PAGE 1" (the
+//     page's own text after it) with a page break before it, a panel
+//     action "Panel 1. …", a caption a speech of CAPTION, a balloon the
+//     speech it is; the numbers and words are Lexington's, as Celtx shows
+//     its own;
+//   - a text document (TextDocument): prose, its headings sections (a
+//     chapter's index card its synopsis), its paragraphs action; as
+//     Markdown, Project.Markdown.
+//
+// The writer writes a project of one screenplay, or of one stage play
+// (CeltxWriter.Kind: its first-level sections act breaks), its catalogue
+// and its scenes; the other kinds are read only, as what they read as
+// does not tell their cues apart. Whether desktop Celtx opens what it
+// writes is *unverified*: it follows what Celtx itself writes, but no
+// Celtx has opened it yet.
 package celtx
 
 import (
@@ -123,9 +149,13 @@ func (g graph) get(about string) *node {
 
 // parseRDF reads RDF/XML as Celtx writes it: the subjects at the top,
 // their literals as attributes or elements, their resources as elements
-// with RDF:resource, a sequence's items as RDF:li.
+// with RDF:resource, a sequence's items as RDF:li. A template's
+// catalogue names its titles by the entities of Celtx's own DTD
+// (&project.comic.label;), which are not in the file: they are read as
+// written.
 func parseRDF(data []byte) (graph, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
+	d.Strict = false
 	g := graph{}
 	depth := 0
 	var subject *node
@@ -200,24 +230,81 @@ func attr(t xml.StartElement, ns, name string) string {
 	return ""
 }
 
-// Script is one of a project's scripts.
+// Script is one of a project's documents: a script, or a text document
+// (Kind Text).
 type Script struct {
 	// Title is its name in the project ("Screenplay").
 	Title string
 	// File is its HTML's name in the zip.
 	File string
 	// Kind is its document's type in Celtx, without "Document": Script
-	// (a screenplay), Theatre (a stage play), and Celtx's others.
+	// (a screenplay), Theatre (a stage play), Radio (an audio play), AV
+	// (an audio-visual script), Comic, Text (a text document: a novel's
+	// chapters, notes), or another of Celtx's.
 	Kind string
-	res  string // its URI in project.rdf
+	// Format is the preset of Lexington's that lays its kind out (-e,
+	// rules.GetPreset): stageplay, radio, comic, bd (an AV script's two
+	// columns); "" for the screenplay and a text document.
+	Format string
+	res    string // its URI in project.rdf
 }
 
-// Project is a Celtx project as read: its title and scripts.
+// Kinds Celtx's documents are of, as Script.Kind has them.
+const (
+	KindScript  = "Script"
+	KindTheatre = "Theatre"
+	KindRadio   = "Radio"
+	KindAV      = "AV"
+	KindComic   = "Comic"
+	KindText    = "Text"
+)
+
+// formats are the presets that lay the kinds out (Script.Format).
+var formats = map[string]string{KindTheatre: "stageplay", KindRadio: "radio", KindComic: "comic", KindAV: "bd"}
+
+// KindName is the kind's name in words: "stage play", "audio play".
+func (s Script) KindName() string {
+	switch s.Kind {
+	case KindScript:
+		return "screenplay"
+	case KindTheatre:
+		return "stage play"
+	case KindRadio:
+		return "audio play"
+	case KindAV:
+		return "AV script"
+	case KindComic:
+		return "comic"
+	case KindText:
+		return "text document"
+	}
+	return s.Kind + " document"
+}
+
+// KindFormat is the preset that lays a kind out ("" the screenplay's).
+func KindFormat(kind string) string { return formats[kind] }
+
+// IsText tells whether the document is a text document (prose), read
+// as Markdown (Project.Markdown) or as a screenplay of sections and
+// action.
+func (s Script) IsText() bool { return s.Kind == KindText }
+
+// Project is a Celtx project as read: its title, its scripts and its
+// text documents.
 type Project struct {
 	Title   string
 	Scripts []Script
-	files   map[string]*zip.File
-	g       graph
+	// Texts are its text documents, in the order of the project's tree:
+	// numbered after the scripts (Project.Script).
+	Texts []Script
+	files map[string]*zip.File
+	g     graph
+}
+
+// Documents are the project's scripts, then its text documents, as
+// Project.Script numbers them.
+func (p *Project) Documents() []Script {
+	return append(append([]Script(nil), p.Scripts...), p.Texts...)
 }
 
 // IsProject tells whether a file's bytes are a Celtx project: a zip with
@@ -269,9 +356,7 @@ func ReadProject(data []byte) (*Project, error) {
 			return
 		}
 		seen[res] = true
-		if s, ok := p.script(res, n); ok {
-			p.Scripts = append(p.Scripts, s)
-		}
+		p.add(res, n)
 		for _, it := range n.items {
 			walk(it, depth+1)
 		}
@@ -292,11 +377,8 @@ func ReadProject(data []byte) (*Project, error) {
 		}
 	}
 	for _, res := range subjects { // the scripts outside the tree
-		if !seen[res] {
-			if s, ok := p.script(res, p.g[res]); ok {
-				seen[res] = true
-				p.Scripts = append(p.Scripts, s)
-			}
+		if !seen[res] && p.add(res, p.g[res]) {
+			seen[res] = true
 		}
 	}
 	if len(p.Scripts) == 0 { // no catalogue of them: the script files
@@ -308,31 +390,47 @@ func ReadProject(data []byte) (*Project, error) {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			p.Scripts = append(p.Scripts, Script{Title: strings.TrimSuffix(name, ".html"), File: name, Kind: "Script"})
+			p.Scripts = append(p.Scripts, Script{Title: strings.TrimSuffix(name, ".html"), File: name, Kind: KindScript})
 		}
 	}
-	if len(p.Scripts) == 0 {
-		return nil, errors.New("the Celtx project holds no script")
+	if len(p.Scripts) == 0 && len(p.Texts) == 0 {
+		return nil, errors.New("the Celtx project holds no script and no text document (a template holds none)")
 	}
 	return p, nil
 }
 
-// script is the node as a script, if it is one in the zip: a document of
-// a script's type, or with a script's file.
+// add takes in the node as a script or a text document, if it is one in
+// the zip.
+func (p *Project) add(res string, n *node) bool {
+	s, ok := p.script(res, n)
+	switch {
+	case !ok:
+		return false
+	case s.IsText():
+		p.Texts = append(p.Texts, s)
+	default:
+		p.Scripts = append(p.Scripts, s)
+	}
+	return true
+}
+
+// script is the node as a document, if it is one in the zip: a document
+// of a script's type or a text document's, or with a script's file.
 func (p *Project) script(res string, n *node) (Script, bool) {
 	file := n.prop(nsCX, "localFile")
 	if _, ok := p.files[file]; !ok {
 		return Script{}, false
 	}
-	kind := strings.TrimPrefix(n.prop(nsCX, "doctype"), nsCX)
+	kind := strings.TrimSuffix(strings.TrimPrefix(n.prop(nsCX, "doctype"), nsCX), "Document")
 	switch kind {
-	case "ScriptDocument", "TheatreDocument":
+	case KindScript, KindTheatre, KindRadio, KindAV, KindComic, KindText:
 	default:
 		if !isScriptFile(file) {
 			return Script{}, false
 		}
 	}
-	return Script{Title: n.prop(nsDC, "title"), File: file, Kind: strings.TrimSuffix(cmp.Or(kind, "Script"), "Document"), res: res}, true
+	kind = cmp.Or(kind, KindScript)
+	return Script{Title: n.prop(nsDC, "title"), File: file, Kind: kind, Format: formats[kind], res: res}, true
 }
 
 func isScriptFile(name string) bool {
@@ -340,29 +438,32 @@ func isScriptFile(name string) bool {
 	return strings.HasPrefix(base, "script") && strings.HasSuffix(base, ".html")
 }
 
-// Script is the script pick names: its number in Scripts, from 1, or its
-// title or file name (any case); "" is the first.
+// Script is the document pick names: its number from 1 (the scripts,
+// then the text documents: Documents), or its title or file name (any
+// case); "" is the first script, or the first text document of a
+// project with no script.
 func (p *Project) Script(pick string) (Script, error) {
+	docs := p.Documents()
 	pick = strings.TrimSpace(pick)
 	if pick == "" {
-		return p.Scripts[0], nil
+		return docs[0], nil
 	}
 	if n, err := strconv.Atoi(pick); err == nil {
-		if n < 1 || n > len(p.Scripts) {
-			return Script{}, fmt.Errorf("the project has %d scripts, not a script %d", len(p.Scripts), n)
+		if n < 1 || n > len(docs) {
+			return Script{}, fmt.Errorf("the project has %d documents, not a document %d", len(docs), n)
 		}
-		return p.Scripts[n-1], nil
+		return docs[n-1], nil
 	}
-	for _, s := range p.Scripts {
+	for _, s := range docs {
 		if strings.EqualFold(s.Title, pick) || strings.EqualFold(s.File, pick) {
 			return s, nil
 		}
 	}
 	var names []string
-	for _, s := range p.Scripts {
+	for _, s := range docs {
 		names = append(names, strconv.Quote(s.Title))
 	}
-	return Script{}, fmt.Errorf("no script %q in the project: it has %s", pick, strings.Join(names, ", "))
+	return Script{}, fmt.Errorf("no document %q in the project: it has %s", pick, strings.Join(names, ", "))
 }
 
 func readFile(f *zip.File) ([]byte, error) {

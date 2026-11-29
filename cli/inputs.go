@@ -17,6 +17,7 @@ import (
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/osf"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // InputFormat is a format Lexington reads a screenplay from.
@@ -200,8 +201,8 @@ func ReadScreenplay(ctx context.Context, path string, o Options) (lex.Screenplay
 	return parseInput(o, conf, in)
 }
 
-// readCeltx reads a Celtx project's script, o.Script's (else the first:
-// the others are named, for -script).
+// readCeltx reads a Celtx project's document, o.Script's (else the first
+// script: the others are named, for -script).
 func readCeltx(o Options, input io.Reader) (lex.Screenplay, error) {
 	data, err := io.ReadAll(input) // a zip is read at random places
 	if err != nil {
@@ -215,15 +216,49 @@ func readCeltx(o Options, input io.Reader) (lex.Screenplay, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(p.Scripts) > 1 && o.Script == "" {
-		log.Printf("The Celtx project holds %d scripts: read the first, %q (-script picks another, -scripts lists them)",
-			len(p.Scripts), sc.Title)
+	if docs := p.Documents(); len(docs) > 1 && o.Script == "" {
+		log.Printf("The Celtx project holds %d documents: read the first script, %q "+
+			"(-script picks another, -scripts lists them)", len(docs), sc.Title)
+	}
+	if sc.IsText() {
+		log.Printf("%q is Celtx's text document: read as prose, its headings sections, its paragraphs action", sc.Title)
 	}
 	s, _, _, err := p.Read(sc)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the Celtx script: %w", err)
 	}
 	return s, nil
+}
+
+// celtxFormat takes the format of the Celtx document read (a stage play's,
+// an audio play's, a comic's: Script.Format) as -e when no -e is given.
+func celtxFormat(o *Options) {
+	if o.From != "celtx" || o.Elements != "" {
+		return
+	}
+	data := o.in
+	if data == nil {
+		if o.Input == "" || o.Input == "-" {
+			return // standard input, read once: the screenplay's format
+		}
+		var err error
+		if data, err = os.ReadFile(o.Input); err != nil {
+			return // said when it is read
+		}
+	}
+	p, err := celtx.ReadProject(data)
+	if err != nil {
+		return
+	}
+	sc, err := p.Script(o.Script)
+	if err != nil || sc.Format == "" {
+		return
+	}
+	if _, ok := rules.GetPreset(sc.Format); !ok {
+		return
+	}
+	o.Elements = sc.Format
+	log.Printf("%q is Celtx's %s: laid out as -e %s (-e picks another)", sc.Title, sc.KindName(), sc.Format)
 }
 
 // listScripts prints the scripts of a Celtx project, for -script.
@@ -239,8 +274,15 @@ func listScripts(name string) error {
 	if err != nil {
 		return err
 	}
-	for i, s := range p.Scripts {
-		fmt.Printf("%d  %s (%s, %s)\n", i+1, s.Title, s.Kind, s.File)
+	for i, s := range p.Documents() {
+		what := s.Kind
+		switch {
+		case s.Format != "":
+			what += ", -e " + s.Format
+		case s.IsText():
+			what += ", prose"
+		}
+		fmt.Printf("%d  %s (%s, %s)\n", i+1, s.Title, what, s.File)
 	}
 	return nil
 }

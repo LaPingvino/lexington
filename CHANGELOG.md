@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Celtx's other kinds of documents, read as themselves.** A Celtx project's stage play, audio play, AV
+  script and comic were read as a screenplay, and a novel (text documents only) did not read at all. Each
+  is now read in Lexington's own terms and laid out as its preset when no `-e` is given: a stage play as
+  `stageplay` (acts as sections), an audio play as `radio` (sound, music and voice cues as action), a comic
+  as `comic` (`PAGE n` headings with a page break before each, `Panel n.` action, captions as a CAPTION
+  speech), an AV script as `bd`, the closest two-column layout (shots as typed). A text document reads as
+  prose: chapters as sections with their index cards as synopses, paragraphs as action. `-scripts` lists
+  the text documents after the scripts, with each document's kind and preset; `-script` picks any. For
+  programs: `celtx.Script.Kind`, `.Format` and `.KindName`, `Project.Texts` and `Documents`, and
+  `Project.Markdown`, a text document as Markdown to carry as a story's text (what Accolade would need to
+  take one as its adaptation source is in the README). A stage play is written back as Celtx's
+  (`TheatreDocument`, act breaks) when the script is laid out as `stageplay` or `stageplay-uk`
+  (`CeltxWriter.Kind`, `celtx.KindFor`); the other kinds are read only.
+
+### Fixed
+- **Celtx:** a template (its catalogue naming Celtx's own labels) says it holds no document, instead of
+  an XML error; a scene's index card of several paragraphs is several synopses, as a blank line would end
+  one in Fountain.
+
 ## [1.68.0] - 2026-11-29
 
 ### Added

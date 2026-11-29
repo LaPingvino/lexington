@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/lexington/celtx"
 	"github.com/LaPingvino/lexington/internal/formattest"
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -223,5 +224,74 @@ func TestCeltxScript(t *testing.T) {
 	}
 	if code := Main(context.Background(), []string{in, filepath.Join(dir, "x.fountain"), "-script", "Radio"}); code == 0 {
 		t.Error("-script of no script: exit 0")
+	}
+}
+
+// TestCeltxKinds: a Celtx document of a kind of its own is laid out as
+// its preset when no -e says otherwise, a stage play is written back as
+// one, and a text document reads as prose.
+func TestCeltxKinds(t *testing.T) {
+	const rdf = `<?xml version="1.0"?>
+<RDF:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cx="http://celtx.com/NS/v1/"
+         xmlns:RDF="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <cx:Document RDF:about="http://celtx.com/res/a" dc:title="Play" cx:localFile="script-a.html">
+    <cx:doctype RDF:resource="http://celtx.com/NS/v1/TheatreDocument"/>
+  </cx:Document>
+  <cx:Document RDF:about="http://celtx.com/res/b" dc:title="Novel" cx:localFile="outline-b.html">
+    <cx:doctype RDF:resource="http://celtx.com/NS/v1/TextDocument"/>
+  </cx:Document>
+</RDF:RDF>
+`
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	const head = "<html><head><title></title></head><body>\n"
+	for name, data := range map[string]string{"project.rdf": rdf,
+		"script-a.html":  head + "<p class=\"act\">Act One</p>\n<p class=\"sceneheading\">A ROOM</p>\n</body></html>\n",
+		"outline-b.html": head + "<h1>The Kitchen</h1><br>Anna came down.<br><br>The tin was there.</body></html>\n",
+	} {
+		w, err := z.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	z.Close()
+	dir := t.TempDir()
+	in := filepath.Join(dir, "kinds.celtx")
+	if err := os.WriteFile(in, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Input: in, From: "celtx"}
+	if celtxFormat(&o); o.Elements != celtx.KindFormat(celtx.KindTheatre) || o.Elements == "" {
+		t.Errorf("a stage play laid out as %q", o.Elements)
+	}
+	o = Options{Input: in, From: "celtx", Elements: "default"}
+	if celtxFormat(&o); o.Elements != "default" {
+		t.Errorf("-e default became %q", o.Elements)
+	}
+	out := filepath.Join(dir, "back.celtx")
+	if code := Main(context.Background(), []string{in, out}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := celtx.ReadProject(data)
+	if err != nil || p.Scripts[0].Kind != celtx.KindTheatre {
+		t.Errorf("the stage play written back as %+v, %v", p, err)
+	}
+	md := filepath.Join(dir, "novel.fountain")
+	if code := Main(context.Background(), []string{in, md, "-script", "2"}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	got, err := os.ReadFile(md)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "# The Kitchen\n\nAnna came down.\n\nThe tin was there.") {
+		t.Errorf("the text document read as:\n%s", got)
 	}
 }

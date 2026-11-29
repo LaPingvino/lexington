@@ -55,28 +55,45 @@ func (p *Project) Read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.Li
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	doc, err := parseHTML(data)
+	var doc *document
+	if sc.IsText() {
+		var blocks []block
+		doc, blocks, err = parseText(data)
+		doc.paras = textParas(blocks)
+	} else {
+		doc, err = parseHTML(data)
+	}
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("could not read %s: %w", sc.File, err)
+	}
+	if sc.Kind == KindComic {
+		doc.paras = comicParas(doc.paras)
 	}
 	return p.build(sc, doc)
 }
 
 // para is a script's paragraph as read: its class and id, its text
-// (styled runes; a line break '\n'), notes and tagged words.
+// (styled runes; a line break '\n'), notes and tagged words; a text
+// document's heading has its level, and its chapter's URI (res), a
+// page of a comic a page break before it.
 type para struct {
 	class, id string
 	text      []srune
 	notes     []string
 	tags      []spanTag
+	level     int
+	res       string
+	newPage   bool
 }
 
 // srune is a rune of a paragraph with its style and the tag it is in
-// (an index in the paragraph's tags, -1 none).
+// (an index in the paragraph's tags, -1 none); in a text document, a
+// note's mark (noteMark) has the note's number.
 type srune struct {
 	r       rune
 	b, i, u bool
 	tag     int
+	note    int
 }
 
 // spanTag is a breakdown span: the item's URI and the span's class.
@@ -274,15 +291,42 @@ func collapse(in []srune) []srune {
 	return out
 }
 
-// upper are the classes whose text Celtx shows in capitals.
+// The paragraph classes the readers make or look for.
+const (
+	classHeading   = "sceneheading"
+	classShot      = "shot"
+	classCharacter = "character"
+	classDialog    = "dialog"
+	classAction    = "action"
+)
+
+// upper are the classes whose text Celtx shows in capitals. A shot is a
+// screenplay's (and a stage play's) camera direction, in capitals; an AV
+// script's shot is its picture column, and a comic's its panel, both
+// written as typed.
 var upper = map[string]bool{"sceneheading": true, "character": true, "transition": true, "shot": true, "act": true}
 
+// upperIn tells whether a class's text is in capitals in a kind.
+func upperIn(kind, class string) bool {
+	switch {
+	case class == classShot:
+		return kind != KindAV && kind != KindComic
+	case class == classHeading && kind == KindComic:
+		return false // "PAGE 1" and the page's text as typed (comicParas)
+	}
+	return upper[class]
+}
+
 // classTypes are the paragraph classes Lexington has a type for; any
-// other is action.
+// other is action. An audio play's sound, music and voice cues are
+// action ("SOUND: …", as the radio preset prints its effects); a
+// comic's caption and balloon are a speech (comicParas).
 var classTypes = map[string]lex.ElementType{
 	"sceneheading": lex.TypeScene, "action": lex.TypeAction, "character": lex.TypeSpeaker,
 	"dialog": lex.TypeDialog, "parenthetical": lex.TypeParen, "transition": lex.TypeTrans,
 	"shot": lex.TypeAction, "act": lex.TypeSection,
+	"sound": lex.TypeAction, "music": lex.TypeAction, "voice": lex.TypeAction,
+	"balloon": lex.TypeDialog,
 }
 
 // noteSection and noteSynopsis are the notes a section and a synopsis
@@ -291,6 +335,7 @@ var (
 	noteSection  = regexp.MustCompile(`^(#{1,6})\s+(.*)$`)
 	noteSynopsis = regexp.MustCompile(`^=\s+(.*)$`)
 	centred      = regexp.MustCompile(`^>\s*([^\n]*?)\s*<$`)
+	blankLine    = regexp.MustCompile(`\n[ \t]*\n\s*`)
 )
 
 // titleMetas are the head's fields of the title page, in the order they
@@ -313,17 +358,21 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 		}
 	}
 	b.TitlePage(title)
-	synopses := p.sceneCards(sc)
+	synopses, chapters := p.sceneCards(sc), p.chapterCards(sc)
 	tr := newTagReader(p)
 	var paras []lex.Paragraph
 	var tagged [][]placedTag // the paragraphs' tags
 	for _, cp := range doc.paras {
-		lp, tags := paragraph(cp, tr)
+		lp, tags := paragraph(sc.Kind, cp, tr)
 		if lp == nil {
 			continue
 		}
-		if lp.Type == lex.TypeScene && synopses[cp.id] != "" {
-			lp.Synopses = []string{synopses[cp.id]}
+		lp.NewPage = cp.newPage && len(paras) > 0
+		switch {
+		case lp.Type == lex.TypeScene && synopses[cp.id] != "":
+			lp.Synopses = cardParas(synopses[cp.id])
+		case lp.Type == lex.TypeSection && chapters[cp.res] != "":
+			lp.Synopses = cardParas(chapters[cp.res])
 		}
 		if lp.Type == lex.TypeSpeaker {
 			if cue, ok := strings.CutSuffix(lp.Text, "^"); ok {
@@ -351,6 +400,18 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 		return s, nil, nil, nil
 	}
 	return s, tr.set, byRow, nil
+}
+
+// cardParas are an index card's paragraphs, a synopsis each: a synopsis
+// is a line of its own in Fountain, which a blank line would end.
+func cardParas(card string) []string {
+	var out []string
+	for _, p := range blankLine.Split(trimLines(card), -1) {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // dualFirst is the speaker of the speech just before, if it is not in
@@ -402,93 +463,98 @@ type placedTag struct {
 	element string
 }
 
+// paraLines are a paragraph's text in lines, as read: each line's
+// styled runs and its plain text, and the words tagged; the line being
+// read, and the tag.
+type paraLines struct {
+	cp      para
+	tr      *tagReader
+	lines   [][]lex.Run
+	plain   []string
+	tags    []placedTag
+	line    []lex.Run
+	cur     []rune
+	lastTag int
+	tagText []rune
+}
+
+// readLines reads the paragraph's text (cp's, its case as shown) in lines.
+func readLines(cp para, text []srune, tr *tagReader) *paraLines {
+	pt := &paraLines{cp: cp, tr: tr, line: []lex.Run{}, lastTag: -1}
+	for _, c := range text {
+		if c.r == '\n' {
+			pt.endLine()
+			continue
+		}
+		if c.tag != pt.lastTag {
+			pt.flushTag()
+			pt.lastTag = c.tag
+		}
+		pt.cur = append(pt.cur, c.r)
+		if c.tag >= 0 {
+			pt.tagText = append(pt.tagText, c.r)
+		}
+		sp := lex.Span{Text: string(c.r), Bold: c.b, Italic: c.i, Underline: c.u}
+		if n := len(pt.line); n > 0 && pt.line[n-1].SameStyle(sp) {
+			pt.line[n-1].Text += sp.Text
+		} else {
+			pt.line = append(pt.line, lex.Run{Span: sp})
+		}
+	}
+	pt.endLine()
+	return pt
+}
+
+// flushTag places the tagged words just read.
+func (pt *paraLines) flushTag() {
+	if word := strings.TrimSpace(string(pt.tagText)); pt.lastTag >= 0 && word != "" {
+		before := string(pt.cur[:len(pt.cur)-len(pt.tagText)])
+		all := strings.Count(strings.Join(pt.plain, "\n")+"\n"+before, word)
+		if len(pt.plain) == 0 {
+			all = strings.Count(before, word)
+		}
+		if e := pt.tr.element(pt.cp.tags[pt.lastTag], word); e != "" {
+			pt.tags = append(pt.tags, placedTag{line: len(pt.lines), at: strings.Count(before, word), all: all,
+				text: word, element: e})
+		}
+	}
+	pt.lastTag, pt.tagText = -1, nil
+}
+
+func (pt *paraLines) endLine() {
+	pt.flushTag()
+	pt.lines = append(pt.lines, pt.line)
+	pt.plain = append(pt.plain, string(pt.cur))
+	pt.line, pt.cur = []lex.Run{}, nil
+}
+
 // paragraph is a paragraph as Lexington's, with its tags; nil for one
 // with nothing in it.
-func paragraph(cp para, tr *tagReader) (*lex.Paragraph, []placedTag) {
-	t, ok := classTypes[strings.ToLower(cp.class)]
-	if !ok {
-		t = lex.TypeAction
-	}
+func paragraph(kind string, cp para, tr *tagReader) (*lex.Paragraph, []placedTag) {
+	class := strings.ToLower(cp.class)
+	t := classType(cp)
 	text := cp.text
-	if upper[strings.ToLower(cp.class)] {
+	if upperIn(kind, class) {
 		for i := range text {
 			text[i].r = unicode.ToUpper(text[i].r)
 		}
 	}
-	var lines [][]lex.Run
-	var plain []string
-	var tags []placedTag
-	line, cur := []lex.Run{}, []rune{}
-	lastTag := -1
-	var tagText []rune
-	flushTag := func() {
-		if lastTag >= 0 && strings.TrimSpace(string(tagText)) != "" {
-			word := strings.TrimSpace(string(tagText))
-			before := string(cur[:len(cur)-len(tagText)])
-			all := strings.Count(strings.Join(plain, "\n")+"\n"+before, word)
-			if len(plain) == 0 {
-				all = strings.Count(before, word)
-			}
-			if e := tr.element(cp.tags[lastTag], word); e != "" {
-				tags = append(tags, placedTag{line: len(lines), at: strings.Count(before, word), all: all, text: word, element: e})
-			}
-		}
-		lastTag, tagText = -1, nil
-	}
-	endLine := func() {
-		flushTag()
-		lines = append(lines, line)
-		plain = append(plain, string(cur))
-		line, cur = []lex.Run{}, []rune{}
-	}
-	for _, c := range text {
-		if c.r == '\n' {
-			endLine()
-			continue
-		}
-		if c.tag != lastTag {
-			flushTag()
-			lastTag = c.tag
-		}
-		cur = append(cur, c.r)
-		if c.tag >= 0 {
-			tagText = append(tagText, c.r)
-		}
-		sp := lex.Span{Text: string(c.r), Bold: c.b, Italic: c.i, Underline: c.u}
-		if n := len(line); n > 0 && line[n-1].SameStyle(sp) {
-			line[n-1].Text += sp.Text
-		} else {
-			line = append(line, lex.Run{Span: sp})
-		}
-	}
-	endLine()
+	pt := readLines(cp, text, tr)
+	plain, tags := pt.plain, pt.tags
 	var out []string
-	for _, l := range lines {
+	for _, l := range pt.lines {
 		out = append(out, lex.FountainRuns(l))
 	}
 	p := &lex.Paragraph{Type: t, Text: strings.TrimSpace(strings.Join(out, "\n")), Notes: cp.notes}
 	switch t {
 	case lex.TypeSection:
-		p.Level, p.Text = 1, lex.EscapeEmphasis(strings.TrimSpace(strings.Join(plain, " ")))
+		p.Level, p.Text = max(cp.level, 1), lex.EscapeEmphasis(strings.TrimSpace(strings.Join(plain, " ")))
 	case lex.TypeAction:
-		if p.Text == "" && len(p.Notes) == 1 {
-			if m := noteSection.FindStringSubmatch(p.Notes[0]); m != nil {
-				return &lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeEmphasis(m[2])}, nil
-			}
-			if m := noteSynopsis.FindStringSubmatch(p.Notes[0]); m != nil {
-				return &lex.Paragraph{Type: lex.TypeSynopsis, Text: m[1]}, nil
-			}
+		if marked := fromMarks(p); marked != nil {
+			return marked, nil
 		}
-		ls := strings.Split(p.Text, "\n")
-		for i, l := range ls {
-			m := centred.FindStringSubmatch(strings.TrimSpace(l))
-			if m == nil {
-				break
-			}
-			if ls[i] = m[1]; i == len(ls)-1 {
-				p.Type, p.Text = lex.TypeCenter, strings.Join(ls, "\n")
-				tags = nil
-			}
+		if p.Type == lex.TypeCenter {
+			tags = nil
 		}
 	}
 	if t == lex.TypeDialog || t == lex.TypeAction {
@@ -500,6 +566,43 @@ func paragraph(cp para, tr *tagReader) (*lex.Paragraph, []placedTag) {
 		return nil, nil
 	}
 	return p, tags
+}
+
+// classType is a paragraph's type: its class's, a heading's of a text
+// document a section; any other class is action.
+func classType(cp para) lex.ElementType {
+	if cp.level > 0 {
+		return lex.TypeSection
+	}
+	if t, ok := classTypes[strings.ToLower(cp.class)]; ok {
+		return t
+	}
+	return lex.TypeAction
+}
+
+// fromMarks reads what an action paragraph holds as Fountain's markers
+// (the roundtrip mode's): a note alone of a section or a synopsis is
+// that (returned), a line "> … <" a centred line (p made one).
+func fromMarks(p *lex.Paragraph) *lex.Paragraph {
+	if p.Text == "" && len(p.Notes) == 1 {
+		if m := noteSection.FindStringSubmatch(p.Notes[0]); m != nil {
+			return &lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeEmphasis(m[2])}
+		}
+		if m := noteSynopsis.FindStringSubmatch(p.Notes[0]); m != nil {
+			return &lex.Paragraph{Type: lex.TypeSynopsis, Text: m[1]}
+		}
+	}
+	ls := strings.Split(p.Text, "\n")
+	for i, l := range ls {
+		m := centred.FindStringSubmatch(strings.TrimSpace(l))
+		if m == nil {
+			break
+		}
+		if ls[i] = m[1]; i == len(ls)-1 {
+			p.Type, p.Text = lex.TypeCenter, strings.Join(ls, "\n")
+		}
+	}
+	return nil
 }
 
 // tagReader gathers the tagged items as a breakdown.
