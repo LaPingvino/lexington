@@ -29,6 +29,7 @@
 	table.replaceChildren();
 	const head = table.createTHead().insertRow();
 	$("scoring").textContent = m.scoring;
+	note($("bundle-note"), "* " + m.bundleNote); // a bundle's asterisk
 	// a score as a bar and its percentage
 	const scoreCell = (tr, sc) => {
 		const cell = tr.insertCell();
@@ -85,7 +86,8 @@
 			row(f.name + ", roundtrip", f.features, f.score);
 			row(f.name + ", clean", f.clean, f.cleanScore);
 		} else {
-			row(f.name, f.features, f.score);
+			// a bundle (Fountain inside a container) with its asterisk
+			row(f.bundle ? f.name + "*" : f.name, f.features, f.score);
 		}
 	}
 	for (const n of notes) note($("notes").appendChild(document.createElement("li")), n);

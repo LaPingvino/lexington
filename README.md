@@ -431,6 +431,8 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | KIT Scenarist | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Fountain | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Lexington's own (lex) | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Highland\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Accolade\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Fade In, roundtrip | ████████░░ 81% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> |
 | Fade In, clean | ████████░░ 75% | ✓ | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✗<sup>6</sup> |
 | Open Screenplay Format (OSF), roundtrip | ████████░░ 81% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> |
@@ -443,6 +445,8 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | PDF | ████░░░░░░ 44% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>25</sup> | ✓ | ✗ | ✗ |
 
 ✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`).
+
+\* Fountain inside a bundle: the score is the Fountain text's it carries, on the features every format here shares (as Fountain's is), so a bundle ranks by its Fountain; ties keep Lexington's order, Fountain first. This matrix is Lexington's own test, so a format that Lexington's own app (Accolade) writes has an inside track. Highland is checked against Lexington's reading of Highland 2 files, not against Highland itself: of the real files in bundle/testdata/highland, only MarkerTest.highland was saved by Highland 2 (the other four were written by highwater-too's scripts as Highland 2 writes a new document, and opened in it). Container extras, not scored yet (a Production group of features is to score them for every format): Highland: its settings in info.json (the template among them), characters.json, navigatorFilters.json, sprints.json and assets/; Accolade: its sources (assets/source.md), drafts (assets/drafts/), production data (assets/production/), the settings it carries for Lexington, `[[from: …]]` links and the images in assets/.
 
 Each format is scored on how complete its round trip is: a feature that survives counts 1, one that degrades ½, one that is lost 0, summed over the features its test scripts try and given as a share of them. A round trip is a write and a read, so one score covers both. The formats are ranked by it, best first (a format with modes by its default, roundtrip; ties in Lexington's order); a format Lexington only writes has no round trip to measure, so it has no score and is listed apart.
 

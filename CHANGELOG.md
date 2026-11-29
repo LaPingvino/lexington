@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.68.0] - 2026-11-29
+
 ### Added
 - **Two writing modes: `-mode roundtrip` (the default) and `-mode clean`.** Trelby, Celtx, Fade In and OSF
   keep what they have no place for as Fountain's markers in the text (Trelby's `**bold**`, a caret after the
@@ -26,6 +28,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order), and the README's table and the Formats page show it as a bar and a percentage, with the formula
   beside the table. A format only written has no round trip to measure, so it has no score and stays listed
   apart.
+- **Highland and Accolade in the format matrix and the ranking.** `.highland` and `.accolade` are
+  round-tripped like the other formats (written by their extension, read back) and scored only on the
+  features every format shares, as Fountain is, so that they rank by the Fountain text they carry (ties in
+  Lexington's order, Fountain first). As containers with Fountain inside they carry an asterisk in the
+  README's table and on the Formats page, with a footnote (`bundle` and `bundleNote` in
+  `web/formats.json`) that lists what only the container keeps as container extras, not scored (Highland's
+  settings and sidecars; Accolade's sources, drafts, production data and links), and says plainly that the
+  matrix is Lexington's own test, so a format Lexington's own app writes has an inside track, and that
+  `.highland` is checked against Lexington's reading of Highland 2 files, of which only
+  `bundle/testdata/highland/MarkerTest.highland` was saved by Highland 2 itself.
+- `writer.FeatureNames`: the features' names as people call them (`Emphasis`, `Dual dialogue`, `Sections
+  and synopses`, …), for a program that says what clean drops, and used by the format matrix.
+
+### Changed
+- The README says that KIT Scenarist and Final Draft write no Fountain markers in either mode (what Final
+  Draft has no place for, the outline, is left out), so they take no mode and `-mode` changes nothing there.
+- Hebrew's scene words keep their dot (`פנים.`, `חוץ.`), now with the research behind it in
+  docs/LANGUAGES.md: the Israel Film Fund's sample page, the scripts of *Boker Tov Adon Fidelman* and *Ari*
+  and the Hebrew format guides all write the dot, none writes `פנים - סלון - יום`, and both words open
+  ordinary sentences (`פנים` "face(s)", "inside"; `חוץ מזה` "besides that").
 
 ## [1.67.3] - 2026-11-28
 

@@ -61,11 +61,15 @@ type Cell struct {
 // the default mode (roundtrip); Clean are its cells written -mode clean,
 // for a format with modes (Format.Modes).
 type MatrixFormat struct {
-	Key      string          `json:"key"`
-	Name     string          `json:"name"`
-	Read     bool            `json:"read"`
-	Write    bool            `json:"write"`
-	Needs    string          `json:"needs,omitempty"`
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Read  bool   `json:"read"`
+	Write bool   `json:"write"`
+	Needs string `json:"needs,omitempty"`
+	// Bundle is a container with Fountain inside (.highland, .accolade):
+	// its score is the Fountain text's plus what the container keeps
+	// (bundleNote), and the tables mark it with an asterisk.
+	Bundle   bool            `json:"bundle,omitempty"`
 	Features map[string]Cell `json:"features,omitempty"`
 	Clean    map[string]Cell `json:"clean,omitempty"`
 	// Score and CleanScore are how complete Features and Clean are
@@ -84,10 +88,12 @@ type Score struct {
 
 // Matrix is web/formats.json.
 type Matrix struct {
-	About    string          `json:"about"`
-	Scoring  string          `json:"scoring"`
-	Features []matrixFeature `json:"features"`
-	Formats  []MatrixFormat  `json:"formats"`
+	About   string `json:"about"`
+	Scoring string `json:"scoring"`
+	// BundleNote is the footnote to a bundle's asterisk.
+	BundleNote string          `json:"bundleNote"`
+	Features   []matrixFeature `json:"features"`
+	Formats    []MatrixFormat  `json:"formats"`
 }
 
 // scoring is how a format is scored and ranked, as the README and the
@@ -99,6 +105,46 @@ const scoring = "Each format is scored on how complete its round trip is: " +
 	"The formats are ranked by it, best first " +
 	"(a format with modes by its default, roundtrip; ties in Lexington's order); " +
 	"a format Lexington only writes has no round trip to measure, so it has no score and is listed apart."
+
+// bundleNote is the footnote to the asterisk on a bundle's name; the
+// bundles' extras follow it (bundleFootnote).
+const bundleNote = "Fountain inside a bundle: the score is the Fountain text's it carries, " +
+	"on the features every format here shares (as Fountain's is), so a bundle ranks by its Fountain; " +
+	"ties keep Lexington's order, Fountain first. " +
+	"This matrix is Lexington's own test, so a format that Lexington's own app (Accolade) writes has an inside track. " +
+	"Highland is checked against Lexington's reading of Highland 2 files, not against Highland itself: " +
+	"of the real files in bundle/testdata/highland, only MarkerTest.highland was saved by Highland 2 " +
+	"(the other four were written by highwater-too's scripts as Highland 2 writes a new document, and opened in it)."
+
+// matrixBundles are the bundles with a screenplay inside that the matrix
+// round-trips as it does the formats: written by their extension
+// (-o x.highland), the script inside as Fountain. Extras are what only
+// the container keeps, which is not scored.
+var matrixBundles = []struct{ Key, Name, Extras string }{
+	{"highland", "Highland", "its settings in info.json (the template among them), " +
+		"characters.json, navigatorFilters.json, sprints.json and assets/"},
+	{"accolade", "Accolade", "its sources (assets/source.md), drafts (assets/drafts/), " +
+		"production data (assets/production/), the settings it carries for Lexington, " +
+		"`[[from: …]]` links and the images in assets/"},
+}
+
+// bundleFootnote is the footnote to a bundle's asterisk, with what each
+// container keeps besides.
+func bundleFootnote() string {
+	var extras []string
+	for _, bf := range matrixBundles {
+		extras = append(extras, bf.Name+": "+bf.Extras)
+	}
+	return bundleNote + " Container extras, not scored yet (a Production group of features is to score them for every format): " + strings.Join(extras, "; ") + "."
+}
+
+// bundleMark is a bundle's name with its asterisk, as Markdown.
+func bundleMark(f MatrixFormat) string {
+	if f.Bundle {
+		return f.Name + `\*`
+	}
+	return f.Name
+}
 
 // statusPoints are what a status counts in a score.
 var statusPoints = map[Status]float64{Survives: 1, Degrades: 0.5, Lost: 0}
@@ -309,8 +355,11 @@ func scriptName(name string) string {
 
 // roundTrip writes src as format, in mode, and reads it back.
 func roundTrip(t *testing.T, dir, src, format string, mode writer.Mode) (lex.Screenplay, error) {
-	f, _ := FormatFor(format)
-	out := filepath.Join(dir, strings.TrimSuffix(filepath.Base(src), ".fountain")+"."+f.Extension())
+	ext := format // a bundle's key is its extension
+	if f, ok := FormatFor(format); ok {
+		ext = f.Extension()
+	}
+	out := filepath.Join(dir, strings.TrimSuffix(filepath.Base(src), ".fountain")+"."+ext)
 	if code := Main(context.Background(), []string{flagMode, string(mode), flagIn, src, flagOut, out}); code != 0 {
 		return nil, fmt.Errorf("writing %s: exit %d", format, code)
 	}
@@ -360,8 +409,9 @@ func buildMatrix(t *testing.T) Matrix {
 			"each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; " +
 			"a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) " +
 			"and clean (only what the other program shows as its own).",
-		Scoring:  scoring,
-		Features: matrixFeatures,
+		Scoring:    scoring,
+		BundleNote: bundleFootnote(),
+		Features:   matrixFeatures,
 	}
 	readable := map[string]bool{}
 	for _, in := range Inputs {
@@ -397,6 +447,10 @@ func buildMatrix(t *testing.T) Matrix {
 			mf.Clean = cleanCells(t, f, measured, measure(t, dir, f.Key, writer.Clean, names, srcs, reads))
 		}
 		m.Formats = append(m.Formats, mf)
+	}
+	for _, bf := range matrixBundles {
+		m.Formats = append(m.Formats, MatrixFormat{Key: bf.Key, Name: bf.Name, Read: true, Write: true, Bundle: true,
+			Features: measure(t, dir, bf.Key, writer.Roundtrip, names, srcs, reads)})
 	}
 	rank(m.Formats)
 	return m
@@ -546,7 +600,7 @@ func readmeTable(m Matrix) string {
 			b.WriteString("\n")
 		}
 		if f.Clean == nil {
-			row(f.Name, f.Features, f.Score)
+			row(bundleMark(f), f.Features, f.Score)
 			continue
 		}
 		row(f.Name+", roundtrip", f.Features, f.Score)
@@ -554,7 +608,7 @@ func readmeTable(m Matrix) string {
 	}
 	b.WriteString("\n✓ survives the round trip, ~ degrades, ✗ is lost; " +
 		"an empty cell: the format is not tried with it. A format with two rows is written in either mode " +
-		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n" + scoring + "\n\n")
+		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n\\* " + m.BundleNote + "\n\n" + scoring + "\n\n")
 	for i, n := range notes {
 		fmt.Fprintf(&b, "%d. %s.\n", i+1, strings.TrimSuffix(n, "."))
 	}

@@ -1,6 +1,7 @@
 {
   "about": "What each format keeps of a screenplay, made by cli/matrix_test.go (TestFormatMatrix): each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) and clean (only what the other program shows as its own).",
   "scoring": "Each format is scored on how complete its round trip is: a feature that survives counts 1, one that degrades ½, one that is lost 0, summed over the features its test scripts try and given as a share of them. A round trip is a write and a read, so one score covers both. The formats are ranked by it, best first (a format with modes by its default, roundtrip; ties in Lexington's order); a format Lexington only writes has no round trip to measure, so it has no score and is listed apart.",
+  "bundleNote": "Fountain inside a bundle: the score is the Fountain text's it carries, on the features every format here shares (as Fountain's is), so a bundle ranks by its Fountain; ties keep Lexington's order, Fountain first. This matrix is Lexington's own test, so a format that Lexington's own app (Accolade) writes has an inside track. Highland is checked against Lexington's reading of Highland 2 files, not against Highland itself: of the real files in bundle/testdata/highland, only MarkerTest.highland was saved by Highland 2 (the other four were written by highwater-too's scripts as Highland 2 writes a new document, and opened in it). Container extras, not scored yet (a Production group of features is to score them for every format): Highland: its settings in info.json (the template among them), characters.json, navigatorFilters.json, sprints.json and assets/; Accolade: its sources (assets/source.md), drafts (assets/drafts/), production data (assets/production/), the settings it carries for Lexington, `[[from: …]]` links and the images in assets/.",
   "features": [
     {
       "key": "emphasis",
@@ -115,6 +116,82 @@
       "name": "Lexington's own (lex)",
       "read": true,
       "write": true,
+      "features": {
+        "acts": {
+          "status": "survives"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 8,
+        "of": 8,
+        "percent": 100
+      }
+    },
+    {
+      "key": "highland",
+      "name": "Highland",
+      "read": true,
+      "write": true,
+      "bundle": true,
+      "features": {
+        "acts": {
+          "status": "survives"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 8,
+        "of": 8,
+        "percent": 100
+      }
+    },
+    {
+      "key": "accolade",
+      "name": "Accolade",
+      "read": true,
+      "write": true,
+      "bundle": true,
       "features": {
         "acts": {
           "status": "survives"
