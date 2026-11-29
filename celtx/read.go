@@ -56,15 +56,17 @@ func (p *Project) Read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.Li
 		return nil, nil, nil, err
 	}
 	var doc *document
+	var blocks []block
 	if sc.IsText() {
-		var blocks []block
 		doc, blocks, err = parseText(data)
-		doc.paras = textParas(blocks)
 	} else {
 		doc, err = parseHTML(data)
 	}
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("could not read %s: %w", sc.File, err)
+	}
+	if sc.IsText() {
+		doc.paras = textParas(blocks)
 	}
 	if sc.Kind == KindComic {
 		doc.paras = comicParas(doc.paras)
@@ -374,6 +376,12 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 		case lp.Type == lex.TypeSection && chapters[cp.res] != "":
 			lp.Synopses = cardParas(chapters[cp.res])
 		}
+		if (lp.Type == lex.TypeDialog || lp.Type == lex.TypeParen) && !inSpeech(paras) {
+			lp.Type = lex.TypeAction // a speech with no name: what Fountain reads it as
+		}
+		if lp.Type == lex.TypeSpeaker && colonCue[sc.Kind] {
+			lp.Text = strings.TrimSpace(strings.TrimSuffix(lp.Text, ":"))
+		}
 		if lp.Type == lex.TypeSpeaker {
 			if cue, ok := strings.CutSuffix(lp.Text, "^"); ok {
 				lp.Text = strings.TrimSpace(cue)
@@ -413,6 +421,24 @@ func cardParas(card string) []string {
 	}
 	return out
 }
+
+// inSpeech tells whether the paragraph after paras is in a speech: the
+// last of them a name or a speech's.
+func inSpeech(paras []lex.Paragraph) bool {
+	if len(paras) == 0 {
+		return false
+	}
+	switch paras[len(paras)-1].Type {
+	case lex.TypeSpeaker, lex.TypeDialog, lex.TypeParen, lex.TypeLyrics:
+		return true
+	}
+	return false
+}
+
+// colonCue are the kinds whose presets print a name with a colon after
+// it (radio, comic, bd): a colon typed after one ("VOICE:") is left
+// out, as the preset puts it there.
+var colonCue = map[string]bool{KindRadio: true, KindComic: true, KindAV: true}
 
 // dualFirst is the speaker of the speech just before, if it is not in
 // dual dialogue already: -1 if there is none.

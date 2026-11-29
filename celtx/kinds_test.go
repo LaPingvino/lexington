@@ -1,6 +1,7 @@
 package celtx
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/internal/formattest"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // The kinds' test project is hand-made after what Celtx's projects of
@@ -224,7 +226,7 @@ func TestKindAV(t *testing.T) {
 	formattest.Same(t, "AV", []string{
 		"scene: SCENE 1. THE LAKE",
 		"action: WIDE: A boat on the lake at dawn.",
-		"speaker: VOICE:",
+		"speaker: VOICE",
 		"dialog: Every summer the town rows.",
 		"action: CLOSE: Oars.",
 	}, body(readKind(t, "AV")))
@@ -368,6 +370,29 @@ func TestWriteTheatre(t *testing.T) {
 	formattest.Same(t, "stage play", body(s), body(back))
 }
 
+// TestFountainTheatre: Fountain in, a stage play of Celtx's out, read
+// back, keeps what a screenplay keeps (TestFountain): an act break is
+// written only for a section that reads back as it was.
+func TestFountainTheatre(t *testing.T) {
+	for name, src := range formattest.Inputs(t) {
+		t.Run(name, func(t *testing.T) {
+			orig := formattest.Read(src)
+			back, err := Parse(bytes.NewReader(write(t, &CeltxWriter{Kind: KindTheatre}, orig)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			formattest.Same(t, name, celtxRows(orig), celtxRows(back))
+		})
+	}
+	s := formattest.Read("# Act One\n\n.SCENE 1\n\nA room.\n")
+	acts := map[writer.Mode]string{writer.Roundtrip: `# Act One`, writer.Clean: `<p class="act">Act One</p>`}
+	for mode, want := range acts {
+		if got := string(scriptHTML(&CeltxWriter{Kind: KindTheatre, Mode: mode}, s)); !strings.Contains(got, want) {
+			t.Errorf("mode %v: no %s in\n%s", mode, want, got)
+		}
+	}
+}
+
 // TestSamples reads Celtx's own sample projects and templates, which may
 // not be in the repository (they are Celtx's): CELTX_SAMPLES names a
 // folder with CeltxSamples/ and CeltxTemplates/ in it, as Celtx 2.9's
@@ -457,4 +482,36 @@ func checkSample(t *testing.T, name string, p *Project, sc Script, s lex.Screenp
 	}
 	again := fountain.Parse(formattest.Scenes, strings.NewReader(fountainOf(t, s)))
 	formattest.Same(t, name, strings.Split(fountainOf(t, s), "\n"), strings.Split(fountainOf(t, again), "\n"))
+}
+
+// TestTextEdges: a heading broken by a blank line, a tag after it, reads
+// as one heading with its tag; a line after a break that would start a
+// list in Markdown is escaped.
+func TestTextEdges(t *testing.T) {
+	html := kindHead("") + `<h1 res="http://celtx.com/res/novel/c1">The<br><br><span ref="http://celtx.com/res/anna" ` +
+		`class="cast">Anna</span> Chapter</h1>A line<br>- not a list<br>
+</body>
+</html>
+`
+	data := project(t, map[string]string{ManifestName: kindsRDF, novelFile: html})
+	s, set, _, err := ParseTags(data, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	formattest.Same(t, "edges", []string{"section: # The Anna Chapter", "synopse: Anna finds the tin.",
+		"action: A line\n- not a list"}, body(s))
+	if set == nil || len(set.Elements) != 1 {
+		t.Errorf("the heading's tag: %+v", set)
+	}
+	p, err := ReadProject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md, err := p.Markdown(p.Texts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# The Anna Chapter\n\nA line\\\n\\- not a list\n"; md != want {
+		t.Errorf("markdown %q, want %q", md, want)
+	}
 }

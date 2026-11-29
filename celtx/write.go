@@ -48,6 +48,17 @@ func KindFor(preset string) string {
 	return KindScript
 }
 
+// isAct tells whether a section is written as a stage play's act break:
+// a first-level one, whose text t Celtx shows (and Lexington reads back)
+// as it is, in capitals; else, in the roundtrip mode, it is a note, as a
+// screenplay's.
+func (pw *projectWriter) isAct(p lex.Paragraph, t string) bool {
+	if !pw.w.theatre() || p.Level > 1 {
+		return false
+	}
+	return pw.w.Mode.Clean() || t == strings.ToUpper(t) && t == lex.Unstyled(p.Text) && !strings.ContainsAny(p.Text, `*_\`)
+}
+
 // theatre tells whether the writer writes a stage play.
 func (w *CeltxWriter) theatre() bool { return w.Kind == KindTheatre }
 
@@ -269,7 +280,7 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 	case lex.TypeBoneyard:
 		return
 	case lex.TypeSection:
-		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" && p.Level <= 1 && pw.w.theatre() {
+		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" && pw.isAct(p, t) {
 			b.WriteString(`<p class="act">` + html.EscapeString(t) + "</p>\n")
 		} else if t != "" {
 			if !clean {

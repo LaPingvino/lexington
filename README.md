@@ -578,10 +578,11 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
   the preset of that kind when no `-e` is given (`-scripts` shows which):
   - a **stage play** (`TheatreDocument`, `-e stageplay`): its act breaks are sections (`# ACT I`), its
     scenes headings. Written back as a stage play when the script is laid out as `stageplay` or
-    `stageplay-uk` (`CeltxWriter.Kind`, `celtx.KindFor`); the cast list on its title page is not read.
+    `stageplay-uk` (`CeltxWriter.Kind`, `celtx.KindFor`), a first-level section in capitals an act break
+    (in the clean mode any), other sections notes as in a screenplay; its cast list is not read.
   - an **audio play** (`RadioDocument`, `-e radio`): its sound, music and voice cues are action, as
     typed (`SOUND: …`, `MUSIC: …`), as the radio preset prints its effects. Read only: a cue read back
-    from Fountain does not tell sound from music.
+    from Fountain does not tell sound from music. Its cast list is not read.
   - an **AV script** (`AVDocument`): its shots (the picture column) are action as typed, its speeches
     the sound column. Lexington has no AV preset; the closest is `-e bd`, whose action takes the page's
     left half and speech the right, as a two-column script has them (a row of picture beside its sound
@@ -597,14 +598,19 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
     of text documents alone reads its first). For programs, `Project.Markdown` gives it as Markdown, to
     carry as a story's text: headings, paragraphs, lists, quotes, bold and italics; notes, pictures and
     underlining are left out. Not written.
+  - a name typed with a colon (`VOICE:`) in an audio play, an AV script or a comic loses it, as their
+    presets print one; a speech with no name before it (after a transition) is action, as Fountain
+    would read it; a speech's paragraphs are its lines, as in a screenplay.
   - templates hold no document to read (their catalogue names Celtx's own labels), and say so; the
     storyboard, schedule, catalogue and bookmarks are not read.
 - **Carrying a text document into Accolade** (not done there yet): Accolade's adaptation reads its source
   as Markdown, beside the script (`story.md`) or in the script's `/* Source */` block. To take a Celtx
   novel as an adaptation's source it would read the project (`celtx.ReadProject`), offer its `Texts` (the
   scripts still import as they do), and keep `Project.Markdown` of the one chosen as that source; its
-  import of a script would pass the document's `Format` as the script's format, and its Save As of a stage
-  play would pass `CeltxWriter.Kind`.
+  import of a script would take the document's `Format` as the script's format (it imports through
+  `celtx.ParseTags`, which reads the kind but leaves the format to the caller). Its Save a copy as Celtx
+  passes the script's format to Lexington as `-e` does, so with this Lexington a script in the
+  `stageplay` format is saved as a Celtx stage play.
 - **For programs:** `cli.ReadScreenplay` reads a file in any of these formats as the command line does;
   `cli.Inputs` and `cli.Formats` list what is read and written; the `osf`, `trelby`, `kitsp` and `celtx`
   packages do each format alone.

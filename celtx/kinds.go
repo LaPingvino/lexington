@@ -361,7 +361,14 @@ func splitBlock(b block, notes []string) []block {
 	emit(len(text))
 	if b.level > 0 && len(out) > 1 { // a heading is one: its lines joined
 		for _, o := range out[1:] {
-			out[0].text = append(append(out[0].text, srune{r: ' ', tag: -1}), o.text...)
+			out[0].text = append(out[0].text, srune{r: ' ', tag: -1})
+			for _, c := range o.text {
+				if c.tag >= 0 { // its tags, after the first piece's
+					c.tag += len(out[0].tags)
+				}
+				out[0].text = append(out[0].text, c)
+			}
+			out[0].tags = append(out[0].tags, o.tags...)
 			out[0].notes = append(out[0].notes, o.notes...)
 		}
 		out = out[:1]
@@ -495,8 +502,9 @@ func markdownOf(blocks []block) string {
 			lead := ""
 			if bl.list != "" {
 				lead = bl.list + " "
-			} else if len(lines) > 0 {
-				lines[0] = escapeBlockStart(lines[0])
+			}
+			for i := range lines { // a line after a break would start a block too
+				lines[i] = escapeBlockStart(lines[i])
 			}
 			b.WriteString(quote + lead + strings.Join(lines, "\\\n"+quote+strings.Repeat(" ", len(lead))))
 		}
