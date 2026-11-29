@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both modes (`web/formats.json`'s `clean`, a row each on the Formats page and in the README, with what
   clean drops per format) and fails when a format's clean keeps less than its `Clean` says; the tests check
   that clean writes no Fountain markers, Trelby's, Celtx's, KIT's and Fade In's own files among them.
+- **The formats ranked by how complete their round trip is.** Each format Lexington reads and writes has a
+  score in `web/formats.json` (`score`, and `cleanScore` for a format with modes): a feature that survives
+  counts 1, one that degrades ½, one that is lost 0, as a share of the features its test scripts try. The
+  formats are sorted by it, best first (a format with modes by its roundtrip score; ties in Lexington's
+  order), and the README's table and the Formats page show it as a bar and a percentage, with the formula
+  beside the table. A format only written has no round trip to measure, so it has no score and stays listed
+  apart.
 
 ## [1.67.3] - 2026-11-28
 

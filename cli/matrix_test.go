@@ -2,10 +2,12 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -66,13 +68,75 @@ type MatrixFormat struct {
 	Needs    string          `json:"needs,omitempty"`
 	Features map[string]Cell `json:"features,omitempty"`
 	Clean    map[string]Cell `json:"clean,omitempty"`
+	// Score and CleanScore are how complete Features and Clean are
+	// (scoring); a format written only has neither.
+	Score      *Score `json:"score,omitempty"`
+	CleanScore *Score `json:"cleanScore,omitempty"`
+}
+
+// Score is how much of the features a format's round trip keeps: Points
+// of Of, and as a percentage.
+type Score struct {
+	Points  float64 `json:"points"`
+	Of      int     `json:"of"`
+	Percent int     `json:"percent"`
 }
 
 // Matrix is web/formats.json.
 type Matrix struct {
 	About    string          `json:"about"`
+	Scoring  string          `json:"scoring"`
 	Features []matrixFeature `json:"features"`
 	Formats  []MatrixFormat  `json:"formats"`
+}
+
+// scoring is how a format is scored and ranked, as the README and the
+// Formats page say it.
+const scoring = "Each format is scored on how complete its round trip is: " +
+	"a feature that survives counts 1, one that degrades ½, one that is lost 0, " +
+	"summed over the features its test scripts try and given as a share of them. " +
+	"A round trip is a write and a read, so one score covers both. " +
+	"The formats are ranked by it, best first " +
+	"(a format with modes by its default, roundtrip; ties in Lexington's order); " +
+	"a format Lexington only writes has no round trip to measure, so it has no score and is listed apart."
+
+// statusPoints are what a status counts in a score.
+var statusPoints = map[Status]float64{Survives: 1, Degrades: 0.5, Lost: 0}
+
+// score is cells' score; nil without cells.
+func score(cells map[string]Cell) *Score {
+	if len(cells) == 0 {
+		return nil
+	}
+	s := &Score{Of: len(cells)}
+	for _, c := range cells {
+		s.Points += statusPoints[c.Status]
+	}
+	s.Percent = int(math.Round(100 * s.Points / float64(s.Of)))
+	return s
+}
+
+// rank scores the formats and orders them by score, best first: by
+// points as a share, ties in their order; those with no score after.
+func rank(formats []MatrixFormat) {
+	for i := range formats {
+		formats[i].Score, formats[i].CleanScore = score(formats[i].Features), score(formats[i].Clean)
+	}
+	share := func(s *Score) float64 {
+		if s == nil {
+			return -1
+		}
+		return s.Points / float64(s.Of)
+	}
+	slices.SortStableFunc(formats, func(a, b MatrixFormat) int {
+		return cmp.Compare(share(b.Score), share(a.Score))
+	})
+}
+
+// scoreBar is a score as a short bar of ten and its percentage.
+func scoreBar(s *Score) string {
+	full := int(math.Round(float64(s.Percent) / 10))
+	return strings.Repeat("█", full) + strings.Repeat("░", 10-full) + fmt.Sprintf(" %d%%", s.Percent)
 }
 
 // outside are the rows outside the title page.
@@ -296,6 +360,7 @@ func buildMatrix(t *testing.T) Matrix {
 			"each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; " +
 			"a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) " +
 			"and clean (only what the other program shows as its own).",
+		Scoring:  scoring,
 		Features: matrixFeatures,
 	}
 	readable := map[string]bool{}
@@ -333,6 +398,7 @@ func buildMatrix(t *testing.T) Matrix {
 		}
 		m.Formats = append(m.Formats, mf)
 	}
+	rank(m.Formats)
 	return m
 }
 
@@ -443,11 +509,11 @@ var matrixMarks = map[Status]string{Survives: "✓", Degrades: "~", Lost: "✗"}
 // readmeTable is the matrix as the README's table, with its notes.
 func readmeTable(m Matrix) string {
 	var b strings.Builder
-	b.WriteString("| Format | Read | Write |")
+	b.WriteString("| Format | Score | Read | Write |")
 	for _, f := range m.Features {
 		b.WriteString(" " + f.Name + " |")
 	}
-	b.WriteString("\n|---|---|---|" + strings.Repeat("---|", len(m.Features)) + "\n")
+	b.WriteString("\n|---|---|---|---|" + strings.Repeat("---|", len(m.Features)) + "\n")
 	var notes []string
 	var only []string
 	for _, f := range m.Formats {
@@ -459,8 +525,8 @@ func readmeTable(m Matrix) string {
 			only = append(only, name)
 			continue
 		}
-		row := func(name string, cells map[string]Cell) {
-			b.WriteString("| " + name + " | ✓ | ✓ |")
+		row := func(name string, cells map[string]Cell, sc *Score) {
+			b.WriteString("| " + name + " | " + scoreBar(sc) + " | ✓ | ✓ |")
 			for _, ft := range m.Features {
 				c, ok := cells[ft.Key]
 				switch {
@@ -480,15 +546,15 @@ func readmeTable(m Matrix) string {
 			b.WriteString("\n")
 		}
 		if f.Clean == nil {
-			row(f.Name, f.Features)
+			row(f.Name, f.Features, f.Score)
 			continue
 		}
-		row(f.Name+", roundtrip", f.Features)
-		row(f.Name+", clean", f.Clean)
+		row(f.Name+", roundtrip", f.Features, f.Score)
+		row(f.Name+", clean", f.Clean, f.CleanScore)
 	}
 	b.WriteString("\n✓ survives the round trip, ~ degrades, ✗ is lost; " +
 		"an empty cell: the format is not tried with it. A format with two rows is written in either mode " +
-		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n")
+		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n" + scoring + "\n\n")
 	for i, n := range notes {
 		fmt.Fprintf(&b, "%d. %s.\n", i+1, strings.TrimSuffix(n, "."))
 	}
@@ -544,5 +610,51 @@ func TestFormatMatrix(t *testing.T) {
 	}
 	if newReadme != string(readme) {
 		t.Errorf("the README's table of formats is stale (go test ./cli -run TestFormatMatrix -update-formats)")
+	}
+}
+
+// TestRank: survives 1, degrades ½, lost 0, as a share of the cells a
+// format has; best first, ties in their order, a format with no cells
+// (written only) after the scored ones.
+func TestRank(t *testing.T) {
+	cells := func(sts ...Status) map[string]Cell {
+		out := map[string]Cell{}
+		for i, st := range sts {
+			out[fmt.Sprint(i)] = Cell{Status: st}
+		}
+		return out
+	}
+	formats := []MatrixFormat{
+		{Key: "written"},
+		{Key: "half", Features: cells(Survives, Lost)},
+		{Key: "some", Features: cells(Survives, Degrades, Lost, Lost)},
+		{Key: "full", Features: cells(Survives, Survives), Clean: cells(Survives, Degrades)},
+		{Key: "fewer", Features: cells(Degrades)}, // two cells fewer: a share, not a sum
+		{Key: "alsofull", Features: cells(Survives)},
+		{Key: "alsowritten"},
+	}
+	rank(formats)
+	var order []string
+	for _, f := range formats {
+		order = append(order, f.Key)
+	}
+	want := []string{"full", "alsofull", "half", "fewer", "some", "written", "alsowritten"}
+	if !slices.Equal(order, want) {
+		t.Errorf("ranked %v, want %v", order, want)
+	}
+	if s := formats[0].Score; *s != (Score{Points: 2, Of: 2, Percent: 100}) {
+		t.Errorf("full scores %+v", *s)
+	}
+	if s := formats[0].CleanScore; *s != (Score{Points: 1.5, Of: 2, Percent: 75}) {
+		t.Errorf("full, clean, scores %+v", *s)
+	}
+	if s := formats[4].Score; *s != (Score{Points: 1.5, Of: 4, Percent: 38}) {
+		t.Errorf("some scores %+v", *s)
+	}
+	if formats[5].Score != nil || formats[5].CleanScore != nil {
+		t.Errorf("a format written only is scored: %+v", formats[5])
+	}
+	if got, want := scoreBar(&Score{Points: 6.5, Of: 8, Percent: 81}), "████████░░ 81%"; got != want {
+		t.Errorf("scoreBar = %q, want %q", got, want)
 	}
 }

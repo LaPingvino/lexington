@@ -426,49 +426,51 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 [Formats page](https://lapingvino.github.io/lexington/formats.html)):
 
 <!-- formats:start -->
-| Format | Read | Write | Emphasis | Dual dialogue | Notes | Centred text | Title page | Transitions | Sections and synopses | Act breaks |
-|---|---|---|---|---|---|---|---|---|---|---|
-| PDF | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>1</sup> | ✓ | ✗ | ✗ |
-| Final Draft (FDX) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✓ | ✗ | ✗ |
-| Fade In, roundtrip | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
-| Fade In, clean | ✓ | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✓ | ✓ | ✓ | ~<sup>7</sup> | ✗<sup>8</sup> |
-| Open Screenplay Format (OSF), roundtrip | ✓ | ✓ | ✓ | ✓ | ✓<sup>3</sup> | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✗<sup>5</sup> |
-| Open Screenplay Format (OSF), clean | ✓ | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✓ | ✓ | ✓ | ~<sup>7</sup> | ✗<sup>8</sup> |
-| Trelby, roundtrip | ✓ | ✓ | ~<sup>9</sup> | ~<sup>10</sup> | ✓ | ~<sup>11</sup> | ✓ | ✓ | ~<sup>12</sup> | ~<sup>13</sup> |
-| Trelby, clean | ✓ | ✓ | ✗<sup>14</sup> | ✗<sup>15</sup> | ~<sup>6</sup> | ✓<sup>16</sup> | ✓ | ✓ | ✗<sup>17</sup> | ~<sup>18</sup> |
-| KIT Scenarist | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Celtx, roundtrip | ✓ | ✓ | ✓ | ~<sup>19</sup> | ✓ | ~<sup>20</sup> | ~<sup>21</sup> | ✓ | ~<sup>22</sup> | ✓ |
-| Celtx, clean | ✓ | ✓ | ✓ | ✗<sup>15</sup> | ~<sup>6</sup> | ✗<sup>23</sup> | ~<sup>21</sup> | ✓ | ~<sup>24</sup> | ✗<sup>25</sup> |
-| Fountain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Lexington's own (lex) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Format | Score | Read | Write | Emphasis | Dual dialogue | Notes | Centred text | Title page | Transitions | Sections and synopses | Act breaks |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| KIT Scenarist | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Fountain | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Lexington's own (lex) | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Fade In, roundtrip | ████████░░ 81% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> |
+| Fade In, clean | ████████░░ 75% | ✓ | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✗<sup>6</sup> |
+| Open Screenplay Format (OSF), roundtrip | ████████░░ 81% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> |
+| Open Screenplay Format (OSF), clean | ████████░░ 75% | ✓ | ✓ | ✓ | ✓ | ~<sup>4</sup> | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✗<sup>6</sup> |
+| Celtx, roundtrip | ████████░░ 75% | ✓ | ✓ | ✓ | ~<sup>7</sup> | ✓ | ~<sup>8</sup> | ~<sup>9</sup> | ✓ | ~<sup>10</sup> | ✓ |
+| Celtx, clean | ████░░░░░░ 44% | ✓ | ✓ | ✓ | ✗<sup>11</sup> | ~<sup>4</sup> | ✗<sup>12</sup> | ~<sup>9</sup> | ✓ | ~<sup>13</sup> | ✗<sup>14</sup> |
+| Final Draft (FDX) | ███████░░░ 69% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~<sup>15</sup> | ✓ | ✗ | ✗ |
+| Trelby, roundtrip | ███████░░░ 69% | ✓ | ✓ | ~<sup>16</sup> | ~<sup>17</sup> | ✓ | ~<sup>18</sup> | ✓ | ✓ | ~<sup>19</sup> | ~<sup>20</sup> |
+| Trelby, clean | █████░░░░░ 50% | ✓ | ✓ | ✗<sup>21</sup> | ✗<sup>11</sup> | ~<sup>4</sup> | ✓<sup>22</sup> | ✓ | ✓ | ✗<sup>23</sup> | ~<sup>24</sup> |
+| PDF | ████░░░░░░ 44% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>25</sup> | ✓ | ✗ | ✗ |
 
 ✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`).
 
-1. 5 of 7 come back as they were (in the synthetic script).
-2. 7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
-3. the outline comes back in notes as well.
-4. a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline.
-5. in the next paragraph's note.
-6. kept, the outline's plain notes among them.
-7. a section and a synopsis not on a heading are plain notes on the next paragraph.
-8. an act break is a plain note on the next paragraph.
-9. as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types.
-10. a caret after the second speaker (`BOB ^`), the speeches one after the other.
-11. action indented to the centre, as Trelby's own Fountain import does; a line nearly as wide as the page keeps `> <`.
-12. a deeper section and a synopsis are notes (`## …`, `= …`).
-13. Trelby's act break, in capitals.
-14. dropped, as Trelby styles only whole element types.
-15. the two speeches one after the other, without the caret.
-16. action indented to the centre; a line nearly as wide as the page plain action.
-17. a deeper section and a synopsis are plain notes.
-18. in capitals (in the synthetic script).
-19. a caret after the second speaker (`BOB ^`), as through Trelby.
-20. as Fountain's markers (`> THE END <`).
-21. 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
-22. sections and synopses not on a heading as notes (`# …`, `= …`).
-23. plain action, without `> <`: Celtx has no centring.
-24. sections and synopses not on a heading are plain notes.
-25. an act break is a plain note.
+Each format is scored on how complete its round trip is: a feature that survives counts 1, one that degrades ½, one that is lost 0, summed over the features its test scripts try and given as a share of them. A round trip is a write and a read, so one score covers both. The formats are ranked by it, best first (a format with modes by its default, roundtrip; ties in Lexington's order); a format Lexington only writes has no round trip to measure, so it has no score and is listed apart.
+
+1. the outline comes back in notes as well.
+2. a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline.
+3. in the next paragraph's note.
+4. kept, the outline's plain notes among them.
+5. a section and a synopsis not on a heading are plain notes on the next paragraph.
+6. an act break is a plain note on the next paragraph.
+7. a caret after the second speaker (`BOB ^`), as through Trelby.
+8. as Fountain's markers (`> THE END <`).
+9. 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
+10. sections and synopses not on a heading as notes (`# …`, `= …`).
+11. the two speeches one after the other, without the caret.
+12. plain action, without `> <`: Celtx has no centring.
+13. sections and synopses not on a heading are plain notes.
+14. an act break is a plain note.
+15. 7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
+16. as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types.
+17. a caret after the second speaker (`BOB ^`), the speeches one after the other.
+18. action indented to the centre, as Trelby's own Fountain import does; a line nearly as wide as the page keeps `> <`.
+19. a deeper section and a synopsis are notes (`## …`, `= …`).
+20. Trelby's act break, in capitals.
+21. dropped, as Trelby styles only whole element types.
+22. action indented to the centre; a line nearly as wide as the page plain action.
+23. a deeper section and a synopsis are plain notes.
+24. in capitals (in the synthetic script).
+25. 5 of 7 come back as they were (in the synthetic script).
 
 What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers (each format's `CleanDrops`, as `cli.Format.Clean` has them):
 

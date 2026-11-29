@@ -16,6 +16,7 @@
 <p><strong>Lexington is Pandoc for screenplays.</strong> It converts any format it reads into any it writes: Fountain, Final Draft, Fade In, Trelby, KIT Scenarist, Celtx and PDF, to those and to Word, OpenDocument, HTML, LaTeX, EPUB and more. It reads screenplay PDFs, scanned ones too (with OCR, in the <a href="https://github.com/LaPingvino/lexington">lexington command</a>). It is free software (MIT), a command line tool and a Go library, and this page's converter runs it in your browser.</p>
 <h2>What a round trip keeps</h2>
 <p class="about">Each format Lexington both reads and writes, written from Fountain and read back over its test scripts: ✓ survives, ~ degrades, ✗ is lost. A format with two rows is written in either mode: <em>roundtrip</em> (the default) keeps what the other program has no place for as Fountain's markers in the text, so that nothing is lost; <em>clean</em> (<code>lexington -mode clean IN OUT</code>) writes only what that program shows as its own. The table is made by Lexington's tests, which check it is current.</p>
+<p id="scoring" class="about"></p>
 <div class="scroll"><table id="matrix"><caption class="about">Loading…</caption></table></div>
 <ol id="notes" class="notes"></ol>
 <h2>Written only</h2>

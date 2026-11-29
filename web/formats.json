@@ -1,5 +1,6 @@
 {
   "about": "What each format keeps of a screenplay, made by cli/matrix_test.go (TestFormatMatrix): each format Lexington both reads and writes, written from Fountain and read back, over its rich test scripts; a format with modes in both, roundtrip (the default: what it has no place for as Fountain's markers) and clean (only what the other program shows as its own).",
+  "scoring": "Each format is scored on how complete its round trip is: a feature that survives counts 1, one that degrades ½, one that is lost 0, summed over the features its test scripts try and given as a share of them. A round trip is a write and a read, so one score covers both. The formats are ranked by it, best first (a format with modes by its default, roundtrip; ties in Lexington's order); a format Lexington only writes has no round trip to measure, so it has no score and is listed apart.",
   "features": [
     {
       "key": "emphasis",
@@ -36,13 +37,13 @@
   ],
   "formats": [
     {
-      "key": "pdf",
-      "name": "PDF",
+      "key": "kitsp",
+      "name": "KIT Scenarist",
       "read": true,
       "write": true,
       "features": {
         "acts": {
-          "status": "lost"
+          "status": "survives"
         },
         "centred": {
           "status": "survives"
@@ -51,49 +52,35 @@
           "status": "survives"
         },
         "emphasis": {
-          "status": "lost"
+          "status": "survives"
         },
         "notes": {
-          "status": "lost"
+          "status": "survives"
         },
         "outline": {
-          "status": "lost"
+          "status": "survives"
         },
         "titlepage": {
-          "status": "degrades",
-          "note": "5 of 7 come back as they were (in the synthetic script)"
+          "status": "survives"
         },
         "transitions": {
           "status": "survives"
         }
+      },
+      "score": {
+        "points": 8,
+        "of": 8,
+        "percent": 100
       }
     },
     {
-      "key": "html",
-      "name": "HTML",
-      "read": false,
-      "write": true
-    },
-    {
-      "key": "docx",
-      "name": "Word (DOCX)",
-      "read": false,
-      "write": true
-    },
-    {
-      "key": "odt",
-      "name": "OpenDocument (ODT)",
-      "read": false,
-      "write": true
-    },
-    {
-      "key": "fdx",
-      "name": "Final Draft (FDX)",
+      "key": "fountain",
+      "name": "Fountain",
       "read": true,
       "write": true,
       "features": {
         "acts": {
-          "status": "lost"
+          "status": "survives"
         },
         "centred": {
           "status": "survives"
@@ -108,15 +95,56 @@
           "status": "survives"
         },
         "outline": {
-          "status": "lost"
+          "status": "survives"
         },
         "titlepage": {
-          "status": "degrades",
-          "note": "7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+          "status": "survives"
         },
         "transitions": {
           "status": "survives"
         }
+      },
+      "score": {
+        "points": 8,
+        "of": 8,
+        "percent": 100
+      }
+    },
+    {
+      "key": "lex",
+      "name": "Lexington's own (lex)",
+      "read": true,
+      "write": true,
+      "features": {
+        "acts": {
+          "status": "survives"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 8,
+        "of": 8,
+        "percent": 100
       }
     },
     {
@@ -187,6 +215,16 @@
         "transitions": {
           "status": "survives"
         }
+      },
+      "score": {
+        "points": 6.5,
+        "of": 8,
+        "percent": 81
+      },
+      "cleanScore": {
+        "points": 6,
+        "of": 8,
+        "percent": 75
       }
     },
     {
@@ -257,6 +295,140 @@
         "transitions": {
           "status": "survives"
         }
+      },
+      "score": {
+        "points": 6.5,
+        "of": 8,
+        "percent": 81
+      },
+      "cleanScore": {
+        "points": 6,
+        "of": 8,
+        "percent": 75
+      }
+    },
+    {
+      "key": "celtx",
+      "name": "Celtx",
+      "read": true,
+      "write": true,
+      "features": {
+        "acts": {
+          "status": "survives"
+        },
+        "centred": {
+          "status": "degrades",
+          "note": "as Fountain's markers (`\u003e THE END \u003c`)",
+          "measured": "survives"
+        },
+        "dual": {
+          "status": "degrades",
+          "note": "a caret after the second speaker (`BOB ^`), as through Trelby",
+          "measured": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "degrades",
+          "note": "sections and synopses not on a heading as notes (`# …`, `= …`)",
+          "measured": "survives"
+        },
+        "titlepage": {
+          "status": "degrades",
+          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "clean": {
+        "acts": {
+          "status": "lost",
+          "note": "an act break is a plain note",
+          "measured": "lost"
+        },
+        "centred": {
+          "status": "lost",
+          "note": "plain action, without `\u003e \u003c`: Celtx has no centring",
+          "measured": "lost"
+        },
+        "dual": {
+          "status": "lost",
+          "note": "the two speeches one after the other, without the caret",
+          "measured": "lost"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "degrades",
+          "note": "kept, the outline's plain notes among them",
+          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
+        },
+        "outline": {
+          "status": "degrades",
+          "note": "sections and synopses not on a heading are plain notes",
+          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
+        "titlepage": {
+          "status": "degrades",
+          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 6,
+        "of": 8,
+        "percent": 75
+      },
+      "cleanScore": {
+        "points": 3.5,
+        "of": 8,
+        "percent": 44
+      }
+    },
+    {
+      "key": "fdx",
+      "name": "Final Draft (FDX)",
+      "read": true,
+      "write": true,
+      "features": {
+        "acts": {
+          "status": "lost"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "lost"
+        },
+        "titlepage": {
+          "status": "degrades",
+          "note": "7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 5.5,
+        "of": 8,
+        "percent": 69
       }
     },
     {
@@ -336,16 +508,26 @@
         "transitions": {
           "status": "survives"
         }
+      },
+      "score": {
+        "points": 5.5,
+        "of": 8,
+        "percent": 69
+      },
+      "cleanScore": {
+        "points": 4,
+        "of": 8,
+        "percent": 50
       }
     },
     {
-      "key": "kitsp",
-      "name": "KIT Scenarist",
+      "key": "pdf",
+      "name": "PDF",
       "read": true,
       "write": true,
       "features": {
         "acts": {
-          "status": "survives"
+          "status": "lost"
         },
         "centred": {
           "status": "survives"
@@ -354,167 +536,51 @@
           "status": "survives"
         },
         "emphasis": {
-          "status": "survives"
+          "status": "lost"
         },
         "notes": {
-          "status": "survives"
+          "status": "lost"
         },
         "outline": {
-          "status": "survives"
-        },
-        "titlepage": {
-          "status": "survives"
-        },
-        "transitions": {
-          "status": "survives"
-        }
-      }
-    },
-    {
-      "key": "celtx",
-      "name": "Celtx",
-      "read": true,
-      "write": true,
-      "features": {
-        "acts": {
-          "status": "survives"
-        },
-        "centred": {
-          "status": "degrades",
-          "note": "as Fountain's markers (`\u003e THE END \u003c`)",
-          "measured": "survives"
-        },
-        "dual": {
-          "status": "degrades",
-          "note": "a caret after the second speaker (`BOB ^`), as through Trelby",
-          "measured": "survives"
-        },
-        "emphasis": {
-          "status": "survives"
-        },
-        "notes": {
-          "status": "survives"
-        },
-        "outline": {
-          "status": "degrades",
-          "note": "sections and synopses not on a heading as notes (`# …`, `= …`)",
-          "measured": "survives"
+          "status": "lost"
         },
         "titlepage": {
           "status": "degrades",
-          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+          "note": "5 of 7 come back as they were (in the synthetic script)"
         },
         "transitions": {
           "status": "survives"
         }
       },
-      "clean": {
-        "acts": {
-          "status": "lost",
-          "note": "an act break is a plain note",
-          "measured": "lost"
-        },
-        "centred": {
-          "status": "lost",
-          "note": "plain action, without `\u003e \u003c`: Celtx has no centring",
-          "measured": "lost"
-        },
-        "dual": {
-          "status": "lost",
-          "note": "the two speeches one after the other, without the caret",
-          "measured": "lost"
-        },
-        "emphasis": {
-          "status": "survives"
-        },
-        "notes": {
-          "status": "degrades",
-          "note": "kept, the outline's plain notes among them",
-          "measured": "degrades: all come back, with more beside them (in the synthetic script)"
-        },
-        "outline": {
-          "status": "degrades",
-          "note": "sections and synopses not on a heading are plain notes",
-          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
-        },
-        "titlepage": {
-          "status": "degrades",
-          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
-        },
-        "transitions": {
-          "status": "survives"
-        }
+      "score": {
+        "points": 3.5,
+        "of": 8,
+        "percent": 44
       }
     },
     {
-      "key": "fountain",
-      "name": "Fountain",
-      "read": true,
-      "write": true,
-      "features": {
-        "acts": {
-          "status": "survives"
-        },
-        "centred": {
-          "status": "survives"
-        },
-        "dual": {
-          "status": "survives"
-        },
-        "emphasis": {
-          "status": "survives"
-        },
-        "notes": {
-          "status": "survives"
-        },
-        "outline": {
-          "status": "survives"
-        },
-        "titlepage": {
-          "status": "survives"
-        },
-        "transitions": {
-          "status": "survives"
-        }
-      }
+      "key": "html",
+      "name": "HTML",
+      "read": false,
+      "write": true
+    },
+    {
+      "key": "docx",
+      "name": "Word (DOCX)",
+      "read": false,
+      "write": true
+    },
+    {
+      "key": "odt",
+      "name": "OpenDocument (ODT)",
+      "read": false,
+      "write": true
     },
     {
       "key": "latex",
       "name": "LaTeX",
       "read": false,
       "write": true
-    },
-    {
-      "key": "lex",
-      "name": "Lexington's own (lex)",
-      "read": true,
-      "write": true,
-      "features": {
-        "acts": {
-          "status": "survives"
-        },
-        "centred": {
-          "status": "survives"
-        },
-        "dual": {
-          "status": "survives"
-        },
-        "emphasis": {
-          "status": "survives"
-        },
-        "notes": {
-          "status": "survives"
-        },
-        "outline": {
-          "status": "survives"
-        },
-        "titlepage": {
-          "status": "survives"
-        },
-        "transitions": {
-          "status": "survives"
-        }
-      }
     },
     {
       "key": "htmlpdf",

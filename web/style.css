@@ -25,6 +25,9 @@ tbody th { text-align: left; font-weight: normal; }
 td.survives { color: #2e7d32; }
 td.degrades { color: #b26a00; }
 td.lost { color: #c62828; }
+td.score { white-space: nowrap; text-align: left; }
+.bar { display: inline-block; width: 4em; height: 0.6em; vertical-align: middle; border: 1px solid var(--muted); border-radius: 2px; }
+.bar > span { display: block; height: 100%; background: var(--accent); }
 @media (prefers-color-scheme: dark) { td.survives { color: #81c784; } td.degrades { color: #ffb74d; } td.lost { color: #ef9a9a; } }
 .notes { font-size: .85rem; }
 code { font: .85em monospace; }

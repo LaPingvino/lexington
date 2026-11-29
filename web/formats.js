@@ -1,5 +1,5 @@
 // The Formats page: web/formats.json, which cli/matrix_test.go makes, as
-// a table.
+// a table, its formats ranked by score (best first) as the JSON has them.
 (async () => {
 	const $ = (id) => document.getElementById(id);
 	const marks = { survives: "✓", degrades: "~", lost: "✗" };
@@ -28,7 +28,20 @@
 	const table = $("matrix");
 	table.replaceChildren();
 	const head = table.createTHead().insertRow();
-	for (const h of ["Format", "Read", "Write", ...m.features.map((f) => f.name)]) {
+	$("scoring").textContent = m.scoring;
+	// a score as a bar and its percentage
+	const scoreCell = (tr, sc) => {
+		const cell = tr.insertCell();
+		cell.className = "score";
+		cell.title = sc.points + " of " + sc.of + " features (survives 1, degrades ½, is lost 0)";
+		const bar = document.createElement("span");
+		bar.className = "bar";
+		const fill = document.createElement("span");
+		fill.style.width = sc.percent + "%";
+		bar.append(fill);
+		cell.append(bar, " " + sc.percent + "%");
+	};
+	for (const h of ["Format", "Score", "Read", "Write", ...m.features.map((f) => f.name)]) {
 		const th = document.createElement("th");
 		th.scope = "col";
 		th.textContent = h;
@@ -42,12 +55,13 @@
 			only.push(f.needs ? f.name + " (" + f.needs + ")" : f.name);
 			continue;
 		}
-		const row = (name, cells) => {
+		const row = (name, cells, sc) => {
 			const tr = body.insertRow();
 			const th = document.createElement("th");
 			th.scope = "row";
 			th.textContent = name;
 			tr.append(th);
+			scoreCell(tr, sc);
 			for (const yes of [f.read, f.write]) tr.insertCell().textContent = yes ? "✓" : "✗";
 			for (const ft of m.features) {
 				const cell = tr.insertCell();
@@ -68,10 +82,10 @@
 		// a format with modes: a row each, roundtrip (Fountain's markers
 		// where it has no place) and clean (only what it shows as its own)
 		if (f.clean) {
-			row(f.name + ", roundtrip", f.features);
-			row(f.name + ", clean", f.clean);
+			row(f.name + ", roundtrip", f.features, f.score);
+			row(f.name + ", clean", f.clean, f.cleanScore);
 		} else {
-			row(f.name, f.features);
+			row(f.name, f.features, f.score);
 		}
 	}
 	for (const n of notes) note($("notes").appendChild(document.createElement("li")), n);
