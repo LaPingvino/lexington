@@ -51,6 +51,8 @@ jobs:
         run: go build -v ./...
 
   lint:
+    # only-new-issues needs a base to compare with; a tag push has none
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
