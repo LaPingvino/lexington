@@ -135,7 +135,8 @@ func bundleFootnote() string {
 	for _, bf := range matrixBundles {
 		extras = append(extras, bf.Name+": "+bf.Extras)
 	}
-	return bundleNote + " Container extras, not scored yet (a Production group of features is to score them for every format): " + strings.Join(extras, "; ") + "."
+	return bundleNote + " Container extras, not scored yet " +
+		"(a Production group of features is to score them for every format): " + strings.Join(extras, "; ") + "."
 }
 
 // bundleMark is a bundle's name with its asterisk, as Markdown.
