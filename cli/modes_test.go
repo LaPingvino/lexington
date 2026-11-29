@@ -3,8 +3,10 @@
 package cli
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -69,10 +71,10 @@ func TestModes(t *testing.T) {
 				written[mode] = data
 			}
 			// (a Celtx project has the time it is saved in it)
-			if f.Key != keyCeltx && !bytes.Equal(written[""], written["roundtrip"]) {
+			if f.Key != keyCeltx && !sameWritten(t, f.Key, written[""], written["roundtrip"]) {
 				t.Errorf("%s, %s: -mode roundtrip is not the default", f.Key, in)
 			}
-			same := bytes.Equal(written["roundtrip"], written["clean"])
+			same := sameWritten(t, f.Key, written["roundtrip"], written["clean"])
 			if !f.Modes && !same {
 				t.Errorf("%s, %s: no modes, but clean differs", f.Key, in)
 			}
@@ -89,4 +91,38 @@ func TestModes(t *testing.T) {
 	if code := Main(ctx, []string{flagMode, "tidy", src, filepath.Join(dir, "x.trelby")}); code == 0 {
 		t.Error("an unknown mode is taken")
 	}
+}
+
+// sameWritten tells whether two files written as format are the same: a
+// Fade In file by what its zip holds, as each entry has the time it was
+// written (to two seconds, so that two writes may differ by it).
+func sameWritten(t *testing.T, format string, a, b []byte) bool {
+	t.Helper()
+	if format != formatFadeIn {
+		return bytes.Equal(a, b)
+	}
+	return bytes.Equal(zipContents(t, a), zipContents(t, b))
+}
+
+// zipContents are a zip's entries, names and contents, one after another.
+func zipContents(t *testing.T, data []byte) []byte {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.WriteString(f.Name + "\x00")
+		if _, err = io.Copy(&out, rc); err != nil {
+			t.Fatal(err)
+		}
+		rc.Close()
+		out.WriteString("\x00")
+	}
+	return out.Bytes()
 }
