@@ -756,9 +756,9 @@ func (t *Tree) flushDualDialogue() {
 		},
 	)
 
-	// Store original position and margins
-	startY := t.PDF.GetY()
 	if t.side { // a shot and its sound: each line at its own margins
+		t.sideRowFits(leftElements, rightElements)
+		startY := t.PDF.GetY()
 		bottom := startY
 		for _, elements := range [][]lex.Line{leftElements, rightElements} {
 			y := startY
@@ -772,6 +772,9 @@ func (t *Tree) flushDualDialogue() {
 		t.PDF.SetY(bottom)
 		return
 	}
+
+	// Store original position and margins
+	startY := t.PDF.GetY()
 
 	// Store original margins for restoration
 	sc := t.sc()

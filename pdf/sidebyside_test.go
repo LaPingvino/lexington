@@ -11,15 +11,20 @@ import (
 	"github.com/LaPingvino/lexington/rules"
 )
 
-// drawAV draws a script with the av preset.
-func drawAV(t *testing.T, src string) pdf.Drawing {
+// drawAV draws a script with the av preset (its pagination off if
+// loose).
+func drawAV(t *testing.T, src string, loose ...bool) pdf.Drawing {
 	t.Helper()
 	p, ok := rules.GetPreset("av")
 	if !ok {
 		t.Fatal("no av preset")
 	}
+	set := p.Elements
+	if len(loose) > 0 && loose[0] {
+		set = set.WithPagination(rules.Pagination{})
+	}
 	var d pdf.Drawing
-	w := &pdf.PDFWriter{Elements: p.Elements, Record: &d}
+	w := &pdf.PDFWriter{Elements: set, Record: &d}
 	if _, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src))); err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +93,15 @@ func TestAVShotBesideItsSound(t *testing.T) {
 
 // Rows are kept whole on a page, each shot beside its sound, and nothing
 // is drawn below the page's foot; a row taller than a page prints one
-// after the other, as it could not be kept.
+// after the other, as it could not be kept. So also with pagination off:
+// a row is never split, whatever else is.
 func TestAVRowsKeptOnAPage(t *testing.T) {
+	for _, loose := range []bool{false, true} {
+		t.Run(fmt.Sprint("loose=", loose), func(t *testing.T) { avRowsKept(t, loose) })
+	}
+}
+
+func avRowsKept(t *testing.T, loose bool) {
 	var b strings.Builder
 	b.WriteString("Title: Rows\n\n.SEGMENT\n\n")
 	for n := 1; n <= 40; n++ {
@@ -103,7 +115,7 @@ func TestAVRowsKeptOnAPage(t *testing.T) {
 	b.WriteString("SHOT 41: The end.\n\nVO\n")
 	b.WriteString(strings.Repeat("A voice over without end, line after line of it. ", 140))
 	b.WriteString("\n")
-	d := drawAV(t, b.String())
+	d := drawAV(t, b.String(), loose)
 	for n := 1; n <= 40; n++ {
 		shot, line := find(t, d, fmt.Sprintf("SHOT %d:", n)), find(t, d, fmt.Sprintf("Line %d ", n))
 		if shot.page != line.page || line.Y-shot.Y > 12.5 || line.Y < shot.Y {

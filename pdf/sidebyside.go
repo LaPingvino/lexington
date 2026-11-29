@@ -165,3 +165,22 @@ func (t *Tree) sideBySideHeaders(cell float64) {
 		t.PDF.CellFormat(t.PDF.GetStringWidth(h.text), lineHeight, h.text, "", 0, "L", false, 0, "")
 	}
 }
+
+// sideRowFits starts a new page for a row of a shot and its sound that
+// does not fit on what is left of this one (with the pagination off,
+// which keeps it whole otherwise): a row is never split, its two columns
+// printed from the same line.
+func (t *Tree) sideRowFits(shot, sound []lex.Line) {
+	height := func(rows []lex.Line) int {
+		n := 0
+		for _, r := range rows {
+			f, text, w := t.sideCell(r)
+			n += t.lines(f, text, w)
+		}
+		return n
+	}
+	if !t.atTop() && max(height(shot), height(sound)) > t.room() {
+		t.breaking(true, 0)
+		t.PDF.AddPage()
+	}
+}
