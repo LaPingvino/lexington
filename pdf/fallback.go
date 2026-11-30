@@ -56,14 +56,16 @@ func fallbackRunes(s lex.Screenplay, extra ...any) []rune {
 	return out
 }
 
-// lacked are those of runes a font (its glyph test; nil: none) has no glyph for and
-// that take a cell: what fallback glyphs are wanted for. Only the BMP,
-// which gofpdf's cmap reading reaches.
+// lacked are those of runes a font (its glyph test; nil: none) has no
+// glyph for and that print: what fallback glyphs are wanted for, the
+// combining marks too (a Bengali u, a Thai vowel above: without a glyph
+// they print as the font's box). Only the BMP, which gofpdf's cmap
+// reading reaches.
 func lacked(has func(rune) bool, runes []rune) []rune {
 	var out []rune
 	for _, r := range runes {
 		if r > 0xFFFF || unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) ||
-			unicode.In(r, unicode.Mn, unicode.Me) || r >= 0xD800 && r <= 0xDFFF || r >= 0xE000 && r <= 0xF8FF {
+			r >= 0xD800 && r <= 0xDFFF || r >= 0xE000 && r <= 0xF8FF {
 			continue
 		}
 		if has == nil || !has(r) {
@@ -242,6 +244,9 @@ func mergeGlyphs(base []byte, runes []rune, found map[rune]sysGlyph) []byte {
 	advMax := be.Uint16(hhea[10:])
 	for _, r := range runes {
 		cells := max(1, lekhan.RuneWidth(r))
+		if unicode.In(r, unicode.Mn, unicode.Me) {
+			cells = 0 // a mark: on the letter before, in no cell of its own
+		}
 		adv := cells * int(math.Round(cell))
 		for len(newGlyf)%4 != 0 {
 			newGlyf = append(newGlyf, 0)
@@ -314,7 +319,8 @@ type glyphBox struct {
 
 // outline is glyph g of f as a TrueType simple glyph in a font of upem
 // units an em, adv wide: f's size kept, narrowed to fit adv if wider,
-// centred; its cubic curves made quadratic. nil if it has no outline.
+// centred (a mark, adv 0: as its font places it on the letter before);
+// its cubic curves made quadratic. nil if it has no outline.
 func outline(f *sfnt.Font, g sfnt.GlyphIndex, upem, adv float64) ([]byte, glyphBox) {
 	var buf sfnt.Buffer
 	src := float64(f.UnitsPerEm())
@@ -330,10 +336,13 @@ func outline(f *sfnt.Font, g sfnt.GlyphIndex, upem, adv float64) ([]byte, glyphB
 	k := upem / src
 	w := float64(a) / 64 * k
 	sx := 1.0
-	if w > adv {
+	if w > adv && adv > 0 {
 		sx = adv / w
 	}
 	dx := (adv - w*sx) / 2
+	if adv == 0 { // a mark: where its font draws it, on the letter before (its advance ending there)
+		dx = -w
+	}
 	type pt struct {
 		x, y float64
 		on   bool

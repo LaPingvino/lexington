@@ -135,3 +135,29 @@ func TestMergeGlyphs(t *testing.T) {
 		t.Errorf("A is %.2fpt wide after merging", w)
 	}
 }
+
+// A combining mark the font lacks (a Bengali u, a Thai vowel above) is
+// wanted from the computer's fonts too, else it prints as the font's
+// box; merged, it takes no cell: it is drawn on the letter before.
+func TestFallbackMarks(t *testing.T) {
+	base := font.GetFont(font.CourierPrimeName, "")
+	want := lacked(hasGlyph(base), []rune("কুমির สวัสดี"))
+	for _, r := range "ুัี" {
+		if !strings.ContainsRune(string(want), r) {
+			t.Errorf("U+%04X not wanted from the computer's fonts", r)
+		}
+	}
+	out := mergeGlyphs(base, []rune("কু"), nil)
+	if out == nil {
+		t.Fatal("not merged")
+	}
+	f := NewFpdf("P", "pt", "Letter")
+	f.AddUTF8FontFromBytes("m", "", out)
+	f.SetFont("m", "", 12)
+	if w := f.GetStringWidth("ক"); w < 7.19 || w > 7.21 {
+		t.Errorf("ক is %.2fpt wide, want a cell", w)
+	}
+	if w := f.GetStringWidth("ু"); w != 0 {
+		t.Errorf("ু is %.2fpt wide, want none", w)
+	}
+}

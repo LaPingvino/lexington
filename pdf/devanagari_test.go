@@ -357,3 +357,45 @@ func TestGlyphCodedCmapRecords(t *testing.T) {
 	}
 	t.Fatal("no cmap")
 }
+
+// A word of bare consonants is one word on the page: its headline runs
+// unbroken from cell to cell (Courier Badi's pads, which overlap their
+// neighbours), as painted at a screen's size. The space under the
+// headline is the Lekhan cell's (a bare consonant narrower than its
+// cell), the font's design, not the layout's.
+func TestDevanagariHeadlineUnbroken(t *testing.T) {
+	s := fountain.ParseIn(rules.DefaultConf().Language("hi-Deva"), strings.NewReader("INT. X - DAY\n\nमगरमच्छ\n"))
+	var d Drawing
+	if _, err := (&PDFWriter{Elements: rules.Default, Record: &d}).Render(s); err != nil {
+		t.Fatal(err)
+	}
+	x0, y := -1.0, 0.0
+	for _, m := range d.Pages[0].Marks {
+		if tm, ok := m.(Text); ok && strings.ContainsRune(tm.Text, 'म') && (x0 < 0 || tm.X < x0) {
+			x0, y = tm.X, tm.Y
+		}
+	}
+	if x0 < 0 {
+		t.Fatal("no मगरमच्छ drawn")
+	}
+	const scale = 96.0 / 72
+	img := d.Image(0, scale)
+	// the row of the most ink in the headline's band (5–6 pt over the baseline)
+	best, row := -1, 0
+	for py := int((y - 6.5) * scale); py <= int((y-4.5)*scale); py++ {
+		n := 0
+		for px := int(x0 * scale); px < int((x0+6*7.2)*scale); px++ {
+			if img.RGBAAt(px, py).R < 160 {
+				n++
+			}
+		}
+		if n > best {
+			best, row = n, py
+		}
+	}
+	for px := int((x0 + 0.5) * scale); px < int((x0+6*7.2-1.5)*scale); px++ {
+		if img.RGBAAt(px, row).R >= 160 {
+			t.Fatalf("the headline breaks at %.1f pt into the word", float64(px)/scale-x0)
+		}
+	}
+}
