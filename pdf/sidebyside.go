@@ -38,15 +38,26 @@ func (t *Tree) renderRows() (lex.Screenplay, []rowInfo) {
 // it, and the blank lines between them, up to the next element that is
 // not a speech; the blank lines before the speeches are left out (the
 // two columns start on the same line), those after them follow the row.
-// A shot without sound, sound without a shot, and dual dialogue print
-// as they are; so does a row taller than a page, one after the other.
+// Dual dialogue is sound, its two speeches one after the other in the
+// AUDIO column: it is not printed across the page, the second speech
+// under VIDEO. A shot without sound and sound without a shot print as
+// they are; so does a row taller than a page, one after the other.
 // origins are each row's in rows, -1 for a mark.
-func (t *Tree) sideBySide(rows lex.Screenplay) (lex.Screenplay, []int) {
+func (t *Tree) sideBySide(all lex.Screenplay) (lex.Screenplay, []int) {
+	var rows lex.Screenplay
+	var at []int // each of rows' in all
+	for k, r := range all {
+		switch r.Type {
+		case lex.TypeDualOpen, lex.TypeDualNext, lex.TypeDualClose:
+			continue
+		}
+		rows, at = append(rows, r), append(at, k)
+	}
 	var out lex.Screenplay
 	var origins []int
 	keep := func(from, to int) {
 		for k := from; k < to; k++ {
-			out, origins = append(out, rows[k]), append(origins, k)
+			out, origins = append(out, rows[k]), append(origins, at[k])
 		}
 	}
 	for i := 0; i < len(rows); {
@@ -69,7 +80,7 @@ func (t *Tree) sideBySide(rows lex.Screenplay) (lex.Screenplay, []int) {
 			out = append(out, lex.Line{Type: typ, Contents: contents, Block: rows[i].Block, Color: rows[i].Color})
 			origins = append(origins, origin)
 		}
-		mark(lex.TypeDualOpen, sideRow, i)
+		mark(lex.TypeDualOpen, sideRow, at[i])
 		keep(i, shot)
 		mark(lex.TypeDualNext, "", -1)
 		keep(sound, end)

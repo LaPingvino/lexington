@@ -58,7 +58,9 @@ const (
 	// action and the speeches that follow it (until the next action,
 	// heading or other element) on the same row, each at its own
 	// margins (the action's left of the speeches'), the row kept on one
-	// page. In the PDF; the other formats print them one after the other.
+	// page; dual dialogue is sound, its speeches one after the other in
+	// the speeches' column. In the PDF; the other formats print them one
+	// after the other.
 	KeySideBySide ConfigKey = "sidebyside"
 )
 

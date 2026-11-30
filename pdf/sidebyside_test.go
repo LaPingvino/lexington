@@ -139,16 +139,27 @@ func avRowsKept(t *testing.T, loose bool) {
 }
 
 // Without a shot before it, sound prints in its own column; dual
-// dialogue after a shot stays dual dialogue; the screenplay is as before.
+// dialogue after a shot is its sound, both speeches stacked in the AUDIO
+// column (none under VIDEO), the first beside the shot; dual dialogue
+// without a shot is stacked in the AUDIO column too; the screenplay is as
+// before.
 func TestAVOtherRows(t *testing.T) {
-	d := drawAV(t, ".SEGMENT\n\nVO\nNo picture yet.\n\nWIDE: A shot.\n\nANNA\nMe!\n\nBRAM ^\nUs!\n")
+	d := drawAV(t, ".SEGMENT\n\nVO\nNo picture yet.\n\nWIDE: A shot.\n\nANNA\nMe!\n\nBRAM ^\nUs!\n\n"+
+		".NEXT\n\nCARL\nYou?\n\nDORA ^\nMe.\n")
 	vo, shot := find(t, d, "VO:"), find(t, d, "WIDE:")
 	if shot.Y <= vo.Y {
 		t.Errorf("sound without a shot and the next shot on one line (%.1f, %.1f)", vo.Y, shot.Y)
 	}
-	anna, bram := find(t, d, "ANNA"), find(t, d, "BRAM")
-	if anna.Y != bram.Y || anna.Y <= shot.Y || anna.X >= bram.X {
-		t.Errorf("dual dialogue after a shot: ANNA %+v, BRAM %+v, the shot at %.1f", anna, bram, shot.Y)
+	av, _ := rules.GetPreset("av")
+	shotRight := (8.5 - av.Elements.Get("action").Right) * 72
+	anna, bram, me, us := find(t, d, "ANNA"), find(t, d, "BRAM"), find(t, d, "Me!"), find(t, d, "Us!")
+	if anna.Y != shot.Y || bram.Y <= me.Y || anna.X != bram.X || anna.X < shotRight || us.X != me.X {
+		t.Errorf("dual dialogue after a shot: ANNA %+v, BRAM %+v (Me! %+v, Us! %+v), the shot %+v, its column to %.1f",
+			anna, bram, me, us, shot, shotRight)
+	}
+	carl, dora := find(t, d, "CARL"), find(t, d, "DORA")
+	if carl.X != anna.X || dora.X != anna.X || dora.Y <= carl.Y {
+		t.Errorf("dual dialogue without a shot: CARL %+v, DORA %+v, not stacked under AUDIO (at %.1f)", carl, dora, anna.X)
 	}
 	if rules.Default.SideBySide() {
 		t.Error("the screenplay prints side by side")
