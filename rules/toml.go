@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 
 	"github.com/BurntSushi/toml"
 )
@@ -57,13 +58,48 @@ func ReadFile(file string) (TOMLConf, error) {
 	return r.normalized(), nil
 }
 
+// DefaultConfigName is the settings file's name when none is given
+// (-config's default): looked for in several places (FindConf).
+const DefaultConfigName = "lexington.toml"
+
+// FindConf is the settings file of the default name to read: in the
+// working folder, else in lexington/ in $XDG_CONFIG_HOME, else in the
+// computer's folder of settings (os.UserConfigDir: ~/.config,
+// %AppData%, ~/Library/Application Support); false if there is none.
+func FindConf() (string, bool) {
+	places := []string{DefaultConfigName}
+	if xdg := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(xdg) {
+		places = append(places, filepath.Join(xdg, "lexington", DefaultConfigName))
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		places = append(places, filepath.Join(dir, "lexington", DefaultConfigName))
+	}
+	for _, p := range places {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// GetConf is the settings in file, with the presets; for file "" or
+// DefaultConfigName the one FindConf finds, and with none the defaults,
+// silently. A file named that cannot be read is said, and the defaults
+// taken.
 func GetConf(file string) TOMLConf {
+	if file == "" || file == DefaultConfigName {
+		found, ok := FindConf()
+		if !ok {
+			return DefaultConf().withPresets()
+		}
+		file = found
+	}
 	c, err := ReadFile(file)
 	if err != nil {
 		log.Printf("Error loading configuration file: %v, using defaults", err)
 		return DefaultConf().withPresets()
 	}
-	log.Println("Configuration loaded successfully")
+	log.Printf("Configuration loaded from %s", file)
 	return c.withPresets()
 }
 

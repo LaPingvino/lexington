@@ -15,6 +15,7 @@ import (
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/osf"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // InputFormat is a format Lexington reads a screenplay from.
@@ -174,7 +175,7 @@ func ReadScreenplay(ctx context.Context, path string, o Options) (lex.Screenplay
 	}
 	o.Input = path
 	if o.ConfigFile == "" {
-		o.ConfigFile = "lexington.toml"
+		o.ConfigFile = rules.DefaultConfigName
 	}
 	src, err := readBundleInput(&o)
 	if err != nil {
