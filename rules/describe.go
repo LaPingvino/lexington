@@ -71,6 +71,8 @@ func LanguageFields() []Field {
 			"The standard keys themselves are known in every language."},
 		{Key: "TitleCentred", Kind: "list", Doc: "The standard title page keys printed centred under the title, in this order; the rest go to the page's foot. " +
 			"Empty: Fountain's (Title, Credit, Author, Source). What places a key when no title page template is chosen, or one the template does not name."},
+		{Key: "Narrator", Kind: "text", Doc: "The word for the narrator: what a table read labels the voice reading the headings and the action " +
+			"(कथावाचक, VERTELLER). Empty: NARRATOR."},
 	}
 }
 

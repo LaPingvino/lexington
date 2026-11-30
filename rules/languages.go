@@ -9,6 +9,11 @@ import (
 // The default configuration's languages, each in full. Where each word
 // comes from is in docs/LANGUAGES.md; a word no source gave is marked
 // there as Lexington's own choice.
+//
+// No language has its fade-in among its transitions (淡入, फ़ेड इन, פייד
+// אין, F.I.): the line that opens a script is action, at the left
+// margin, as Fountain reads FADE IN: and as Final Draft and the style
+// guides set it; the fade out and the cuts stay transitions, on the right.
 
 // english is Fountain's own language (fountain.io/syntax).
 func english() Language {
@@ -85,7 +90,7 @@ func hekaya() Language {
 		TransitionEnds: []string{" TO:"},
 		Transitions: []string{
 			"قطع", "قطع إلى", "قطع مباشر", "قطع مفاجئ", "قطع متطابق", "قطع قافز", "قطع خاطف",
-			"تلاشي", "اختفاء تدريجي", "ظهور تدريجي", "تلاشي إلى أسود", "تلاشي إلى أبيض", "تلاشي إلى",
+			"تلاشي", "اختفاء تدريجي", "تلاشي إلى أسود", "تلاشي إلى أبيض", "تلاشي إلى",
 			"مزج", "مزج إلى", "مزج متطابق", "ذوبان",
 			"مسح", "مسح إلى", "وميض", "وميض إلى",
 			"قزحية دخول", "قزحية خروج",
@@ -93,6 +98,7 @@ func hekaya() Language {
 			"عودة للمشهد", "عودة إلى",
 		},
 		TransitionMarks: "-:",
+		Narrator:        "الراوي",
 		TitleKeys: map[string]string{
 			"العنوان": "Title", "سيناريو": "Author", "كتابة": "Author", "تأليف": "Author",
 			"المصدر": "Source", "مسودة": "Draft", "تاريخ المسودة": "Draft date", "تاريخ": "Date",
@@ -166,7 +172,7 @@ var devanagari = struct {
 	// वॉयस ओवर first: New's template shows the first
 	extensions: []string{"वॉयस ओवर", "वायस ओवर", "ऑफ़ स्क्रीन", "ऑफ स्क्रीन", "जारी"},
 	// ending on a fade out: New's template closes with the last
-	transitions: []string{"कट टू", "डिजॉल्व टू", "डिज़ॉल्व टू", "फ़ेड इन", "फेड इन", "फेड आउट", "फ़ेड आउट"},
+	transitions: []string{"कट टू", "डिजॉल्व टू", "डिज़ॉल्व टू", "फेड आउट", "फ़ेड आउट"},
 	ends:        []string{" TO:", " टू", " टू:"},
 	titleKeys: map[string]string{"शीर्षक": "Title", "श्रेय": "Credit", "लेखक": "Author", "पटकथा": "Author",
 		"स्रोत": "Source", "मसौदा": "Draft", "मसौदे की तिथि": "Draft date", "तिथि": "Date", "दिनांक": "Date",
@@ -264,7 +270,7 @@ func defaultLanguages() map[string]Language {
 			[]string{"ИНТ.", "НАТ.", "ИНТ./НАТ.", "НАТ./ИНТ.", ""}, nil, nil).with(
 			[]string{"{n}. {io} {any}"}, none, []string{"ДЕНЬ", "НОЧЬ"},
 			[]string{"ЗА КАДРОМ", "ПРОДОЛЖАЕТ", "V.O.", "O.S.", "CONT'D"},
-			[]string{"СМЕНА КАДРА", "ЗАТЕМНЕНИЕ", "ИЗ ЗАТЕМНЕНИЯ", "НАПЛЫВ", "ВЫХОД ИЗ ЗАТЕМНЕНИЯ"}, []string{" TO:", " К:"}),
+			[]string{"СМЕНА КАДРА", "ЗАТЕМНЕНИЕ", "НАПЛЫВ"}, []string{" TO:", " К:"}),
 		"tok": latin([]string{"INSA.", "KON.", "INSA/KON", "I./K", "I/K", "KON/INSA", "K./I", "K/I"},
 			[]string{"INSA.", "KON.", "INSA/KON.", "KON/INSA.", ""}, nil, nil).with(none, none, none, nil, nil, nil),
 		"ar":      ar,
@@ -285,7 +291,7 @@ func defaultLanguages() map[string]Language {
 			Shape:           Shape{Words: 3, Ends: ".!?,;:"},
 			Repeat:          2,
 			TransitionEnds:  []string{" TO:", " ל:"},
-			Transitions:     []string{"קאט ל", "קאט", "פייד אין", "פייד אאוט"},
+			Transitions:     []string{"קאט ל", "קאט", "פייד אאוט"},
 			TransitionMarks: ":",
 			TitleKeys:       map[string]string{},
 		},
@@ -304,7 +310,7 @@ func defaultLanguages() map[string]Language {
 			Shape:          Shape{Chars: 6, Ends: "。！？…，；：!?,;:"},
 			Repeat:         2,
 			TransitionEnds: []string{" TO:"},
-			Transitions:    []string{"淡入", "淡出", "淡入：", "淡出："},
+			Transitions:    []string{"淡出", "淡出："},
 			TitleKeys:      map[string]string{},
 		},
 		// Korean headings: "S#14. 지훈의 집 거실 (밤)", cues "상연 (E)", as a
@@ -324,7 +330,7 @@ func defaultLanguages() map[string]Language {
 			Shape:          Shape{Words: 3, Ends: ".!?,;:…"},
 			Repeat:         2,
 			TransitionEnds: []string{" TO:"},
-			Transitions:    []string{"F.I.", "F.O.", "디졸브", "컷"},
+			Transitions:    []string{"F.O.", "디졸브", "컷"},
 			TitleKeys:      map[string]string{},
 		},
 		// Japanese headings (hashira) start with a circle: ○走る阪堺電車・外観（朝）
@@ -342,7 +348,7 @@ func defaultLanguages() map[string]Language {
 			Shape:          Shape{Chars: 8, Ends: "。！？…、!?,"},
 			Repeat:         2,
 			TransitionEnds: []string{" TO:"},
-			Transitions:    []string{"F・I", "F・O", "Ｆ・Ｉ", "Ｆ・Ｏ"},
+			Transitions:    []string{"F・O", "Ｆ・Ｏ"},
 			TitleKeys:      map[string]string{},
 		},
 	}
@@ -354,10 +360,26 @@ func defaultLanguages() map[string]Language {
 		l.TitleKeys = maps.Clone(keys)
 		ls[k] = l
 	}
+	for k, word := range narrators {
+		l := ls[k]
+		l.Narrator = word
+		ls[k] = l
+	}
 	for k, l := range ls {
 		ls[k] = l.clone()
 	}
 	return ls
+}
+
+// narrators are the languages' words for the narrator (Language.Narrator):
+// Hindi's कथावाचक as docs/LANGUAGES.md writes its voice over's cue, the
+// others Lexington's own, each language's usual word (a correction is
+// welcome). Arabic's is in hekaya(); Hindi in Latin letters and hi, English
+// first, write English's; toki pona has none (English's).
+var narrators = map[string]string{
+	"en": "NARRATOR", "nl": "VERTELLER", "de": "ERZÄHLER", "fr": "NARRATEUR", "it": "NARRATORE",
+	"eo": "RAKONTANTO", "ru": "РАССКАЗЧИК", "he": "מספר", "zh": "旁白", "ja": "ナレーション", "ko": "내레이션",
+	"hi-Deva": "कथावाचक",
 }
 
 // titleKeys are the languages' own title page keys, each the standard

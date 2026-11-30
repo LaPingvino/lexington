@@ -39,7 +39,7 @@ Extensions = ["画外音", "画外", "OS", "VO"]
 Shape = { Words = 0, Chars = 6, Ends = "。！？…，；：" }
 Repeat = 2
 TransitionEnds = [" TO:"]
-Transitions = ["淡入", "淡出"]
+Transitions = ["淡出"]
 TransitionMarks = ""
 TitleKeys = {}
 ```
@@ -59,6 +59,7 @@ TitleKeys = {}
 | `Transitions` | transitions as a whole line (`قطع`, `FONDU AU NOIR`) |
 | `TransitionMarks` | signs that may stand around one of those (`-` for `- قطع -`, `:`) |
 | `TitleKeys` | the language's title page keys and the standard key each is (`العنوان = "Title"`); the standard keys work in every language |
+| `Narrator` | the word for the narrator, what a table read labels the voice reading the headings and the action (`कथावाचक`, `VERTELLER`; Hindi's as its voice over's cue below, the others Lexington's own); empty: `NARRATOR` |
 
 ### A scene word of its own needs its dot
 
@@ -134,11 +135,17 @@ A line with blank lines around it, with no small letters, that ends in one
 of `TransitionEnds` or is one of `Transitions` (its `TransitionMarks`
 around it left out). `>` forces one anywhere, as in Fountain. English has
 only ` TO:`: `FADE OUT.` stays action unless forced, as Fountain reads it.
-Russian has `СМЕНА КАДРА:` (cut), `ЗАТЕМНЕНИЕ.` (fade out), `ИЗ ЗАТЕМНЕНИЯ:`
-and `ВЫХОД ИЗ ЗАТЕМНЕНИЯ` (fade in), `НАПЛЫВ:` (dissolve) and lines ending
-in ` К:` (`ПЕРЕХОД К:`); Dutch lines ending in ` NAAR:`, Esperanto in ` AL:`;
-Korean `F.I.`, `F.O.`, `디졸브`, `컷`. These are Lexington's own (the usual
-renderings; no style guide was found for them): a correction is welcome.
+Russian has `СМЕНА КАДРА:` (cut), `ЗАТЕМНЕНИЕ.` (fade out), `НАПЛЫВ:`
+(dissolve) and lines ending in ` К:` (`ПЕРЕХОД К:`); Dutch lines ending in
+` NAAR:`, Esperanto in ` AL:`; Korean `F.O.`, `디졸브`, `컷`. These are
+Lexington's own (the usual renderings; no style guide was found for them):
+a correction is welcome.
+
+No language reads its fade-in as a transition (`淡入`, `F・I`, `F.I.`,
+`פייד אין`, `ИЗ ЗАТЕМНЕНИЯ`, `ظهور تدريجي`, `फ़ेड इन`): the line that opens a
+script is action, at the left margin, as Fountain reads `FADE IN:` and as
+Final Draft and the style guides set it (since 1.69; before, these printed
+on the right). `>` still forces one.
 
 ### Heading patterns
 
@@ -241,7 +248,7 @@ two-column). So the default table has Hekaya only.
   comes back (`repeat`); Arabic reads Hekaya's way (a name after its
   first `@`). A Latin name in capitals is a cue as before.
 - Arabic transitions without `>` (`- قطع -`), Hebrew ones ending in
-  ` ל:`, Chinese `淡入`/`淡出`, Japanese `F・I`/`F・O`, German `SCHNITT`,
+  ` ל:`, Chinese `淡出`, Japanese `F・O`, German `SCHNITT`,
   `… AUF:`, French `FONDU AU NOIR`, Italian `… SU:`.
 - Headings by the patterns: numbered Chinese, Arabic, Italian, Russian and
   Hebrew headings, German and French place-first ones; German lines
@@ -329,7 +336,7 @@ terms (below, MANUU) has `कट`/`कट टू`, `फेड इन`, `फे�
 picture; it gives them as terms, not as written in a cue.
 
 Sourced in `hi-Deva`: the heading's order and words (NCERT), `कट टू` (NCERT,
-MANUU) and `डिजॉल्व टू` (NCERT; MANUU has `डिजॉल्व`), `फेड इन`/`फेड आउट` (MANUU), the extension
+MANUU) and `डिजॉल्व टू` (NCERT; MANUU has `डिजॉल्व`), `फेड आउट` (MANUU; `फेड इन` is action, as above), the extension
 `वॉयस ओवर`/`वायस ओवर` (the term from MANUU; writing it in the cue's brackets,
 `कथावाचक (वॉयस ओवर)`, is Lexington's own, as English writes `(V.O.)`).
 Lexington's own, from no source: the dotted scene words

@@ -25,7 +25,7 @@ import (
 //	Shape = {Words = 0, Chars = 6, Ends = "。！？…，"}
 //	Repeat = 2
 //	TransitionEnds = []
-//	Transitions = ["切至：", "淡出", "淡入"]
+//	Transitions = ["切至：", "淡出"]
 //
 // The cue rules (Cues), each a way a line after a blank line, with text
 // right under it, is read as a character's cue:
@@ -111,6 +111,19 @@ type Language struct {
 	// one the template does not name (TitlePage): by key, never by the
 	// order the keys are written in.
 	TitleCentred []string `toml:"TitleCentred,omitempty"`
+	// Narrator is the language's word for the narrator: what a table read
+	// labels the voice that reads the headings and the action (Accolade's
+	// NARRATOR), a narrator's cue. "" for English's (NarratorWord).
+	Narrator string `toml:"Narrator,omitempty"`
+}
+
+// NarratorWord is the language's word for the narrator, NARRATOR for a
+// language that has none.
+func (l Language) NarratorWord() string {
+	if w := strings.TrimSpace(l.Narrator); w != "" {
+		return w
+	}
+	return "NARRATOR"
 }
 
 // Shape is what a name looks like to the shape rule.
@@ -209,6 +222,9 @@ func (l Language) over(o Language) Language {
 	}
 	if len(o.TitleCentred) > 0 {
 		l.TitleCentred = slices.Clone(o.TitleCentred)
+	}
+	if o.Narrator != "" {
+		l.Narrator = o.Narrator
 	}
 	return l
 }

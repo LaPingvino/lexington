@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A language's word for the narrator, `Narrator`** (`Language.NarratorWord`, NARRATOR for none):
+  `कथावाचक` in Hindi (Devanagari), `VERTELLER`, `ERZÄHLER`, `NARRATEUR`, `الراوي`, `旁白` and the others; what
+  Accolade's table read labels its narration.
 - **A stand-in for render.celtx.com: `serve --celtx-render [addr]`.** Celtx 2.9 printed by sending the
   script to a server that is gone. Lexington answers as it did, at `127.0.0.1:7290` by default (plain http,
   this computer only): `POST /as/pdf` the PDF of the script's HTML, `POST /as/html` the PDF's pages in HTML
@@ -49,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`CeltxWriter.Kind`, `celtx.KindFor`); the other kinds are read only.
 
 ### Changed
+- **A fade-in opens at the left margin.** `फ़ेड इन`, `淡入`, `F・I`, `F.I.`, `פייד אין`, `ИЗ ЗАТЕМНЕНИЯ` and
+  `ظهور تدريجي` are no longer transitions: they read as action, as Fountain reads `FADE IN:`, at the left as Final
+  Draft and the style guides set it (they printed on the right). The fade outs and the cuts stay transitions;
+  `>` still forces one.
+- **A combining mark Courier Badi lacks comes from the computer's fonts** (a Bengali u, Tamil's virama, a Thai
+  vowel above): it printed as the font's box, a cell wide. It takes no cell, on the letter before.
 - **`-o` is written whole or not at all**: into a folder of its own beside the file, then moved in its
   place; a failure leaves the old file as it was (a bundle, a `.fadein` and an output that is the input
   are rewritten in place, as before).
