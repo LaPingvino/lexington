@@ -47,13 +47,28 @@ func ParseTags(data []byte, pick string) (lex.Screenplay, *lex.TagSet, map[int][
 
 // Read reads one of the project's scripts, with its tags (ParseTags).
 func (p *Project) Read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.LineTag, error) {
-	f, ok := p.files[sc.File]
-	if !ok {
-		return nil, nil, nil, fmt.Errorf("no %s in the project", sc.File)
-	}
-	data, err := readFile(f)
+	s, set, tags, _, err := p.read(sc)
+	return s, set, tags, err
+}
+
+// Cursor is where a script's <span id="cursor"> (Celtx's caret, in the
+// HTML it sends to be shown) is in the screenplay read: the first row of
+// its paragraph, and the letters (runes not white space) of the
+// paragraph's text before it. Row is -1 when the script has none.
+type Cursor struct{ Row, Letters int }
+
+// ReadCursor reads one of the project's scripts as Read does, and where
+// its cursor is.
+func (p *Project) ReadCursor(sc Script) (lex.Screenplay, Cursor, error) {
+	s, _, _, c, err := p.read(sc)
+	return s, c, err
+}
+
+func (p *Project) read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.LineTag, Cursor, error) {
+	none := Cursor{Row: -1}
+	data, err := p.file(sc)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, none, err
 	}
 	var doc *document
 	var blocks []block
@@ -63,7 +78,7 @@ func (p *Project) Read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.Li
 		doc, err = parseHTML(data)
 	}
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("could not read %s: %w", sc.File, err)
+		return nil, nil, nil, none, fmt.Errorf("could not read %s: %w", sc.File, err)
 	}
 	if sc.IsText() {
 		doc.paras = textParas(blocks)
@@ -71,7 +86,8 @@ func (p *Project) Read(sc Script) (lex.Screenplay, *lex.TagSet, map[int][]lex.Li
 	if sc.Kind == KindComic {
 		doc.paras = comicParas(doc.paras)
 	}
-	return p.build(sc, doc)
+	s, set, tags, err := p.build(sc, doc)
+	return s, set, tags, doc.cursorAt, err
 }
 
 // para is a script's paragraph as read: its class and id, its text
@@ -107,6 +123,11 @@ type document struct {
 	title string
 	meta  map[string]string
 	paras []para
+	// cursor is the paragraph a <span id="cursor"> is in (or before),
+	// -1 none, and letters the letters of its text before it; cursorAt
+	// where it is in the screenplay built (build).
+	cursor, letters int
+	cursorAt        Cursor
 }
 
 // lineBreak stands for a <br> until the HTML's own white space is
@@ -124,7 +145,7 @@ type style struct {
 func parseHTML(data []byte) (*document, error) {
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict, d.AutoClose, d.Entity = false, xml.HTMLAutoClose, xml.HTMLEntity
-	doc := &document{meta: map[string]string{}}
+	doc := &document{meta: map[string]string{}, cursor: -1}
 	var cur *para
 	var stack []style
 	inTitle, inBody := false, false
@@ -162,6 +183,12 @@ func parseHTML(data []byte) (*document, error) {
 			case name == "p" || name == "div" && cur == nil:
 				closePara()
 				cur = &para{class: strings.TrimSpace(attr(t, "", "class")), id: attr(t, "", "id")}
+			case name == "span" && attr(t, "", "id") == "cursor" && doc.cursor < 0:
+				doc.cursor = len(doc.paras) // this one's, or the next's
+				if cur != nil {
+					doc.letters = letters(cur.text)
+					stack = append(stack, style{tag: -1}) // its end pops it
+				}
 			case cur == nil:
 			case name == "br":
 				cur.text = append(cur.text, srune{r: lineBreak, tag: -1})
@@ -202,6 +229,17 @@ func parseHTML(data []byte) (*document, error) {
 	}
 	closePara()
 	return doc, nil
+}
+
+// letters are the runes of text that are not white space.
+func letters(text []srune) int {
+	n := 0
+	for _, r := range text {
+		if !unicode.IsSpace(r.r) && r.r != lineBreak {
+			n++
+		}
+	}
+	return n
 }
 
 // open is what an element in a paragraph does: a style, a note, a tag.
@@ -364,10 +402,17 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 	tr := newTagReader(p)
 	var paras []lex.Paragraph
 	var tagged [][]placedTag // the paragraphs' tags
-	for _, cp := range doc.paras {
+	cursorPara, cursorLetters := -1, 0
+	for i, cp := range doc.paras {
 		lp, tags := paragraph(sc.Kind, cp, tr)
 		if lp == nil {
 			continue
+		}
+		if doc.cursor >= 0 && cursorPara < 0 && i >= doc.cursor {
+			cursorPara = len(paras) // an empty paragraph's: the next one's start
+			if i == doc.cursor {
+				cursorLetters = doc.letters
+			}
 		}
 		lp.NewPage = cp.newPage && len(paras) > 0
 		switch {
@@ -395,10 +440,20 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 		tagged = append(tagged, tags)
 	}
 	byRow := map[int][]lex.LineTag{}
+	doc.cursorAt = Cursor{Row: -1}
 	for i, lp := range paras {
 		from := b.Len()
 		b.Add(lp)
 		to := b.Len()
+		if i == cursorPara { // its first row of text
+			rows := b.Rows()
+			at := from
+			for at < to-1 && (rows[at].Type == lex.TypeEmpty || rows[at].Type == lex.TypeNewPage ||
+				rows[at].Type == lex.TypeDualOpen || rows[at].Type == lex.TypeDualNext) {
+				at++
+			}
+			doc.cursorAt = Cursor{Row: at, Letters: cursorLetters}
+		}
 		if len(tagged[i]) > 0 {
 			tr.place(b.Rows(), from, to, lp.Type, tagged[i], byRow)
 		}

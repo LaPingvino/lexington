@@ -81,6 +81,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -296,7 +297,7 @@ type Project struct {
 	// Texts are its text documents, in the order of the project's tree:
 	// numbered after the scripts (Project.Script).
 	Texts []Script
-	files map[string]*zip.File
+	files map[string]func() ([]byte, error) // the zip's files, by name
 	g     graph
 }
 
@@ -306,8 +307,18 @@ func (p *Project) Documents() []Script {
 	return append(append([]Script(nil), p.Scripts...), p.Texts...)
 }
 
+// file is a document's HTML.
+func (p *Project) file(sc Script) ([]byte, error) {
+	f, ok := p.files[sc.File]
+	if !ok {
+		return nil, fmt.Errorf("no %s in the project", sc.File)
+	}
+	return f()
+}
+
 // IsProject tells whether a file's bytes are a Celtx project: a zip with
-// a project.rdf.
+// a project.rdf, or with a script's HTML (script*.html) and no
+// catalogue, as a script sent alone in a zip is.
 func IsProject(data []byte) bool {
 	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) {
 		return false
@@ -317,36 +328,140 @@ func IsProject(data []byte) bool {
 		return false
 	}
 	for _, f := range z.File {
-		if f.Name == ManifestName {
+		if f.Name == ManifestName || isScriptFile(f.Name) {
 			return true
 		}
 	}
 	return false
 }
 
+// Open reads what Celtx keeps a script in: a project's zip (ReadProject),
+// or a script's HTML alone (ReadScriptHTML), as Celtx sends one to be
+// printed.
+func Open(data []byte) (*Project, error) {
+	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) && IsScriptHTML(data) {
+		return ReadScriptHTML(data)
+	}
+	return ReadProject(data)
+}
+
+// ScriptHTMLName is the name a script's HTML read alone has in its
+// project (ReadScriptHTML): Script.File.
+const ScriptHTMLName = "script.html"
+
+// ReadScriptHTML reads a script's HTML alone, with no project around it:
+// a project of that one script, its kind as its head's CX.script.format
+// says (KindOf), its title the head's.
+func ReadScriptHTML(data []byte) (*Project, error) {
+	if !IsScriptHTML(data) {
+		return nil, errors.New("not a Celtx script: no Celtx paragraphs (<p class=\"sceneheading\">, action, …)")
+	}
+	p := &Project{files: map[string]func() ([]byte, error){
+		ScriptHTMLName: func() ([]byte, error) { return data, nil },
+	}}
+	doc, err := parseHTML(data)
+	if err != nil {
+		return nil, fmt.Errorf("could not read the Celtx script: %w", err)
+	}
+	kind := KindOf(doc.meta[MetaFormat])
+	p.Title = strings.TrimSpace(doc.title)
+	p.Scripts = []Script{{Title: cmp.Or(p.Title, "Script"), File: ScriptHTMLName, Kind: kind, Format: formats[kind]}}
+	return p, nil
+}
+
+// celtxClasses are paragraphs of Celtx's own classes, by which a script's
+// HTML is told from other HTML (Lexington's own writes none of them).
+var celtxClasses = regexp.MustCompile(
+	`(?i)<p\b[^>]*\bclass\s*=\s*["']?(sceneheading|character|dialog|parenthetical|transition|shot)\b`)
+
+// IsScriptHTML tells whether data is a Celtx script's HTML: HTML with
+// paragraphs of Celtx's classes, or a head with Celtx's CX.* metas.
+func IsScriptHTML(data []byte) bool {
+	text := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\ufeff")), " \t\r\n")
+	if !bytes.HasPrefix(text, []byte("<")) {
+		return false
+	}
+	head := text[:min(len(text), 1<<16)]
+	lower := bytes.ToLower(head)
+	if !bytes.Contains(lower, []byte("<html")) && !bytes.Contains(lower, []byte("<body")) {
+		return false
+	}
+	return celtxClasses.Match(head) || bytes.Contains(head, []byte(`name="CX.`))
+}
+
+// MetaFormat is the head's meta that names a script's kind.
+const MetaFormat = "CX.script.format"
+
+// KindOf is the kind a script's CX.script.format names: screenplay (or
+// none) KindScript, stageplay KindTheatre, radioplay KindRadio, columns
+// KindAV, comic KindComic.
+func KindOf(format string) string {
+	switch strings.ToLower(strings.TrimSpace(format)) {
+	case "stageplay", "theatre", "theater":
+		return KindTheatre
+	case "radioplay", "radio", "audioplay":
+		return KindRadio
+	case "columns", "av":
+		return KindAV
+	case "comic":
+		return KindComic
+	}
+	return KindScript
+}
+
+// Meta is the head's metas of a document's HTML (CX.page.size: A4), by
+// their names.
+func (p *Project) Meta(sc Script) (map[string]string, error) {
+	data, err := p.file(sc)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := parseHTML(data)
+	if err != nil {
+		return nil, err
+	}
+	return doc.meta, nil
+}
+
 // ReadProject reads a project's zip: its catalogue and the scripts in it,
 // in the order of the project's tree (folders in their place), then any
-// script the tree does not hold.
+// script the tree does not hold. A zip with no catalogue is its script
+// files' (script*.html), each of the kind its head names (KindOf).
 func ReadProject(data []byte) (*Project, error) {
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, fmt.Errorf("not a Celtx project (a zip): %w", err)
 	}
-	p := &Project{files: map[string]*zip.File{}}
+	p := &Project{files: map[string]func() ([]byte, error){}}
 	for _, f := range z.File {
-		p.files[f.Name] = f
+		p.files[f.Name] = func() ([]byte, error) { return readFile(f) }
 	}
-	mf, ok := p.files[ManifestName]
-	if !ok {
-		return nil, errors.New("not a Celtx project: no " + ManifestName)
+	if mf, ok := p.files[ManifestName]; ok {
+		man, err := mf()
+		if err != nil {
+			return nil, err
+		}
+		if p.g, err = parseRDF(man); err != nil {
+			return nil, fmt.Errorf("could not read %s: %w", ManifestName, err)
+		}
 	}
-	man, err := readFile(mf)
-	if err != nil {
-		return nil, err
+	p.catalogued()
+	if len(p.Scripts) == 0 { // no catalogue of them: the script files
+		if err := p.scriptFiles(); err != nil {
+			return nil, err
+		}
 	}
-	if p.g, err = parseRDF(man); err != nil {
-		return nil, fmt.Errorf("could not read %s: %w", ManifestName, err)
+	if len(p.Scripts) == 0 && len(p.Texts) == 0 {
+		if p.g == nil {
+			return nil, errors.New("not a Celtx project: no " + ManifestName + " and no script (script*.html)")
+		}
+		return nil, errors.New("the Celtx project holds no script and no text document (a template holds none)")
 	}
+	return p, nil
+}
+
+// catalogued takes in the documents project.rdf names.
+func (p *Project) catalogued() {
 	seen := map[string]bool{}
 	var walk func(res string, depth int)
 	walk = func(res string, depth int) {
@@ -380,22 +495,34 @@ func ReadProject(data []byte) (*Project, error) {
 			seen[res] = true
 		}
 	}
-	if len(p.Scripts) == 0 { // no catalogue of them: the script files
-		var names []string
-		for name := range p.files {
-			if isScriptFile(name) {
-				names = append(names, name)
+}
+
+// scriptFiles takes in the zip's script files, of a project with no
+// catalogue of them: each of the kind its head names.
+func (p *Project) scriptFiles() error {
+	var names []string
+	for name := range p.files {
+		if isScriptFile(name) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		sc := Script{Title: strings.TrimSuffix(path.Base(name), ".html"), File: name, Kind: KindScript}
+		if p.g == nil { // a script alone: its head says its kind and title
+			data, err := p.file(sc)
+			if err != nil {
+				return err
+			}
+			if doc, err := parseHTML(data); err == nil {
+				sc.Kind = KindOf(doc.meta[MetaFormat])
+				sc.Format = formats[sc.Kind]
+				sc.Title = cmp.Or(strings.TrimSpace(doc.title), sc.Title)
 			}
 		}
-		sort.Strings(names)
-		for _, name := range names {
-			p.Scripts = append(p.Scripts, Script{Title: strings.TrimSuffix(name, ".html"), File: name, Kind: KindScript})
-		}
+		p.Scripts = append(p.Scripts, sc)
 	}
-	if len(p.Scripts) == 0 && len(p.Texts) == 0 {
-		return nil, errors.New("the Celtx project holds no script and no text document (a template holds none)")
-	}
-	return p, nil
+	return nil
 }
 
 // add takes in the node as a script or a text document, if it is one in

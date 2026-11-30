@@ -304,7 +304,7 @@ func checkProject(t *testing.T, data []byte) {
 
 func mustRead(t *testing.T, p *Project, name string) []byte {
 	t.Helper()
-	data, err := readFile(p.files[name])
+	data, err := p.files[name]()
 	if err != nil {
 		t.Fatal(err)
 	}

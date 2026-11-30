@@ -459,11 +459,7 @@ func (p *Project) Markdown(sc Script) (string, error) {
 	if !sc.IsText() {
 		return "", fmt.Errorf("%s is a script (%s), not a text document", sc.Title, sc.Kind)
 	}
-	f, ok := p.files[sc.File]
-	if !ok {
-		return "", fmt.Errorf("no %s in the project", sc.File)
-	}
-	data, err := readFile(f)
+	data, err := p.file(sc)
 	if err != nil {
 		return "", err
 	}
