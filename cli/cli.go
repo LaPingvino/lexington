@@ -405,16 +405,28 @@ func Main(ctx context.Context, args []string) int {
 		strings.HasPrefix(strings.TrimLeft(args[0], "-"), "celtx-render=")) {
 		return serveMain(ctx, args) // serve --celtx-render, as a program that takes options only calls it
 	}
+	status := statusFileOf(args)
+	if status != "" {
+		_ = os.Remove(status) // a failure before this run's is no news of it
+	}
+	failed := func(code int, err error) int {
+		if status != "" {
+			if werr := writeStatus(status, err); werr != nil {
+				log.Printf("Writing the status file: %v", werr)
+			}
+		}
+		return code
+	}
 	o, ok, err := parseFlags(args)
 	if err != nil {
-		return 2
+		return failed(2, err)
 	}
 	if !ok {
 		return 0
 	}
-	if err := Convert(ctx, o); err != nil {
+	if err := convertAtomic(ctx, o); err != nil {
 		log.Print(err)
-		return 1
+		return failed(1, err)
 	}
 	return 0
 }
@@ -447,6 +459,7 @@ type flagState struct {
 	o                                        Options
 	dump, help, presets, titlePages, version bool
 	scripts                                  bool
+	status                                   string // -status-file: read before (statusFileOf)
 }
 
 // newFlagSet is the command line's flags, set into st.
@@ -460,7 +473,7 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			name, name)
 		fs.PrintDefaults()
 	}
-	fs.StringVar(&st.o.ConfigFile, "config", "lexington.toml", "Configuration file to use.")
+	fs.StringVar(&st.o.ConfigFile, "config", rules.DefaultConfigName, "Configuration file to use.")
 	fs.StringVar(&st.o.FormatDir, "formats", "", "Folders of format files of your own (name.toml, as Lexington's presets), as a path list, to use with -e.")
 	fs.BoolVar(&st.dump, "dumpconfig", false,
 		"Dump the default configuration to the location of --config to be adapted manually.")
@@ -551,6 +564,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"What the PDF prints after the name above a broken speech's rest (default: (CONT'D)).")
 	fs.StringVar(&st.o.TemplatePath, "template", "",
 		"Path to a custom template file (e.g., for HTML, FDX, or LaTeX output).")
+	fs.StringVar(&st.status, "status-file", "",
+		"Write why the run failed to this file (and remove it first): for a caller that cannot see the exit code.")
 	fs.BoolVar(&st.help, "help", false, "Show this help message")
 	fs.BoolVar(&st.version, "version", false, "Show version information")
 	return fs
@@ -637,7 +652,7 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
 	if o.ConfigFile == "" {
-		o.ConfigFile = "lexington.toml"
+		o.ConfigFile = rules.DefaultConfigName
 	}
 	src, err := readBundleInput(&o)
 	if err != nil {
@@ -1081,7 +1096,7 @@ func fontLanguage(o Options) string {
 
 func setDefaults(o *Options) {
 	if o.ConfigFile == "" {
-		o.ConfigFile = "lexington.toml"
+		o.ConfigFile = rules.DefaultConfigName
 	}
 	if o.Elements == "" {
 		o.Elements = "default"
