@@ -32,10 +32,10 @@ const maxCeltxBody = 64 << 20
 // printed to.
 func serveMain(ctx context.Context, args []string) int {
 	usage := func() {
-		fmt.Fprintf(os.Stderr, "usage: %s serve --celtx-render [addr]\n"+
+		fmt.Fprintf(os.Stderr, "usage: %s --celtx-render [addr] (or %s serve --celtx-render [addr])\n"+
 			"  Print Celtx 2.9's scripts as render.celtx.com did, at http://addr (default %s):\n"+
 			"  POST /as/pdf the PDF, POST /as/html its pages in HTML (the print preview).\n"+
-			"  A port alone (7290, :7290) is this computer's.\n", progName(), CeltxRenderAddr)
+			"  A port alone (7290, :7290) is this computer's.\n", progName(), progName(), CeltxRenderAddr)
 	}
 	render, addr := false, ""
 	for i := 0; i < len(args); i++ {
@@ -225,10 +225,8 @@ type sentScript struct {
 
 func readSent(data []byte) (sentScript, error) {
 	var sent sentScript
-	if !celtx.IsScriptHTML(data) && !celtx.IsProject(data) {
-		return sent, errNotCeltx
-	}
-	o := Options{Input: "-", Output: "celtx.pdf", From: formatCeltx, To: internal.FormatPDF, in: data}
+	o := Options{Input: "-", Output: "celtx.pdf", From: formatCeltx, To: internal.FormatPDF, in: data,
+		noIncludes: true}
 	if err := celtxDefaults(&o); err != nil {
 		return sent, err
 	}

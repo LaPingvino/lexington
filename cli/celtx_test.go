@@ -161,3 +161,68 @@ func TestCeltxMetasPrinted(t *testing.T) {
 		}
 	}
 }
+
+// Told it is Celtx's, any HTML of paragraphs is read so, actions alone too.
+func TestCeltxActionsOnly(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "x.html")
+	if err := os.WriteFile(in, []byte(`<html><body><p class="action">Rain.</p></body></html>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "x.fountain")
+	if code := Main(context.Background(), []string{flagFrom, formatCeltx, in, out}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if got := fileText(out); !strings.Contains(got, "Rain.") {
+		t.Errorf("read as %q", got)
+	}
+	if rec := post(t, "/as/pdf", `<html><body><p class="action">Rain.</p></body></html>`); rec.Code != 200 {
+		t.Errorf("the server: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// CX.omitTitlePage and -notitlepage leave the title page out; the
+// format's meta picks the preset.
+func TestCeltxTitlePageAndFormat(t *testing.T) {
+	dir := t.TempDir()
+	pages := func(args ...string) int {
+		t.Helper()
+		var d pdf.Drawing
+		o, ok, err := parseFlags(args)
+		if err != nil || !ok {
+			t.Fatal(err)
+		}
+		o.Record = &d
+		if err := Convert(context.Background(), o); err != nil {
+			t.Fatal(err)
+		}
+		return len(d.Pages)
+	}
+	write := func(name, text string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	with := write("with.html", celtxSent)
+	without := write("without.html", strings.Replace(celtxSent, "<head>",
+		`<head><meta name="CX.omitTitlePage" content="true">`, 1))
+	if a, b := pages(with, filepath.Join(dir, "a.pdf")), pages(without, filepath.Join(dir, "b.pdf")); b != a-1 {
+		t.Errorf("CX.omitTitlePage: %d pages, with the title page %d", b, a)
+	}
+	barn := write("barn.fountain", script)
+	if a, b := pages(barn, filepath.Join(dir, "c.pdf")),
+		pages("-notitlepage", barn, filepath.Join(dir, "d.pdf")); b != a-1 {
+		t.Errorf("-notitlepage: %d pages, with the title page %d", b, a)
+	}
+	const stage = "stageplay" // Celtx's name, and the preset's
+	for format, want := range map[string]string{"columns": "av", "comic": "comic", stage: stage,
+		"radioplay": "radio", "screenplay": ""} {
+		html := strings.Replace(celtxSent, `content="screenplay"`, `content="`+format+`"`, 1)
+		o := Options{From: formatCeltx, in: []byte(html)}
+		if err := celtxDefaults(&o); err != nil || o.Elements != want {
+			t.Errorf("%s: -e %q, %v", format, o.Elements, err)
+		}
+	}
+}

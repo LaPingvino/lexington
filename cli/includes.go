@@ -102,7 +102,7 @@ func includeFrom(o Options) string {
 // (lex.ResolveIncludes), read from the disk as IncludeLoader reads them,
 // relative to o's IncludeFrom (or Input).
 func ResolveIncludes(s lex.Screenplay, o Options) (lex.Screenplay, []lex.IncludeProblem) {
-	if !lex.HasIncludes(s) {
+	if o.noIncludes || !lex.HasIncludes(s) {
 		return s, nil
 	}
 	return lex.ResolveIncludes(s, includeFrom(o), IncludeLoader(o))

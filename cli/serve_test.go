@@ -6,6 +6,8 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -178,5 +180,17 @@ func TestServeStops(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A script sent reads no file of the server's computer.
+func TestCeltxRenderNoIncludes(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret.fountain")
+	if err := os.WriteFile(secret, []byte("PRIVATE WORDS\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := strings.Replace(celtxSent, "The tin is full again.", "{{INCLUDE: "+secret+"}}", 1)
+	if page := post(t, "/as/html", script).Body.String(); strings.Contains(page, "PRIVATE") {
+		t.Error("the include was read")
 	}
 }

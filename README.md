@@ -627,9 +627,10 @@ Celtx 2.9 printed by sending the script to render.celtx.com, which is gone: its 
 preview fail. Lexington stands in for it on your own computer:
 
 ```bash
-lexington serve --celtx-render                 # http://127.0.0.1:7290 (a port alone, 8000 or :8000, is this computer's)
+lexington --celtx-render                       # http://127.0.0.1:7290 (a port alone, 8000 or :8000, is this computer's)
 lexington serve --celtx-render 127.0.0.1:8000  # another address
-accolade --celtx-render                        # the same in Accolade (which passes on options, not serve)
+lexington serve --celtx-render                 # the same
+accolade --celtx-render                        # in Accolade, once it embeds this Lexington
 ```
 
 - `POST /as/pdf`: the body the script's HTML as Celtx sends it (`text/html; charset=UTF-8`), the answer
@@ -638,14 +639,14 @@ accolade --celtx-render                        # the same in Accolade (which pas
   under `<body>`, each line placed where the PDF has it, in CSS 2.1 alone (no flexbox, grid, custom or
   logical properties, no web fonts: Celtx's Gecko 1.9 has none), the script's `<span id="cursor">` kept
   where its letter is printed, so the preview scrolls to it.
+- `{{INCLUDE: …}}`s in a script sent are not followed: the server reads no file of its computer.
 - Anything that fails answers a status that is not 2xx, with what failed as plain text (`400` for what
   is not a Celtx script). Plain http, on this computer only unless given another address; one script is
   printed at a time; `GET /` says what the server is.
 
-In Celtx, set the preference `celtx.server.render.selection` to `127.0.0.1:7290` (about:config, or
-`user_pref("celtx.server.render.selection", "127.0.0.1:7290");` in the profile's `prefs.js`). Celtx
-puts `https://` before it itself (in `components/nsCeltxService.js`): change that one `https` to `http`
-there, since the server speaks plain http.
+In Celtx, set the preference `celtx.server.render.selection` to `127.0.0.1:7290`. Celtx puts
+`https://` before it itself (in `components/nsCeltxService.js`): change that one `https` to `http`
+there, since the server speaks plain http. (Not yet tried against a running Celtx.)
 
 The script's head says how Celtx would print it; Lexington takes its `CX.*` metas as the options not
 given on the command line (the server takes them as they are):

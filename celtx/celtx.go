@@ -337,12 +337,17 @@ func IsProject(data []byte) bool {
 
 // Open reads what Celtx keeps a script in: a project's zip (ReadProject),
 // or a script's HTML alone (ReadScriptHTML), as Celtx sends one to be
-// printed.
+// printed: any markup is read as that, as one told it is Celtx's.
 func Open(data []byte) (*Project, error) {
-	if !bytes.HasPrefix(data, []byte("PK\x03\x04")) && IsScriptHTML(data) {
+	if isMarkup(data) {
 		return ReadScriptHTML(data)
 	}
 	return ReadProject(data)
+}
+
+// isMarkup tells whether data starts as HTML or XML does.
+func isMarkup(data []byte) bool {
+	return bytes.HasPrefix(bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\ufeff")), " \t\r\n"), []byte("<"))
 }
 
 // ScriptHTMLName is the name a script's HTML read alone has in its
@@ -351,10 +356,12 @@ const ScriptHTMLName = "script.html"
 
 // ReadScriptHTML reads a script's HTML alone, with no project around it:
 // a project of that one script, its kind as its head's CX.script.format
-// says (KindOf), its title the head's.
+// says (KindOf), its title the head's. Any HTML with paragraphs is read
+// so (IsScriptHTML tells Celtx's from other HTML).
 func ReadScriptHTML(data []byte) (*Project, error) {
-	if !IsScriptHTML(data) {
-		return nil, errors.New("not a Celtx script: no Celtx paragraphs (<p class=\"sceneheading\">, action, …)")
+	errNone := errors.New("not a Celtx script: no paragraphs (<p class=\"sceneheading\">, action, …)")
+	if !isMarkup(data) {
+		return nil, errNone
 	}
 	p := &Project{files: map[string]func() ([]byte, error){
 		ScriptHTMLName: func() ([]byte, error) { return data, nil },
@@ -362,6 +369,9 @@ func ReadScriptHTML(data []byte) (*Project, error) {
 	doc, err := parseHTML(data)
 	if err != nil {
 		return nil, fmt.Errorf("could not read the Celtx script: %w", err)
+	}
+	if len(doc.paras) == 0 {
+		return nil, errNone
 	}
 	kind := KindOf(doc.meta[MetaFormat])
 	p.Title = strings.TrimSpace(doc.title)

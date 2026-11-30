@@ -313,11 +313,12 @@ type Options struct {
 	// and (CONT'D).
 	More, Contd string
 
-	in      []byte         // the input's text, read from a bundle (nil: Input's)
-	src     *bundle.Bundle // the bundle the input was read from
-	tpl     *titlepage.Template
-	sink    *bytes.Buffer // where the output goes, to be put in a bundle
-	carried *carried      // the settings an .accolade input brought (cli/bundle.go)
+	in         []byte         // the input's text, read from a bundle (nil: Input's)
+	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
+	src        *bundle.Bundle // the bundle the input was read from
+	tpl        *titlepage.Template
+	sink       *bytes.Buffer // where the output goes, to be put in a bundle
+	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
 }
 
 // colorScheme is the color scheme o asks for, on the settings' own.
@@ -469,7 +470,7 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "usage: %s [flags] IN [OUT], or %s -i IN -o OUT [flags]: "+
 			"each format as its name, else (IN) its content, says\n", name, name)
-		fmt.Fprintf(fs.Output(), "       %s serve --celtx-render [addr]: print Celtx 2.9's scripts (%s serve -help)\n",
+		fmt.Fprintf(fs.Output(), "       %s --celtx-render [addr]: print Celtx 2.9's scripts (%s --celtx-render -help)\n",
 			name, name)
 		fs.PrintDefaults()
 	}
