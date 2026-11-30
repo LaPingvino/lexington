@@ -398,6 +398,13 @@ func Main(ctx context.Context, args []string) int {
 	if len(args) > 0 && args[0] == "check" {
 		return checkBundles(args[1:])
 	}
+	if len(args) > 0 && args[0] == "serve" {
+		return serveMain(ctx, args[1:])
+	}
+	if len(args) > 0 && (strings.TrimLeft(args[0], "-") == "celtx-render" ||
+		strings.HasPrefix(strings.TrimLeft(args[0], "-"), "celtx-render=")) {
+		return serveMain(ctx, args) // serve --celtx-render, as a program that takes options only calls it
+	}
 	o, ok, err := parseFlags(args)
 	if err != nil {
 		return 2
@@ -412,6 +419,28 @@ func Main(ctx context.Context, args []string) int {
 	return 0
 }
 
+// ProgramName is the name the command line's help calls it by; "" the
+// name it was started by (os.Args[0]'s, without .exe): accolade when
+// Accolade runs it.
+var ProgramName = ""
+
+func progName() string {
+	if ProgramName != "" {
+		return ProgramName
+	}
+	if len(os.Args) == 0 {
+		return "lexington"
+	}
+	name := filepath.Base(os.Args[0])
+	if ext := filepath.Ext(name); strings.EqualFold(ext, ".exe") {
+		name = strings.TrimSuffix(name, ext)
+	}
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		return "lexington"
+	}
+	return name
+}
+
 // flagState is what the flags set: the options, and the flags that are
 // not a conversion's.
 type flagState struct {
@@ -422,9 +451,13 @@ type flagState struct {
 
 // newFlagSet is the command line's flags, set into st.
 func newFlagSet(st *flagState) *flag.FlagSet {
-	fs := flag.NewFlagSet("lexington", flag.ContinueOnError)
+	name := progName()
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: lexington [flags] IN [OUT], or lexington -i IN -o OUT [flags]: each format as its name, else (IN) its content, says")
+		fmt.Fprintf(fs.Output(), "usage: %s [flags] IN [OUT], or %s -i IN -o OUT [flags]: "+
+			"each format as its name, else (IN) its content, says\n", name, name)
+		fmt.Fprintf(fs.Output(), "       %s serve --celtx-render [addr]: print Celtx 2.9's scripts (%s serve -help)\n",
+			name, name)
 		fs.PrintDefaults()
 	}
 	fs.StringVar(&st.o.ConfigFile, "config", "lexington.toml", "Configuration file to use.")
@@ -724,31 +757,8 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 	if o.LockPages {
 		return writeLock(o, conf, screenplay)
 	}
-	if o.Colors || o.ColorStyle != "" || o.ColorScope != "" || o.ColorTint || o.ColorPatterns {
-		// the element settings with colors on, for every writer
-		set := conf.Elements[o.Elements]
-		sch, err := colorScheme(o, set.ColorScheme())
-		if err != nil {
-			return err
-		}
-		elements := map[string]rules.Set{}
-		for k, set := range conf.Elements {
-			elements[k] = set
-		}
-		elements[o.Elements] = set.WithColorScheme(sch)
-		conf.Elements = elements
-	}
-	if o.Pagination != "" {
-		p, err := rules.ParsePagination(o.Pagination)
-		if err != nil {
-			return err
-		}
-		elements := map[string]rules.Set{}
-		for k, set := range conf.Elements {
-			elements[k] = set
-		}
-		elements[o.Elements] = conf.Elements[o.Elements].WithPagination(p)
-		conf.Elements = elements
+	if conf, err = printConf(o, conf); err != nil {
+		return err
 	}
 	f, ok := FormatFor(o.To)
 	if !ok {
@@ -805,6 +815,38 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 		}
 	}
 	return closeOut()
+}
+
+// printConf is the settings with o's colors and pagination in its
+// element set, for every writer.
+func printConf(o Options, conf rules.TOMLConf) (rules.TOMLConf, error) {
+	if o.Colors || o.ColorStyle != "" || o.ColorScope != "" || o.ColorTint || o.ColorPatterns {
+		// the element settings with colors on, for every writer
+		set := conf.Elements[o.Elements]
+		sch, err := colorScheme(o, set.ColorScheme())
+		if err != nil {
+			return conf, err
+		}
+		elements := map[string]rules.Set{}
+		for k, set := range conf.Elements {
+			elements[k] = set
+		}
+		elements[o.Elements] = set.WithColorScheme(sch)
+		conf.Elements = elements
+	}
+	if o.Pagination != "" {
+		p, err := rules.ParsePagination(o.Pagination)
+		if err != nil {
+			return conf, err
+		}
+		elements := map[string]rules.Set{}
+		for k, set := range conf.Elements {
+			elements[k] = set
+		}
+		elements[o.Elements] = conf.Elements[o.Elements].WithPagination(p)
+		conf.Elements = elements
+	}
+	return conf, nil
 }
 
 // Report makes the screenplay's production reports, its pages measured as
