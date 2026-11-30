@@ -100,6 +100,7 @@ func TestParse(t *testing.T) {
 		lex.Line{Type: lex.TypeEmpty},
 		lex.Line{Type: lex.TypeEmpty},
 		lex.Line{Type: lex.TypeAction, Contents: "And that means really no idea!"},
+		lex.Line{Type: lex.TypeEmpty}, // after the last block, as Fountain's parser has it
 	}
 
 	if !reflect.DeepEqual(screenplay, expected) {

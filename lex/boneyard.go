@@ -8,6 +8,29 @@ import "strings"
 // program shows it as a note, and a note whose text is a /* … */ block
 // reads back as that boneyard (NoteBlocks).
 
+// EndBlockOpens are the first lines of Accolade's end blocks
+// (fountain.EndBlockNames and its notes block, "/* Notes") and the start
+// of the language line ("/* Language: eo */"): what Accolade keeps with a
+// script in the boneyard at its end, which is its own data, not the
+// script's boneyard. A format whose notes would show them (Final Draft,
+// OSF, Trelby, Celtx) leaves them out (IsEndBlock); fountain's tests
+// keep the two lists alike.
+var EndBlockOpens = []string{"/* Source", "/* Adaptation", "/* Production", "/* Characters", "/* Fix-Up", "/* Notes",
+	"/* Language: "}
+
+// IsEndBlock tells whether a boneyard (its text, its lines) is one of
+// Accolade's end blocks or the language line (EndBlockOpens).
+func IsEndBlock(text string) bool {
+	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	first = strings.TrimSpace(first)
+	for _, o := range EndBlockOpens {
+		if first == o || strings.HasSuffix(o, " ") && strings.HasPrefix(first, o) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsBoneyardText tells whether a text is a boneyard block: from "/*" to
 // "*/".
 func IsBoneyardText(text string) bool {

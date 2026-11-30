@@ -382,6 +382,13 @@ func ParseTags(file io.Reader) (lex.Screenplay, *lex.TagSet, map[int][]lex.LineT
 				if lex.TagIndex(plain, tag.Text, 0) < 0 {
 					continue
 				}
+				if lex.TagIndex(plain, tag.Text, tag.At) < 0 && row+1 < len(s) && s[row+1].Type == s[row].Type &&
+					(s[row].Type == lex.TypeAction || s[row].Type == lex.TypeCenter) {
+					// a paragraph's lines, rows of their own (noteRows):
+					// the time it stands there counted on in the next
+					tag.At -= strings.Count(strings.ToLower(plain), strings.ToLower(tag.Text))
+					continue
+				}
 				if lex.TagIndex(plain, tag.Text, tag.At) < 0 {
 					tag.At = 0
 				}

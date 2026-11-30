@@ -94,7 +94,9 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 		}
 		switch p.Type {
 		case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
-			note(p.Text)
+			if !lex.IsEndBlock(p.Text) {
+				note(p.Text)
+			}
 		case lex.TypeSection:
 			switch {
 			case p.Level <= 1:

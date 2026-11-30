@@ -288,7 +288,9 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 	clean := pw.w.Mode.Clean()
 	switch p.Type {
 	case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
-		pw.notePara(b, p.Text)
+		if !lex.IsEndBlock(p.Text) {
+			pw.notePara(b, p.Text)
+		}
 		return
 	case lex.TypeSection:
 		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" && pw.isAct(p, t) {

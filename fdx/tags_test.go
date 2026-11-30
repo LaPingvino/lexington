@@ -154,3 +154,29 @@ func TestFinalDraftCategories(t *testing.T) {
 		}
 	}
 }
+
+// A tag on an action's second line (Fountain's lines of one paragraph,
+// one FDX paragraph with a line break) is read back on that line's row.
+func TestTagsOnAParagraphsLines(t *testing.T) {
+	s := fountain.ParseLines(rules.DefaultConf().Scenes("en"), strings.NewReader("INT. ATTIC - DAY\n\nAnn holds the key.\nThe key glows.\n"))
+	tags := map[int][]lex.LineTag{4: {{Text: "key", Elements: []string{"e1"}}}}
+	var buf bytes.Buffer
+	if err := (&FDXWriter{Tags: taggedSet(), LineTags: tags}).Write(&buf, s); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(buf.String(), `<Paragraph Type="Action">`) != 1 {
+		t.Errorf("the two lines not one paragraph:\n%s", buf.String())
+	}
+	back, _, byRow, err := ParseTags(strings.NewReader(buf.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byRow) != 1 {
+		t.Fatalf("tags %+v", byRow)
+	}
+	for row, ts := range byRow {
+		if back[row].Contents != "The key glows." || len(ts) != 1 || ts[0].At != 0 {
+			t.Errorf("row %d %q: %+v", row, back[row].Contents, ts)
+		}
+	}
+}

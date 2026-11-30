@@ -330,6 +330,9 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 		}
 	}
 
+	if n := len(out); n > bodyStart && out[n-1].Type != lex.TypeEmpty {
+		out = append(out, lex.Line{Type: lex.TypeEmpty}) // the blank line after the last block, as Fountain's parser has it
+	}
 	return out, r.revs, &fdxFile, rowOf, nil
 }
 

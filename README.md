@@ -531,7 +531,8 @@ The modes are about the markup in the text; the boneyard (`/* … */`) is not te
 is a note at its place in each format with notes and no boneyard of its own (Final Draft, Fade In and OSF,
 Trelby, Celtx), its text the boneyard as it is, `/* … */` and all: the other program shows it as a note, and
 Lexington reads such a note back as the boneyard (KIT Scenarist keeps it as its own non-printing text; a PDF
-has no notes, so it is lost there). The lines of one paragraph (a montage's, a speech's) are one paragraph
+has no notes, so it is lost there). Accolade's end blocks (`/* Notes`, `/* Source`, …) are its own data, not
+the script's boneyard, and stay out of those notes. The lines of one paragraph (a montage's, a speech's) are one paragraph
 with line breaks in each format, so that a program that spaces its paragraphs adds no blank lines between them.
 
 ```bash

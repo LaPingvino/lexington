@@ -79,13 +79,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     separator) and reads such a paragraph as Fountain's lines.
   - **The boneyard** (`/* … */`) was lost in Final Draft, Celtx, Fade In, OSF and Trelby: it is a note at
     its place now, `/* … */` and all, which the other program shows as a note and Lexington reads back as
-    the boneyard (`lex.NoteBlocks`), in either mode. KIT Scenarist kept it, but as three lines: one, as it was.
+    the boneyard (`lex.NoteBlocks`), in either mode; an OMITTED scene's kept text so too, so that it can be
+    restored after the trip. Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) are its
+    own data and stay out of those formats (`lex.IsEndBlock`). KIT Scenarist kept the boneyard, but a line
+    as three: one, as it was.
   - **Scene numbers** were lost through Celtx and Trelby, which number scenes themselves: kept as
     Fountain's marker on the heading (`#1#`); `-mode clean` leaves them out.
   - **Celtx** dropped the Draft date: the title page's fields Celtx has no place for are `Draft date: …`
     lines atop its contact, read back as those fields. **Trelby** moved the Draft date below the Contact:
     the two are in the script's order.
-  - Final Draft: no blank line more after dual dialogue.
+  - Final Draft: no blank line more after dual dialogue, and the blank line at the end as Fountain's.
+  - Line breaks inside an action paragraph of another program's file (Final Draft, Fade In, Celtx, …)
+    now read as Fountain's lines, a row each, as a speech's already did; a tag on a later line stays on it.
 - **AV scripts (`-e av`):** dual dialogue spanned the page, its first speech under VIDEO; it is sound now,
   both speeches one after the other in the AUDIO column.
 - **The table of formats** scores the boneyard, scene numbers and the lines of a paragraph too.

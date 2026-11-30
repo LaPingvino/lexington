@@ -103,7 +103,10 @@ func (w *OSFWriter) Document(s lex.Screenplay) []byte {
 	for _, p := range paras {
 		switch p.Type {
 		case lex.TypeBoneyard: // a note of its own, /* … */ and all (lex.NoteBlocks)
-			pending = append(append(pending, p.Before...), p.Text)
+			pending = append(pending, p.Before...)
+			if !lex.IsEndBlock(p.Text) {
+				pending = append(pending, p.Text)
+			}
 			continue
 		case lex.TypeSection:
 			section := strings.Repeat("#", max(p.Level, 1)) + " " + p.Text

@@ -159,10 +159,17 @@ func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.Page
 		line.Contents = lex.StripDirectives(line.Contents)
 		if line.Type == lex.TypeBoneyard {
 			// a script note at its place, /* … */ and all, which reads
-			// back as the boneyard (lex.NoteBlocks); its lines one note
-			if n := len(b.notes); n > 0 && k > i && screenplay[k-1].Type == lex.TypeBoneyard {
+			// back as the boneyard (lex.NoteBlocks); its lines one note;
+			// Accolade's end blocks left out (lex.IsEndBlock)
+			continues := k > i && screenplay[k-1].Type == lex.TypeBoneyard
+			switch n := len(b.notes); {
+			case continues && b.endBlock:
+			case continues && n > 0:
 				b.notes[n-1] += "\n" + line.Contents
-			} else {
+			case lex.IsEndBlock(line.Contents):
+				b.endBlock = true
+			default:
+				b.endBlock = false
 				b.notes = append(b.notes, line.Contents)
 			}
 			if b.blanks > 0 && k+1 < len(screenplay) && screenplay[k+1].Type == lex.TypeEmpty {
@@ -271,6 +278,7 @@ type docBuilder struct {
 	tags     *tagWriter            // the breakdown's (nil: none)
 	lineTags map[int][]lex.LineTag // the words tagged, by Source
 	last     lex.ElementType       // the type of the row added before
+	endBlock bool                  // the boneyard rows are an end block's (lex.IsEndBlock)
 }
 
 func (b *docBuilder) add(line lex.Line, notes []string) {
