@@ -74,7 +74,8 @@ func TestMoreContdTexts(t *testing.T) {
 			continue
 		}
 		got := all(pdf.PDFWriter{More: "(MEER)", Contd: "(VERVOLG)"}, s)
-		if !strings.Contains(got, "(MEER)") || !strings.Contains(got, "ANNA (VERVOLG)") || strings.Contains(got, "(MORE)") {
+		if !strings.Contains(got, "(MEER)") || !strings.Contains(got, "ANNA (VERVOLG)") ||
+			strings.Contains(got, "(MORE)") {
 			t.Errorf("%d lines before: the texts given are not printed:\n%s", pad, got)
 		}
 		return

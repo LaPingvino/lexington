@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A stand-in for render.celtx.com: `serve --celtx-render [addr]`.** Celtx 2.9 printed by sending the
+  script to a server that is gone. Lexington answers as it did, at `127.0.0.1:7290` by default (plain http,
+  this computer only): `POST /as/pdf` the PDF of the script's HTML, `POST /as/html` the PDF's pages in HTML
+  for the print preview (a `div.page` each right under `body`, in CSS 2.1 for Celtx's Gecko 1.9, the
+  script's cursor kept in its place); a failure is no 2xx, with a short text. `--celtx-render` alone does
+  the same, for Accolade. Set Celtx's `celtx.server.render.selection` to the address (README, "Celtx
+  Desktop export"). For programs: `cli.RenderCeltx`, `cli.CeltxRenderHandler`.
+- **A Celtx script's HTML alone as input**, read by its content or with `-from celtx` (a file or `-i -`),
+  and a zip of `script*.html` with no `project.rdf`. Its kind is its head's `CX.script.format`
+  (`columns` the AV script, `-e av`). For programs: `celtx.Open`, `ReadScriptHTML`, `IsScriptHTML`,
+  `Project.Meta`, `Project.ReadCursor`.
+- **Celtx's `CX.*` metas as defaults**: the page size, scene numbering, (MORE)/(CONT'D) and their texts,
+  the scenes' CONTINUEDs and leaving out the title page, unless the options say otherwise; the rest are
+  listed in the README as not supported. New options for them: `-scenenumbers left|right|both|none`
+  (the PDF's scene numbers on one side, both or neither; the scenes numbered), `-more` and `-contd` (what
+  a broken speech gets), `-notitlepage`.
+- **`-status-file PATH`**: removed at the start, written with why the run failed; for a caller that
+  cannot see the exit code.
+
 - **An AV script preset, `-e av`.** The two-column audio-visual script of commercials, documentaries and
   corporate video: each shot (an action) in the VIDEO column on the left and its sound (the speeches after
   it: VO, SFX, MUSIC, a character) in the AUDIO column on the right, on the same row, the row kept on one
@@ -29,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`TheatreDocument`, act breaks) when the script is laid out as `stageplay` or `stageplay-uk`
   (`CeltxWriter.Kind`, `celtx.KindFor`); the other kinds are read only.
 
+### Changed
+- **`-o` is written whole or not at all**: into a folder of its own beside the file, then moved in its
+  place; a failure leaves the old file as it was (a bundle, a `.fadein` and an output that is the input
+  are rewritten in place, as before).
+- **The settings file is also looked for in `$XDG_CONFIG_HOME/lexington/`** and the computer's folder of
+  settings, after the working folder; with none, nothing is said (it was an error message on every run).
+- **The help names the program as it was started**: `accolade --help` says `accolade`.
 ### Fixed
 - **Celtx:** a template (its catalogue naming Celtx's own labels) says it holds no document, instead of
   an XML error; a scene's index card of several paragraphs is several synopses, as a blank line would end

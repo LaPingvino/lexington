@@ -52,7 +52,8 @@ func TestReadScriptHTML(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := dump(s)
-	for _, want := range []string{"Credit: Written by", "Author: Anna Bakker", "scene: INT. KITCHEN - DAY", "speaker: ANNA"} {
+	for _, want := range []string{"Credit: Written by", "Author: Anna Bakker", "scene: INT. KITCHEN - DAY",
+		"speaker: ANNA"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -65,7 +66,8 @@ func TestScriptHTMLForms(t *testing.T) {
 	xhtml := "\ufeff<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
 		`<html xmlns="http://www.w3.org/1999/xhtml"><head><title>X</title>` +
 		`<meta name="CX.script.format" content="stageplay"/></head>` +
-		`<body><p class="sceneheading">ACT ONE</p><p class="character">BOB</p><p class="dialog">Hi.<br/>There.</p></body></html>`
+		`<body><p class="sceneheading">ACT ONE</p><p class="character">BOB</p>` +
+		`<p class="dialog">Hi.<br/>There.</p></body></html>`
 	p, err := Open([]byte(xhtml))
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +123,8 @@ func TestReadCursor(t *testing.T) {
 	body := func(s string) []byte {
 		return []byte(`<html><head><title></title></head><body>` + s + `</body></html>`)
 	}
-	plain := body(`<p class="sceneheading">INT. HOUSE</p><p class="action">The tin is full.</p><p class="action"></p><p class="action">Rain.</p>`)
+	const head = `<p class="sceneheading">INT. HOUSE</p>`
+	plain := body(head + `<p class="action">The tin is full.</p><p class="action"></p><p class="action">Rain.</p>`)
 	read := func(data []byte) (lex.Screenplay, Cursor) {
 		t.Helper()
 		p, err := Open(data)
@@ -143,11 +146,14 @@ func TestReadCursor(t *testing.T) {
 		row     string // the row's text
 		letters int
 	}{
-		{`<p class="sceneheading">INT. HOUSE</p><p class="action">The tin <span id="cursor"></span>is full.</p><p class="action"></p><p class="action">Rain.</p>`,
+		{head + `<p class="action">The tin <span id="cursor"></span>is full.</p>` +
+			`<p class="action"></p><p class="action">Rain.</p>`,
 			"The tin is full.", 6},
-		{`<p class="sceneheading">INT. HOUSE</p><p class="action">The tin is full.<span id="cursor"/></p><p class="action"></p><p class="action">Rain.</p>`,
+		{head + `<p class="action">The tin is full.<span id="cursor"/></p>` +
+			`<p class="action"></p><p class="action">Rain.</p>`,
 			"The tin is full.", 13},
-		{`<p class="sceneheading">INT. HOUSE</p><p class="action">The tin is full.</p><p class="action"><span id="cursor"></span></p><p class="action">Rain.</p>`,
+		{head + `<p class="action">The tin is full.</p>` +
+			`<p class="action"><span id="cursor"></span></p><p class="action">Rain.</p>`,
 			"Rain.", 0},
 	} {
 		s, cur := read(body(c.html))

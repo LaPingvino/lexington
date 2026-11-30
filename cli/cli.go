@@ -557,8 +557,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Write each scene's page and length in eighths into the FDX (SceneProperties Page and Length), measured as -e and -page print them.")
 	fs.BoolVar(&st.o.NoTitlePage, "notitlepage", false, "Leave the script's title page out.")
 	fs.StringVar(&st.o.SceneNumbers, "scenenumbers", "",
-		"Where the PDF prints scene numbers: left, right, both (the scenes without one numbered, as -number count) or none "+
-			"(default: both, for the scenes with a number).")
+		"Where the PDF prints scene numbers: left, right, both (the scenes without one numbered, "+
+			"as -number count) or none (default: both, for the scenes with a number).")
 	fs.StringVar(&st.o.More, "more", "", "What the PDF prints below a speech broken over a page (default: (MORE)).")
 	fs.StringVar(&st.o.Contd, "contd", "",
 		"What the PDF prints after the name above a broken speech's rest (default: (CONT'D)).")
@@ -1370,9 +1370,10 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		if o.Output == "-" && o.Resume == nil {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
-		return pdfPrinting(o, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o), Revisions: o.Revisions,
-			Lock: o.Lock, Continueds: o.Continueds, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o),
-			Record: o.Record, Resume: o.Resume, Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}), nil
+		return pdfPrinting(o, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o),
+			Revisions: o.Revisions, Lock: o.Lock, Continueds: o.Continueds, MergeOmitted: o.MergeOmitted,
+			RTL: rtlFor(conf, o), Language: fontLanguage(o), Record: o.Record, Resume: o.Resume,
+			Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}), nil
 	case internal.FormatLex:
 		return &lex.LexWriter{}, nil
 	case internal.FormatFountain:

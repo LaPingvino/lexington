@@ -96,7 +96,8 @@ var (
 		{"CX.dialog.breaktop.text", "after the name above its rest: (CONT'D) (-contd)"},
 		{"CX.scene.breaks.enabled", "true: the scenes' CONTINUEDs (-continueds)"},
 		{"CX.omitTitlePage", "true: no title page (-notitlepage)"},
-		{"CX.byline, Author, DC.source, DC.rights, CX.contact", "the title page: Credit, Author, Source, Copyright, Contact"},
+		{"CX.byline, Author, DC.source, DC.rights, CX.contact",
+			"the title page: Credit, Author, Source, Copyright, Contact"},
 	}
 	CeltxUnsupported = []string{
 		"CX.dialog.autocharcontinueds", "CX.sceneLinesBetween", "CX.showSceneHeading", "CX.scenePageBreaks",

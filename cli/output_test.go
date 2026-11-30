@@ -21,7 +21,8 @@ func TestAtomicOutputAndStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a failure: the old output kept, nothing left beside it, the reason told
-	if code := Main(context.Background(), []string{"-i", in, "-o", out, "-e", "nosuchpreset", "--status-file", status}); code == 0 {
+	args := []string{"-i", in, "-o", out, "-e", "nosuchpreset", "--status-file", status}
+	if code := Main(context.Background(), args); code == 0 {
 		t.Fatal("no failure")
 	}
 	if data, _ := os.ReadFile(out); string(data) != "the old one" {

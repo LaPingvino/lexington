@@ -140,6 +140,10 @@ Lexington supports extensive customization through TOML configuration files. You
 
 ### Using Configuration Files
 
+Without `-config`, Lexington reads `lexington.toml` from the working folder, else from `lexington/` in
+`$XDG_CONFIG_HOME`, else from `lexington/` in the computer's folder of settings (`~/.config`,
+`%AppData%`, `~/Library/Application Support`); with none it takes its defaults and says nothing.
+
 Create a custom configuration file:
 ```bash
 lexington -dumpconfig -config my_config.toml
@@ -616,6 +620,65 @@ lexington -mode clean film.fountain film.trelby       # for someone who writes i
 - **For programs:** `cli.ReadScreenplay` reads a file in any of these formats as the command line does;
   `cli.Inputs` and `cli.Formats` list what is read and written; the `osf`, `trelby`, `kitsp` and `celtx`
   packages do each format alone.
+
+### Celtx Desktop export
+
+Celtx 2.9 printed by sending the script to render.celtx.com, which is gone: its PDF export and print
+preview fail. Lexington stands in for it on your own computer:
+
+```bash
+lexington serve --celtx-render                 # http://127.0.0.1:7290 (a port alone, 8000 or :8000, is this computer's)
+lexington serve --celtx-render 127.0.0.1:8000  # another address
+accolade --celtx-render                        # the same in Accolade (which passes on options, not serve)
+```
+
+- `POST /as/pdf`: the body the script's HTML as Celtx sends it (`text/html; charset=UTF-8`), the answer
+  `200` and the PDF.
+- `POST /as/html`: the PDF's pages in HTML, for the print preview: one `<div class="page">` a page right
+  under `<body>`, each line placed where the PDF has it, in CSS 2.1 alone (no flexbox, grid, custom or
+  logical properties, no web fonts: Celtx's Gecko 1.9 has none), the script's `<span id="cursor">` kept
+  where its letter is printed, so the preview scrolls to it.
+- Anything that fails answers a status that is not 2xx, with what failed as plain text (`400` for what
+  is not a Celtx script). Plain http, on this computer only unless given another address; one script is
+  printed at a time; `GET /` says what the server is.
+
+In Celtx, set the preference `celtx.server.render.selection` to `127.0.0.1:7290` (about:config, or
+`user_pref("celtx.server.render.selection", "127.0.0.1:7290");` in the profile's `prefs.js`). Celtx
+puts `https://` before it itself (in `components/nsCeltxService.js`): change that one `https` to `http`
+there, since the server speaks plain http.
+
+The script's head says how Celtx would print it; Lexington takes its `CX.*` metas as the options not
+given on the command line (the server takes them as they are):
+
+| Celtx's meta | Lexington |
+| --- | --- |
+| `CX.script.format` | the format: `screenplay`, `stageplay` (`-e stageplay`), `radioplay` (`-e radio`), `columns` (`-e av`), `comic` (`-e comic`) |
+| `CX.page.size` | `USLetter` or `A4` (`-page`) |
+| `CX.sceneNumbering` | `none`, `left`, `right`, `both` (`-scenenumbers`; Celtx's headings carry no numbers, so the scenes are numbered) |
+| `CX.dialog.breaks.enabled` | `false`: no speech broken over a page (`-pagination keep+widows`) |
+| `CX.dialog.breakbottom.text`, `CX.dialog.breaktop.text` | what a broken speech gets, `(MORE)` and `(CONT'D)` (`-more`, `-contd`) |
+| `CX.scene.breaks.enabled` | `true`: the scenes' CONTINUEDs (`-continueds`) |
+| `CX.omitTitlePage` | `true`: no title page (`-notitlepage`) |
+| `CX.byline`, `Author`, `DC.source`, `DC.rights`, `CX.contact` | the title page's Credit, Author, Source, Copyright and Contact |
+
+Not supported, for want of the like in Lexington: `CX.dialog.autocharcontinueds`, `CX.sceneLinesBetween`,
+`CX.showSceneHeading`, `CX.scenePageBreaks`, `CX.scene.breakbottom.text` and `CX.scene.breaktop.text`
+(the CONTINUEDs are Lexington's own words), `CX.scene.continuedsnumbered`, `CX.soundCueNumbering`,
+`CX.audioFormat`, and the BBC formats' `CX.bbcShowName`, `CX.bbcSketchName`, `CX.bbcContact`.
+
+The same HTML converts on the command line too: a Celtx script's HTML is read by its content (or with
+`-from celtx`, from a file or `-i -`), and so is a zip holding a `script*.html` with no `project.rdf`:
+
+```bash
+lexington export.html export.pdf                                # read as Celtx's by its paragraphs
+lexington -from celtx -i - -o export.pdf -status-file export.err < export.html
+```
+
+For a caller that cannot wait for the exit code (a Windows program in Wine starting a Unix one gets
+control back at once), `-o` is written whole or not at all (into a folder of its own beside it, then
+moved in its place) and `-status-file PATH` is removed first and written with why the run failed. A
+Windows program can also run Lexington's own `lexington.exe` (a console program, from the releases) and
+wait for it.
 
 ### Word and LibreOffice (DOCX, ODT)
 

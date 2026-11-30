@@ -96,7 +96,8 @@ func TestCeltxRenderHTML(t *testing.T) {
 	if strings.Contains(without, `id="cursor"`) {
 		t.Error("a cursor in a script with none")
 	}
-	if cursorless := regexp.MustCompile(`<span id="cursor"[^>]*></span>`).ReplaceAllString(page, ""); cursorless != without {
+	cursor := regexp.MustCompile(`<span id="cursor"[^>]*></span>`)
+	if cursor.ReplaceAllString(page, "") != without {
 		t.Error("the pages with the cursor differ from those without")
 	}
 }
@@ -129,13 +130,14 @@ func TestCursorPlaced(t *testing.T) {
 // What is not a Celtx script, a wrong method or page, is no 2xx, with a
 // short text.
 func TestCeltxRenderErrors(t *testing.T) {
-	if rec := post(t, "/as/pdf", "INT. HOUSE - DAY\n\nRain."); rec.Code != http.StatusBadRequest || rec.Body.Len() == 0 {
+	rec := post(t, "/as/pdf", "INT. HOUSE - DAY\n\nRain.")
+	if rec.Code != http.StatusBadRequest || rec.Body.Len() == 0 {
 		t.Errorf("not Celtx's: %d %q", rec.Code, rec.Body.String())
 	}
 	if rec := post(t, "/as/doc", celtxSent); rec.Code != http.StatusNotFound {
 		t.Errorf("/as/doc: %d", rec.Code)
 	}
-	rec := httptest.NewRecorder()
+	rec = httptest.NewRecorder()
 	CeltxRenderHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/as/pdf", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET /as/pdf: %d", rec.Code)
