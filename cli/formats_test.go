@@ -264,11 +264,11 @@ func TestCeltxKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := Options{Input: in, From: "celtx"}
-	if _ = celtxDefaults(&o); o.Elements != celtx.KindFormat(celtx.KindTheatre) || o.Elements == "" {
+	if err := celtxDefaults(&o); err != nil || o.Elements != celtx.KindFormat(celtx.KindTheatre) {
 		t.Errorf("a stage play laid out as %q", o.Elements)
 	}
 	o = Options{Input: in, From: "celtx", Elements: "default"}
-	if _ = celtxDefaults(&o); o.Elements != "default" {
+	if err := celtxDefaults(&o); err != nil || o.Elements != "default" {
 		t.Errorf("-e default became %q", o.Elements)
 	}
 	out := filepath.Join(dir, "back.celtx")

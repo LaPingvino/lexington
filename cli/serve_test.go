@@ -121,9 +121,26 @@ func TestCursorPlaced(t *testing.T) {
 		if m == nil {
 			t.Fatalf("no cursor in\n%s", rec.Body.String())
 		}
-		if x, _ := strconv.ParseFloat(m[1], 64); math.Abs(x-c.x) > 1 {
+		if x, err := strconv.ParseFloat(m[1], 64); err != nil || math.Abs(x-c.x) > 1 {
 			t.Errorf("%s: the cursor at %spt, not %spt", c.html, m[1], pt(c.x))
 		}
+	}
+}
+
+// A cursor in a line of the same text as one before it on its page goes
+// to its own line, not the first.
+func TestCursorSameText(t *testing.T) {
+	script := strings.Replace(celtxSent, `<p class="action">The tin is full again.</p>`,
+		`<p class="action">Rain.</p><p class="action">Rain.</p><p class="action">Ra<span id="cursor"></span>in.</p>`, 1)
+	script = strings.Replace(script, `<span id="cursor"></span>counter`, "counter", 1)
+	page := post(t, "/as/html", script).Body.String()
+	var tops []string
+	for _, m := range regexp.MustCompile(`top: ([\d.]+)pt; font-size: 12pt;">Rain\.<`).FindAllStringSubmatch(page, -1) {
+		tops = append(tops, m[1])
+	}
+	m := regexp.MustCompile(`<span id="cursor" style="left: [\d.]+pt; top: ([\d.]+)pt;">`).FindStringSubmatch(page)
+	if len(tops) != 3 || m == nil || m[1] != tops[2] {
+		t.Errorf("the cursor at top %v; the lines at %v", m, tops)
 	}
 }
 
@@ -134,8 +151,8 @@ func TestCeltxRenderErrors(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || rec.Body.Len() == 0 {
 		t.Errorf("not Celtx's: %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := post(t, "/as/doc", celtxSent); rec.Code != http.StatusNotFound {
-		t.Errorf("/as/doc: %d", rec.Code)
+	if doc := post(t, "/as/doc", celtxSent); doc.Code != http.StatusNotFound {
+		t.Errorf("/as/doc: %d", doc.Code)
 	}
 	rec = httptest.NewRecorder()
 	CeltxRenderHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/as/pdf", nil))

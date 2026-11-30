@@ -21,11 +21,11 @@ func TestAtomicOutputAndStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a failure: the old output kept, nothing left beside it, the reason told
-	args := []string{"-i", in, "-o", out, "-e", "nosuchpreset", "--status-file", status}
+	args := []string{flagIn, in, flagOut, out, "-e", "nosuchpreset", "--status-file", status}
 	if code := Main(context.Background(), args); code == 0 {
 		t.Fatal("no failure")
 	}
-	if data, _ := os.ReadFile(out); string(data) != "the old one" {
+	if data := fileText(out); data != "the old one" {
 		t.Errorf("the output was touched: %.20q", data)
 	}
 	if why, err := os.ReadFile(status); err != nil || !strings.Contains(string(why), "nosuchpreset") {
@@ -35,20 +35,23 @@ func TestAtomicOutputAndStatus(t *testing.T) {
 	if code := Main(context.Background(), []string{"-nosuchflag", "-status-file=" + status}); code != 2 {
 		t.Errorf("exit %d", code)
 	}
-	if why, _ := os.ReadFile(status); !strings.Contains(string(why), "nosuchflag") {
+	if why := fileText(status); !strings.Contains(why, "nosuchflag") {
 		t.Errorf("the status of a bad flag: %q", why)
 	}
 	// a success: the new output, no status file
-	if code := Main(context.Background(), []string{"-i", in, "-o", out, "-status-file", status}); code != 0 {
+	if code := Main(context.Background(), []string{flagIn, in, flagOut, out, "-status-file", status}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if data, _ := os.ReadFile(out); !strings.HasPrefix(string(data), "%PDF") {
+	if data := fileText(out); !strings.HasPrefix(data, "%PDF") {
 		t.Errorf("no new PDF: %.20q", data)
 	}
 	if _, err := os.Stat(status); !os.IsNotExist(err) {
 		t.Errorf("the status file is still there: %v", err)
 	}
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var names []string
 	for _, e := range entries {
 		names = append(names, e.Name())
@@ -58,17 +61,17 @@ func TestAtomicOutputAndStatus(t *testing.T) {
 	}
 	// a language in the name is still read from it
 	fr := filepath.Join(dir, "barn.fr.fountain")
-	if code := Main(context.Background(), []string{"-i", in, "-o", fr}); code != 0 {
+	if code := Main(context.Background(), []string{flagIn, in, flagOut, fr}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	if data, _ := os.ReadFile(fr); !strings.Contains(string(data), "BARN") {
+	if data := fileText(fr); !strings.Contains(data, "BARN") {
 		t.Errorf("barn.fr.fountain: %q", data)
 	}
 }
 
 func TestStatusFileOf(t *testing.T) {
 	for want, args := range map[string][]string{
-		"a.err": {"-i", "x", "--status-file", "a.err"},
+		"a.err": {flagIn, "x", "--status-file", "a.err"},
 		"b.err": {"-status-file=b.err", "x.fountain"},
 		"":      {"x.fountain", "--", "-status-file", "c.err"},
 	} {
@@ -76,4 +79,13 @@ func TestStatusFileOf(t *testing.T) {
 			t.Errorf("%v: %q", args, got)
 		}
 	}
+}
+
+// fileText is a file's text, "" if it cannot be read.
+func fileText(name string) string {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }

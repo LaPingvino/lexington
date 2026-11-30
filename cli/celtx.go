@@ -48,7 +48,7 @@ func readCeltx(o Options, input io.Reader) (lex.Screenplay, error) {
 // audio play's, an AV script's, a comic's: Script.Format), and its head's
 // CX.* metas (celtxMeta). Standard input is read for it (into o.in).
 func celtxDefaults(o *Options) error {
-	if o.From != "celtx" {
+	if o.From != formatCeltx {
 		return nil
 	}
 	data := o.in
@@ -115,8 +115,8 @@ func celtxMeta(o *Options, meta map[string]string) {
 		switch strings.ToLower(get("CX.page.size")) {
 		case "usletter", "letter":
 			o.Page = "letter"
-		case "a4":
-			o.Page = "a4"
+		case paperA4:
+			o.Page = paperA4
 		}
 	}
 	if o.SceneNumbers == "" {
@@ -141,6 +141,8 @@ func celtxMeta(o *Options, meta map[string]string) {
 		o.NoTitlePage = true
 	}
 }
+
+const paperA4 = "a4"
 
 // withoutTitlePage is the screenplay with its title page left out.
 func withoutTitlePage(s lex.Screenplay) lex.Screenplay {

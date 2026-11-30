@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,7 +15,9 @@ import (
 
 	"github.com/LaPingvino/lexington/celtx"
 	"github.com/LaPingvino/lexington/internal"
+	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // CeltxRenderAddr is where serve --celtx-render listens by default: this
@@ -102,7 +103,9 @@ func ServeCeltxRender(ctx context.Context, addr string) error {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shut)
+		if err := srv.Shutdown(shut); err != nil {
+			log.Printf("Stopping the server: %v", err)
+		}
 	}()
 	log.Printf("Printing Celtx's scripts at http://%s (POST /as/pdf, /as/html); "+
 		"in Celtx, celtx.server.render.selection = %s", l.Addr(), l.Addr())
@@ -157,7 +160,9 @@ func CeltxRenderHandler() http.Handler {
 			}
 			w.Header().Set("Content-Type", ctype)
 			w.Header().Set("Content-Length", fmt.Sprint(len(out)))
-			_, _ = io.Copy(w, bytes.NewReader(out))
+			if _, err := w.Write(out); err != nil {
+				log.Printf("/as/%s: sending: %v", kind, err)
+			}
 		})
 	}
 	return mux
@@ -170,41 +175,19 @@ var errNotCeltx = errors.New("not a Celtx script: no Celtx paragraphs (<p class=
 // (celtxDefaults): the PDF, or with asHTML its pages in HTML (pagedHTML),
 // the script's cursor in its place.
 func RenderCeltx(ctx context.Context, data []byte, asHTML bool) ([]byte, error) {
-	if !celtx.IsScriptHTML(data) && !celtx.IsProject(data) {
-		return nil, errNotCeltx
-	}
-	o := Options{Input: "-", Output: "celtx.pdf", From: "celtx", To: internal.FormatPDF, in: data}
-	if err := celtxDefaults(&o); err != nil {
-		return nil, err
-	}
-	setDefaults(&o)
-	conf := confOf(o)
-	if _, ok := conf.Elements[o.Elements]; !ok {
-		return nil, fmt.Errorf("no element settings %q", o.Elements)
-	}
-	p, err := celtx.Open(data)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", errNotCeltx, err)
-	}
-	sc, err := p.Script("")
+	sent, err := readSent(data)
 	if err != nil {
 		return nil, err
 	}
-	read, cur, err := p.ReadCursor(sc)
-	if err != nil {
-		return nil, fmt.Errorf("could not read the Celtx script: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
+	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	for i := range read { // the rows by number, to find the cursor's on the pages
-		read[i].Source = i + 1
-	}
-	s, err := filter(o, read)
+	o, conf := sent.o, sent.conf
+	s, err := filter(o, sent.rows)
 	if err != nil {
 		return nil, err
 	}
-	if err := titlePageFor(&o, conf, s); err != nil {
+	if err = titlePageFor(&o, conf, s); err != nil {
 		return nil, err
 	}
 	if conf, err = printConf(o, conf); err != nil {
@@ -226,9 +209,58 @@ func RenderCeltx(ctx context.Context, data []byte, asHTML bool) ([]byte, error) 
 	if err != nil || !asHTML {
 		return out, err
 	}
-	at := cursorAt{}
-	if cur.Row >= 0 && cur.Row < len(read) {
-		at = cursorAt{line: cur.Row + 1, text: read[cur.Row].Contents, letters: cur.Letters}
+	return pagedHTML(d, sent.title, sent.cursor), nil
+}
+
+// sentScript is a script Celtx sent, read: the options its head gives,
+// the settings, its rows (each its number as its Source, to find it on
+// the pages), its title and where its cursor is.
+type sentScript struct {
+	o      Options
+	conf   rules.TOMLConf
+	rows   lex.Screenplay
+	title  string
+	cursor cursorAt
+}
+
+func readSent(data []byte) (sentScript, error) {
+	var sent sentScript
+	if !celtx.IsScriptHTML(data) && !celtx.IsProject(data) {
+		return sent, errNotCeltx
 	}
-	return pagedHTML(d, sc.Title, at), nil
+	o := Options{Input: "-", Output: "celtx.pdf", From: formatCeltx, To: internal.FormatPDF, in: data}
+	if err := celtxDefaults(&o); err != nil {
+		return sent, err
+	}
+	setDefaults(&o)
+	conf := confOf(o)
+	if _, ok := conf.Elements[o.Elements]; !ok {
+		return sent, fmt.Errorf("no element settings %q", o.Elements)
+	}
+	p, err := celtx.Open(data)
+	if err != nil {
+		return sent, fmt.Errorf("%w: %v", errNotCeltx, err)
+	}
+	sc, err := p.Script("")
+	if err != nil {
+		return sent, err
+	}
+	rows, cur, err := p.ReadCursor(sc)
+	if err != nil {
+		return sent, fmt.Errorf("could not read the Celtx script: %w", err)
+	}
+	for i := range rows {
+		rows[i].Source = i + 1
+	}
+	sent = sentScript{o: o, conf: conf, rows: rows, title: sc.Title}
+	if cur.Row >= 0 && cur.Row < len(rows) {
+		sent.cursor = cursorAt{line: cur.Row + 1, text: rows[cur.Row].Contents, letters: cur.Letters}
+		text := string(lettersOf(rows[cur.Row].Contents))
+		for j := range cur.Row {
+			if string(lettersOf(rows[j].Contents)) == text {
+				sent.cursor.same = append(sent.cursor.same, j+1)
+			}
+		}
+	}
+	return sent, nil
 }

@@ -3,6 +3,7 @@ package celtx
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func TestReadScriptHTML(t *testing.T) {
 	}
 	text := dump(s)
 	for _, want := range []string{"Credit: Written by", "Author: Anna Bakker", "scene: INT. KITCHEN - DAY",
-		"speaker: ANNA"} {
+		"speaker: ANNA\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -91,11 +92,7 @@ func TestScriptHTMLForms(t *testing.T) {
 
 // A zip with a script and no project.rdf is a project of that script.
 func TestZipWithoutCatalogue(t *testing.T) {
-	var buf bytes.Buffer
-	z := zip.NewWriter(&buf)
-	w, _ := z.Create("script-1.html")
-	w.Write([]byte(sentScript))
-	z.Close()
+	buf := zipOf(t, "script-1.html", sentScript)
 	if !IsProject(buf.Bytes()) {
 		t.Fatal("not taken for a project")
 	}
@@ -106,11 +103,7 @@ func TestZipWithoutCatalogue(t *testing.T) {
 	if len(p.Scripts) != 1 || p.Scripts[0].Kind != KindRadio || p.Scripts[0].Title != "THE TIN" {
 		t.Errorf("read as %+v", p.Scripts)
 	}
-	var empty bytes.Buffer
-	z = zip.NewWriter(&empty)
-	w, _ = z.Create("notes.txt")
-	w.Write([]byte("x"))
-	z.Close()
+	empty := zipOf(t, "notes.txt", "x")
 	if _, err := Open(empty.Bytes()); err == nil || !strings.Contains(err.Error(), "no project.rdf and no script") {
 		t.Errorf("a zip of no script: %v", err)
 	}
@@ -169,6 +162,23 @@ func TestReadCursor(t *testing.T) {
 // dump is a screenplay as lex writes it.
 func dump(s lex.Screenplay) string {
 	var b strings.Builder
-	(&lex.LexWriter{}).Write(&b, s)
+	if err := (&lex.LexWriter{}).Write(&b, s); err != nil {
+		return err.Error()
+	}
 	return b.String()
+}
+
+// zipOf is a zip of one file.
+func zipOf(t *testing.T, name, data string) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	w, err := z.Create(name)
+	if err == nil {
+		_, err = w.Write([]byte(data))
+	}
+	if err = errors.Join(err, z.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return &buf
 }

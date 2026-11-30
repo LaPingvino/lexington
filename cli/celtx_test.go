@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/LaPingvino/lexington/pdf"
 )
+
+const flagFrom = "-from"
 
 // celtxSent is a script's HTML as Celtx 2.9 sends it to be printed.
 const celtxSent = `<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
@@ -48,9 +51,13 @@ func TestCeltxScriptInput(t *testing.T) {
 	}
 	var zbuf bytes.Buffer
 	z := zip.NewWriter(&zbuf)
-	w, _ := z.Create("script-1.html")
-	w.Write([]byte(celtxSent))
-	z.Close()
+	w, zerr := z.Create("script-1.html")
+	if zerr == nil {
+		_, zerr = w.Write([]byte(celtxSent))
+	}
+	if zerr = errors.Join(zerr, z.Close()); zerr != nil {
+		t.Fatal(zerr)
+	}
 	zipped := filepath.Join(dir, "alone.celtx")
 	if err := os.WriteFile(zipped, zbuf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
@@ -69,7 +76,7 @@ func TestCeltxScriptInput(t *testing.T) {
 	}
 	for name, args := range map[string][]string{
 		"by content": {in, filepath.Join(dir, "a.fountain")},
-		"-from":      {"-from", "celtx", in, filepath.Join(dir, "b.fountain")},
+		flagFrom:     {flagFrom, formatCeltx, in, filepath.Join(dir, "b.fountain")},
 		"a zip":      {zipped, filepath.Join(dir, "c.fountain")},
 	} {
 		if code := Main(context.Background(), args); code != 0 {
@@ -86,7 +93,7 @@ func TestCeltxScriptInput(t *testing.T) {
 	os.Stdin = f
 	defer func() { os.Stdin = stdin }()
 	out := filepath.Join(dir, "d.fountain")
-	if code := Main(context.Background(), []string{"-from", "celtx", "-i", "-", "-o", out}); code != 0 {
+	if code := Main(context.Background(), []string{flagFrom, formatCeltx, flagIn, "-", flagOut, out}); code != 0 {
 		t.Fatalf("stdin: exit %d", code)
 	}
 	check("stdin", out)
@@ -102,13 +109,14 @@ func TestCeltxMetas(t *testing.T) {
 	}
 	var o Options
 	celtxMeta(&o, meta)
-	if o.Page != "a4" || o.SceneNumbers != "right" || o.Pagination != "keep+widows" || o.More != "(MEER)" ||
+	if o.Page != paperA4 || o.SceneNumbers != "right" || o.Pagination != "keep+widows" || o.More != "(MEER)" ||
 		o.Contd != "(VERVOLG)" || !o.Continueds || !o.NoTitlePage {
 		t.Errorf("the metas set %+v", o)
 	}
-	o = Options{Page: "letter", SceneNumbers: "both", Pagination: "all", More: "(M)", Contd: "(C)"}
-	celtxMeta(&o, meta)
-	if o.Page != "letter" || o.SceneNumbers != "both" || o.Pagination != "all" || o.More != "(M)" || o.Contd != "(C)" {
+	given := Options{Page: "a5", SceneNumbers: "both", Pagination: "keep", More: "(M)", Contd: "(C)"}
+	o = given
+	if celtxMeta(&o, meta); o.Page != given.Page || o.SceneNumbers != given.SceneNumbers ||
+		o.Pagination != given.Pagination || o.More != given.More || o.Contd != given.Contd {
 		t.Errorf("the options given were changed: %+v", o)
 	}
 	o = Options{}

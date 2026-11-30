@@ -30,6 +30,8 @@ func drawn(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) [][]pdf.Text {
 	return out
 }
 
+const noNumbers = "none"
+
 // A scene's number prints in the margins SceneNumbers names: both, the
 // left one, the right one, or neither.
 func TestSceneNumberSides(t *testing.T) {
@@ -38,7 +40,7 @@ func TestSceneNumberSides(t *testing.T) {
 	for _, c := range []struct {
 		sides       string
 		left, right bool
-	}{{"", true, true}, {"both", true, true}, {"left", true, false}, {"right", false, true}, {"none", false, false}} {
+	}{{"", true, true}, {"both", true, true}, {"left", true, false}, {"right", false, true}, {noNumbers, false, false}} {
 		var left, right bool
 		for _, tx := range drawn(t, pdf.PDFWriter{SceneNumbers: c.sides}, s)[0] {
 			if strings.TrimSpace(tx.Text) == "7" {
@@ -53,6 +55,7 @@ func TestSceneNumberSides(t *testing.T) {
 
 // A speech broken over a page gets the More and Contd texts given.
 func TestMoreContdTexts(t *testing.T) {
+	const speaker = "ANNA"
 	long := strings.Repeat("We had plans, you know. Big ones. ", 12)
 	all := func(w pdf.PDFWriter, s lex.Screenplay) string {
 		var b strings.Builder
@@ -68,13 +71,13 @@ func TestMoreContdTexts(t *testing.T) {
 		for k := 0; k < pad; k++ {
 			s = append(s, lex.Line{Type: lex.TypeAction, Contents: "Pad."})
 		}
-		s = append(s, lex.Line{Type: lex.TypeEmpty}, lex.Line{Type: lex.TypeSpeaker, Contents: "ANNA"},
+		s = append(s, lex.Line{Type: lex.TypeEmpty}, lex.Line{Type: lex.TypeSpeaker, Contents: speaker},
 			lex.Line{Type: lex.TypeDialog, Contents: long})
-		if std := all(pdf.PDFWriter{}, s); !strings.Contains(std, "(MORE)") || !strings.Contains(std, "ANNA (CONT'D)") {
+		if std := all(pdf.PDFWriter{}, s); !strings.Contains(std, "(MORE)") || !strings.Contains(std, speaker+" (CONT'D)") {
 			continue
 		}
 		got := all(pdf.PDFWriter{More: "(MEER)", Contd: "(VERVOLG)"}, s)
-		if !strings.Contains(got, "(MEER)") || !strings.Contains(got, "ANNA (VERVOLG)") ||
+		if !strings.Contains(got, "(MEER)") || !strings.Contains(got, speaker+" (VERVOLG)") ||
 			strings.Contains(got, "(MORE)") {
 			t.Errorf("%d lines before: the texts given are not printed:\n%s", pad, got)
 		}

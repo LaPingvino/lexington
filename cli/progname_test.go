@@ -18,11 +18,16 @@ func TestHelpNamesProgram(t *testing.T) {
 	os.Stderr = w
 	args := os.Args
 	os.Args = []string{`/opt/accolade/accolade.exe`}
-	Main(t.Context(), []string{"-help"})
+	code := Main(t.Context(), []string{"-help"})
 	os.Args = args
 	os.Stderr = stderr
-	w.Close()
-	out, _ := io.ReadAll(r)
+	if cerr := w.Close(); cerr != nil || code != 0 {
+		t.Fatalf("exit %d, %v", code, cerr)
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.HasPrefix(string(out), "usage: accolade [flags]") || strings.Contains(string(out), "usage: lexington") {
 		t.Errorf("the help begins %.80q", out)
 	}

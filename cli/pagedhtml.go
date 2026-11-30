@@ -12,11 +12,13 @@ import (
 
 // cursorAt is where a cursor goes in the pages: the script's line it is
 // in (lex.Line.Source; 0 none), that row's text, and the letters (runes
-// not white space) of it before the cursor.
+// not white space) of it before the cursor; same are the lines before it
+// of the same text, which a page can show before it.
 type cursorAt struct {
 	line    int
 	text    string
 	letters int
+	same    []int
 }
 
 // pagedHTML is a PDF's pages as drawn, in HTML: each page a <div
@@ -145,10 +147,11 @@ func placeCursor(d pdf.Drawing, cur cursorAt) (page int, x, y float64) {
 		return -1, 0, 0
 	}
 	at := d.PageOf(cur.line)
-	if at < 0 || at >= len(d.Pages) {
+	if at >= len(d.Pages) {
 		return -1, 0, 0
 	}
 	row := lettersOf(cur.text)
+	skip := sameBefore(d, cur, at) // the rows of its text on its page before it
 	page, x, y = at, 72, 72
 	started, done := false, 0 // the row's letters drawn before
 	for i := at; i < len(d.Pages) && (i == at || d.Pages[i].First <= cur.line); i++ {
@@ -161,24 +164,44 @@ func placeCursor(d pdf.Drawing, cur cursorAt) (page int, x, y float64) {
 			if len(l) == 0 || !strings.HasPrefix(string(row[done:]), string(l)) {
 				continue
 			}
+			if !started && skip > 0 {
+				skip--
+				continue
+			}
 			if !started {
 				started, page, x, y = true, i, t.X, t.Y-ascent*t.Size
 			}
 			if cur.letters <= done+len(l) {
-				k := cur.letters - done
-				n := len([]rune(strings.TrimSpace(t.Text)))
-				lead := len([]rune(t.Text)) - len([]rune(strings.TrimLeft(t.Text, " ")))
-				pos := lead + nthLetter(strings.TrimSpace(t.Text), k)
-				w := 0.0
-				if n > 0 {
-					w = t.Width / float64(len([]rune(t.Text)))
-				}
-				return i, t.X + w*float64(pos), t.Y - ascent*t.Size
+				return i, letterX(t, cur.letters-done), t.Y - ascent*t.Size
 			}
 			done += len(l)
 		}
 	}
 	return page, x, y
+}
+
+// sameBefore is how many lines of the cursor's row's text before it are
+// on its page.
+func sameBefore(d pdf.Drawing, cur cursorAt, page int) int {
+	n := 0
+	for _, line := range cur.same {
+		if d.PageOf(line) == page {
+			n++
+		}
+	}
+	return n
+}
+
+// letterX is where a drawn text's kth letter starts (its runes all of a
+// width: the screenplay's Courier).
+func letterX(t pdf.Text, k int) float64 {
+	runes := len([]rune(t.Text))
+	if runes == 0 {
+		return t.X
+	}
+	lead := runes - len([]rune(strings.TrimLeft(t.Text, " ")))
+	pos := lead + nthLetter(strings.TrimSpace(t.Text), k)
+	return t.X + t.Width/float64(runes)*float64(pos)
 }
 
 // lettersOf is a text's letters: its runes but white space and

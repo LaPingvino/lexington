@@ -42,10 +42,11 @@ func writeStatus(name string, why error) error {
 	}
 	_, err = f.WriteString(text + "\n")
 	if err = errors.Join(err, f.Close()); err != nil {
-		_ = os.Remove(f.Name())
-		return err
+		return errors.Join(err, os.Remove(f.Name()))
 	}
-	_ = os.Chmod(f.Name(), 0o644)
+	if err := os.Chmod(f.Name(), 0o644); err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
 	return os.Rename(f.Name(), name)
 }
 
