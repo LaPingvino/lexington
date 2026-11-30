@@ -48,7 +48,7 @@ const (
 // The marks of a speech broken over pages (as pdfin reads them back).
 const (
 	moreText  = "(MORE)"
-	contdText = " (CONT'D)"
+	contdText = "(CONT'D)"
 )
 
 // keepsWithNext are the elements that are never the last on a page.
@@ -498,11 +498,11 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 	switch {
 	case b.more:
 		// (MORE), the page's end, the name again, the rest of the speech
-		name := contd(b.speaker)
+		name := t.contd(b.speaker)
 		mark := func(typ, text string) lex.Line {
 			return lex.Line{Type: typ, Contents: text, Color: r.Color, Block: r.Block}
 		}
-		add := []lex.Line{mark(typeMore, moreText), mark(typeBreak, ""), mark(lex.TypeSpeaker, name)}
+		add := []lex.Line{mark(typeMore, t.more()), mark(typeBreak, ""), mark(lex.TypeSpeaker, name)}
 		gen := rowInfo{block: blocks[i].block, origin: -1}
 		addInfo := []rowInfo{gen, gen, gen}
 		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on

@@ -302,6 +302,16 @@ type Options struct {
 	// their names (Picture: art.png). nil: read from beside Input, or
 	// from its bundle (as it is, or in assets/).
 	TitlePictures map[string][]byte
+	// NoTitlePage leaves the script's title page out of what is written.
+	NoTitlePage bool
+	// SceneNumbers is where the PDF prints scene numbers: "" or both in
+	// both margins, left, right, or none; left, right and both number the
+	// scenes with none (as Number count does, unless Number is given).
+	SceneNumbers string
+	// More and Contd are what a speech the PDF breaks over two pages gets
+	// below its first part and after the name above its rest: "" (MORE)
+	// and (CONT'D).
+	More, Contd string
 
 	in      []byte         // the input's text, read from a bundle (nil: Input's)
 	src     *bundle.Bundle // the bundle the input was read from
@@ -349,14 +359,25 @@ func filter(o Options, s lex.Screenplay) (lex.Screenplay, error) {
 	if (o.Character == "") != (o.Sides == "") {
 		return nil, errors.New("give a character's sides as -character NAME with -sides full, cue or isolated")
 	}
-	switch strings.ToLower(o.Number) {
+	if o.NoTitlePage {
+		s = withoutTitlePage(s)
+	}
+	number := o.Number
+	switch strings.ToLower(o.SceneNumbers) {
+	case "", "none":
+	case "left", "right", "both":
+		number = cmp.Or(number, "count")
+	default:
+		return nil, fmt.Errorf("-scenenumbers %s: give left, right, both or none", o.SceneNumbers)
+	}
+	switch strings.ToLower(number) {
 	case "":
 	case "count", "yes", "true":
 		s = lex.NumberScenes(s, lex.NumberOptions{})
 	case "10a", "a11", "locked":
-		s = lex.NumberScenes(s, lex.NumberOptions{Locked: true, Style: lex.ParseNumberStyle(o.Number)})
+		s = lex.NumberScenes(s, lex.NumberOptions{Locked: true, Style: lex.ParseNumberStyle(number)})
 	default:
-		return nil, fmt.Errorf("-number %s: give count, 10A or A11", o.Number)
+		return nil, fmt.Errorf("-number %s: give count, 10A or A11", number)
 	}
 	if len(o.Tags) > 0 {
 		s = lex.FilterTags(s, o.Tags...)
@@ -488,6 +509,13 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
 		"Write each scene's page and length in eighths into the FDX (SceneProperties Page and Length), measured as -e and -page print them.")
+	fs.BoolVar(&st.o.NoTitlePage, "notitlepage", false, "Leave the script's title page out.")
+	fs.StringVar(&st.o.SceneNumbers, "scenenumbers", "",
+		"Where the PDF prints scene numbers: left, right, both (the scenes without one numbered, as -number count) or none "+
+			"(default: both, for the scenes with a number).")
+	fs.StringVar(&st.o.More, "more", "", "What the PDF prints below a speech broken over a page (default: (MORE)).")
+	fs.StringVar(&st.o.Contd, "contd", "",
+		"What the PDF prints after the name above a broken speech's rest (default: (CONT'D)).")
 	fs.StringVar(&st.o.TemplatePath, "template", "",
 		"Path to a custom template file (e.g., for HTML, FDX, or LaTeX output).")
 	fs.BoolVar(&st.help, "help", false, "Show this help message")
@@ -604,7 +632,9 @@ func convert(ctx context.Context, o Options) error {
 	if err := openFadeIn(&o); err != nil {
 		return err
 	}
-	celtxFormat(&o)
+	if err := celtxDefaults(&o); err != nil {
+		return err
+	}
 	setDefaults(&o)
 	if _, ok := conf.Elements[o.Elements]; !ok && o.carried != nil && o.carried.chosen {
 		// one of Accolade's formats (TV series: the screenplay with
@@ -804,7 +834,8 @@ func makeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay, ro re
 			}
 			elements = elements.WithPagination(p)
 		}
-		ro.PDF = &pdf.PDFWriter{Elements: elements, Page: pageFor(o), MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o)}
+		ro.PDF = pdfPrinting(o, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), MergeOmitted: o.MergeOmitted,
+			RTL: rtlFor(conf, o), Language: fontLanguage(o)})
 	}
 	if ro.Scenes == nil {
 		ro.Scenes = conf.Scenes(o.SceneIn)
@@ -841,8 +872,15 @@ func lockWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 		}
 		elements = elements.WithPagination(p)
 	}
-	return &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Lock: o.Lock, Continueds: o.Continueds,
-		Revisions: o.Revisions, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o)}, nil
+	return pdfPrinting(o, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Lock: o.Lock, Continueds: o.Continueds,
+		Revisions: o.Revisions, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o)}), nil
+}
+
+// pdfPrinting is a PDF writer with o's settings that every PDF of o's is
+// laid out by: where scene numbers print, what a broken speech gets.
+func pdfPrinting(o Options, w *pdf.PDFWriter) *pdf.PDFWriter {
+	w.SceneNumbers, w.More, w.Contd = o.SceneNumbers, o.More, o.Contd
+	return w
 }
 
 // LockPages are the pages of a screenplay as the PDF prints it with o's
@@ -1275,9 +1313,9 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		if o.Output == "-" && o.Resume == nil {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
-		return &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o), Revisions: o.Revisions,
+		return pdfPrinting(o, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o), Revisions: o.Revisions,
 			Lock: o.Lock, Continueds: o.Continueds, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o),
-			Record: o.Record, Resume: o.Resume, Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}, nil
+			Record: o.Record, Resume: o.Resume, Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}), nil
 	case internal.FormatLex:
 		return &lex.LexWriter{}, nil
 	case internal.FormatFountain:

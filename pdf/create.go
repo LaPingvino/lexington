@@ -75,6 +75,13 @@ type PDFWriter struct {
 	// name the field gives (Picture: art.png, ![Key art](art.png)); a
 	// picture not among them prints as a box with its name.
 	TitlePictures map[string][]byte
+	// SceneNumbers is where a scene's number prints: "" or "both" in both
+	// margins, "left", "right", or "none" (not printed).
+	SceneNumbers string
+	// More and Contd are what a speech broken over two pages gets (the
+	// pagination's More): below its first part ("" (MORE)), and after the
+	// name again above the rest ("" (CONT'D)).
+	More, Contd string
 
 	tocPass bool // drawing to know a {{TOC}}'s pages (highland.go)
 }
@@ -123,7 +130,12 @@ type Tree struct {
 	lock       *lex.PageLock
 	found      []bool // the lock's pages found in the text
 	continueds bool
-	paper      string
+	// numberSides is where scene numbers print (PDFWriter.SceneNumbers);
+	// moreText and contdText what a broken speech gets (PDFWriter.More,
+	// Contd)
+	numberSides         string
+	moreText, contdText string
+	paper               string
 	pages      *pageState
 	rtl        bool // the language's direction, for lines with none of their own
 	// the pages' starts (resume.go): where Render is, each page's start
@@ -217,7 +229,7 @@ func (t Tree) vsc() float64 {
 func (t Tree) pr(a string, text string) []span {
 	f, printed := t.format(a, text)
 	if a == lex.TypeScene {
-		if _, number := lex.SceneNumber(text); number != "" {
+		if _, number := lex.SceneNumber(text); number != "" && t.numberSides != "none" {
 			t.sceneNumber(t.directed(f, printed), number)
 		}
 	}
@@ -263,14 +275,18 @@ func (t Tree) sceneNumber(f rules.Format, number string) {
 	fontName, number := t.Fonts.font(f.Font, number)
 	t.PDF.SetFont(fontName, "", f.Size)
 	t.PDF.SetMargins(0, top, 0)
-	t.PDF.SetXY(f.Left-0.85, y)
-	t.PDF.CellFormat(0.6, 0.165, number, "", 0, "R", false, 0, "")
-	// the right one a quarter inch past the text, a long label (a run
-	// printed as one, I-1-A–I-1-C) moved in to end a quarter inch
-	// before the page's edge
-	x := min(pageWidth-f.Right+0.25, pageWidth-0.25-t.PDF.GetStringWidth(number))
-	t.PDF.SetXY(x, y)
-	t.PDF.CellFormat(0.6, 0.165, number, "", 0, "L", false, 0, "")
+	if t.numberSides != "right" {
+		t.PDF.SetXY(f.Left-0.85, y)
+		t.PDF.CellFormat(0.6, 0.165, number, "", 0, "R", false, 0, "")
+	}
+	if t.numberSides != "left" {
+		// the right one a quarter inch past the text, a long label (a run
+		// printed as one, I-1-A–I-1-C) moved in to end a quarter inch
+		// before the page's edge
+		x := min(pageWidth-f.Right+0.25, pageWidth-0.25-t.PDF.GetStringWidth(number))
+		t.PDF.SetXY(x, y)
+		t.PDF.CellFormat(0.6, 0.165, number, "", 0, "L", false, 0, "")
+	}
 	t.PDF.SetXY(0, y)
 }
 
@@ -1077,6 +1093,9 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		VScale:       height / 11,
 		title:        p.TitlePage,
 		titlePics:    p.TitlePictures,
+		numberSides:  strings.ToLower(strings.TrimSpace(p.SceneNumbers)),
+		moreText:     cmp.Or(strings.TrimSpace(p.More), moreText),
+		contdText:    cmp.Or(strings.TrimSpace(p.Contd), contdText),
 	}
 	if _, ok := pdf.(*Recorder); ok {
 		t.starts, t.pageLines = map[int]PageStart{}, map[int][2]int{}

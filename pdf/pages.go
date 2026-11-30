@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -281,7 +282,7 @@ func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []
 		var add []lex.Line
 		var addInfo []rowInfo
 		if speech != "" {
-			add = []lex.Line{mark(typeMore, moreText), lock, mark(lex.TypeSpeaker, contd(speech))}
+			add = []lex.Line{mark(typeMore, t.more()), lock, mark(lex.TypeSpeaker, t.contd(speech))}
 			addInfo = []rowInfo{gen, gen, gen}
 		} else {
 			add, addInfo = []lex.Line{lock}, []rowInfo{gen}
@@ -310,14 +311,20 @@ func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []
 	return rows, info, found
 }
 
-// contd is a speaker's name with (CONT'D).
-func contd(speaker string) string {
+// contd is a speaker's name with (CONT'D) (PDFWriter.Contd), unless it
+// has it already.
+func (t *Tree) contd(speaker string) string {
 	name := strings.TrimSpace(lex.StripNotes(speaker))
-	if !strings.HasSuffix(strings.ToUpper(name), contdText[1:]) {
-		name += contdText
+	text := cmp.Or(t.contdText, contdText)
+	if !strings.HasSuffix(strings.ToUpper(name), strings.ToUpper(text)) {
+		name += " " + text
 	}
 	return name
 }
+
+// more is what a speech broken over two pages gets below its first part
+// (PDFWriter.More).
+func (t *Tree) more() string { return cmp.Or(t.moreText, moreText) }
 
 // labels are the body's pages' numbers as printed, by PDF page, with the
 // locked page each page's text belongs to (its span: the index of the
