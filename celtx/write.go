@@ -71,6 +71,9 @@ var CleanDrops = []writer.Drop{
 	{Feature: writer.FeatOutline, Note: "sections and synopses not on a heading are plain notes"},
 	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
 	{Feature: writer.FeatActs, Note: "an act break is a plain note"},
+	{Feature: writer.FeatNumbers, Note: "left out: Celtx numbers scenes itself"},
+	{Feature: writer.FeatLines, Note: "kept; lyrics of their own are lines of action, without the `~`"},
+	{Feature: writer.FeatTitlePage, Note: "the fields Celtx has no place for (Draft date, Notes) left out"},
 }
 
 // departments are the Celtx departments the writer writes tags of: the
@@ -184,13 +187,20 @@ func (pw *projectWriter) script(s lex.Screenplay) []byte {
 	var b bytes.Buffer
 	b.WriteString(`<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">` + "\n<html>\n<head>\n")
 	metas := map[string]string{}
+	var others []string // the fields Celtx has no place for, as Fountain has them
 	for _, f := range title {
 		v := strings.TrimSpace(lex.Unstyled(f.Value))
 		if strings.EqualFold(f.Key, "Title") {
 			pw.title = strings.Join(strings.Fields(v), " ")
 		} else if m := titleMeta(f.Key); m != "" && v != "" {
 			metas[m] = strings.TrimSpace(metas[m] + "\n" + v)
+		} else if v != "" && !pw.w.Mode.Clean() {
+			others = append(others, f.Key+": "+strings.ReplaceAll(v, "\n", "\n    "))
 		}
+	}
+	if len(others) > 0 { // at the contact's head, which reads them back (otherFields)
+		contact := titleMeta("Contact")
+		metas[contact] = strings.TrimSpace(strings.Join(others, "\n") + "\n" + metas[contact])
 	}
 	b.WriteString("  <title>" + html.EscapeString(pw.title) + "</title>\n")
 	b.WriteString(`  <link rel="stylesheet" type="text/css" href="chrome://celtx/content/editor.css">` + "\n")
@@ -277,7 +287,8 @@ func (pw *projectWriter) synopsis(text string) string {
 func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 	clean := pw.w.Mode.Clean()
 	switch p.Type {
-	case lex.TypeBoneyard:
+	case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
+		pw.notePara(b, p.Text)
 		return
 	case lex.TypeSection:
 		if t := strings.TrimSpace(lex.Unstyled(p.Text)); t != "" && pw.isAct(p, t) {
@@ -320,10 +331,14 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 			text += " ^"
 		}
 	}
+	title := lex.Unstyled(text)
+	if p.Type == lex.TypeScene && p.Number != "" && !clean {
+		text += " #" + p.Number + "#" // as Fountain numbers a scene: Celtx numbers its own
+	}
 	var sc *scene
 	open := `<p class="` + class + `">`
 	if p.Type == lex.TypeScene {
-		pw.scenes = append(pw.scenes, scene{id: pw.id(8), res: pw.res(), title: lex.Unstyled(text)})
+		pw.scenes = append(pw.scenes, scene{id: pw.id(8), res: pw.res(), title: title})
 		sc = &pw.scenes[len(pw.scenes)-1]
 		sc.card = strings.TrimSpace(strings.Join(p.Synopses, "\n"))
 		open = `<p id="` + sc.id + `" class="sceneheading">`

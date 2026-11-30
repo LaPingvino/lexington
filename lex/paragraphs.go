@@ -1,6 +1,7 @@
 package lex
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -103,11 +104,17 @@ func Paragraphs(s Screenplay) (title []TitleField, out []Paragraph) {
 				continue
 			}
 		}
-		if n := len(out); (l.Type == TypeDialog || l.Type == TypeLyrics) && n > 0 && out[n-1].Type == l.Type &&
+		if n := len(out); joinsLines(l.Type) && n > 0 && out[n-1].Type == l.Type &&
 			i > 0 && s[i-1].Type == l.Type && len(notes) == 0 && !newPage {
-			// the speech's next line: one paragraph, its lines apart
-			out[n-1].Text += "\n" + strings.TrimSpace(StripNotes(l.Contents))
-			out[n-1].Notes = append(out[n-1].Notes, Notes(l.Contents)...)
+			// the paragraph's next line (a speech's, an action's: Fountain's
+			// lines with no blank line between): one paragraph, its lines
+			// apart
+			if l.Type == TypeBoneyard {
+				out[n-1].Text += "\n" + l.Contents
+			} else {
+				out[n-1].Text += "\n" + strings.TrimSpace(StripNotes(l.Contents))
+				out[n-1].Notes = append(out[n-1].Notes, Notes(l.Contents)...)
+			}
 			out[n-1].Sources = append(out[n-1].Sources, l.Source)
 			continue
 		}
@@ -138,6 +145,20 @@ func Paragraphs(s Screenplay) (title []TitleField, out []Paragraph) {
 		out = append(out, Paragraph{Type: TypeAction, Before: notes})
 	}
 	return title, out
+}
+
+// joinsLines tells whether the rows of a type with no blank row between
+// them are one paragraph, its lines (a speech's, an action's, a centred
+// paragraph's, a boneyard's), which the paragraph formats keep as one
+// paragraph with line breaks: so that a format that spaces its
+// paragraphs puts no blank line between them, and they read back as
+// they were.
+func joinsLines(t ElementType) bool {
+	switch t {
+	case TypeDialog, TypeLyrics, TypeAction, TypeCenter, TypeBoneyard:
+		return true
+	}
+	return false
 }
 
 // Builder lays out a script read as paragraphs as Fountain's parser lays
@@ -180,10 +201,7 @@ func (b *Builder) Add(p Paragraph) {
 		b.out = append(b.out, Line{Type: TypeNewPage})
 	}
 	for _, n := range p.Before {
-		if n = strings.TrimSpace(n); n != "" {
-			b.blank()
-			b.out = append(b.out, Line{Type: TypeNote, Contents: NoteText(n)})
-		}
+		b.notes(n)
 	}
 	if !inSpeech {
 		b.blank()
@@ -215,14 +233,22 @@ func (b *Builder) Add(p Paragraph) {
 	t := p.Type
 	if strings.TrimSpace(p.Text) == "" && len(p.Notes) > 0 {
 		t = TypeNote // a paragraph of notes alone
+		if slices.ContainsFunc(p.Notes, HasBoneyard) {
+			// a boneyard kept as a note: the boneyard again
+			for _, n := range p.Notes {
+				b.notes(n)
+			}
+			text = ""
+		}
 	}
 	if t == TypeDialog && strings.TrimSpace(text) == "" && b.inSpeech() {
 		b.out = append(b.out, Line{Type: TypeDialog, Revision: p.Revision}) // a blank line in a speech
 	}
 	if strings.TrimSpace(text) != "" {
-		if t == TypeDialog || t == TypeLyrics {
-			// a line a row, as Fountain's parser has a speech
-			lines := strings.Split(text, "\n")
+		if joinsLines(t) {
+			// a line a row, as Fountain's parser has a paragraph; the
+			// notes at the end of the last
+			lines := SplitRows(text)
 			for len(lines) > 1 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 				lines = lines[:len(lines)-1]
 			}
@@ -279,6 +305,18 @@ func (b *Builder) Screenplay() Screenplay {
 	b.DualClose()
 	b.blank()
 	return b.out
+}
+
+// notes adds a line of notes before a paragraph (Before), or the
+// boneyard kept in it (NoteBlocks), each block after a blank row.
+func (b *Builder) notes(n string) {
+	if n = strings.TrimSpace(n); n == "" {
+		return
+	}
+	for _, block := range NoteBlocks(n) {
+		b.blank()
+		b.out = append(b.out, block...)
+	}
 }
 
 // blank ends the block before, with a blank row.

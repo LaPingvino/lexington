@@ -234,6 +234,8 @@ const (
 	featNotes, featCentred = writer.FeatNotes, writer.FeatCentred
 	featTitle, featTrans   = writer.FeatTitlePage, writer.FeatTransitions
 	featOutline, featActs  = writer.FeatOutline, writer.FeatActs
+	featBones, featNumbers = writer.FeatBoneyard, writer.FeatNumbers
+	featLines              = writer.FeatLines
 	keyTrelby, keyCeltx    = formatTrelby, formatCeltx
 )
 
@@ -305,6 +307,70 @@ var matrixFeatures = []matrixFeature{
 			ofType(lex.TypeSynopsis, nil)(s))
 	}},
 	{Key: featActs, Name: writer.FeatureNames[featActs], of: ofType(lex.TypeSection, actBreak)},
+	{Key: featBones, Name: writer.FeatureNames[featBones], of: func(s lex.Screenplay) []string {
+		// a block a row: its lines, their spaces one
+		return runs(s, func(t lex.ElementType) string {
+			if t == lex.TypeBoneyard {
+				return "boneyard"
+			}
+			return ""
+		}, func(rows []string) string {
+			return strings.Join(strings.Fields(strings.Join(rows, " ")), " ")
+		}, 1)
+	}},
+	{Key: featNumbers, Name: writer.FeatureNames[featNumbers], of: func(s lex.Screenplay) []string {
+		return outside(s, func(l lex.Line) []string {
+			if _, n := lex.SceneNumber(l.Contents); l.Type == lex.TypeScene && n != "" {
+				return []string{n}
+			}
+			return nil
+		})
+	}},
+	{Key: featLines, Name: writer.FeatureNames[featLines], of: func(s lex.Screenplay) []string {
+		// a paragraph of action, or a speech (sung or not: a lyric is
+		// a format's dialogue), of more than one line: its lines, in one
+		// row
+		return runs(s, func(t lex.ElementType) string {
+			switch t {
+			case lex.TypeAction:
+				return "action"
+			case lex.TypeDialog, lex.TypeLyrics:
+				return "speech"
+			}
+			return ""
+		}, func(rows []string) string { return strings.Join(rows, " / ") }, 2)
+	}},
+}
+
+// runs are the runs of rows of one kind (kind's name for their type, ""
+// for a type not counted) outside the title page, of at least least
+// rows, each as join makes it of their plain texts.
+func runs(s lex.Screenplay, kind func(lex.ElementType) string, join func([]string) string, least int) []string {
+	var out, cur []string
+	last := ""
+	end := func() {
+		if len(cur) >= least {
+			out = append(out, last+": "+join(cur))
+		}
+		cur = nil
+	}
+	outside(s, func(l lex.Line) []string {
+		k := kind(l.Type)
+		if k != last {
+			end()
+		}
+		last = k
+		if k != "" {
+			text := lex.Unstyled(plain(l.Contents)) // (emphasis is a feature of its own)
+			if l.Type == lex.TypeBoneyard {
+				text = strings.Join(strings.Fields(l.Contents), " ")
+			}
+			cur = append(cur, text)
+		}
+		return nil
+	})
+	end()
+	return out
 }
 
 // declared are what a round trip cannot see, or says better: a feature
@@ -320,13 +386,26 @@ var declared = map[string]map[string]Cell{
 			"a line nearly as wide as the page keeps `> <`"},
 		featOutline: {Status: Degrades, Note: "a deeper section and a synopsis are notes (`## …`, `= …`)"},
 		featActs:    {Status: Degrades, Note: "Trelby's act break, in capitals"},
+		featNumbers: {Status: Degrades, Note: "as Fountain's marker on the heading (`#1#`): Trelby numbers scenes itself"},
+		featBones:   boneyardNote,
 	},
 	keyCeltx: {
 		featDual:    {Status: Degrades, Note: "a caret after the second speaker (`BOB ^`), as through Trelby"},
 		featCentred: {Status: Degrades, Note: "as Fountain's markers (`> THE END <`)"},
 		featOutline: {Status: Degrades, Note: "sections and synopses not on a heading as notes (`# …`, `= …`)"},
+		featNumbers: {Status: Degrades, Note: "as Fountain's marker on the heading (`#1#`): Celtx numbers scenes itself"},
+		featBones:   boneyardNote,
+	},
+	internal.FormatFDX: {featBones: boneyardNote},
+	internal.FormatPDF: {
+		featBones: {Status: Lost, Note: "a PDF has no notes to keep it in"},
 	},
 }
+
+// boneyardNote is the boneyard's cell in a format that keeps it as a
+// note (lex.NoteBlocks).
+var boneyardNote = Cell{Status: Degrades,
+	Note: "a note at its place, `/* … */` and all, which the other program shows as a note"}
 
 func init() {
 	// OSF has no outline: Fade In's and the OSF's are alike
@@ -334,16 +413,20 @@ func init() {
 		featNotes: {Status: Survives, Note: "the outline comes back in notes as well"},
 		featOutline: {Status: Degrades,
 			Note: "a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline"},
-		featActs: {Status: Lost, Note: "in the next paragraph's note"},
+		featActs:  {Status: Lost, Note: "in the next paragraph's note"},
+		featBones: boneyardNote,
 	}
 	declared["fadein"], declared["osf"] = osf, osf
 }
 
 // matrixScripts are the rich test scripts by name, and which a format
-// reads: the PDF only the synthetic one (it is slow, under -race).
+// reads: the PDF only the synthetic one and the round trip's (it is
+// slow, under -race).
 func matrixScripts(t *testing.T) (map[string]string, func(format, name string) bool) {
 	all := formattest.Inputs(t)
-	return all, func(format, name string) bool { return format != internal.FormatPDF || name == "script" }
+	return all, func(format, name string) bool {
+		return format != internal.FormatPDF || name == "script" || name == "roundtrip.fountain"
+	}
 }
 
 // scriptName is how a note names a test script.
@@ -446,6 +529,14 @@ func buildMatrix(t *testing.T) Matrix {
 		}
 		if f.Modes {
 			mf.Clean = cleanCells(t, f, measured, measure(t, dir, f.Key, writer.Clean, names, srcs, reads))
+			// what clean keeps as roundtrip does (its Clean names it not):
+			// kept as roundtrip says it is
+			for k, d := range declared[f.Key] {
+				if c, ok := mf.Clean[k]; ok && c.Measured == "" && c.said() == measured[k].said() {
+					d.Measured = c.said()
+					mf.Clean[k] = d
+				}
+			}
 		}
 		m.Formats = append(m.Formats, mf)
 	}

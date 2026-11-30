@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -385,6 +386,31 @@ var titleMetas = []struct{ key, meta string }{
 	{"Copyright", "DC.rights"}, {"Contact", "CX.contact"},
 }
 
+// otherKeys are the title page's keys Celtx has no field for, which the
+// writer writes at the head of the contact ("Draft date: …").
+var otherKeys = []string{"Draft date", "Draft", "Date", "Notes"}
+
+// otherFields are the fields at the head of a contact the writer put
+// there (Celtx having no place for them), each "Key: value" and its
+// lines indented under it, and the contact after them.
+func otherFields(contact string) ([]lex.TitleField, string) {
+	lines := strings.Split(contact, "\n")
+	var out []lex.TitleField
+	i := 0
+	for i < len(lines) {
+		key, value, ok := strings.Cut(lines[i], ":")
+		if !ok || !slices.ContainsFunc(otherKeys, func(k string) bool { return strings.EqualFold(k, key) }) {
+			break
+		}
+		f := lex.TitleField{Key: key, Value: lex.EscapeEmphasis(strings.TrimSpace(value))}
+		for i++; i < len(lines) && strings.HasPrefix(lines[i], "    "); i++ {
+			f.Value += "\n" + lex.EscapeEmphasis(strings.TrimSpace(lines[i]))
+		}
+		out = append(out, f)
+	}
+	return out, strings.TrimSpace(strings.Join(lines[i:], "\n"))
+}
+
 // build lays the document out as a screenplay, with its tags.
 func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, map[int][]lex.LineTag, error) {
 	var b lex.Builder
@@ -393,7 +419,13 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 		title = append(title, lex.TitleField{Key: "Title", Value: lex.EscapeEmphasis(t)})
 	}
 	for _, m := range titleMetas {
-		if v := strings.TrimSpace(doc.meta[m.meta]); v != "" {
+		v := strings.TrimSpace(doc.meta[m.meta])
+		if m.key == "Contact" {
+			var others []lex.TitleField
+			others, v = otherFields(v)
+			title = append(title, others...)
+		}
+		if v != "" {
 			title = append(title, lex.TitleField{Key: m.key, Value: lex.EscapeEmphasis(v)})
 		}
 	}
@@ -628,6 +660,10 @@ func paragraph(kind string, cp para, tr *tagReader) (*lex.Paragraph, []placedTag
 	}
 	p := &lex.Paragraph{Type: t, Text: strings.TrimSpace(strings.Join(out, "\n")), Notes: cp.notes}
 	switch t {
+	case lex.TypeScene: // its number as Fountain's marker, as the writer writes it
+		if text, n := lex.SceneNumber(p.Text); n != "" && !lex.HasNotes(p.Text) {
+			p.Text, p.Number = strings.TrimSpace(text), n
+		}
 	case lex.TypeSection:
 		p.Level, p.Text = max(cp.level, 1), lex.EscapeEmphasis(strings.TrimSpace(strings.Join(plain, " ")))
 	case lex.TypeAction:
@@ -725,7 +761,7 @@ func (t *tagReader) element(sp spanTag, words string) string {
 }
 
 // place puts a paragraph's tags on the rows it was built as (from, to):
-// a tag on its line's row (a speech's lines are rows of their own), the
+// a tag on its line's row (a paragraph's lines are rows of their own), the
 // time it stands there counted again in the row's text.
 func (t *tagReader) place(rows lex.Screenplay, from, to int, typ lex.ElementType, tags []placedTag, byRow map[int][]lex.LineTag) {
 	var own []int // the paragraph's rows of its type
@@ -738,15 +774,14 @@ func (t *tagReader) place(rows lex.Screenplay, from, to int, typ lex.ElementType
 		return
 	}
 	for _, tg := range tags {
-		row := own[0]
-		if (typ == lex.TypeDialog || typ == lex.TypeLyrics) && tg.line < len(own) {
-			row = own[tg.line]
+		row, at := own[0], tg.all // the paragraph's lines in one row
+		switch {
+		case len(own) > 1 && tg.line < len(own): // its lines rows of their own
+			row, at = own[tg.line], tg.at
+		case typ == lex.TypeDialog || typ == lex.TypeLyrics:
+			at = tg.at
 		}
 		plain := lex.TagPlain(rows[row].Contents, rows[row].Type == lex.TypeScene)
-		at := tg.at
-		if typ != lex.TypeDialog && typ != lex.TypeLyrics {
-			at = tg.all // the paragraph's lines in one row
-		}
 		if lex.TagIndex(plain, tg.text, at) < 0 {
 			at = 0
 		}

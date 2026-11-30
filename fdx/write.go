@@ -79,8 +79,7 @@ func paragraphType(t lex.ElementType) (pType string, ok bool) {
 	case lex.TypeEmpty, lex.TypeTitlePage, lex.TypeNewPage, lex.TypeMetaSection, "section", "synopse", "note", lex.TypeBoneyard:
 		// Final Draft spaces elements itself; blank lines (handled in
 		// buildDocument), structure markers and Fountain's boneyard
-		// (never printed: notes blocks, an omitted scene) have no
-		// paragraph.
+		// (a script note: buildRevised) have no paragraph.
 		return "", false
 	}
 	return FDXGeneral, true
@@ -101,8 +100,19 @@ func titleRole(t lex.ElementType) string {
 	return "other"
 }
 
-// alignCenter is Final Draft's Alignment value for centered paragraphs.
-const alignCenter = "Center"
+// alignCenter and alignRight are Final Draft's Alignment values for
+// centered and right-aligned paragraphs.
+const alignCenter, alignRight = "Center", "Right"
+
+// isDraft tells whether a title page field is the draft's (Draft date,
+// Draft): right-aligned, which the reader reads as the Draft date.
+func isDraft(t lex.ElementType) bool {
+	switch strings.ToLower(string(t)) {
+	case "draft date", "draft", "date":
+		return true
+	}
+	return false
+}
 
 // buildDocument converts a screenplay into the FDX document structure.
 // Notes become script notes on the paragraph they are in, or on the next
@@ -147,6 +157,19 @@ func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.Page
 			continue
 		}
 		line.Contents = lex.StripDirectives(line.Contents)
+		if line.Type == lex.TypeBoneyard {
+			// a script note at its place, /* … */ and all, which reads
+			// back as the boneyard (lex.NoteBlocks); its lines one note
+			if n := len(b.notes); n > 0 && k > i && screenplay[k-1].Type == lex.TypeBoneyard {
+				b.notes[n-1] += "\n" + line.Contents
+			} else {
+				b.notes = append(b.notes, line.Contents)
+			}
+			if b.blanks > 0 && k+1 < len(screenplay) && screenplay[k+1].Type == lex.TypeEmpty {
+				b.blanks--
+			}
+			continue
+		}
 		if directives || lex.IsNoteLine(line) {
 			b.notes = append(b.notes, lex.Notes(line.Contents)...)
 			if b.blanks > 0 && k+1 < len(screenplay) && screenplay[k+1].Type == lex.TypeEmpty {
@@ -247,9 +270,15 @@ type docBuilder struct {
 	seqOf    map[int]int           // each row's paragraph
 	tags     *tagWriter            // the breakdown's (nil: none)
 	lineTags map[int][]lex.LineTag // the words tagged, by Source
+	last     lex.ElementType       // the type of the row added before
 }
 
 func (b *docBuilder) add(line lex.Line, notes []string) {
+	last := b.last
+	b.last = line.Type
+	if b.joins(line, last, notes) {
+		return
+	}
 	if line.Type == lex.TypeEmpty {
 		b.blanks++
 		return
@@ -297,6 +326,39 @@ func (b *docBuilder) add(line lex.Line, notes []string) {
 		b.newPage = false
 	}
 	b.doc.Content.Paragraphs = append(b.doc.Content.Paragraphs, p)
+}
+
+// joins adds an action's next line (a row of action right after one,
+// Fountain's lines of one paragraph) to its paragraph, after a line
+// break, reporting whether it did: Final Draft spaces its paragraphs,
+// which would part the lines with blank ones.
+func (b *docBuilder) joins(line lex.Line, last lex.ElementType, notes []string) bool {
+	if line.Type != last || line.Type != lex.TypeAction && line.Type != lex.TypeCenter ||
+		b.blanks > 0 || len(b.notes) > 0 || b.newPage {
+		return false
+	}
+	ps := &b.doc.Content.Paragraphs
+	if b.dual != nil {
+		ps = &b.dual.Paragraphs
+	}
+	if len(*ps) == 0 || (*ps)[len(*ps)-1].DualDialogue != nil {
+		return false
+	}
+	p := &(*ps)[len(*ps)-1]
+	runs := processInlineMarkup(line.Contents)
+	if line.Source > 0 {
+		runs = b.tags.tagRuns(runs, b.lineTags[line.Source])
+	}
+	runs = append([]FdxText{{Content: "\n"}}, runs...)
+	if id := b.ids[line.Revision]; id != "" && id != "0" {
+		for i := range runs {
+			runs[i].RevisionID = id
+		}
+	}
+	p.Texts = append(p.Texts, runs...)
+	p.TrailingNotes = append(p.TrailingNotes, trailing(notes)...)
+	b.seqOf[b.row] = b.seq - 1
+	return true
 }
 
 // elementSettings are the paragraph types Lexington writes, as Final
@@ -386,6 +448,8 @@ func buildTitlePage(screenplay lex.Screenplay) (*FdxTitlePage, int) {
 		p := FdxParagraph{Type: FDXGeneral, Texts: processInlineMarkup(line.Contents)}
 		if role != "other" {
 			p.Alignment = alignCenter
+		} else if isDraft(line.Type) {
+			p.Alignment = alignRight // as Final Draft's own title page has it, and so read back
 		}
 		roles[role] = append(roles[role], p)
 	}

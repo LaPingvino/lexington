@@ -53,7 +53,7 @@ func TestParseFinalDraftFeatures(t *testing.T) {
 		"empty=", "dualspeaker_open=", "speaker=BOB", "dialog=Run!",
 		"empty=", "dualspeaker_next=", "speaker=ALICE", "paren=(shouting)", "dialog=Where?",
 		"empty=", "dualspeaker_close=",
-		"empty=", "center=THE END",
+		"center=THE END", // (no blank line after dual dialogue's end, as Fountain's parser has it)
 		"newpage=", "action=ANGLE ON THE DOOR",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

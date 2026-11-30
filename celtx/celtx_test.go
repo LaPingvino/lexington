@@ -488,9 +488,10 @@ func TestOz(t *testing.T) {
 	}
 }
 
-// TestLinesOfARow: the tags of an action of several lines in one row (as
-// a Celtx paragraph with a <br> reads) go on the line their words are
-// in; a scene's two synopses keep their line break in project.rdf.
+// TestLinesOfARow: the tags of an action of several lines in one row go
+// on the line their words are in (a Celtx paragraph with a <br>, which
+// reads back as a row a line); a scene's two synopses keep their line
+// break in project.rdf.
 func TestLinesOfARow(t *testing.T) {
 	src0 := 7
 	rows := lex.Screenplay{{Type: lex.TypeScene, Contents: "INT. ATTIC - DAY", Source: 1}, {Type: lex.TypeEmpty},
@@ -512,8 +513,8 @@ func TestLinesOfARow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for row, ts := range byRow {
-		if len(ts) != 1 || ts[0].At != 1 || !strings.HasPrefix(s[row].Contents, "Ann holds the key.\nThe key glows.") {
+	for row, ts := range byRow { // the lines rows of their own, read back
+		if len(ts) != 1 || ts[0].At != 0 || s[row].Contents != "The key glows." || s[row-1].Contents != "Ann holds the key." {
 			t.Errorf("row %d %q: %+v", row, s[row].Contents, ts)
 		}
 	}

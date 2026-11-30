@@ -217,6 +217,10 @@ func atoi(s string) int {
 	return n
 }
 
+// lineSeparator is Qt's line break within a block (QChar::LineSeparator,
+// a shift-return in KIT's editor).
+const lineSeparator = "\u2028"
+
 // unescape reads KIT's HTML escapes (TextEditHelper::toHtmlEscaped), which
 // it writes inside the XML's own.
 var unescape = strings.NewReplacer("&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#39;", "'", "&amp;", "&").Replace
@@ -227,13 +231,19 @@ func (bl *block) paragraph(depth *int) (lex.Paragraph, bool) {
 	if !known {
 		t = lex.TypeAction
 	}
-	text := unescape(bl.text)
+	text := strings.ReplaceAll(unescape(bl.text), lineSeparator, "\n")
 	switch t {
 	case "folder_footer":
 		*depth = max(*depth-1, 0)
 		return lex.Paragraph{}, false
 	case lex.TypeBoneyard:
-		return lex.Paragraph{Type: lex.TypeBoneyard, Text: "/*\n" + text + "\n*/"}, strings.TrimSpace(text) != ""
+		// Fountain's marks again: on its line for a line, around them
+		// for more
+		b := "/* " + strings.TrimSpace(text) + " */"
+		if strings.Contains(strings.TrimSpace(text), "\n") {
+			b = "/*\n" + text + "\n*/"
+		}
+		return lex.Paragraph{Type: lex.TypeBoneyard, Text: b}, strings.TrimSpace(text) != ""
 	case lex.TypeNote:
 		return lex.Paragraph{Type: lex.TypeAction, Before: append([]string{text}, bl.notes...)}, true
 	case lex.TypeSynopsis:

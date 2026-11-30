@@ -16,7 +16,8 @@ import (
 // What OSF has no place for goes in its notes, which Fade In does not
 // print either: a section (# Act One) and a synopsis not on a scene
 // heading are notes on the paragraph after them, "# Act One" and "= …"; a
-// boneyard is left out. A scene heading's synopses are its synopsis.
+// boneyard is a note there too, /* … */ and all, which reads back as the
+// boneyard (lex.NoteBlocks). A scene heading's synopses are its synopsis.
 // Clean (Mode), those notes are the section's and the synopsis's text
 // alone.
 type OSFWriter struct {
@@ -101,8 +102,8 @@ func (w *OSFWriter) Document(s lex.Screenplay) []byte {
 	clean := w.Mode.Clean()
 	for _, p := range paras {
 		switch p.Type {
-		case lex.TypeBoneyard:
-			pending = append(pending, p.Before...)
+		case lex.TypeBoneyard: // a note of its own, /* … */ and all (lex.NoteBlocks)
+			pending = append(append(pending, p.Before...), p.Text)
 			continue
 		case lex.TypeSection:
 			section := strings.Repeat("#", max(p.Level, 1)) + " " + p.Text

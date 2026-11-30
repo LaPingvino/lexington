@@ -26,6 +26,7 @@ var CleanDrops = []writer.Drop{
 	{Feature: writer.FeatCentred, Note: "action indented to the centre; a line nearly as wide as the page plain action"},
 	{Feature: writer.FeatOutline, Note: "a deeper section and a synopsis are plain notes"},
 	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
+	{Feature: writer.FeatNumbers, Note: "left out: Trelby numbers scenes itself"},
 }
 
 // Write writes the screenplay.
@@ -92,8 +93,8 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 			hold = true
 		}
 		switch p.Type {
-		case lex.TypeBoneyard:
-			continue
+		case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
+			note(p.Text)
 		case lex.TypeSection:
 			switch {
 			case p.Level <= 1:
@@ -116,6 +117,9 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 			}
 			if p.Type == lex.TypeSpeaker && p.Dual == lex.DualSecond {
 				text = strings.TrimSpace(text) + " ^" // as Fountain marks dual dialogue
+			}
+			if p.Type == lex.TypeScene && p.Number != "" {
+				text = strings.TrimSpace(text) + " #" + p.Number + "#" // as Fountain numbers a scene
 			}
 			element(typeOf(p.Type), needlessEscapes(text), p.Type == lex.TypeCenter)
 		}
@@ -209,11 +213,16 @@ func titleStrings(fields []lex.TitleField) []string {
 	if v := join("copyright"); v != "" {
 		put(0, 250, 12, "c", v)
 	}
-	if v := join("contact"); v != "" {
-		put(15, 240, 12, "", v)
-	}
-	if v := join("draft date"); v != "" {
-		put(200, 240, 12, "r", v)
+	// the contact and the draft at the foot, in the script's order (which
+	// the reader keeps for strings on one line)
+	for _, k := range order {
+		switch v := join(k); {
+		case v == "":
+		case k == "contact":
+			put(15, 240, 12, "", v)
+		case k == "draft date":
+			put(200, 240, 12, "r", v)
+		}
 	}
 	return out
 }

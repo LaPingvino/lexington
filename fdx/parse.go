@@ -303,14 +303,15 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 		}
 		if (p.StartsNewPage == "Yes" || r.types[p.Type].newPage) && len(out) > bodyStart {
 			out = append(out, lex.Line{Type: lex.TypeNewPage})
-		} else if startsBlock(line.Type) && len(out) > bodyStart && !(line.Type == lex.TypeLyrics && inDialogue(out)) {
+		} else if startsBlock(line.Type) && len(out) > bodyStart && !(line.Type == lex.TypeLyrics && inDialogue(out)) &&
+			out[len(out)-1].Type != lex.TypeDualClose { // (dual dialogue ends after its blank line)
 			// Final Draft spaces blocks itself; Fountain needs a blank
 			// line before each scene heading, action, character and
 			// transition.
 			out = append(out, lex.Line{Type: lex.TypeEmpty})
 		}
 		if before != "" {
-			out = append(out, lex.Line{Type: lex.TypeNote, Contents: before}, lex.Line{Type: lex.TypeEmpty})
+			out = append(append(out, noteRows(lex.Line{Type: lex.TypeNote, Contents: before})...), lex.Line{Type: lex.TypeEmpty})
 		}
 		if line.Type == lex.TypeScene && p.SceneProperties != nil {
 			// its color as Beat reads it: a note at the end
@@ -319,7 +320,7 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 			}
 		}
 		rowOf[&fdxFile.Content.Paragraphs[i]] = len(out)
-		out = append(out, line)
+		out = append(out, noteRows(line)...)
 		if line.Type == lex.TypeScene && p.SceneProperties != nil && p.SceneProperties.Summary != nil {
 			for _, sp := range p.SceneProperties.Summary.Paragraphs {
 				if text := strings.TrimSpace(r.text(sp)); text != "" {
@@ -330,6 +331,27 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 	}
 
 	return out, r.revs, &fdxFile, rowOf, nil
+}
+
+// noteRows are a paragraph's rows: a note that is a boneyard, /* … */,
+// the boneyard (lex.NoteBlocks), as the writer writes one; an action's
+// lines a row each, as Fountain's parser has a paragraph's lines.
+func noteRows(line lex.Line) lex.Screenplay {
+	if line.Type == lex.TypeNote {
+		if rows := lex.NoteLineRows(line); rows != nil {
+			return rows
+		}
+	}
+	if line.Type != lex.TypeAction && line.Type != lex.TypeCenter || !strings.Contains(line.Contents, "\n") {
+		return lex.Screenplay{line}
+	}
+	var out lex.Screenplay
+	for _, r := range lex.SplitRows(line.Contents) {
+		l := line
+		l.Contents = strings.TrimRightFunc(r, unicode.IsSpace)
+		out = append(out, l)
+	}
+	return out
 }
 
 // settings are what Lexington reads of a paragraph type's ElementSettings.
@@ -530,10 +552,11 @@ var creditLine = regexp.MustCompile(`(?i)\bby:?$`)
 
 // parseTitlePage reads a Final Draft title page back into Fountain title
 // fields: the first group of centered lines is the title, a line ending in
-// "by" the credit, and the other centered lines the author; left-aligned
-// lines (contact details, draft date) become Contact fields.
+// "by" the credit, and the other centered lines the author; right-aligned
+// lines the Draft date, as the writer writes it; other left-aligned lines
+// (contact details) become Contact fields.
 func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
-	var title, credit, author, contact lex.Screenplay
+	var title, credit, author, foot lex.Screenplay
 	inTitle := true
 	var lines []FdxParagraph
 	for _, p := range ps {
@@ -546,8 +569,10 @@ func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
 			if title != nil {
 				inTitle = false
 			}
+		case p.Alignment == alignRight:
+			foot = append(foot, lex.Line{Type: "Draft date", Contents: text})
 		case p.Alignment != alignCenter:
-			contact = append(contact, lex.Line{Type: "Contact", Contents: text})
+			foot = append(foot, lex.Line{Type: "Contact", Contents: text})
 		case creditLine.MatchString(text):
 			inTitle = false
 			credit = append(credit, lex.Line{Type: "Credit", Contents: text})
@@ -557,7 +582,7 @@ func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
 			author = append(author, lex.Line{Type: "Author", Contents: text})
 		}
 	}
-	if title == nil && credit == nil && author == nil && contact == nil {
+	if title == nil && credit == nil && author == nil && foot == nil {
 		return nil
 	}
 
@@ -565,7 +590,7 @@ func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
 	out = append(out, title...)
 	out = append(out, credit...)
 	out = append(out, author...)
-	out = append(out, contact...)
+	out = append(out, foot...)
 	return append(out, lex.Line{Type: lex.TypeNewPage})
 }
 

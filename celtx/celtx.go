@@ -35,9 +35,14 @@
 // of dual dialogue with a caret ("BOB ^"), a centred line as action with
 // Fountain's markers ("> THE END <"), lyrics as dialogue. A section is a
 // note of its #s ("# Act One"), a synopsis not on a scene heading a note
-// "= …"; both read back as what they were. Page breaks, boneyards,
-// revisions and the title page's other fields (Draft date, Notes) have no
-// place in Celtx and are left out.
+// "= …"; both read back as what they were. A scene's number is Fountain's
+// marker on its heading (INT. HALL #1#), as Celtx numbers scenes itself;
+// a boneyard is a note, /* … */ and all, which reads back as the
+// boneyard (lex.NoteBlocks); the title page's fields Celtx has no place
+// for (Draft date, Notes) are lines "Draft date: …" at the head of its
+// contact, which read back as those fields. Clean, the numbers and those
+// fields are left out. Page breaks and revisions have no place in Celtx
+// and are left out.
 //
 // A project holds several documents, a script among them or more than
 // one (a screenplay and its stage adaptation), and text documents (a

@@ -43,9 +43,9 @@ var sampleRows = []string{
 	"Title: **THE KOALA INCIDENT**",
 	"Credit: by",
 	"Author: Anonymous Person",
-	`Contact: Agent: C:\Nobody`,
-	"Draft date: Draft 2",
+	"Draft date: Draft 2", // (on the contact's line, before it in the file)
 	"Draft date: May",
+	`Contact: Agent: C:\Nobody`,
 	"newpage: ",
 	"action: Act one",
 	"section: # ACT ONE",

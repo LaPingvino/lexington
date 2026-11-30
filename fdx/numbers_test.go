@@ -33,14 +33,21 @@ func TestLockedNumbersFDX(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Anna leaves") {
-		t.Errorf("the omitted scene's text is in the FDX:\n%s", out)
+	// the omitted scene's text, a boneyard, is a script note, read back
+	// as the boneyard (so that the scene can be restored)
+	if note := strings.Index(out, "<ScriptNote"); note < 0 || !strings.Contains(out[note:], "Anna leaves") {
+		t.Errorf("the omitted scene's text is not a script note:\n%s", out)
 	}
 	var heads []string
+	kept := false
 	for _, l := range Parse(strings.NewReader(out)) {
 		if l.Type == lex.TypeScene {
 			heads = append(heads, l.Contents)
 		}
+		kept = kept || l.Type == lex.TypeBoneyard && l.Contents == "Anna leaves."
+	}
+	if !kept {
+		t.Error("the omitted scene's text is not read back as its boneyard")
 	}
 	if strings.Join(heads, "|") != "INT. ONE - DAY #10#|INT. NEW - NIGHT #10A#|OMITTED #11#|EXT. TWO - DAY #12#" {
 		t.Errorf("read back %q", heads)

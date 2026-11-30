@@ -164,6 +164,11 @@ func ScenarioXML(paras []lex.Paragraph) string {
 			}
 		}
 		lines := strings.Split(p.Text, "\n")
+		if p.Type == lex.TypeAction || p.Type == lex.TypeCenter {
+			// one block, its lines apart by Qt's line separator (a
+			// shift-return in KIT): blocks of action are spaced
+			lines = []string{strings.ReplaceAll(p.Text, "\n", lineSeparator)}
+		}
 		for i, l := range lines {
 			if i == len(lines)-1 {
 				writeBlock(&b, name, attrs, l, notes)

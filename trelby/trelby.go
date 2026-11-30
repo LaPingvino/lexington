@@ -22,9 +22,10 @@
 // is written plain, Trelby styling it only as a whole. Notes within dual
 // dialogue are written after it, so the caret pairs the two speeches.
 //
-// Trelby keeps less than Fountain says, and the writer leaves out what
-// else it has no place for: scene numbers (Trelby numbers scenes
-// itself), page breaks, boneyards. Trelby cannot centre a line: no
+// Trelby keeps less than Fountain says. A scene's number is Fountain's
+// marker on its heading (INT. HALL #1#), as Trelby numbers scenes itself
+// (clean: left out); a boneyard is a note, /* … */ and all, which reads
+// back as the boneyard (lex.NoteBlocks); page breaks are left out. Trelby cannot centre a line: no
 // element type or setting of its does. So a centred line is written as
 // Trelby's own Fountain import writes "> THE END <": action indented
 // with spaces by half of what the line leaves of the action's width (60
@@ -238,6 +239,8 @@ func (r *reader) add(typ byte, text string) {
 	}
 	p := lex.Paragraph{Type: t, Text: text}
 	switch t {
+	case lex.TypeScene:
+		p.Text, p.Number = lex.SceneNumber(text)
 	case lex.TypeSection:
 		p.Level = 1
 		p.Text = lex.EscapeEmphasis(text) // an act break is plain
@@ -412,7 +415,9 @@ var creditLine = regexp.MustCompile(`(?i)\bby:?$`)
 // credit where the credit would be); on the left the
 // contact, on the right the draft (alone on the right, the contact).
 func titlePage(ts []titleString) []lex.TitleField {
-	sort.SliceStable(ts, func(i, j int) bool { return ts[i].y < ts[j].y || ts[i].y == ts[j].y && ts[i].x < ts[j].x })
+	// top to bottom; strings on one line in the file's order (the
+	// writer's: the script's)
+	sort.SliceStable(ts, func(i, j int) bool { return ts[i].y < ts[j].y })
 	var out []lex.TitleField
 	add := func(key string, lines []string) {
 		v := strings.TrimSpace(strings.Join(lines, "\n"))

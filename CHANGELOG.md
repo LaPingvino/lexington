@@ -68,6 +68,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Celtx:** a template (its catalogue naming Celtx's own labels) says it holds no document, instead of
   an XML error; a scene's index card of several paragraphs is several synopses, as a blank line would end
   one in Fountain.
+- **Round trips through the other programs' formats** (a tester's report; its script is
+  testdata/input/roundtrip.fountain, which each format now reads back row for row as Fountain does,
+  `TestRoundTripScript`):
+  - **Final Draft:** the Draft date came back as a Contact line; it is right-aligned on the title page now,
+    as Final Draft has it, and read back as the Draft date.
+  - **The lines of one paragraph** (a montage, a speech) gained blank lines between them through Final
+    Draft, Celtx, Fade In, OSF, Trelby and KIT Scenarist: each format now writes them as one paragraph with
+    line breaks (Final Draft's and OSF's newline, Celtx's `<br>`, Trelby's forced break, KIT's line
+    separator) and reads such a paragraph as Fountain's lines.
+  - **The boneyard** (`/* … */`) was lost in Final Draft, Celtx, Fade In, OSF and Trelby: it is a note at
+    its place now, `/* … */` and all, which the other program shows as a note and Lexington reads back as
+    the boneyard (`lex.NoteBlocks`), in either mode. KIT Scenarist kept it, but as three lines: one, as it was.
+  - **Scene numbers** were lost through Celtx and Trelby, which number scenes themselves: kept as
+    Fountain's marker on the heading (`#1#`); `-mode clean` leaves them out.
+  - **Celtx** dropped the Draft date: the title page's fields Celtx has no place for are `Draft date: …`
+    lines atop its contact, read back as those fields. **Trelby** moved the Draft date below the Contact:
+    the two are in the script's order.
+  - Final Draft: no blank line more after dual dialogue.
+- **AV scripts (`-e av`):** dual dialogue spanned the page, its first speech under VIDEO; it is sound now,
+  both speeches one after the other in the AUDIO column.
+- **The table of formats** scores the boneyard, scene numbers and the lines of a paragraph too.
 
 ## [1.68.0] - 2026-11-29
 

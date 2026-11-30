@@ -99,7 +99,7 @@ var sampleRows = []string{
 	"dialog: Hi.",
 	"dualspeaker_close: ",
 	"center: THE END",
-	"boneyard: /*\ncut scene\n*/",
+	"boneyard: /* cut scene */", // (a line: on its line)
 	"trans: CUT TO:",
 }
 

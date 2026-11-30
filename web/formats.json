@@ -34,6 +34,18 @@
     {
       "key": "acts",
       "name": "Act breaks"
+    },
+    {
+      "key": "boneyard",
+      "name": "Boneyard"
+    },
+    {
+      "key": "scenenumbers",
+      "name": "Scene numbers"
+    },
+    {
+      "key": "lines",
+      "name": "Lines of a paragraph"
     }
   ],
   "formats": [
@@ -46,6 +58,9 @@
         "acts": {
           "status": "survives"
         },
+        "boneyard": {
+          "status": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -55,10 +70,16 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
+          "status": "survives"
+        },
+        "scenenumbers": {
           "status": "survives"
         },
         "titlepage": {
@@ -69,8 +90,8 @@
         }
       },
       "score": {
-        "points": 8,
-        "of": 8,
+        "points": 11,
+        "of": 11,
         "percent": 100
       }
     },
@@ -83,6 +104,9 @@
         "acts": {
           "status": "survives"
         },
+        "boneyard": {
+          "status": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -92,10 +116,16 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
+          "status": "survives"
+        },
+        "scenenumbers": {
           "status": "survives"
         },
         "titlepage": {
@@ -106,8 +136,8 @@
         }
       },
       "score": {
-        "points": 8,
-        "of": 8,
+        "points": 11,
+        "of": 11,
         "percent": 100
       }
     },
@@ -120,6 +150,9 @@
         "acts": {
           "status": "survives"
         },
+        "boneyard": {
+          "status": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -129,10 +162,16 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
+          "status": "survives"
+        },
+        "scenenumbers": {
           "status": "survives"
         },
         "titlepage": {
@@ -143,8 +182,8 @@
         }
       },
       "score": {
-        "points": 8,
-        "of": 8,
+        "points": 11,
+        "of": 11,
         "percent": 100
       }
     },
@@ -158,6 +197,9 @@
         "acts": {
           "status": "survives"
         },
+        "boneyard": {
+          "status": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -167,10 +209,16 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
+          "status": "survives"
+        },
+        "scenenumbers": {
           "status": "survives"
         },
         "titlepage": {
@@ -181,8 +229,8 @@
         }
       },
       "score": {
-        "points": 8,
-        "of": 8,
+        "points": 11,
+        "of": 11,
         "percent": 100
       }
     },
@@ -196,6 +244,9 @@
         "acts": {
           "status": "survives"
         },
+        "boneyard": {
+          "status": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -205,10 +256,16 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
+          "status": "survives"
+        },
+        "scenenumbers": {
           "status": "survives"
         },
         "titlepage": {
@@ -219,8 +276,8 @@
         }
       },
       "score": {
-        "points": 8,
-        "of": 8,
+        "points": 11,
+        "of": 11,
         "percent": 100
       }
     },
@@ -235,6 +292,11 @@
           "note": "in the next paragraph's note",
           "measured": "lost"
         },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -242,6 +304,9 @@
           "status": "survives"
         },
         "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
           "status": "survives"
         },
         "notes": {
@@ -253,6 +318,9 @@
           "status": "degrades",
           "note": "a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
+        "scenenumbers": {
+          "status": "survives"
         },
         "titlepage": {
           "status": "survives"
@@ -267,6 +335,11 @@
           "note": "an act break is a plain note on the next paragraph",
           "measured": "lost"
         },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -274,6 +347,9 @@
           "status": "survives"
         },
         "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
           "status": "survives"
         },
         "notes": {
@@ -286,6 +362,9 @@
           "note": "a section and a synopsis not on a heading are plain notes on the next paragraph",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
         },
+        "scenenumbers": {
+          "status": "survives"
+        },
         "titlepage": {
           "status": "survives"
         },
@@ -294,14 +373,14 @@
         }
       },
       "score": {
-        "points": 6.5,
-        "of": 8,
-        "percent": 81
+        "points": 9,
+        "of": 11,
+        "percent": 82
       },
       "cleanScore": {
-        "points": 6,
-        "of": 8,
-        "percent": 75
+        "points": 8.5,
+        "of": 11,
+        "percent": 77
       }
     },
     {
@@ -315,6 +394,11 @@
           "note": "in the next paragraph's note",
           "measured": "lost"
         },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -322,6 +406,9 @@
           "status": "survives"
         },
         "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
           "status": "survives"
         },
         "notes": {
@@ -333,6 +420,9 @@
           "status": "degrades",
           "note": "a section, and a synopsis not on a heading, go in the next paragraph's note: OSF has no outline",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
+        "scenenumbers": {
+          "status": "survives"
         },
         "titlepage": {
           "status": "survives"
@@ -347,6 +437,11 @@
           "note": "an act break is a plain note on the next paragraph",
           "measured": "lost"
         },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -354,6 +449,9 @@
           "status": "survives"
         },
         "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
           "status": "survives"
         },
         "notes": {
@@ -366,6 +464,9 @@
           "note": "a section and a synopsis not on a heading are plain notes on the next paragraph",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
         },
+        "scenenumbers": {
+          "status": "survives"
+        },
         "titlepage": {
           "status": "survives"
         },
@@ -374,14 +475,14 @@
         }
       },
       "score": {
-        "points": 6.5,
-        "of": 8,
-        "percent": 81
+        "points": 9,
+        "of": 11,
+        "percent": 82
       },
       "cleanScore": {
-        "points": 6,
-        "of": 8,
-        "percent": 75
+        "points": 8.5,
+        "of": 11,
+        "percent": 77
       }
     },
     {
@@ -392,6 +493,11 @@
       "features": {
         "acts": {
           "status": "survives"
+        },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
         },
         "centred": {
           "status": "degrades",
@@ -406,6 +512,9 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
@@ -414,9 +523,13 @@
           "note": "sections and synopses not on a heading as notes (`# …`, `= …`)",
           "measured": "survives"
         },
-        "titlepage": {
+        "scenenumbers": {
           "status": "degrades",
-          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+          "note": "as Fountain's marker on the heading (`#1#`): Celtx numbers scenes itself",
+          "measured": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
         },
         "transitions": {
           "status": "survives"
@@ -427,6 +540,11 @@
           "status": "lost",
           "note": "an act break is a plain note",
           "measured": "lost"
+        },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
         },
         "centred": {
           "status": "lost",
@@ -441,6 +559,11 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "degrades",
+          "note": "kept; lyrics of their own are lines of action, without the `~`",
+          "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
+        },
         "notes": {
           "status": "degrades",
           "note": "kept, the outline's plain notes among them",
@@ -451,23 +574,29 @@
           "note": "sections and synopses not on a heading are plain notes",
           "measured": "degrades: 1 of 2 come back as they were (in the synthetic script)"
         },
+        "scenenumbers": {
+          "status": "lost",
+          "note": "left out: Celtx numbers scenes itself",
+          "measured": "lost"
+        },
         "titlepage": {
           "status": "degrades",
-          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+          "note": "the fields Celtx has no place for (Draft date, Notes) left out",
+          "measured": "degrades: 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
         },
         "transitions": {
           "status": "survives"
         }
       },
       "score": {
-        "points": 6,
-        "of": 8,
-        "percent": 75
+        "points": 8.5,
+        "of": 11,
+        "percent": 77
       },
       "cleanScore": {
-        "points": 3.5,
-        "of": 8,
-        "percent": 44
+        "points": 4.5,
+        "of": 11,
+        "percent": 41
       }
     },
     {
@@ -479,6 +608,11 @@
         "acts": {
           "status": "lost"
         },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
         "centred": {
           "status": "survives"
         },
@@ -488,24 +622,30 @@
         "emphasis": {
           "status": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
           "status": "lost"
         },
+        "scenenumbers": {
+          "status": "survives"
+        },
         "titlepage": {
           "status": "degrades",
-          "note": "7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
         },
         "transitions": {
           "status": "survives"
         }
       },
       "score": {
-        "points": 5.5,
-        "of": 8,
-        "percent": 69
+        "points": 8,
+        "of": 11,
+        "percent": 73
       }
     },
     {
@@ -518,6 +658,11 @@
           "status": "degrades",
           "note": "Trelby's act break, in capitals",
           "measured": "degrades: in capitals (in the synthetic script)"
+        },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
         },
         "centred": {
           "status": "degrades",
@@ -534,12 +679,20 @@
           "note": "as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types",
           "measured": "survives"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "survives"
         },
         "outline": {
           "status": "degrades",
           "note": "a deeper section and a synopsis are notes (`## …`, `= …`)",
+          "measured": "survives"
+        },
+        "scenenumbers": {
+          "status": "degrades",
+          "note": "as Fountain's marker on the heading (`#1#`): Trelby numbers scenes itself",
           "measured": "survives"
         },
         "titlepage": {
@@ -552,7 +705,13 @@
       "clean": {
         "acts": {
           "status": "degrades",
-          "note": "in capitals (in the synthetic script)"
+          "note": "Trelby's act break, in capitals",
+          "measured": "degrades: in capitals (in the synthetic script)"
+        },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
         },
         "centred": {
           "status": "survives",
@@ -569,6 +728,9 @@
           "note": "dropped, as Trelby styles only whole element types",
           "measured": "lost"
         },
+        "lines": {
+          "status": "survives"
+        },
         "notes": {
           "status": "degrades",
           "note": "kept, the outline's plain notes among them",
@@ -579,6 +741,11 @@
           "note": "a deeper section and a synopsis are plain notes",
           "measured": "lost"
         },
+        "scenenumbers": {
+          "status": "lost",
+          "note": "left out: Trelby numbers scenes itself",
+          "measured": "lost"
+        },
         "titlepage": {
           "status": "survives"
         },
@@ -587,13 +754,13 @@
         }
       },
       "score": {
-        "points": 5.5,
-        "of": 8,
-        "percent": 69
+        "points": 7.5,
+        "of": 11,
+        "percent": 68
       },
       "cleanScore": {
-        "points": 4,
-        "of": 8,
+        "points": 5.5,
+        "of": 11,
         "percent": 50
       }
     },
@@ -606,6 +773,11 @@
         "acts": {
           "status": "lost"
         },
+        "boneyard": {
+          "status": "lost",
+          "note": "a PDF has no notes to keep it in",
+          "measured": "lost"
+        },
         "centred": {
           "status": "survives"
         },
@@ -615,11 +787,17 @@
         "emphasis": {
           "status": "lost"
         },
+        "lines": {
+          "status": "lost"
+        },
         "notes": {
           "status": "lost"
         },
         "outline": {
           "status": "lost"
+        },
+        "scenenumbers": {
+          "status": "survives"
         },
         "titlepage": {
           "status": "degrades",
@@ -630,9 +808,9 @@
         }
       },
       "score": {
-        "points": 3.5,
-        "of": 8,
-        "percent": 44
+        "points": 4.5,
+        "of": 11,
+        "percent": 41
       }
     },
     {

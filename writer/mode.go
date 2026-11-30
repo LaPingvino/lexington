@@ -51,6 +51,8 @@ const (
 	FeatActs        = "acts"
 	FeatLyrics      = "lyrics"
 	FeatBoneyard    = "boneyard"
+	FeatNumbers     = "scenenumbers"
+	FeatLines       = "lines"
 )
 
 // FeatureNames are the features' names, as people call them.
@@ -58,6 +60,7 @@ var FeatureNames = map[string]string{
 	FeatEmphasis: "Emphasis", FeatDual: "Dual dialogue", FeatNotes: "Notes", FeatCentred: "Centred text",
 	FeatTitlePage: "Title page", FeatTransitions: "Transitions", FeatOutline: "Sections and synopses",
 	FeatActs: "Act breaks", FeatLyrics: "Lyrics", FeatBoneyard: "Boneyard",
+	FeatNumbers: "Scene numbers", FeatLines: "Lines of a paragraph",
 }
 
 // Drop is what a format's Clean mode leaves out of a feature, or how it

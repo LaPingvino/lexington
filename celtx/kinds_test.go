@@ -263,7 +263,8 @@ func TestKindText(t *testing.T) {
 		"section: # The Kitchen",
 		"synopse: Anna finds the tin.",
 		"action: Anna came down at *midnight*. [[Check the hour.]]",
-		"action: The tin was **there**, on the shelf.\nIt was cold.",
+		"action: The tin was **there**, on the shelf.", // (a paragraph's lines rows of their own)
+		"action: It was cold.",
 		"action: # not a heading, * not a list",
 		"section: ## On the shelf",
 		"action: - a tin",
@@ -499,7 +500,7 @@ func TestTextEdges(t *testing.T) {
 		t.Fatal(err)
 	}
 	formattest.Same(t, "edges", []string{"section: # The Anna Chapter", "synopse: Anna finds the tin.",
-		"action: A line\n- not a list"}, body(s))
+		"action: A line", "action: - not a list"}, body(s))
 	if set == nil || len(set.Elements) != 1 {
 		t.Errorf("the heading's tag: %+v", set)
 	}
