@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.69.0] - 2026-11-30
+
 ### Added
 - **`-mode full`** (`writer.Full`): roundtrip, and Accolade's end blocks (`/* Notes`, `/* Source`,
   `/* Characters`, …, the language line) as notes too, so that a whole Accolade script goes through Final
