@@ -34,6 +34,7 @@ var CleanDrops = []writer.Drop{
 	{Feature: writer.FeatOutline, Note: "a section and a synopsis not on a heading are plain notes on the next paragraph"},
 	{Feature: writer.FeatActs, Note: "an act break is a plain note on the next paragraph"},
 	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
+	{Feature: writer.FeatBoneyard, Note: "left out, an OMITTED scene's kept text too: what the writer cut is not handed on"},
 }
 
 // version is the writer's version as a number: 50, 40, 20 or 12.
@@ -104,7 +105,7 @@ func (w *OSFWriter) Document(s lex.Screenplay) []byte {
 		switch p.Type {
 		case lex.TypeBoneyard: // a note of its own, /* … */ and all (lex.NoteBlocks)
 			pending = append(pending, p.Before...)
-			if !lex.IsEndBlock(p.Text) {
+			if w.Mode.Boneyard(lex.IsEndBlock(p.Text)) {
 				pending = append(pending, p.Text)
 			}
 			continue

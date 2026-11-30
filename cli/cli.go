@@ -67,10 +67,10 @@ type Format struct {
 	// Ext is the file extension, when it is not Key.
 	Ext string
 	// Modes: the format takes Options.Mode, writing what it has no place
-	// for as Fountain's markers (writer.Roundtrip) or leaving them out
-	// (writer.Clean); Clean is what clean leaves out or writes otherwise
-	// (the writer package's CleanDrops). A format without Modes writes
-	// no Fountain markers either way.
+	// for as Fountain's markers (writer.Roundtrip, writer.Full) or
+	// leaving them out (writer.Clean); Clean is what clean leaves out or
+	// writes otherwise (the writer package's CleanDrops). A format
+	// without Modes writes no Fountain markers either way.
 	Modes bool
 	Clean []writer.Drop
 }
@@ -92,7 +92,7 @@ var Formats = []Format{
 	{Key: "html", Name: "HTML"},
 	{Key: "docx", Name: "Word (DOCX)"},
 	{Key: "odt", Name: "OpenDocument (ODT)"},
-	{Key: "fdx", Name: "Final Draft (FDX)"},
+	{Key: "fdx", Name: "Final Draft (FDX)", Modes: true, Clean: fdx.CleanDrops},
 	{Key: formatFadeIn, Name: "Fade In", Modes: true, Clean: osf.CleanDrops},
 	{Key: formatOSF, Name: "Open Screenplay Format (OSF)", Modes: true, Clean: osf.CleanDrops},
 	{Key: formatTrelby, Name: "Trelby", Modes: true, Clean: trelby.CleanDrops},
@@ -277,10 +277,12 @@ type Options struct {
 	// OSFVersion is the Open Screenplay Format version an osf or fadein
 	// is written in: 4.0 (""), 2.0 or 1.2.
 	OSFVersion string
-	// Mode is how a format with Modes (Trelby, Celtx, Fade In, OSF)
-	// writes what it has no place for: writer.Roundtrip ("", the
-	// default), as Fountain's markers that read back as they were, or
-	// writer.Clean, only what the other program shows as its own.
+	// Mode is how a format with Modes (Trelby, Celtx, Fade In, OSF,
+	// Final Draft) writes what it has no place for: writer.Roundtrip
+	// ("", the default), as Fountain's markers that read back as they
+	// were, the boneyard as notes; writer.Clean, only what the other
+	// program shows as its own, no boneyard; writer.Full, roundtrip and
+	// Accolade's end blocks as notes too.
 	Mode writer.Mode
 	// BundleForm is the form a bundle written (-o x.highland, .accolade,
 	// .textbundle, .textpack) takes: "zip", "folder", or "" for the
@@ -506,10 +508,12 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"List the documents of the Celtx project IN (scripts, then text documents), for -script.")
 	fs.StringVar(&st.o.OSFVersion, "osfversion", "",
 		"The Open Screenplay Format version osf and fadein are written in: 5.0 (the default, Fade In 5's), 4.0, 2.0 or 1.2.")
-	fs.Func("mode", "How Trelby, Celtx, Fade In and OSF get what they have no place for: "+
-		"roundtrip (the default), as Fountain's markers (**bold**, BOB ^, > THE END <), which read back as they were; "+
-		"or clean, only what that program shows as its own "+
-		"(emphasis it cannot style dropped, dual dialogue as two speeches, centred text as its centring or action).",
+	fs.Func("mode", "How Trelby, Celtx, Fade In, OSF and Final Draft get what they have no place for: "+
+		"roundtrip (the default), as Fountain's markers (**bold**, BOB ^, > THE END <) and the boneyard as notes (/* … */), "+
+		"which read back as they were; "+
+		"clean, only what that program shows as its own, to hand on "+
+		"(emphasis it cannot style dropped, dual dialogue as two speeches, centred text as its centring or action, no boneyard); "+
+		"or full, roundtrip with Accolade's end blocks (/* Notes, /* Source, …) as notes too, so that the whole file comes back.",
 		func(v string) (err error) {
 			st.o.Mode, err = writer.ParseMode(v)
 			return err
@@ -1382,7 +1386,7 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		return &fountain.FountainWriter{SceneConfig: conf.Scenes(o.SceneOut), Language: &lang}, nil
 	case internal.FormatFDX:
 		return &fdx.FDXWriter{TemplatePath: o.TemplatePath, Revisions: o.Revisions, Lock: o.Lock,
-			Tags: o.Breakdown, LineTags: o.LineTags}, nil
+			Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode}, nil
 	case internal.FormatHTML:
 		return &html.HTMLWriter{Elements: elements, Page: pageFor(o), RTL: rtlFor(conf, o), TitlePage: o.tpl,
 			TitlePictures: o.TitlePictures}, nil

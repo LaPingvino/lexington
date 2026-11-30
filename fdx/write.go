@@ -5,11 +5,13 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"text/template"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // FDXWriter implements the writer.Writer interface for FDX output.
@@ -35,6 +37,16 @@ type FDXWriter struct {
 	// LastPage is the last page's number, for a Highland header's %pp
 	// ("": left out); Final Draft has no label for it.
 	LastPage string
+	// Mode is whether the boneyard is written, as script notes
+	// (writer.Mode.Boneyard): not clean (CleanDrops); Accolade's end
+	// blocks only full. Final Draft has a place for all else.
+	Mode writer.Mode
+}
+
+// CleanDrops are what writer.Clean leaves out that writer.Roundtrip
+// keeps: the boneyard, as script notes.
+var CleanDrops = []writer.Drop{
+	{Feature: writer.FeatBoneyard, Note: "left out, an OMITTED scene's kept text too: what the writer cut is not handed on"},
 }
 
 // processInlineMarkup turns Fountain's emphasis (lex.Emphasis) into
@@ -96,6 +108,8 @@ func titleRole(t lex.ElementType) string {
 		return "credit"
 	case "author", "authors":
 		return "author"
+	case "source":
+		return "source"
 	}
 	return "other"
 }
@@ -126,12 +140,12 @@ func isDraft(t lex.ElementType) bool {
 // Versions 2 and 4 have them, without their dates. No file written so has
 // been opened in Final Draft itself.
 func buildDocument(screenplay lex.Screenplay) FdxFile {
-	return buildRevised(screenplay, nil, nil, nil, nil, nil)
+	return buildRevised(screenplay, nil, nil, nil, nil, nil, writer.Roundtrip)
 }
 
 // buildRevised is buildDocument with the revision sets and the locked
 // pages.
-func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.PageLock, tags *lex.TagSet, lineTags map[int][]lex.LineTag, scenes []SceneProperty) FdxFile {
+func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.PageLock, tags *lex.TagSet, lineTags map[int][]lex.LineTag, scenes []SceneProperty, mode writer.Mode) FdxFile {
 	doc := FdxFile{DocumentType: "Script", Template: "No", Version: "5", ElementSettings: elementSettings}
 	ids := revisionIDs(revs)
 	doc.Revisions = buildRevisions(revs, ids)
@@ -160,16 +174,16 @@ func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.Page
 		if line.Type == lex.TypeBoneyard {
 			// a script note at its place, /* … */ and all, which reads
 			// back as the boneyard (lex.NoteBlocks); its lines one note;
-			// Accolade's end blocks left out (lex.IsEndBlock)
+			// as the mode says (clean: none; Accolade's end blocks, full)
 			continues := k > i && screenplay[k-1].Type == lex.TypeBoneyard
 			switch n := len(b.notes); {
-			case continues && b.endBlock:
+			case continues && b.skipBones:
 			case continues && n > 0:
 				b.notes[n-1] += "\n" + line.Contents
-			case lex.IsEndBlock(line.Contents):
-				b.endBlock = true
+			case !mode.Boneyard(lex.IsEndBlock(line.Contents)):
+				b.skipBones = true
 			default:
-				b.endBlock = false
+				b.skipBones = false
 				b.notes = append(b.notes, line.Contents)
 			}
 			if b.blanks > 0 && k+1 < len(screenplay) && screenplay[k+1].Type == lex.TypeEmpty {
@@ -219,9 +233,14 @@ func buildRevised(screenplay lex.Screenplay, revs *lex.Revisions, lock *lex.Page
 		}
 	}
 	b.closeDual()
-	if ps := doc.Content.Paragraphs; len(b.notes) > 0 && len(ps) > 0 {
+	if ps := doc.Content.Paragraphs; len(b.notes) > 0 && len(ps) > 0 && !slices.ContainsFunc(b.notes, lex.HasBoneyard) {
 		// notes after the last paragraph: after its text
 		ps[len(ps)-1].TrailingNotes = append(ps[len(ps)-1].TrailingNotes, trailing(b.notes)...)
+	} else if len(b.notes) > 0 {
+		// a boneyard at the end (Accolade's end blocks): a paragraph of
+		// notes of its own, which reads back as the boneyard there
+		doc.Content.Paragraphs = append(doc.Content.Paragraphs,
+			FdxParagraph{Type: FDXAction, Texts: []FdxText{{}}, ScriptNotes: scriptNotes(b.notes)})
 	}
 	doc.LockedPages = buildLockedPages(&doc, screenplay, lock, b.seqOf)
 	doc.TagData = b.tags.tagData()
@@ -266,19 +285,19 @@ func trailing(notes []string) []trailingNote {
 // blank lines, pending page breaks, notes for the next paragraph and open
 // dual dialogue.
 type docBuilder struct {
-	doc      *FdxFile
-	dual     *FdxDualDialogue
-	newPage  bool
-	blanks   int
-	notes    []string
-	ids      map[string]string     // the revision sets' IDs by name
-	row      int                   // the row being added
-	seq      int                   // the paragraphs so far, in the order places counts them
-	seqOf    map[int]int           // each row's paragraph
-	tags     *tagWriter            // the breakdown's (nil: none)
-	lineTags map[int][]lex.LineTag // the words tagged, by Source
-	last     lex.ElementType       // the type of the row added before
-	endBlock bool                  // the boneyard rows are an end block's (lex.IsEndBlock)
+	doc       *FdxFile
+	dual      *FdxDualDialogue
+	newPage   bool
+	blanks    int
+	notes     []string
+	ids       map[string]string     // the revision sets' IDs by name
+	row       int                   // the row being added
+	seq       int                   // the paragraphs so far, in the order places counts them
+	seqOf     map[int]int           // each row's paragraph
+	tags      *tagWriter            // the breakdown's (nil: none)
+	lineTags  map[int][]lex.LineTag // the words tagged, by Source
+	last      lex.ElementType       // the type of the row added before
+	skipBones bool                  // the boneyard rows are left out (Mode.Boneyard)
 }
 
 func (b *docBuilder) add(line lex.Line, notes []string) {
@@ -474,6 +493,12 @@ func buildTitlePage(screenplay lex.Screenplay) (*FdxTitlePage, int) {
 		add(roles["credit"]...)
 		add(roles["author"]...)
 	}
+	if len(roles["source"]) > 0 { // centred under the authors, after a blank line, as Final Draft's "Based on"
+		if len(tp.Content.Paragraphs) > 0 {
+			add(FdxParagraph{Type: FDXGeneral, Alignment: alignCenter})
+		}
+		add(roles["source"]...)
+	}
 	if len(roles["other"]) > 0 {
 		if len(tp.Content.Paragraphs) > 0 {
 			add(FdxParagraph{Type: FDXGeneral})
@@ -486,7 +511,7 @@ func buildTitlePage(screenplay lex.Screenplay) (*FdxTitlePage, int) {
 // Write converts the internal lex.Screenplay format to an FDX XML file.
 // It implements the writer.Writer interface.
 func (f *FDXWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
-	doc := buildRevised(screenplay, f.Revisions, f.Lock, f.Tags, f.LineTags, f.Scenes)
+	doc := buildRevised(screenplay, f.Revisions, f.Lock, f.Tags, f.LineTags, f.Scenes, f.Mode)
 	header, footer := lex.PageTexts(lex.Printable(screenplay, nil))
 	doc.HeaderAndFooter = headerAndFooter(header, footer, f.LastPage)
 

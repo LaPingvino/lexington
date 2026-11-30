@@ -74,6 +74,7 @@ var CleanDrops = []writer.Drop{
 	{Feature: writer.FeatNumbers, Note: "left out: Celtx numbers scenes itself"},
 	{Feature: writer.FeatLines, Note: "kept; lyrics of their own are lines of action, without the `~`"},
 	{Feature: writer.FeatTitlePage, Note: "the fields Celtx has no place for (Draft date, Notes) left out"},
+	{Feature: writer.FeatBoneyard, Note: "left out, an OMITTED scene's kept text too: what the writer cut is not handed on"},
 }
 
 // departments are the Celtx departments the writer writes tags of: the
@@ -288,7 +289,7 @@ func (pw *projectWriter) para(b *bytes.Buffer, p lex.Paragraph) {
 	clean := pw.w.Mode.Clean()
 	switch p.Type {
 	case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
-		if !lex.IsEndBlock(p.Text) {
+		if pw.w.Mode.Boneyard(lex.IsEndBlock(p.Text)) {
 			pw.notePara(b, p.Text)
 		}
 		return

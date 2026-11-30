@@ -700,7 +700,9 @@ func readmeTable(m Matrix) string {
 	}
 	b.WriteString("\n✓ survives the round trip, ~ degrades, ✗ is lost; " +
 		"an empty cell: the format is not tried with it. A format with two rows is written in either mode " +
-		"(`-mode roundtrip`, the default, or `-mode clean`).\n\n\\* " + m.BundleNote + "\n\n" + scoring + "\n\n")
+		"(`-mode roundtrip`, the default, or `-mode clean`); its third mode, `-mode full`, keeps what roundtrip does " +
+		"(its row) and Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) as notes too, " +
+		"so that a whole Accolade script comes back (cli's TestRoundTripFull).\n\n\\* " + m.BundleNote + "\n\n" + scoring + "\n\n")
 	for i, n := range notes {
 		fmt.Fprintf(&b, "%d. %s.\n", i+1, strings.TrimSuffix(n, "."))
 	}

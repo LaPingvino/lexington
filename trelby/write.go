@@ -27,6 +27,7 @@ var CleanDrops = []writer.Drop{
 	{Feature: writer.FeatOutline, Note: "a deeper section and a synopsis are plain notes"},
 	{Feature: writer.FeatNotes, Note: "kept, the outline's plain notes among them"},
 	{Feature: writer.FeatNumbers, Note: "left out: Trelby numbers scenes itself"},
+	{Feature: writer.FeatBoneyard, Note: "left out, an OMITTED scene's kept text too: what the writer cut is not handed on"},
 }
 
 // Write writes the screenplay.
@@ -94,7 +95,7 @@ func (w *TrelbyWriter) Write(out io.Writer, s lex.Screenplay) error {
 		}
 		switch p.Type {
 		case lex.TypeBoneyard: // a note, /* … */ and all (lex.NoteBlocks)
-			if !lex.IsEndBlock(p.Text) {
+			if w.Mode.Boneyard(lex.IsEndBlock(p.Text)) {
 				note(p.Text)
 			}
 		case lex.TypeSection:

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`-mode full`** (`writer.Full`): roundtrip, and Accolade's end blocks (`/* Notes`, `/* Source`,
+  `/* Characters`, …, the language line) as notes too, so that a whole Accolade script goes through Final
+  Draft, Fade In, OSF, Trelby or Celtx and comes back as it was (`TestRoundTripFull`).
 - **A language's word for the narrator, `Narrator`** (`Language.NarratorWord`, NARRATOR for none):
   `कथावाचक` in Hindi (Devanagari), `VERTELLER`, `ERZÄHLER`, `NARRATEUR`, `الراوي`, `旁白` and the others; what
   Accolade's table read labels its narration.
@@ -79,9 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     separator) and reads such a paragraph as Fountain's lines.
   - **The boneyard** (`/* … */`) was lost in Final Draft, Celtx, Fade In, OSF and Trelby: it is a note at
     its place now, `/* … */` and all, which the other program shows as a note and Lexington reads back as
-    the boneyard (`lex.NoteBlocks`), in either mode; an OMITTED scene's kept text so too, so that it can be
-    restored after the trip. Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) are its
-    own data and stay out of those formats (`lex.IsEndBlock`). KIT Scenarist kept the boneyard, but a line
+    the boneyard (`lex.NoteBlocks`); an OMITTED scene's kept text so too, so that it can be restored after
+    the trip. `-mode clean`, the file to hand on, leaves the boneyard out (Final Draft takes `-mode` for it
+    now). Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) are its own data and stay
+    out of those formats (`lex.IsEndBlock`), but in the new `-mode full`. KIT Scenarist kept the boneyard, but a line
     as three: one, as it was.
   - **Scene numbers** were lost through Celtx and Trelby, which number scenes themselves: kept as
     Fountain's marker on the heading (`#1#`); `-mode clean` leaves them out.
@@ -94,6 +98,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AV scripts (`-e av`):** dual dialogue spanned the page, its first speech under VIDEO; it is sound now,
   both speeches one after the other in the AUDIO column.
 - **The table of formats** scores the boneyard, scene numbers and the lines of a paragraph too.
+- **Final Draft:** the title page's Source comes back as the Source (centred under the authors, after a
+  blank line, as Final Draft's "Based on"), not a Contact line; a script note's `*` and `_` read as they are,
+  not escaped.
 
 ## [1.68.0] - 2026-11-29
 

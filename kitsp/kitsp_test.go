@@ -99,7 +99,7 @@ var sampleRows = []string{
 	"dialog: Hi.",
 	"dualspeaker_close: ",
 	"center: THE END",
-	"boneyard: /* cut scene */", // (a line: on its line)
+	"boneyard: /*", "boneyard: cut scene", "boneyard: */", // (KIT's own: the marks on lines of their own, a row a line as Fountain has them)
 	"trans: CUT TO:",
 }
 

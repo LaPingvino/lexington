@@ -439,17 +439,18 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | Highland\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Accolade\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Fade In, roundtrip | ████████░░ 82% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> | ~<sup>4</sup> | ✓ | ✓ |
-| Fade In, clean | ████████░░ 77% | ✓ | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✗<sup>7</sup> | ~<sup>4</sup> | ✓ | ✓ |
+| Fade In, clean | ███████░░░ 73% | ✓ | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✗<sup>7</sup> | ✗<sup>8</sup> | ✓ | ✓ |
 | Open Screenplay Format (OSF), roundtrip | ████████░░ 82% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> | ~<sup>4</sup> | ✓ | ✓ |
-| Open Screenplay Format (OSF), clean | ████████░░ 77% | ✓ | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✗<sup>7</sup> | ~<sup>4</sup> | ✓ | ✓ |
-| Celtx, roundtrip | ████████░░ 77% | ✓ | ✓ | ✓ | ~<sup>8</sup> | ✓ | ~<sup>9</sup> | ✓ | ✓ | ~<sup>10</sup> | ✓ | ~<sup>4</sup> | ~<sup>11</sup> | ✓ |
-| Celtx, clean | ████░░░░░░ 41% | ✓ | ✓ | ✓ | ✗<sup>12</sup> | ~<sup>5</sup> | ✗<sup>13</sup> | ~<sup>14</sup> | ✓ | ~<sup>15</sup> | ✗<sup>16</sup> | ~<sup>4</sup> | ✗<sup>17</sup> | ~<sup>18</sup> |
-| Final Draft (FDX) | ███████░░░ 73% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ~<sup>19</sup> | ✓ | ✗ | ✗ | ~<sup>4</sup> | ✓ | ✓ |
+| Open Screenplay Format (OSF), clean | ███████░░░ 73% | ✓ | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✗<sup>7</sup> | ✗<sup>8</sup> | ✓ | ✓ |
+| Final Draft (FDX), roundtrip | ████████░░ 77% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ~<sup>4</sup> | ✓ | ✓ |
+| Final Draft (FDX), clean | ███████░░░ 73% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗<sup>8</sup> | ✓ | ✓ |
+| Celtx, roundtrip | ████████░░ 77% | ✓ | ✓ | ✓ | ~<sup>9</sup> | ✓ | ~<sup>10</sup> | ✓ | ✓ | ~<sup>11</sup> | ✓ | ~<sup>4</sup> | ~<sup>12</sup> | ✓ |
+| Celtx, clean | ████░░░░░░ 36% | ✓ | ✓ | ✓ | ✗<sup>13</sup> | ~<sup>5</sup> | ✗<sup>14</sup> | ~<sup>15</sup> | ✓ | ~<sup>16</sup> | ✗<sup>17</sup> | ✗<sup>8</sup> | ✗<sup>18</sup> | ~<sup>19</sup> |
 | Trelby, roundtrip | ███████░░░ 68% | ✓ | ✓ | ~<sup>20</sup> | ~<sup>21</sup> | ✓ | ~<sup>22</sup> | ✓ | ✓ | ~<sup>23</sup> | ~<sup>24</sup> | ~<sup>4</sup> | ~<sup>25</sup> | ✓ |
-| Trelby, clean | █████░░░░░ 50% | ✓ | ✓ | ✗<sup>26</sup> | ✗<sup>12</sup> | ~<sup>5</sup> | ✓<sup>27</sup> | ✓ | ✓ | ✗<sup>28</sup> | ~<sup>24</sup> | ~<sup>4</sup> | ✗<sup>29</sup> | ✓ |
+| Trelby, clean | █████░░░░░ 45% | ✓ | ✓ | ✗<sup>26</sup> | ✗<sup>13</sup> | ~<sup>5</sup> | ✓<sup>27</sup> | ✓ | ✓ | ✗<sup>28</sup> | ~<sup>24</sup> | ✗<sup>8</sup> | ✗<sup>29</sup> | ✓ |
 | PDF | ████░░░░░░ 41% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>30</sup> | ✓ | ✗ | ✗ | ✗<sup>31</sup> | ✓ | ✗ |
 
-✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`).
+✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`); its third mode, `-mode full`, keeps what roundtrip does (its row) and Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) as notes too, so that a whole Accolade script comes back (cli's TestRoundTripFull).
 
 \* Fountain inside a bundle: the score is the Fountain text's it carries, on the features every format here shares (as Fountain's is), so a bundle ranks by its Fountain; ties keep Lexington's order, Fountain first. This matrix is Lexington's own test, so a format that Lexington's own app (Accolade) writes has an inside track. Highland is checked against Lexington's reading of Highland 2 files, not against Highland itself: of the real files in bundle/testdata/highland, only MarkerTest.highland was saved by Highland 2 (the other four were written by highwater-too's scripts as Highland 2 writes a new document, and opened in it). Container extras, not scored yet (a Production group of features is to score them for every format): Highland: its settings in info.json (the template among them), characters.json, navigatorFilters.json, sprints.json and assets/; Accolade: its sources (assets/source.md), drafts (assets/drafts/), production data (assets/production/), the settings it carries for Lexington, `[[from: …]]` links and the images in assets/.
 
@@ -462,18 +463,18 @@ Each format is scored on how complete its round trip is: a feature that survives
 5. kept, the outline's plain notes among them.
 6. a section and a synopsis not on a heading are plain notes on the next paragraph.
 7. an act break is a plain note on the next paragraph.
-8. a caret after the second speaker (`BOB ^`), as through Trelby.
-9. as Fountain's markers (`> THE END <`).
-10. sections and synopses not on a heading as notes (`# …`, `= …`).
-11. as Fountain's marker on the heading (`#1#`): Celtx numbers scenes itself.
-12. the two speeches one after the other, without the caret.
-13. plain action, without `> <`: Celtx has no centring.
-14. the fields Celtx has no place for (Draft date, Notes) left out.
-15. sections and synopses not on a heading are plain notes.
-16. an act break is a plain note.
-17. left out: Celtx numbers scenes itself.
-18. kept; lyrics of their own are lines of action, without the `~`.
-19. 8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain).
+8. left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
+9. a caret after the second speaker (`BOB ^`), as through Trelby.
+10. as Fountain's markers (`> THE END <`).
+11. sections and synopses not on a heading as notes (`# …`, `= …`).
+12. as Fountain's marker on the heading (`#1#`): Celtx numbers scenes itself.
+13. the two speeches one after the other, without the caret.
+14. plain action, without `> <`: Celtx has no centring.
+15. the fields Celtx has no place for (Draft date, Notes) left out.
+16. sections and synopses not on a heading are plain notes.
+17. an act break is a plain note.
+18. left out: Celtx numbers scenes itself.
+19. kept; lyrics of their own are lines of action, without the `~`.
 20. as Fountain's markers in the text (`**bold**`): Trelby styles only whole element types.
 21. a caret after the second speaker (`BOB ^`), the speeches one after the other.
 22. action indented to the centre, as Trelby's own Fountain import does; a line nearly as wide as the page keeps `> <`.
@@ -489,10 +490,11 @@ Each format is scored on how complete its round trip is: a feature that survives
 
 What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers (each format's `CleanDrops`, as `cli.Format.Clean` has them):
 
-- **Fade In**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them.
-- **Open Screenplay Format (OSF)**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them.
-- **Trelby**: Emphasis: dropped, as Trelby styles only whole element types; Dual dialogue: the two speeches one after the other, without the caret; Centred text: action indented to the centre; a line nearly as wide as the page plain action; Sections and synopses: a deeper section and a synopsis are plain notes; Notes: kept, the outline's plain notes among them; Scene numbers: left out: Trelby numbers scenes itself.
-- **Celtx**: Dual dialogue: the two speeches one after the other, without the caret; Centred text: plain action, without `> <`: Celtx has no centring; Lyrics: plain dialogue or action, without the `~`; Sections and synopses: sections and synopses not on a heading are plain notes; Notes: kept, the outline's plain notes among them; Act breaks: an act break is a plain note; Scene numbers: left out: Celtx numbers scenes itself; Lines of a paragraph: kept; lyrics of their own are lines of action, without the `~`; Title page: the fields Celtx has no place for (Draft date, Notes) left out.
+- **Final Draft (FDX)**: Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
+- **Fade In**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
+- **Open Screenplay Format (OSF)**: Sections and synopses: a section and a synopsis not on a heading are plain notes on the next paragraph; Act breaks: an act break is a plain note on the next paragraph; Notes: kept, the outline's plain notes among them; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
+- **Trelby**: Emphasis: dropped, as Trelby styles only whole element types; Dual dialogue: the two speeches one after the other, without the caret; Centred text: action indented to the centre; a line nearly as wide as the page plain action; Sections and synopses: a deeper section and a synopsis are plain notes; Notes: kept, the outline's plain notes among them; Scene numbers: left out: Trelby numbers scenes itself; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
+- **Celtx**: Dual dialogue: the two speeches one after the other, without the caret; Centred text: plain action, without `> <`: Celtx has no centring; Lyrics: plain dialogue or action, without the `~`; Sections and synopses: sections and synopses not on a heading are plain notes; Notes: kept, the outline's plain notes among them; Act breaks: an act break is a plain note; Scene numbers: left out: Celtx numbers scenes itself; Lines of a paragraph: kept; lyrics of their own are lines of action, without the `~`; Title page: the fields Celtx has no place for (Draft date, Notes) left out; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
 
 Written only: HTML, Word (DOCX), OpenDocument (ODT), LaTeX, PDF through HTML (wkhtmltopdf), PDF through LaTeX (LaTeX), EPUB (pandoc), Kindle (AZW3) (Calibre), Mobipocket (MOBI) (Calibre), Mobipocket (PRC) (Calibre), FictionBook (FB2) (Calibre), eReader (PDB) (Calibre), Sony Reader (LRF) (Calibre), Microsoft Reader (LIT) (Calibre), Rich Text (RTF) (pandoc), Markdown (pandoc), reStructuredText (pandoc), Pandoc JSON (pandoc), Pandoc native (pandoc), Manual page (pandoc), Textile (pandoc), MediaWiki (pandoc), Org mode (pandoc), AsciiDoc (pandoc).
 <!-- formats:end -->
@@ -517,26 +519,33 @@ lexington -i film.fountain -o film.osf -osfversion 1.2    # an older Fade In's O
 lexington -i download -o film.fountain                # no extension: told by its content
 ```
 
-**Two modes** for Trelby, Celtx, Fade In and OSF, whose formats lack places for some of Fountain's
-elements: `-mode roundtrip`, the default, keeps those as Fountain's markers in the text (`**bold**` in
-Trelby, `MARY ^`, `> THE END <` in Celtx, `## A section` in a note), which the other program shows as they
+**Three modes** for Trelby, Celtx, Fade In, OSF and Final Draft, whose formats lack places for some of
+Fountain's elements: `-mode roundtrip`, the default, keeps those as Fountain's markers in the text (`**bold**`
+in Trelby, `MARY ^`, `> THE END <` in Celtx, `## A section` in a note), which the other program shows as they
 are and Lexington reads back as they were, so that nothing is lost; `-mode clean` writes only what that
 program shows as its own, for a file to hand on: emphasis it cannot style is dropped, dual dialogue is two
-speeches one after the other, a centred line is its centring (Trelby's indent) or else action, and the
-outline is plain notes. What clean leaves out, per format, is listed under the table of formats above
-(and is `cli.Format.Clean` for programs, from each writer's `CleanDrops`; the writers take `Mode
-writer.Mode`). KIT Scenarist and Final Draft write no Fountain markers in either mode (what Final Draft
-has no place for, the outline, is left out), so they take no mode: `-mode` changes nothing there.
-The modes are about the markup in the text; the boneyard (`/* … */`) is not text, and in either mode it
-is a note at its place in each format with notes and no boneyard of its own (Final Draft, Fade In and OSF,
-Trelby, Celtx), its text the boneyard as it is, `/* … */` and all: the other program shows it as a note, and
-Lexington reads such a note back as the boneyard (KIT Scenarist keeps it as its own non-printing text; a PDF
-has no notes, so it is lost there). Accolade's end blocks (`/* Notes`, `/* Source`, …) are its own data, not
-the script's boneyard, and stay out of those notes. The lines of one paragraph (a montage's, a speech's) are one paragraph
-with line breaks in each format, so that a program that spaces its paragraphs adds no blank lines between them.
+speeches one after the other, a centred line is its centring (Trelby's indent) or else action, the
+outline is plain notes, and the boneyard is left out; `-mode full` is roundtrip and Accolade's end blocks
+too (below). What clean leaves out, per format, is listed under the table of formats above (and is
+`cli.Format.Clean` for programs, from each writer's `CleanDrops`; the writers take `Mode writer.Mode`).
+Final Draft writes no Fountain markers in any mode (what it has no place for, the outline, is left out):
+its modes are about the boneyard alone. KIT Scenarist has a place for all of it, so it takes no mode.
+
+**The boneyard** (`/* … */`, an OMITTED scene's kept text among it) is a note at its place, roundtrip and
+full, in each format with notes and no boneyard of its own (Final Draft, Fade In and OSF, Trelby, Celtx), its
+text the boneyard as it is, `/* … */` and all: the other program shows it as a note, and Lexington reads such
+a note back as the boneyard. Clean leaves it out: what the writer cut is not handed on. KIT Scenarist keeps it
+as its own non-printing text; a PDF has no notes, so it is lost there. Accolade's end blocks (`/* Notes`,
+`/* Source`, `/* Characters`, …, the language line) are its own data, not the script's boneyard: roundtrip
+leaves them out of those notes, and `-mode full` keeps them as notes at the script's end, so that a whole
+Accolade script goes through the other program and comes back.
+
+The lines of one paragraph (a montage's, a speech's) are one paragraph with line breaks in each format, so
+that a program that spaces its paragraphs adds no blank lines between them.
 
 ```bash
 lexington -mode clean film.fountain film.trelby       # for someone who writes in Trelby
+lexington -mode full film.fountain film.fdx           # through Final Draft and back, Accolade's end blocks too
 ```
 
 | Program | Read | Written | What it keeps |

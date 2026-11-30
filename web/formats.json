@@ -336,9 +336,9 @@
           "measured": "lost"
         },
         "boneyard": {
-          "status": "degrades",
-          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
-          "measured": "survives"
+          "status": "lost",
+          "note": "left out, an OMITTED scene's kept text too: what the writer cut is not handed on",
+          "measured": "lost"
         },
         "centred": {
           "status": "survives"
@@ -378,9 +378,9 @@
         "percent": 82
       },
       "cleanScore": {
-        "points": 8.5,
+        "points": 8,
         "of": 11,
-        "percent": 77
+        "percent": 73
       }
     },
     {
@@ -438,9 +438,9 @@
           "measured": "lost"
         },
         "boneyard": {
-          "status": "degrades",
-          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
-          "measured": "survives"
+          "status": "lost",
+          "note": "left out, an OMITTED scene's kept text too: what the writer cut is not handed on",
+          "measured": "lost"
         },
         "centred": {
           "status": "survives"
@@ -480,9 +480,99 @@
         "percent": 82
       },
       "cleanScore": {
+        "points": 8,
+        "of": 11,
+        "percent": 73
+      }
+    },
+    {
+      "key": "fdx",
+      "name": "Final Draft (FDX)",
+      "read": true,
+      "write": true,
+      "features": {
+        "acts": {
+          "status": "lost"
+        },
+        "boneyard": {
+          "status": "degrades",
+          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
+          "measured": "survives"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "lost"
+        },
+        "scenenumbers": {
+          "status": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "clean": {
+        "acts": {
+          "status": "lost"
+        },
+        "boneyard": {
+          "status": "lost",
+          "note": "left out, an OMITTED scene's kept text too: what the writer cut is not handed on",
+          "measured": "lost"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "survives"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "lines": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "lost"
+        },
+        "scenenumbers": {
+          "status": "survives"
+        },
+        "titlepage": {
+          "status": "survives"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
         "points": 8.5,
         "of": 11,
         "percent": 77
+      },
+      "cleanScore": {
+        "points": 8,
+        "of": 11,
+        "percent": 73
       }
     },
     {
@@ -542,9 +632,9 @@
           "measured": "lost"
         },
         "boneyard": {
-          "status": "degrades",
-          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
-          "measured": "survives"
+          "status": "lost",
+          "note": "left out, an OMITTED scene's kept text too: what the writer cut is not handed on",
+          "measured": "lost"
         },
         "centred": {
           "status": "lost",
@@ -594,58 +684,9 @@
         "percent": 77
       },
       "cleanScore": {
-        "points": 4.5,
+        "points": 4,
         "of": 11,
-        "percent": 41
-      }
-    },
-    {
-      "key": "fdx",
-      "name": "Final Draft (FDX)",
-      "read": true,
-      "write": true,
-      "features": {
-        "acts": {
-          "status": "lost"
-        },
-        "boneyard": {
-          "status": "degrades",
-          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
-          "measured": "survives"
-        },
-        "centred": {
-          "status": "survives"
-        },
-        "dual": {
-          "status": "survives"
-        },
-        "emphasis": {
-          "status": "survives"
-        },
-        "lines": {
-          "status": "survives"
-        },
-        "notes": {
-          "status": "survives"
-        },
-        "outline": {
-          "status": "lost"
-        },
-        "scenenumbers": {
-          "status": "survives"
-        },
-        "titlepage": {
-          "status": "degrades",
-          "note": "8 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
-        },
-        "transitions": {
-          "status": "survives"
-        }
-      },
-      "score": {
-        "points": 8,
-        "of": 11,
-        "percent": 73
+        "percent": 36
       }
     },
     {
@@ -709,9 +750,9 @@
           "measured": "degrades: in capitals (in the synthetic script)"
         },
         "boneyard": {
-          "status": "degrades",
-          "note": "a note at its place, `/* … */` and all, which the other program shows as a note",
-          "measured": "survives"
+          "status": "lost",
+          "note": "left out, an OMITTED scene's kept text too: what the writer cut is not handed on",
+          "measured": "lost"
         },
         "centred": {
           "status": "survives",
@@ -759,9 +800,9 @@
         "percent": 68
       },
       "cleanScore": {
-        "points": 5.5,
+        "points": 5,
         "of": 11,
-        "percent": 50
+        "percent": 45
       }
     },
     {

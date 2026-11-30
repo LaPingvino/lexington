@@ -7,18 +7,28 @@ import (
 
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/writer"
 )
 
 // A locked script with an A-scene and an omitted one: Number keeps
 // "10A", and OMITTED is the heading's text with its number, as
 // OpenDraft's golden file writes it (exportGolden/locked-omitted-scenes.fdx;
 // how Final Draft itself writes one is not verified). The omitted
-// scene's boneyard has no place in FDX: it is lost there, so Restore
-// needs the Fountain. Read back, OMITTED is a forced heading again.
+// scene's boneyard is a script note (roundtrip, the default), read back
+// as the boneyard so that the scene can be restored; clean, for a file
+// to hand on, it is not in the FDX. Read back, OMITTED is a forced
+// heading again.
 func TestLockedNumbersFDX(t *testing.T) {
 	scenes := []string{"INT", "EXT"}
 	o, _ := fountain.OmitScene("INT. GONE - DAY #11#\n\nAnna leaves.\n\n")
 	src := "INT. ONE - DAY #10#\n\nHi.\n\nINT. NEW - NIGHT #10A#\n\nHo.\n\n" + o + "EXT. TWO - DAY #12#\n\nBye.\n"
+	var clean bytes.Buffer
+	if err := (&FDXWriter{Mode: writer.Clean}).Write(&clean, fountain.Parse(scenes, strings.NewReader(src))); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(clean.String(), "Anna leaves") || !strings.Contains(clean.String(), `Number="11"`) {
+		t.Errorf("clean, the omitted scene's text is in the FDX, or its heading is not:\n%s", clean.String())
+	}
 	var b bytes.Buffer
 	if err := (&FDXWriter{}).Write(&b, fountain.Parse(scenes, strings.NewReader(src))); err != nil {
 		t.Fatal(err)

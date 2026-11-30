@@ -128,7 +128,9 @@ func ScenarioXML(paras []lex.Paragraph) string {
 			}
 			continue
 		case lex.TypeBoneyard:
-			text := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(p.Text), "/*"), "*/"))
+			// its text between Fountain's marks, as it is (spaces, line
+			// breaks), which the reader puts back between them
+			text := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(p.Text), "/*"), "*/")
 			writeBlock(&b, "noprintable_text", "", lex.EscapeEmphasis(text), nil)
 			continue
 		case lex.TypeSynopsis:

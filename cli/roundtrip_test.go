@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,6 +67,90 @@ func rowDiff(want, got []string) string {
 			g = got[k]
 		}
 		b.WriteString("  want " + w + "\n  got  " + g + "\n")
+	}
+	return b.String()
+}
+
+// endBlocks are Accolade's end blocks, as a script of its ends with them.
+const endBlocks = "\n/* Characters\nMARA: the harbour master\nJONAS: at sea\n*/\n\n/* Source\nA story told in a harbour.\n\nIts *second* paragraph.\n*/\n\n/* Notes\nThe writer's notepad.\n*/\n"
+
+// TestRoundTripFull: -mode full keeps Accolade's end blocks as well, as
+// notes, so that the whole script comes back through each format with
+// modes as Fountain reads it; roundtrip leaves them out, and clean the
+// boneyard too (what the writer cut is not handed on): neither is in the
+// file written.
+func TestRoundTripFull(t *testing.T) {
+	data, err := os.ReadFile("../testdata/input/roundtrip.fountain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "full.fountain")
+	if err = os.WriteFile(src, append(data, endBlocks...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want, err := ReadScreenplay(context.Background(), src, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range Formats {
+		if !f.Modes {
+			continue
+		}
+		for _, mode := range []writer.Mode{writer.Full, writer.Roundtrip, writer.Clean} {
+			sub := filepath.Join(dir, string(mode))
+			if err := os.MkdirAll(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			got, err := roundTrip(t, sub, src, f.Key, mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == writer.Full {
+				if w, g := roundTripRows(want), roundTripRows(got); !slices.Equal(w, g) {
+					t.Errorf("%s full: the script read back is not Fountain's:\n%s", f.Key, rowDiff(w, g))
+				}
+				continue
+			}
+			written := writtenFile(t, sub, f)
+			for _, gone := range []string{"harbour master", "writer's notepad"} {
+				if strings.Contains(written, gone) {
+					t.Errorf("%s %s: an end block (%q) written", f.Key, mode, gone)
+				}
+			}
+			cut := strings.Contains(written, "A cut moment")
+			bones := slices.ContainsFunc(got, func(l lex.Line) bool { return l.Type == lex.TypeBoneyard })
+			if mode == writer.Clean && (cut || bones) {
+				t.Errorf("%s clean: the boneyard handed on (in the file %v, read back %v)", f.Key, cut, bones)
+			}
+			if mode == writer.Roundtrip && (!cut || !bones) {
+				t.Errorf("%s roundtrip: the boneyard not kept (in the file %v, read back %v)", f.Key, cut, bones)
+			}
+		}
+	}
+}
+
+// writtenFile is the file roundTrip wrote of full.fountain as format f,
+// as text (a zip's files, unpacked and joined).
+func writtenFile(t *testing.T, dir string, f Format) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "full."+f.Extension()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return string(data)
+	}
+	var b strings.Builder
+	for _, zf := range z.File {
+		r, err := zf.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, _ := io.ReadAll(r)
+		r.Close()
+		b.Write(content)
 	}
 	return b.String()
 }

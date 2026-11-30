@@ -24,7 +24,7 @@ func modeFixtures(t *testing.T) []string {
 	if err := os.WriteFile(src, []byte(formattest.Script), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := []string{src}
+	out := []string{src, "../testdata/input/roundtrip.fountain"} // (a boneyard: Final Draft's mode is for it)
 	for _, g := range []string{"../trelby/testdata/*.trelby", "../celtx/testdata/*.celtx",
 		"../kitsp/testdata/real-kit/*.kitsp", "../osf/testdata/*.fadein"} {
 		files, err := filepath.Glob(g)
@@ -39,8 +39,9 @@ func modeFixtures(t *testing.T) []string {
 // TestModes: lexington -mode clean IN OUT writes a format with modes
 // otherwise than the default (roundtrip) for a script with what it has
 // no place for, and the same as -mode roundtrip; a format without modes
-// the same either way, its output having no markers to leave out; and
-// an unknown mode is refused.
+// the same either way, its output having no markers to leave out;
+// -mode full as roundtrip for a script without Accolade's end blocks
+// (TestRoundTripFull has them); and an unknown mode is refused.
 func TestModes(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -55,7 +56,7 @@ func TestModes(t *testing.T) {
 		differs := false
 		for i, in := range modeFixtures(t) {
 			written := map[string][]byte{}
-			for _, mode := range []string{"", "roundtrip", "clean"} {
+			for _, mode := range []string{"", "roundtrip", "clean", "full"} {
 				out := filepath.Join(dir, f.Key+"-"+mode+"-"+string(rune('a'+i))+"."+f.Extension())
 				args := []string{in, out}
 				if mode != "" {
@@ -73,6 +74,10 @@ func TestModes(t *testing.T) {
 			// (a Celtx project has the time it is saved in it)
 			if f.Key != keyCeltx && !sameWritten(t, f.Key, written[""], written["roundtrip"]) {
 				t.Errorf("%s, %s: -mode roundtrip is not the default", f.Key, in)
+			}
+			// (none of the files has Accolade's end blocks, which full keeps)
+			if f.Key != keyCeltx && !sameWritten(t, f.Key, written["full"], written["roundtrip"]) {
+				t.Errorf("%s, %s: -mode full is not roundtrip without end blocks", f.Key, in)
 			}
 			same := sameWritten(t, f.Key, written["roundtrip"], written["clean"])
 			if !f.Modes && !same {

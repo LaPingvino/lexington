@@ -511,13 +511,19 @@ func noteText(text string) string {
 	return "[[" + strings.Join(lines, "\n") + "]]"
 }
 
-// notes are a paragraph's script notes as Fountain notes, or "".
+// notes are a paragraph's script notes as Fountain notes, or "": their
+// text as it is, as a note's is in Fountain (no emphasis read in it, so
+// none escaped: "*" is a star, as the writer wrote it).
 func (r reader) notes(ns []FdxScriptNote) string {
 	var out []string
 	for _, n := range ns {
 		var lines []string
 		for _, p := range n.Paragraphs {
-			lines = append(lines, r.text(p))
+			var b strings.Builder
+			for _, t := range p.Texts {
+				b.WriteString(strings.ReplaceAll(t.Content, "\r", ""))
+			}
+			lines = append(lines, b.String())
 		}
 		if text := strings.TrimSpace(strings.Join(lines, "\n")); text != "" {
 			out = append(out, noteText(text))
@@ -555,12 +561,14 @@ var creditLine = regexp.MustCompile(`(?i)\bby:?$`)
 
 // parseTitlePage reads a Final Draft title page back into Fountain title
 // fields: the first group of centered lines is the title, a line ending in
-// "by" the credit, and the other centered lines the author; right-aligned
+// "by" the credit, and the other centered lines the author, those after a
+// blank line under the authors the source (as the writer writes it, as
+// Final Draft's "Based on"); right-aligned
 // lines the Draft date, as the writer writes it; other left-aligned lines
 // (contact details) become Contact fields.
 func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
-	var title, credit, author, foot lex.Screenplay
-	inTitle := true
+	var title, credit, author, source, foot lex.Screenplay
+	inTitle, afterAuthor := true, false // afterAuthor: a blank line after the authors
 	var lines []FdxParagraph
 	for _, p := range ps {
 		lines = append(lines, splitLines(p)...)
@@ -572,20 +580,23 @@ func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
 			if title != nil {
 				inTitle = false
 			}
+			afterAuthor = afterAuthor || author != nil
 		case p.Alignment == alignRight:
 			foot = append(foot, lex.Line{Type: "Draft date", Contents: text})
 		case p.Alignment != alignCenter:
 			foot = append(foot, lex.Line{Type: "Contact", Contents: text})
 		case creditLine.MatchString(text):
-			inTitle = false
+			inTitle, afterAuthor = false, false // ("based on the novel by": its authors follow)
 			credit = append(credit, lex.Line{Type: "Credit", Contents: text})
 		case inTitle:
 			title = append(title, lex.Line{Type: "Title", Contents: text})
+		case afterAuthor:
+			source = append(source, lex.Line{Type: "Source", Contents: text})
 		default:
 			author = append(author, lex.Line{Type: "Author", Contents: text})
 		}
 	}
-	if title == nil && credit == nil && author == nil && foot == nil {
+	if title == nil && credit == nil && author == nil && source == nil && foot == nil {
 		return nil
 	}
 
@@ -593,6 +604,7 @@ func (r reader) parseTitlePage(ps []FdxParagraph) lex.Screenplay {
 	out = append(out, title...)
 	out = append(out, credit...)
 	out = append(out, author...)
+	out = append(out, source...)
 	out = append(out, foot...)
 	return append(out, lex.Line{Type: lex.TypeNewPage})
 }

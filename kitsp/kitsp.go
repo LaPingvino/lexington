@@ -237,10 +237,11 @@ func (bl *block) paragraph(depth *int) (lex.Paragraph, bool) {
 		*depth = max(*depth-1, 0)
 		return lex.Paragraph{}, false
 	case lex.TypeBoneyard:
-		// Fountain's marks again: on its line for a line, around them
-		// for more
-		b := "/* " + strings.TrimSpace(text) + " */"
-		if strings.Contains(strings.TrimSpace(text), "\n") {
+		// Fountain's marks again, around its text as the writer wrote it
+		// ("/* a cut */"); KIT's own, without spaces or breaks at its
+		// edges, on lines of their own
+		b := "/*" + text + "*/"
+		if strings.TrimSpace(text) == text {
 			b = "/*\n" + text + "\n*/"
 		}
 		return lex.Paragraph{Type: lex.TypeBoneyard, Text: b}, strings.TrimSpace(text) != ""
