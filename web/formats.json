@@ -830,7 +830,7 @@
         },
         "lines": {
           "status": "degrades",
-          "note": "lost in 1 of 2 scripts"
+          "note": "1 of 2 come back as they were (in testdata/input/roundtrip.fountain)"
         },
         "notes": {
           "status": "lost"

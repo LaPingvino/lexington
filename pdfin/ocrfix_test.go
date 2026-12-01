@@ -56,9 +56,9 @@ center: THE END`
 	}
 }
 
-// A misread extension is put right to the nearest one, of the script's
-// language or English, when only one is that near; text with a text layer
-// is not guessed at.
+// A misread extension is put right, to one of the script's language or
+// English's: its digits read as the letters they look like, a letter read
+// twice as one; text with a text layer is not guessed at.
 func TestSnapExtension(t *testing.T) {
 	for _, c := range []struct {
 		text string
@@ -71,9 +71,9 @@ func TestSnapExtension(t *testing.T) {
 		{"V.0O.", nil, true, "V.O."},
 		{"V.0.", nil, true, "V.O."},
 		{"0.S.", nil, true, "O.S."},
-		{"CONT'0", nil, true, "CONT'D"},
 		{"V.0O.", nil, false, ""}, // printed so: as it is
 		{"O.O.", nil, true, ""},   // O.S.? O.C.? neither
+		{"MOS", nil, true, ""},    // without sound, not O.S.
 		{"quietly", nil, true, ""},
 		{"H.V,", []string{"H.V."}, true, "H.V."},
 		{"OFF", []string{"OFF"}, false, "OFF"},
@@ -85,7 +85,8 @@ func TestSnapExtension(t *testing.T) {
 }
 
 // A parenthetical on a cue's line at the names' indent is its extension,
-// whatever it says; on a line of its own, a parenthetical.
+// whatever it says, in capitals or not, as printed; on a line of its own,
+// a parenthetical.
 func TestCueLineParenthetical(t *testing.T) {
 	const step = 1.0 / 6
 	page := []line{
@@ -96,6 +97,10 @@ func TestCueLineParenthetical(t *testing.T) {
 		ln(1, 1.0+7*step, at(3.7, "TOMAS")),
 		ln(1, 1.0+8*step, at(3.1, "(on phone)")),
 		ln(1, 1.0+9*step, at(2.5, "Here.")),
+		ln(1, 1.0+11*step, at(3.7, "MIRA (on phone)")),
+		ln(1, 1.0+12*step, at(2.5, "Good. Stay there.")),
+		ln(1, 1.0+14*step, at(3.7, "TOMAS (VO)")),
+		ln(1, 1.0+15*step, at(2.5, "I will.")),
 	}
 	want := `scene: INT. HALL - DAY
 action: The phone rings.
@@ -103,15 +108,20 @@ speaker: MIRA (ON PHONE)
 dialog: Hello?
 speaker: TOMAS
 paren: (on phone)
-dialog: Here.`
+dialog: Here.
+speaker: MIRA (on phone)
+dialog: Good. Stay there.
+speaker: TOMAS (VO)
+dialog: I will.`
 	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
 // Lines broken on purpose keep their breaks: a list's items, a speech's
-// line that ends where the next one's first word would have fitted;
-// wrapped lines are joined, a number at a wrapped line's start too.
+// line that ends well before where its wrapped lines end, where the next
+// one's first word would have fitted; wrapped lines are joined, a number
+// at a wrapped line's start too.
 func TestKeptBreaks(t *testing.T) {
 	const step = 1.0 / 6
 	page := []line{
@@ -121,19 +131,20 @@ func TestKeptBreaks(t *testing.T) {
 		ln(1, 1.0+5*step, at(1.5, "The war that had started for the town in the spring was over in")),
 		ln(1, 1.0+6*step, at(1.5, "1945. Nobody came back.")),
 		ln(1, 1.0+8*step, at(3.7, "MIRA")),
-		ln(1, 1.0+9*step, at(2.5, "Past the breakwater.")),
-		ln(1, 1.0+10*step, at(2.5, "Engine's gone quiet, and the tide")),
-		ln(1, 1.0+11*step, at(2.5, "turns.")),
-		ln(1, 1.0+12*step, at(2.5, "Nothing on the radio for an hour or more now.")),
+		ln(1, 1.0+9*step, at(2.5, "Nothing on the radio for an hour, and the")),
+		ln(1, 1.0+10*step, at(2.5, "tide turns soon. We wait here, by the")),
+		ln(1, 1.0+11*step, at(2.5, "boats.")),
+		ln(1, 1.0+12*step, at(2.5, "Past the breakwater.")),
+		ln(1, 1.0+13*step, at(2.5, "Engine's gone quiet.")),
 	}
 	want := `scene: INT. HALL - DAY
 action: - Coats.
 action: - Hats.
 action: The war that had started for the town in the spring was over in 1945. Nobody came back.
 speaker: MIRA
+dialog: Nothing on the radio for an hour, and the tide turns soon. We wait here, by the boats.
 dialog: Past the breakwater.
-dialog: Engine's gone quiet, and the tide turns.
-dialog: Nothing on the radio for an hour or more now.`
+dialog: Engine's gone quiet.`
 	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
