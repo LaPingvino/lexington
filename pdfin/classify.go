@@ -25,7 +25,7 @@ const (
 // classify turns the pages' lines into a screenplay.
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classify(pages [][]line, width float64, scene *regexp.Regexp) lex.Screenplay {
+func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
 	var out lex.Screenplay
 	start := 0
 	if title, ok := titlePage(pages[0], width, scene); ok {
@@ -43,6 +43,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp) lex.Screenpla
 	margin := actionMargin(body)
 	step := lineStep(body)
 	lay := layoutOf(body, margin, step, scene)
+	edges := rightEdges(body)
 	bottom := 0.0 // how low the text goes on a full page
 	for _, l := range body {
 		bottom = math.Max(bottom, l.Y)
@@ -97,6 +98,24 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp) lex.Screenpla
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
 		}
+		// a name with its extension on its line: JONAS (V.O.), as OCR
+		// misreads it too: JONAS (V.0O.)
+		if t == lex.TypeSpeaker {
+			if m := gluedCue.FindStringSubmatch(text); m != nil {
+				if ext := snapExtension(m[2], exts, l.ocr); ext != "" {
+					text = contd.ReplaceAllString(strings.TrimSpace(m[1])+" ("+ext+")", "")
+				} else if l.x()-margin >= nameFrom-0.2 && strings.Contains(text, " (") {
+					// apart from the name, where names stand: whatever it says,
+					// the name's extension, not a parenthetical
+					m = nil
+				}
+				if m == nil || extension.MatchString(m[2]) {
+					out = append(out, lex.Line{Type: t, Contents: text})
+					prevType, prev = t, &body[i]
+					continue
+				}
+			}
+		}
 		// a name glued to its parenthetical: THE WOMAN(very calmly)
 		if t == lex.TypeSpeaker {
 			if m := gluedCue.FindStringSubmatch(text); m != nil && !contd.MatchString(text) && !extension.MatchString(m[2]) {
@@ -120,7 +139,8 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp) lex.Screenpla
 		// a speech or paragraph wrapped over several lines is one element
 		if (t == lex.TypeDialog || t == lex.TypeAction || t == lex.TypeParen) && t == prevType && prev != nil &&
 			l.Y-prev.Y <= 1.5*step && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 && len(out) > 0 &&
-			!(t == lex.TypeParen && strings.HasSuffix(out[len(out)-1].Contents, ")")) && !hardBreak(t, *prev, l) {
+			!(t == lex.TypeParen && strings.HasSuffix(out[len(out)-1].Contents, ")")) && !hardBreak(t, *prev, l) &&
+			!keptBreak(t, *prev, l, edges.of(prev.x()), out[len(out)-1].Contents) {
 			out[len(out)-1].Contents = joinWrapped(out[len(out)-1].Contents, text)
 			prev = &body[i]
 			continue
@@ -141,6 +161,146 @@ func hardBreak(t lex.ElementType, prev, l line) bool {
 	}
 	p, n := prev.end()-prev.x(), l.end()-l.x()
 	return n > 2.5 && p < 0.55*n && !strings.HasSuffix(prev.text(), "-")
+}
+
+// englishExtensions are a cue's extensions in English, as Lexington's
+// settings have them (rules: the English language's Extensions).
+var englishExtensions = []string{"V.O.", "O.S.", "O.C.", "CONT'D"}
+
+// snapExtension is the extension of exts (the script language's; English
+// ones too) that text, a cue's parenthetical without its brackets, is:
+// the same but for dots, spaces and case, or, read by OCR (ocr), one
+// letter off once its digits read as the letters they look like ("V.0O."
+// for "V.O."), when no other is as near. "" for none.
+func snapExtension(text string, exts []string, ocr bool) string {
+	key := func(s string, ocr bool) string {
+		s = strings.ToUpper(s)
+		if ocr {
+			s = strings.NewReplacer("0", "O", "5", "S", "1", "I", "8", "B").Replace(s)
+		}
+		return strings.Map(func(r rune) rune {
+			if r == '.' || r == ' ' || r == '\'' || r == '’' {
+				return -1
+			}
+			return r
+		}, s)
+	}
+	all := append(append([]string(nil), exts...), englishExtensions...)
+	k := key(text, false)
+	for _, e := range all {
+		if key(e, false) == k {
+			return e
+		}
+	}
+	if !ocr {
+		return ""
+	}
+	// one letter off, and only one extension so near (O.S. and O.C. are
+	// one letter apart themselves)
+	k = key(text, true)
+	near := map[string]string{} // by key: the first extension with it
+	for _, e := range all {
+		ek := key(e, false)
+		if d := levenshtein(k, ek); d == 0 {
+			return e
+		} else if d == 1 && len([]rune(ek)) >= 2 && near[ek] == "" {
+			near[ek] = e
+		}
+	}
+	if len(near) == 1 {
+		for _, e := range near {
+			return e
+		}
+	}
+	return ""
+}
+
+// levenshtein is the edit distance of a and b, in runes.
+func levenshtein(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	row := make([]int, len(rb)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		diag := row[0]
+		row[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			diag, row[j] = row[j], min(row[j]+1, row[j-1]+1, diag+cost)
+		}
+	}
+	return row[len(rb)]
+}
+
+// keptBreak: a line of action or speech that ends where the next line's
+// first word would have fitted, or before a list's next item, ends where
+// the line was broken on purpose (a list, a speech's two lines): the
+// break is kept, the next line one of the paragraph's lines of its own.
+// right is where the lines at its indent end at most (the element's right
+// margin, or short of it); before is the paragraph's line before it, so
+// far.
+func keptBreak(t lex.ElementType, prev, l line, right float64, before string) bool {
+	if t != lex.TypeAction && t != lex.TypeDialog {
+		return false
+	}
+	if m := listMarker(l.text()); m != "" {
+		// (an item after an item: "1945." at the start of a wrapped line
+		// is none)
+		return listMarker(before) == m
+	}
+	text := l.text()
+	if r, _ := utf8.DecodeRuneInString(text); unicode.IsLower(r) || strings.HasSuffix(prev.text(), "-") {
+		return false // a sentence going on, a word broken at the line's end
+	}
+	first := l.Runs[0]
+	n := len([]rune(first.Text))
+	if n == 0 {
+		return false
+	}
+	cw := (first.End - first.X) / float64(n) // a character's width
+	word, _, _ := strings.Cut(first.Text, " ")
+	return prev.end()+cw+cw*float64(len([]rune(word))) <= right-cw/2
+}
+
+// listMarker is the kind of the list marker a line starts with ("-",
+// "*", "•", "1" for "1." and "1)"), "" for none.
+func listMarker(text string) string {
+	head, rest, ok := strings.Cut(strings.TrimSpace(text), " ")
+	if !ok || strings.TrimSpace(rest) == "" {
+		return ""
+	}
+	switch head {
+	case "-", "*", "•":
+		return head
+	}
+	if n := strings.TrimRight(head, ".)"); n != head && len(head)-len(n) == 1 && n != "" && len(n) <= 3 &&
+		strings.Trim(n, "0123456789") == "" {
+		return "1"
+	}
+	return ""
+}
+
+// edgeMap is where the lines at each indent end at most, by the indent
+// in tenths of an inch.
+type edgeMap map[int]float64
+
+func rightEdges(ls []line) edgeMap {
+	m := edgeMap{}
+	for _, l := range ls {
+		k := int(math.Round(l.x() * 10))
+		m[k] = math.Max(m[k], l.end())
+	}
+	return m
+}
+
+// of is where the lines at indent x (a tenth either way) end at most.
+func (m edgeMap) of(x float64) float64 {
+	k := int(math.Round(x * 10))
+	return math.Max(m[k], math.Max(m[k-1], m[k+1]))
 }
 
 // wrapMark stands where a word broken at a line's end ("sol-" / "diers")

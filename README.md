@@ -365,8 +365,11 @@ and (CONT'D) at page breaks:
 lexington -i script.pdf -o script.fountain
 ```
 
-A scanned script (only images) is read with OCR when tesseract is
-installed; programs can pass any OCR (`pdfin.Options`).
+A scanned script (only images, no text layer) is read with OCR by
+itself, saying so: tesseract when it is installed (in the script's
+language, with `-scenein`), else the OCR built into Lexington (English,
+slower: package `ocrwasm`). `-ocr=off` leaves such pages unread. Programs
+can pass any OCR (`pdfin.Options`).
 
 ### Bundles: Accolade, Highland, TextBundle
 
@@ -448,7 +451,7 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | Celtx, clean | ████░░░░░░ 36% | ✓ | ✓ | ✓ | ✗<sup>13</sup> | ~<sup>5</sup> | ✗<sup>14</sup> | ~<sup>15</sup> | ✓ | ~<sup>16</sup> | ✗<sup>17</sup> | ✗<sup>8</sup> | ✗<sup>18</sup> | ~<sup>19</sup> |
 | Trelby, roundtrip | ███████░░░ 68% | ✓ | ✓ | ~<sup>20</sup> | ~<sup>21</sup> | ✓ | ~<sup>22</sup> | ✓ | ✓ | ~<sup>23</sup> | ~<sup>24</sup> | ~<sup>4</sup> | ~<sup>25</sup> | ✓ |
 | Trelby, clean | █████░░░░░ 45% | ✓ | ✓ | ✗<sup>26</sup> | ✗<sup>13</sup> | ~<sup>5</sup> | ✓<sup>27</sup> | ✓ | ✓ | ✗<sup>28</sup> | ~<sup>24</sup> | ✗<sup>8</sup> | ✗<sup>29</sup> | ✓ |
-| PDF | ████░░░░░░ 41% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>30</sup> | ✓ | ✗ | ✗ | ✗<sup>31</sup> | ✓ | ✗ |
+| PDF | █████░░░░░ 45% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>30</sup> | ✓ | ✗ | ✗ | ✗<sup>31</sup> | ✓ | ~<sup>32</sup> |
 
 ✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`); its third mode, `-mode full`, keeps what roundtrip does (its row) and Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) as notes too, so that a whole Accolade script comes back (cli's TestRoundTripFull).
 
@@ -487,6 +490,7 @@ Each format is scored on how complete its round trip is: a feature that survives
 29. left out: Trelby numbers scenes itself.
 30. 5 of 7 come back as they were (in the synthetic script).
 31. a PDF has no notes to keep it in.
+32. lost in 1 of 2 scripts.
 
 What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers (each format's `CleanDrops`, as `cli.Format.Clean` has them):
 

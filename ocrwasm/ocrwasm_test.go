@@ -1,7 +1,10 @@
 package ocrwasm
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
+	"image"
 	"image/png"
 	"os"
 	"strings"
@@ -37,5 +40,22 @@ func TestHOCR(t *testing.T) {
 	text, err := o.Text(ctx, img)
 	if err != nil || !strings.Contains(text, "Just one left") {
 		t.Errorf("text %q, %v", text, err)
+	}
+}
+
+// A PNG told its resolution still decodes, with a pHYs chunk of it
+// after its header.
+func TestWithResolution(t *testing.T) {
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	data := withResolution(b.Bytes(), 150)
+	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
+		t.Fatalf("does not decode: %v", err)
+	}
+	i := bytes.Index(data, []byte("pHYs"))
+	if i != 37 || binary.BigEndian.Uint32(data[i+4:]) != 5906 || data[i+12] != 1 {
+		t.Errorf("pHYs at %d: % x", i, data[i:i+13])
 	}
 }

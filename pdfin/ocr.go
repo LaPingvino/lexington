@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -19,6 +20,23 @@ import (
 // HTML with each word's box that Tesseract writes).
 type OCR interface {
 	HOCR(ctx context.Context, img image.Image) (string, error)
+}
+
+// ResolutionOCR is an OCR that can be told a scan's resolution, in pixels
+// per inch. Tesseract guesses it otherwise, from the letters, and a guess
+// too high takes small words for specks: a scene number alone in the
+// margin is lost.
+type ResolutionOCR interface {
+	OCR
+	HOCRAt(ctx context.Context, img image.Image, dpi float64) (string, error)
+}
+
+// hocrOf is img's hOCR, read at dpi if ocr can be told it.
+func hocrOf(ctx context.Context, ocr OCR, img image.Image, dpi float64) (string, error) {
+	if r, ok := ocr.(ResolutionOCR); ok && dpi > 0 {
+		return r.HOCRAt(ctx, img, dpi)
+	}
+	return ocr.HOCR(ctx, img)
 }
 
 // Options for reading a PDF.
@@ -46,6 +64,10 @@ type Options struct {
 	// Scenes are the words scene headings start with in the script's
 	// language (Lexington's settings: Scenes["ru"]); nil is English.
 	Scenes []string
+	// Extensions are a cue's extensions in the script's language
+	// (Lexington's settings: Language("ru").Extensions), English's too:
+	// what OCR misreads on a cue's line is put right to the nearest.
+	Extensions []string
 }
 
 // Tesseract is the tesseract program as OCR, for -l Language ("eng"
@@ -116,6 +138,11 @@ func (t *Tesseract) Languages() []string {
 }
 
 func (t *Tesseract) HOCR(ctx context.Context, img image.Image) (string, error) {
+	return t.HOCRAt(ctx, img, 0)
+}
+
+// HOCRAt is HOCR of an image of dpi pixels per inch (0: not known).
+func (t *Tesseract) HOCRAt(ctx context.Context, img image.Image, dpi float64) (string, error) {
 	data, err := pngOf(img)
 	if err != nil {
 		return "", err
@@ -124,7 +151,11 @@ func (t *Tesseract) HOCR(ctx context.Context, img image.Image) (string, error) {
 	if lang == "" {
 		lang = "eng"
 	}
-	cmd := exec.CommandContext(ctx, t.Path, "stdin", "stdout", "-l", lang, "hocr")
+	args := []string{"stdin", "stdout", "-l", lang}
+	if dpi > 0 {
+		args = append(args, "--dpi", strconv.Itoa(int(math.Round(dpi))))
+	}
+	cmd := exec.CommandContext(ctx, t.Path, append(args, "hocr")...)
 	cmd.Stdin = bytes.NewReader(data)
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errs
@@ -157,14 +188,20 @@ func hocrLines(page int, hocr string, dpi float64) []line {
 	// each line's font size, in points: Tesseract's x_size, the line's
 	// height (the words' own boxes vary with their letters, too much)
 	sizes := make([]float64, len(lineAt)+1)
+	tops, bottoms := make([]float64, len(lineAt)), make([]float64, len(lineAt))
 	for i, m := range lineAt {
 		if sm := hocrSize.FindStringSubmatch(hocr[m[10]:m[11]]); sm != nil {
 			v, _ := strconv.ParseFloat(sm[1], 64)
 			sizes[i] = v / dpi * 72
 		}
+		y0, _ := strconv.Atoi(hocr[m[4]:m[5]])
+		y1, _ := strconv.Atoi(hocr[m[8]:m[9]])
+		tops[i], bottoms[i] = float64(y0)/dpi, float64(y1)/dpi
 	}
 	var lines [][]box
 	var lineSizes []float64
+	var apart [][]box // words of a line that stand elsewhere on the page
+	var apartSizes []float64
 	for _, m := range hocrWord.FindAllStringSubmatchIndex(hocr, -1) {
 		n := 0
 		for n < len(lineAt) && lineAt[n][0] < m[0] {
@@ -185,8 +222,21 @@ func hocrLines(page int, hocr string, dpi float64) []line {
 			lineSizes = append(lineSizes, 0)
 			n = 1
 		}
+		// Tesseract puts what stands in a column of its own in one line,
+		// however far apart (the scene numbers in a margin, a page
+		// apart): a word off its line's height is a line of its own
+		if n <= len(lineAt) {
+			top, bottom := tops[n-1], bottoms[n-1]
+			if mid := (b.y0 + b.y1) / 2; mid < top || mid > bottom {
+				apart = append(apart, []box{b})
+				apartSizes = append(apartSizes, sizes[n-1])
+				continue
+			}
+		}
 		lines[n-1] = append(lines[n-1], b)
 	}
+	lines = append(lines, apart...)
+	lineSizes = append(lineSizes, apartSizes...)
 	var out []line
 	for li, ws := range lines {
 		if len(ws) == 0 {
@@ -212,7 +262,7 @@ func hocrLines(page int, hocr string, dpi float64) []line {
 			}
 			runs = append(runs, run{X: w.x0, End: w.x1, Text: w.text, Size: lineSizes[li]})
 		}
-		out = append(out, line{Page: page, Y: bottom, Runs: runs})
+		out = append(out, line{Page: page, Y: bottom, Runs: runs, ocr: true})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Y < out[j].Y })
 	// Tesseract makes lines of their own of what stands apart on one

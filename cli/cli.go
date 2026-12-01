@@ -182,6 +182,10 @@ type Options struct {
 	To           string          // output format (Formats)
 	TemplatePath string          // a template for HTML, FDX or LaTeX
 	Lint         bool            // run the Fountain linter
+	// OCR is how a PDF's pages without a text layer are read: "auto" (or
+	// "") with OCR, tesseract if it is installed, else the built-in one;
+	// "off" not at all (a PDF of scans only is an error).
+	OCR string
 	// Script is the script to read of a project with several (a Celtx
 	// project): its number from 1 or its title; "" the first.
 	Script string
@@ -500,6 +504,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"A bundle (.accolade, .highland, .textbundle, .textpack) gets the script as Fountain, all else in it kept; a .fadein its OSF document.")
 	fs.StringVar(&st.o.BundleForm, "form", "",
 		"The form of a bundle written: zip or folder (default: the bundle's own when rewritten, else zip, a .textbundle a folder).")
+	fs.StringVar(&st.o.OCR, "ocr", "auto", "A PDF's pages without a text layer (a scan): auto reads them with OCR "+
+		"(tesseract if it is installed, else the built-in one, English only); off leaves them out.")
 	fs.StringVar(&st.o.From, "from", "", "Input file type: "+inputKeys()+" (default: as the input's name, else its content, says).")
 	fs.StringVar(&st.o.Script, "script", "",
 		"The document to read of a Celtx project with several (a screenplay and its stage play, a novel's text): "+
@@ -1292,13 +1298,19 @@ func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay
 		if err != nil {
 			return nil, fmt.Errorf("could not read the PDF: %w", err)
 		}
-		// scanned pages are OCRed with tesseract, if it is installed
-		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn)}
-		if t, ok := pdfin.InstalledTesseract(); ok {
-			if o.SceneIn != "en" && !t.UseLanguage(o.SceneIn) {
-				log.Printf("Tesseract has no %s: scanned pages are read as English (install its traineddata)", o.SceneIn)
+		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions}
+		// pages without a text layer (a scan) are read with OCR: tesseract
+		// if it is installed, else the built-in one
+		switch o.OCR {
+		case "", "auto":
+			ocr, done := pdfOCR(o.SceneIn)
+			if ocr != nil {
+				defer done()
+				opts.OCR = &announcedOCR{OCR: ocr}
 			}
-			opts.OCR = t
+		case "off":
+		default:
+			return nil, fmt.Errorf("-ocr %q: auto or off", o.OCR)
 		}
 		opts.Skipped = func(page int, err error) { log.Printf("Left out page %d: %v", page, err) }
 		s, err := pdfin.ReadWith(bytes.NewReader(data), int64(len(data)), opts)

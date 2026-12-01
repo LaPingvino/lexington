@@ -44,6 +44,7 @@ type line struct {
 	// scene heading, INT. or not
 	numbered bool
 	numberAt float64 // where a scene number before the heading stood
+	ocr      bool    // read by OCR, with its misreadings
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -142,7 +143,7 @@ func ReadWith(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return classify(pages, width, scenePattern(opts.Scenes)), nil
+	return classify(pages, width, scenePattern(opts.Scenes), opts.Extensions), nil
 }
 
 // readPages are the lines of every page that could be read (OCRed if
@@ -241,11 +242,12 @@ func ocrPage(ctx context.Context, i int, p pdf.Page, width float64, ocr OCR) ([]
 	if err != nil {
 		return nil, err
 	}
-	hocr, err := ocr.HOCR(ctx, img)
+	dpi := float64(img.Bounds().Dx()) / width
+	hocr, err := hocrOf(ctx, ocr, img, dpi)
 	if err != nil {
 		return nil, err
 	}
-	ls := hocrLines(i, hocr, float64(img.Bounds().Dx())/width)
+	ls := hocrLines(i, hocr, dpi)
 	if rtlPage(ls) {
 		mirror(ls, width, false)
 	}

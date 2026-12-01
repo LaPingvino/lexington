@@ -4,18 +4,22 @@
 // installed tesseract, so programs use it when there is none: Lexington's
 // pdfin for scanned scripts, Recuerdo for word lists in pictures.
 //
-// It is a module of its own, so that Lexington itself does not need
-// wazero and the model.
+// Only the programs that import it carry wazero and the model: Lexington's
+// command line does (a PDF without a text layer is read with it when no
+// tesseract is installed); pdfin itself does not.
 package ocrwasm
 
 import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"sync"
 
 	"github.com/danlock/gogosseract"
@@ -59,7 +63,7 @@ func (o *OCR) start(ctx context.Context) error {
 	return nil
 }
 
-func (o *OCR) load(ctx context.Context, img image.Image) error {
+func (o *OCR) load(ctx context.Context, img image.Image, dpi float64) error {
 	if err := o.start(ctx); err != nil {
 		return err
 	}
@@ -67,24 +71,57 @@ func (o *OCR) load(ctx context.Context, img image.Image) error {
 	if err := png.Encode(&b, img); err != nil {
 		return err
 	}
-	return o.tess.LoadImage(ctx, &b, gogosseract.LoadImageOptions{})
+	data := b.Bytes()
+	if dpi > 0 {
+		data = withResolution(data, dpi)
+	}
+	return o.tess.LoadImage(ctx, bytes.NewReader(data), gogosseract.LoadImageOptions{})
 }
 
 // HOCR is the image's text as hOCR: each word with its box.
 func (o *OCR) HOCR(ctx context.Context, img image.Image) (string, error) {
+	return o.HOCRAt(ctx, img, 0)
+}
+
+// HOCRAt is HOCR of an image of dpi pixels per inch (0: not known).
+// Tesseract guesses the resolution of an image without one from its
+// letters, and a guess too high takes small words for specks: a scene
+// number alone in the margin.
+func (o *OCR) HOCRAt(ctx context.Context, img image.Image, dpi float64) (string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if err := o.load(ctx, img); err != nil {
+	if err := o.load(ctx, img, dpi); err != nil {
 		return "", err
 	}
 	return o.tess.GetHOCR(ctx, nil)
+}
+
+// withResolution is a PNG with its resolution (a pHYs chunk, which
+// Go's encoder does not write) after its header.
+func withResolution(data []byte, dpi float64) []byte {
+	const ihdrEnd = 8 + 4 + 4 + 13 + 4 // the signature, then IHDR's length, type, data and CRC
+	if len(data) < ihdrEnd || string(data[12:16]) != "IHDR" {
+		return data
+	}
+	ppm := uint32(math.Round(dpi / 0.0254)) // pixels per metre
+	chunk := make([]byte, 4+4+9+4)
+	binary.BigEndian.PutUint32(chunk, 9)
+	copy(chunk[4:], "pHYs")
+	binary.BigEndian.PutUint32(chunk[8:], ppm)
+	binary.BigEndian.PutUint32(chunk[12:], ppm)
+	chunk[16] = 1 // the unit: the metre
+	binary.BigEndian.PutUint32(chunk[17:], crc32.ChecksumIEEE(chunk[4:17]))
+	out := make([]byte, 0, len(data)+len(chunk))
+	out = append(out, data[:ihdrEnd]...)
+	out = append(out, chunk...)
+	return append(out, data[ihdrEnd:]...)
 }
 
 // Text is the image's text.
 func (o *OCR) Text(ctx context.Context, img image.Image) (string, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if err := o.load(ctx, img); err != nil {
+	if err := o.load(ctx, img, 0); err != nil {
 		return "", err
 	}
 	return o.tess.GetText(ctx, nil)

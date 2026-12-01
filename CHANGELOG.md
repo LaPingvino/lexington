@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A PDF without a text layer is read with OCR by itself** (Joop: "Lexington should automatically try
+  using its built-in OCR"): tesseract if it is installed, else Lexington's own (`ocrwasm`), saying `no text
+  layer: reading with OCR…` on stderr. `-ocr=off` leaves such pages unread, the error as before
+  (`TestScannedPDFReadWithOCR`). `ocrwasm` is now a package of Lexington's module, not a module of its own:
+  a program that required `github.com/LaPingvino/lexington/ocrwasm` drops that requirement (`go mod edit
+  -droprequire`) when it takes this Lexington, or Go finds the package twice.
+- **`pdfin.Options.Extensions`**: a cue's extensions in the script's language (the command line passes its
+  `-scenein` language's); English's are known anyway.
+- **`pdfin.ResolutionOCR`**: an OCR told a scan's resolution (`HOCRAt`); pdfin's `Tesseract` (`--dpi`)
+  and `ocrwasm.OCR` (a pHYs chunk in the PNG) are.
+
+### Fixed
+- **OCR loses no scene numbers in the margins** (the tester's PDF import report, 2026-11-30): the OCR is
+  told the scan's resolution, which Tesseract otherwise guessed too high, taking a lone number for a
+  speck; and a number Tesseract puts in one line with the next one, a page apart, is a line of its own,
+  so it goes with its heading (`TestOCRPageOfTheTester`).
+- **A cue's extension read wrongly by OCR is put right** — `(V.0O.)` and `(V.0.)` are `(V.O.)` — to the
+  nearest of the language's extensions and English's (V.O., O.S., O.C., CONT'D), when only one is that
+  near; and a parenthetical on a cue's line, at the names' indent, is its extension, whatever it says, not
+  a parenthetical of its own (`TestSnapExtension`, `TestCueLineParenthetical`).
+- **Lines broken on purpose keep their breaks** in both imports, as a paragraph's lines of their own
+  (`action:` / `action:`, as Fountain's lines without a blank line between): a list's next item (`- `,
+  `* `, `• `, `1.` after an item of the same kind), and a line of action or speech that ends where the
+  next line's first word would have fitted (`TestKeptBreaks`). A break where the next word would not have
+  fitted reads as a wrap still. The format matrix: PDF's line breaks degrade, no longer lost (41% → 45%).
+
 ## [1.69.0] - 2026-11-30
 
 ### Added
