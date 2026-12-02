@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: scripts that are mostly talk keep their dialogue.** The action's margin was the leftmost
+  indent with a seventh of the lines; in a talky script (eight of 369 in the collection, Sorkin's and
+  Apatow's among them) the action is less than that, the dialogue's indent was taken for the margin, and
+  every speech was read as action. Where the scene headings stand further left, with lines enough there,
+  that is the margin.
 - **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
   the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
 - **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193

@@ -229,3 +229,33 @@ func TestAES256(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A script mostly talk: its action under a seventh of the lines, the
+// dialogue's indent the leftmost that many lines have. The headings say
+// where the action's margin is.
+func TestTalkyScriptMargin(t *testing.T) {
+	const step = 1.0 / 6
+	var page []line
+	y := 0.5
+	add := func(x float64, text string, gap float64) {
+		y += gap * step
+		page = append(page, ln(1, y, at(x, text)))
+	}
+	var want []string
+	for i := 0; i < 6; i++ {
+		h := fmt.Sprintf("INT. HALL %d - DAY", i+1)
+		add(1.5, h, 2)
+		want = append(want, "scene: "+h)
+		for _, sp := range []string{"ADA", "BEN", "ADA", "BEN"} {
+			add(3.5, sp, 2)
+			add(2.5, "We keep on talking, as people", 1)
+			add(2.5, "in these scripts always do.", 1)
+			want = append(want, "speaker: "+sp, "dialog: We keep on talking, as people in these scripts always do.")
+		}
+	}
+	add(1.5, "They leave.", 2)
+	want = append(want, "action: They leave.")
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s", got)
+	}
+}

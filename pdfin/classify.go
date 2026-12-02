@@ -86,7 +86,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	if len(body) == 0 {
 		return out, sets.used(out)
 	}
-	margin := actionMargin(body)
+	margin := headingMargin(body, scene, actionMargin(body))
 	step := lineStep(body)
 	lay := layoutOf(body, margin, step, scene)
 	edges := rightEdges(body, step)
@@ -727,6 +727,42 @@ func inSpeechEnd(text string) bool {
 
 func centred(l line, left, right float64) bool {
 	return math.Abs((l.x()-left)-(right-l.end())) < 0.3
+}
+
+// headingMargin is the action's margin where the scene headings say it is
+// further left than margin (the leftmost indent with a seventh of the
+// lines): in a script mostly talk, the action is less than that, and the
+// dialogue's indent was taken for the margin, every speech read as action.
+// Headings stand at the action's margin; where most of them stand, with
+// lines enough there, is the margin.
+func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
+	heads := map[float64]int{}
+	n := 0
+	for _, l := range ls {
+		if scene.MatchString(l.text()) {
+			heads[math.Round(l.x()*10)/10]++
+			n++
+		}
+	}
+	best, c := 0.0, 0
+	for x, k := range heads {
+		if k > c || k == c && x < best {
+			best, c = x, k
+		}
+	}
+	if n < 5 || c*2 < n || best > margin-0.3 {
+		return margin
+	}
+	at := 0
+	for _, l := range ls {
+		if math.Abs(math.Round(l.x()*10)/10-best) < 0.05 {
+			at++
+		}
+	}
+	if at < max(5, len(ls)/40) {
+		return margin
+	}
+	return best
 }
 
 // actionMargin is the leftmost indent that many lines have: the action's.
