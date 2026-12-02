@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Apatow's among them) the action is less than that, the dialogue's indent was taken for the margin, and
   every speech was read as action. Where the scene headings stand further left, with lines enough there,
   that is the margin.
+- **PDF import: page numbers, running headers and CONTINUED left out where they stood a little further
+  in.** A page number at up to 1.25" from the top or bottom (1.5" in the far corner), not at the margin;
+  a running header of 24 characters or more within 1.25" of the edge; and "56 CONTINUED: (2) 56" with its
+  scene numbers in the same run (letter-prefixed too: "AA39"). Silence of the Lambs, Prometheus, Saving
+  Private Ryan and The Godfather kept a page number on every page.
 - **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
   the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
 - **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193

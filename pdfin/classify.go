@@ -846,6 +846,10 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		}
 		top := i < 2 && l.Y < 0.9
 		bottom := i >= len(ls)-2 && l.Y > 10.0
+		// a page number a little lower (or higher), not at the margin: in
+		// the right corner or the middle, where scene numbers do not stand
+		top = top || i < 3 && (l.Y < 1.25 && l.x() > 0.4*width || l.Y < 1.5 && l.x() > 0.75*width)
+		bottom = bottom || i >= len(ls)-3 && l.Y > 9.75 && l.x() > 0.4*width
 		// CONTINUED between its scene's numbers: 56 CONTINUED: (2) 56
 		core := l.Runs
 		if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
@@ -859,6 +863,16 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			ct = m[2]
 		}
 		cont := continued.MatchString(ct)
+		// or its scene numbers in the same run: "56 CONTINUED: (2) 56"
+		if f := strings.Fields(ct); !cont && len(f) >= 2 {
+			if marginNumber.MatchString(f[0]) {
+				f = f[1:]
+			}
+			if len(f) >= 2 && marginNumber.MatchString(f[len(f)-1]) {
+				f = f[:len(f)-1]
+			}
+			cont = continued.MatchString(strings.Join(f, " "))
+		}
 		switch {
 		case (top || bottom) && pageNumber.MatchString(t):
 			continue
@@ -1076,7 +1090,10 @@ func hasCredit(ls []line, width float64) bool {
 // runningKey is a line near the top or bottom of the page without its
 // numbers, to find running headers and footers ("BLUE DRAFT 4.28.11 3.").
 func runningKey(l line) string {
-	if l.Y > 1.0 && l.Y < 10.0 {
+	// (a long line a little lower or higher too: "Title - Shooting
+	// Script - date", not a name with its (CONT'D) on every other page)
+	near := (l.Y < 1.25 || l.Y > 9.75) && len(l.text()) >= 24 && !strings.Contains(strings.ToUpper(l.text()), "CONT")
+	if l.Y > 1.0 && l.Y < 10.0 && !near {
 		return ""
 	}
 	k := strings.Map(func(r rune) rune {

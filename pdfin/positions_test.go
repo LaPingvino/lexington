@@ -259,3 +259,29 @@ func TestTalkyScriptMargin(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// What a page carries that is not the script, a little further in than
+// before: a page number at 1.1" (or 1.4" in the far corner), a running
+// header at 1.1", CONTINUED with its scene numbers in the same run.
+func TestPageFurniture(t *testing.T) {
+	const step = 1.0 / 6
+	var pages [][]line
+	for p := 1; p <= 3; p++ {
+		pages = append(pages, []line{
+			ln(p, 0.6, at(1.5, "Hall Script - Second Draft - 1 May")),
+			ln(p, 1.1, at(7.0, fmt.Sprintf("%d.", p+1))),
+			ln(p, 1.4, at(1.5, fmt.Sprintf("%d CONTINUED: (2) %d", p+10, p+10))),
+			ln(p, 1.4+2*step, at(1.5, fmt.Sprintf("Ada waits by door %d.", p))),
+			ln(p, 10.3, at(4.1, fmt.Sprintf("%d.", p+1))),
+		})
+	}
+	pages[1][0] = ln(2, 1.1, at(1.5, "Hall Script - Second Draft - 1 May"))
+	pages[2][1] = ln(3, 1.4, at(7.4, "4."))
+	pages[2][2] = ln(3, 1.6, at(1.5, "13 CONTINUED: (2) 13"))
+	want := `action: Ada waits by door 1.
+action: Ada waits by door 2.
+action: Ada waits by door 3.`
+	if got := kinds(classify(pages, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
