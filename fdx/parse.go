@@ -444,6 +444,9 @@ func (r reader) parseParagraph(p FdxParagraph) lex.Line {
 	}
 	contents := r.text(p)
 	line := lex.Line{Type: t, Contents: contents}
+	if !own && p.Type != "" && p.Type != FDXGeneral {
+		line.Element = p.Type
+	}
 	if set.hidden {
 		return hiddenLine(p.Type, lex.StripNotes(contents), lex.Notes(contents))
 	}

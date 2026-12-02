@@ -65,6 +65,11 @@ type Line struct {
 	// TOC, on a line of a {{TOC}}'s table of contents (Printable), is the
 	// section it names: its number among the script's sections, from 1.
 	TOC int
+	// Element is the paragraph type another program gave an action line
+	// that has no Fountain element of its own (Final Draft's Shot, New
+	// Act, Cast List, ...), for writers of that program's formats to write
+	// it back as that type; "" for none. Fountain has no place for it.
+	Element string
 }
 
 // IsDialogueElement returns true if the line is part of dialogue

@@ -367,3 +367,30 @@ func TestTwoDualDialogues(t *testing.T) {
 		t.Errorf("got\n%s", got)
 	}
 }
+
+// TestWriteKeepsElements: a script read from an .fdr and written again
+// keeps the element types Final Draft gave it that Fountain has none for
+// (Shot, New Act, End of Act: lex.Line.Element).
+func TestWriteKeepsElements(t *testing.T) {
+	s, err := Parse(bytes.NewReader(Demo(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := (&FDRWriter{}).Write(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Decode(out.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, p := range f.Script.Paragraphs {
+		seen[f.Elements[p.Element]] = p.text()
+	}
+	for e, text := range map[string]string{"Shot": "CLOSE ON THE KETTLE", "New Act": "ACT ONE", "End of Act": "END OF ACT ONE"} {
+		if seen[e] != text {
+			t.Errorf("%s is %q, want %q", e, seen[e], text)
+		}
+	}
+}

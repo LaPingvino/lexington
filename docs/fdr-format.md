@@ -331,7 +331,8 @@ are dropped.
 `lexington -to fdr` (package `fdr`'s `FDRWriter`) writes what package `fdx`
 writes for Final Draft in these records: each paragraph's element (the
 built-in ones by number, the others as new `eLEM` entries after them, as
-General is), its runs' bold, italics, underlining and capitals (a style for
+General is; a type Fountain has none for, read from an .fdr or FDX, kept
+as `lex.Line.Element`), its runs' bold, italics, underlining and capitals (a style for
 each combination), revision sets, scene numbers (the list and an object at
 each numbered heading), dual dialogue (the list), script notes as notes in
 objects anchored where they were, the title page. Around them it writes the settings of Final

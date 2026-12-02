@@ -319,6 +319,9 @@ func (b *docBuilder) add(line lex.Line, notes []string) {
 	if !ok {
 		return
 	}
+	if line.Element != "" && (line.Type == lex.TypeAction || line.Type == lex.TypeCenter) {
+		pType = line.Element // the type Final Draft gave it (Shot, New Act, ...)
+	}
 	p := FdxParagraph{Type: pType}
 	text := line.Contents
 	if line.Type == lex.TypeScene {

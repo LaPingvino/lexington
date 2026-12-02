@@ -241,3 +241,26 @@ func TestSceneColors(t *testing.T) {
 		}
 	}
 }
+
+// TestOtherTypesKept: a paragraph type with no Fountain element (Shot,
+// New Act) is written back as that type (lex.Line.Element).
+func TestOtherTypesKept(t *testing.T) {
+	src := `<?xml version="1.0"?><FinalDraft DocumentType="Script" Version="1"><Content>
+<Paragraph Type="Shot"><Text>CLOSE ON THE KETTLE</Text></Paragraph>
+<Paragraph Type="New Act"><Text>ACT ONE</Text></Paragraph>
+<Paragraph Type="Action"><Text>Steam.</Text></Paragraph>
+</Content></FinalDraft>`
+	s, err := ParseWithError(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := (&FDXWriter{}).Write(&b, s); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`Type="Shot"`, `Type="New Act"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %s in\n%s", want, b.String())
+		}
+	}
+}
