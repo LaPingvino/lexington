@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PDF import: AES-256 encryption** (`/V 5`, revisions 5 and 6, as Acrobat X and later write it) is
+  read when the PDF opens without a password; it was refused as "256-bit encryption key".
+
 ### Fixed
 - **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
   the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".

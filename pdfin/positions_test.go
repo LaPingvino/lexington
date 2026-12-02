@@ -217,3 +217,15 @@ func TestHeaderWithSpace(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A PDF encrypted with AES-256 (/V 5 /R 6) and no user password, made by
+// qpdf --encrypt "" owner 256: read.
+func TestAES256(t *testing.T) {
+	s, err := ReadFile("testdata/aes256.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(s); got != "scene: INT. HALL - DAY\naction: Ada waits by the door." {
+		t.Errorf("got %q", got)
+	}
+}

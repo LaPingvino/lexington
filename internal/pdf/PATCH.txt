@@ -40,3 +40,7 @@ read a page shown upside down the way it is shown.
 NewReaderEncrypted takes any header "%PDF-1.0" to "%PDF-1.7" or
 "%PDF-2.0", whatever follows it: Acrobat PDFWriter for the Mac wrote
 "%PDF-1.2 \r", which was refused.
+
+AES-256 encryption (/V 5, /R 5 and 6) is read (aes256.go): the file key
+unwrapped from /UE with algorithm 2.B's hash of the user password, and
+used as each object's key (cryptKey passes a 32-byte AES key through).
