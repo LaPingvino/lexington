@@ -245,6 +245,14 @@ type Options struct {
 	// marks, changed pages' headers, those pages only or on coloured
 	// paper; the FDX's <Revisions> and RevisionIDs. nil: none.
 	Revisions *lex.Revisions
+	// RevisionOrder is the order of the revision sets (a key of
+	// lex.RevisionSequences: wga, the default, tan, finaldraft, double,
+	// ivory, bbc; else the settings file's RevisionOrder): what a PDF's
+	// unnamed marks are, and the next set's name (NextRevision).
+	RevisionOrder string
+	// NextRevision writes, instead of the script, the name of the
+	// revision set after the input's latest in RevisionOrder.
+	NextRevision bool
 	// Lock keeps the locked pages in the PDF (A-pages for what grew) and
 	// writes them as the FDX's <LockedPages>; LockFile is a file it is
 	// read from (lex.ParsePageLock). LockPages writes, instead of the
@@ -569,6 +577,10 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
 		"Write each scene's page and length in eighths into the FDX (SceneProperties Page and Length), measured as -e and -page print them.")
 	fs.BoolVar(&st.o.NoTitlePage, "notitlepage", false, "Leave the script's title page out.")
+	fs.StringVar(&st.o.RevisionOrder, "revisionorder", "",
+		"The order of the revision colours: "+revisionOrders()+" (default: the settings file's RevisionOrder, else wga). See docs/revision-colours.md.")
+	fs.BoolVar(&st.o.NextRevision, "nextrevision", false,
+		"Write the name of the next revision set (after the input's latest, in -revisionorder) instead of the script.")
 	fs.BoolVar(&st.revisions, "revisions", false,
 		"Print the revisions the input has (an FDX's, or a PDF's marks, page headers and title page list): the PDF the marks and the changed pages' headers, the FDX its revision sets.")
 	fs.StringVar(&st.o.SceneNumbers, "scenenumbers", "",
@@ -732,16 +744,30 @@ func convert(ctx context.Context, o Options) error {
 	} else if o.KeepLoose {
 		return keepLoose(o, conf, in)
 	}
+	if o.RevisionOrder == "" {
+		o.RevisionOrder = conf.RevisionOrder
+	}
+	seq, ok := lex.RevisionSequenceOf(o.RevisionOrder)
+	if !ok {
+		return fmt.Errorf("-revisionorder %q: one of %s", o.RevisionOrder, lex.RevisionSequenceKeys())
+	}
 	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
 		return err
 	}
+	if len(sets) == 0 {
+		sets = usedSets(screenplay, seq)
+	}
+	if o.NextRevision {
+		latest := ""
+		if len(sets) > 0 {
+			latest = sets[len(sets)-1].Name
+		}
+		return writeOutputText(o, seq.After(latest)+"\n")
+	}
 	if o.Revisions != nil && len(o.Revisions.Sets) == 0 {
 		r := *o.Revisions
 		r.Sets = sets
-		if len(r.Sets) == 0 {
-			r.Sets = usedSets(screenplay)
-		}
 		o.Revisions = &r
 	}
 	if o.Direction == "" {
@@ -932,7 +958,24 @@ func writeLock(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error 
 	if err != nil {
 		return err
 	}
-	text := w.LockPages(screenplay).Text() + "\n"
+	return writeOutputText(o, w.LockPages(screenplay).Text()+"\n")
+}
+
+// revisionOrders are the revision orders for -help.
+func revisionOrders() string {
+	var out []string
+	for i, q := range lex.RevisionSequences {
+		if i == 0 {
+			out = append(out, q.Key+" (recommended: WGA)")
+			continue
+		}
+		out = append(out, q.Key+" ("+q.Title+")")
+	}
+	return strings.Join(out, ", ")
+}
+
+// writeOutputText writes text to o.Output.
+func writeOutputText(o Options, text string) error {
 	if o.sink != nil {
 		_, err := o.sink.WriteString(text)
 		return err
@@ -1278,8 +1321,8 @@ func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay
 }
 
 // usedSets are the revision sets the lines are in, in their order (as
-// lex.RevisionIndex has it, else as they come).
-func usedSets(s lex.Screenplay) []lex.RevisionSet {
+// seq has it, else as they come).
+func usedSets(s lex.Screenplay, seq lex.RevisionSequence) []lex.RevisionSet {
 	var names []string
 	for _, l := range s {
 		if l.Revision != "" && !slices.Contains(names, l.Revision) {
@@ -1287,7 +1330,7 @@ func usedSets(s lex.Screenplay) []lex.RevisionSet {
 		}
 	}
 	slices.SortStableFunc(names, func(a, b string) int {
-		ia, ib := lex.RevisionIndex(a), lex.RevisionIndex(b)
+		ia, ib := seq.Index(a), seq.Index(b)
 		if ia < 0 || ib < 0 {
 			return 0
 		}
@@ -1344,7 +1387,8 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		if err != nil {
 			return nil, nil, fmt.Errorf("could not read the PDF: %w", err)
 		}
-		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions}
+		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions,
+			RevisionOrder: cmpOr(o.RevisionOrder, conf.RevisionOrder)}
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {

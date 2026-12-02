@@ -23,26 +23,23 @@ const (
 	nameTo       = 3.2
 )
 
-// revisedSet is the set a line with a revision's mark is in when the PDF
-// names no set (no header on its page, no list on the title page): the
-// first after White.
-var revisedSet = lex.RevisionName(1)
-
 // classify turns the pages' lines into a screenplay.
 func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
-	s, _ := classifyRevisions(pages, width, scene, exts)
+	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0])
 	return s
 }
 
 // classifyRevisions turns the pages' lines into a screenplay, and names
 // the revision sets: the title page's list, the pages' headers (taken out
 // of the text), and the set of each line with a mark (its page's header's,
-// else the latest set).
+// else the latest set; when the PDF names none, the first after White in
+// the order seq).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string) (lex.Screenplay, []lex.RevisionSet) {
+func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+	seq lex.RevisionSequence) (lex.Screenplay, []lex.RevisionSet) {
 	var out lex.Screenplay
-	var sets revisionSets
+	sets := revisionSets{seq: seq}
 	start := 0
 	if title, ok := titlePage(pages[0], width, scene); ok {
 		out = append(out, title...)
@@ -70,7 +67,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		bodyPages[i] = p
 	}
 	sets.ordered()
-	fallback := cmp.Or(sets.latest(), revisedSet)
+	fallback := cmp.Or(sets.latest(), seq.Name(1))
 	running := runningLines(bodyPages)
 	var body []line
 	for i, p := range bodyPages {

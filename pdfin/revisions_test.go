@@ -24,6 +24,9 @@ func TestRevisionHeaders(t *testing.T) {
 		"GOLDENROD Revisions 3-31-03 16A.":                           "Goldenrod 2003-03-31",
 		"Double White Revisions":                                     "Double White 0001-01-01",
 		"Ivory Rev. (12/1/26)":                                       "Ivory 2026-12-01",
+		"Golden Rod Revisions 6/15/07":                               "Golden Rod 2007-06-15",
+		"RED Rev. 1/2/08":                                            "Red 2008-01-02",
+		"Grey Pages 1/2/03":                                          "Grey 2003-01-02",
 		"Lavender Revisions - March 3, 2027":                         "Lavender 2027-03-03",
 	} {
 		s, _, ok := rw.find(text)
@@ -63,7 +66,7 @@ func TestRevisionSets(t *testing.T) {
 		ln(3, 0.5, at(7.0, "3.")),
 		ln(3, 1.0, at(1.5, "She eats."), at(7.78, "*")),
 	}
-	s, sets := classifyRevisions([][]line{title, page2, page3}, 8.5, scenePrefix, nil)
+	s, sets := classifyRevisions([][]line{title, page2, page3}, 8.5, scenePrefix, nil, lex.RevisionSequences[0])
 	var got []string
 	for _, l := range s {
 		row := string(l.Type) + ": " + l.Contents
@@ -96,9 +99,14 @@ func TestRevisionSets(t *testing.T) {
 	}
 
 	// without a list or a header: the placeholder, Blue, among the sets
-	s, sets = classifyRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil)
+	s, sets = classifyRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, lex.RevisionSequences[0])
 	if s[len(s)-1].Revision != "Blue" || len(sets) != 1 || sets[0].Name != "Blue" {
 		t.Errorf("placeholder: %+v, sets %+v", s, sets)
+	}
+	// in the BBC's order, Pink
+	bbc, _ := lex.RevisionSequenceOf("bbc")
+	if s, _ = classifyRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, bbc); s[len(s)-1].Revision != "Pink" {
+		t.Errorf("BBC placeholder: %q", s[len(s)-1].Revision)
 	}
 }
 

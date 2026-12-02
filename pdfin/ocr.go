@@ -41,6 +41,10 @@ func hocrOf(ctx context.Context, ocr OCR, img image.Image, dpi float64) (string,
 
 // Options for reading a PDF.
 type Options struct {
+	// RevisionOrder is the order of the revision sets (a key of
+	// lex.RevisionSequences, "" the WGA's) ReadRevisions sorts the sets of
+	// one day by and takes the set of a mark from when the PDF names none.
+	RevisionOrder string
 	// OCR reads pages without text (a scanned script); without it such
 	// a PDF is an error.
 	OCR OCR

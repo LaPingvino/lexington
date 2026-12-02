@@ -36,10 +36,8 @@ const (
 // newRevisionWords knows the colours and the names given.
 func newRevisionWords(names ...string) revisionWords {
 	var alts []string
-	for _, cs := range [][]string{lex.RevisionColors, lex.OtherRevisionColors} {
-		for _, c := range cs {
-			alts = append(alts, strings.ToLower(c))
-		}
+	for _, c := range lex.RevisionColorWords() {
+		alts = append(alts, strings.ReplaceAll(regexp.QuoteMeta(c), " ", `[\s-]+`))
 	}
 	for _, n := range names {
 		if lex.RevisionColor(n) == "" {
@@ -123,27 +121,6 @@ func revisionTitle(name string) string {
 	return strings.Join(words, " ")
 }
 
-// revisionKey is what two names of one set have alike: 2nd Blue and
-// Second Blue, Double White and 2nd White.
-func revisionKey(name string) string {
-	words := strings.Fields(strings.ToLower(name))
-	for i, w := range words {
-		switch w {
-		case "second", "double":
-			words[i] = "2nd"
-		case "third", "triple":
-			words[i] = "3rd"
-		case "fourth":
-			words[i] = "4th"
-		case "fifth":
-			words[i] = "5th"
-		case "sixth":
-			words[i] = "6th"
-		}
-	}
-	return strings.Join(words, " ")
-}
-
 // revisionRank is a set's place in the order of the colours (White to
 // Cherry, then Tan, Ivory and the others; then their second round), -1
 // for a name of no colour.
@@ -159,7 +136,7 @@ func revisionRank(name string) int {
 		}
 	}
 	round := 1
-	for _, w := range strings.Fields(revisionKey(name)) {
+	for _, w := range strings.Fields(lex.RevisionKey(name)) {
 		if len(w) > 2 && w[0] >= '1' && w[0] <= '9' && !unicode.IsDigit(rune(w[1])) {
 			round = int(w[0] - '0')
 		}
@@ -187,14 +164,15 @@ var ordinalDay = regexp.MustCompile(`(\d)(?:st|nd|rd|th)\b`)
 // pages' headers', one each, oldest first.
 type revisionSets struct {
 	sets []lex.RevisionSet
+	seq  lex.RevisionSequence // the order, before the colours' own
 }
 
 // add takes in a set, the name it is known by: the one it had first (a
 // header's GOLDENROD is the title page's Goldenrod), its date filled in.
 func (r *revisionSets) add(s lex.RevisionSet) string {
-	k := revisionKey(s.Name)
+	k := lex.RevisionKey(s.Name)
 	for i, x := range r.sets {
-		if revisionKey(x.Name) == k {
+		if lex.RevisionKey(x.Name) == k {
 			if x.Date.IsZero() {
 				r.sets[i].Date = s.Date
 			}
@@ -211,6 +189,9 @@ func (r *revisionSets) ordered() {
 	before := func(a, b lex.RevisionSet) bool {
 		if !a.Date.IsZero() && !b.Date.IsZero() && !a.Date.Equal(b.Date) {
 			return a.Date.Before(b.Date)
+		}
+		if ia, ib := r.seq.Index(a.Name), r.seq.Index(b.Name); ia >= 0 && ib >= 0 && len(r.seq.Colors) > 0 {
+			return ia < ib
 		}
 		ra, rb := revisionRank(a.Name), revisionRank(b.Name)
 		return ra >= 0 && rb >= 0 && ra < rb

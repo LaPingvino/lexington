@@ -1,6 +1,8 @@
 package lex
 
 import (
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -13,66 +15,219 @@ import (
 // set's name); which lines changed is for the caller to say (Accolade
 // diffs the issued drafts; an FDX gives each text run its RevisionID).
 //
-// The order of the sets is the WGA's, as Quote-Unquote (Highland's
-// makers) gives "The WGA script revision order"
-// (https://blog.quoteunquoteapps.com/script-revision-colors-how-to-track-your-screenplay-changes/),
-// and Final Draft's knowledge base by a search's snippet of it ("Per the
-// WGA west, the standard script revision color sets are: …"; the page
-// itself refuses robots: https://kb.finaldraft.com/hc/en-us/articles/15575314119316):
-// White, Blue, Pink, Yellow, Green, Goldenrod, Buff, Salmon, Cherry, then
-// Second Blue to Second Cherry (no second White), and on: Third Blue ….
-// Productions do differ (Wikipedia's Shooting script has tan and ivory
-// after cherry, then "double white"; Final Draft's own default sets end
-// Cherry, Tan, 2nd White): an FDX's own names are kept as they are.
+// The order of the sets is the WGA's by default; productions and programs
+// use others (RevisionSequences, docs/revision-colours.md has the
+// sources). A set's name is kept as the script gives it; RevisionKey and
+// RevisionColor read the variants (2nd/Second/Double, Grey, Golden Rod,
+// Red for Cherry) as one.
 
-// RevisionColors are the revision colours in their order, White first.
+// RevisionColors are the WGA's revision colours in their order, White
+// first.
 var RevisionColors = []string{"White", "Blue", "Pink", "Yellow", "Green", "Goldenrod", "Buff", "Salmon", "Cherry"}
 
 // OtherRevisionColors are colours productions use beyond the WGA's nine
 // (Final Draft's defaults go on with Tan, then 2nd White; Ivory and
-// others turn up in shooting scripts): RevisionColor knows them, though
-// they have no place in RevisionName's order.
-var OtherRevisionColors = []string{"Tan", "Ivory", "Gray", "Grey", "Lavender", "Orange", "Peach", "Gold", "Canary",
+// others turn up in shooting scripts): RevisionColor knows them.
+var OtherRevisionColors = []string{"Tan", "Ivory", "Gray", "Lavender", "Orange", "Peach", "Canary",
 	"Beige", "Lilac", "Mint", "Rose"}
 
-// cycleNames are the words before a colour in its second, third … round.
-var cycleNames = []string{"", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"}
-
-// RevisionName is the name of the n-th set issued (0: White, the first
-// issue; 1: Blue; 8: Cherry; 9: Second Blue … 16: Second Cherry; 17:
-// Third Blue).
-func RevisionName(n int) string {
-	if n <= 0 {
-		return RevisionColors[0]
-	}
-	round, at := (n-1)/8, (n-1)%8
-	c := RevisionColors[1+at]
-	if round == 0 {
-		return c
-	}
-	if round < len(cycleNames) {
-		return cycleNames[round] + " " + c
-	}
-	return c + " " + strconv.Itoa(round+1)
+// revisionAliases are other words for a colour: what a production prints
+// for it.
+var revisionAliases = map[string]string{
+	"grey": "Gray", "gold": "Goldenrod", "golden rod": "Goldenrod", "golden-rod": "Goldenrod", "red": "Cherry",
 }
 
-// RevisionIndex is the place of a set's name in the order (RevisionName's
-// n), or -1 for a name that is not one of them.
-func RevisionIndex(name string) int {
-	for n := 0; n < 9*8+1; n++ {
-		if strings.EqualFold(strings.TrimSpace(name), RevisionName(n)) {
+// RevisionColorWords are the words that name a colour, lower case: the
+// colours and their aliases ("golden rod" two words).
+func RevisionColorWords() []string {
+	var out []string
+	for _, cs := range [][]string{RevisionColors, OtherRevisionColors} {
+		for _, c := range cs {
+			out = append(out, strings.ToLower(c))
+		}
+	}
+	for a := range revisionAliases {
+		out = append(out, a)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// RevisionSequence is an order of the revision sets: its first round,
+// White first, then the rounds after it, named with Rounds' words.
+type RevisionSequence struct {
+	Key, Title string
+	// Colors are the first round's, White first.
+	Colors []string
+	// WhiteAgain: the later rounds start with White (2nd White), else
+	// with the colour after it (Second Blue).
+	WhiteAgain bool
+	// Rounds are the words before a colour in the second, third … round;
+	// a round past them is "Blue 12".
+	Rounds []string
+	// Source says where the order is attested.
+	Source string
+}
+
+var (
+	secondRounds = []string{"Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"}
+	ordinalRound = []string{"2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"}
+	doubleRounds = []string{"Double", "Triple", "4th", "5th", "6th", "7th", "8th", "9th", "10th"}
+)
+
+// RevisionSequences are the orders Lexington knows, the recommended one,
+// the WGA's, first (docs/revision-colours.md).
+var RevisionSequences = []RevisionSequence{
+	{Key: "wga", Title: "WGA, recommended", Colors: RevisionColors, Rounds: secondRounds,
+		Source: "WGA West's standard sets, as Final Draft's knowledge base and Quote-Unquote give them"},
+	{Key: "tan", Title: "WGA with Tan", Colors: append(append([]string(nil), RevisionColors...), "Tan"), Rounds: secondRounds,
+		Source: "Scriptation's help: … Cherry, Tan, Second Blue; Celtx's blog: … Cherry, Tan"},
+	{Key: "finaldraft", Title: "Final Draft's defaults", Colors: append(append([]string(nil), RevisionColors...), "Tan"),
+		WhiteAgain: true, Rounds: ordinalRound,
+		Source: "the default sets in FDX files Final Draft writes: … Cherry, Tan, 2nd White, 2nd Blue … 2nd Tan"},
+	{Key: "double", Title: "Double White", Colors: append(append([]string(nil), RevisionColors...), "Tan"),
+		WhiteAgain: true, Rounds: doubleRounds,
+		Source: "Filmustage: … cherry, tan, then double white and double blue"},
+	{Key: "ivory", Title: "Tan and Ivory", Colors: append(append([]string(nil), RevisionColors...), "Tan", "Ivory"),
+		WhiteAgain: true, Rounds: doubleRounds,
+		Source: "Wikipedia's Shooting script: … cherry, tan, ivory, then double white, double blue"},
+	{Key: "bbc", Title: "BBC, pink first", Colors: []string{"White", "Pink", "Blue", "Yellow", "Green", "Goldenrod", "Buff", "Salmon", "Cherry"},
+		Rounds: secondRounds,
+		Source: "BBC Writers' Room: pink, then blue, then yellow (after that as the WGA's)"},
+}
+
+// DefaultRevisionSequence is the key of the recommended order.
+const DefaultRevisionSequence = "wga"
+
+// RevisionSequenceOf is the order of a key ("" the default), ok false for
+// none.
+func RevisionSequenceOf(key string) (RevisionSequence, bool) {
+	key = strings.ToLower(strings.TrimSpace(key))
+	if key == "" {
+		key = DefaultRevisionSequence
+	}
+	for _, q := range RevisionSequences {
+		if q.Key == key {
+			return q, true
+		}
+	}
+	return RevisionSequences[0], false
+}
+
+// RevisionSequenceKeys are the keys of the orders, for a message.
+func RevisionSequenceKeys() string {
+	var keys []string
+	for _, q := range RevisionSequences {
+		keys = append(keys, q.Key)
+	}
+	return strings.Join(keys, ", ")
+}
+
+// Name is the name of the n-th set issued in the order (0: White).
+func (q RevisionSequence) Name(n int) string {
+	if n <= 0 || len(q.Colors) < 2 {
+		return q.Colors[0]
+	}
+	if n < len(q.Colors) {
+		return q.Colors[n]
+	}
+	cycle := q.Colors[1:]
+	if q.WhiteAgain {
+		cycle = q.Colors
+	}
+	m := n - len(q.Colors)
+	round, c := 2+m/len(cycle), cycle[m%len(cycle)]
+	if round-2 < len(q.Rounds) {
+		return q.Rounds[round-2] + " " + c
+	}
+	return c + " " + strconv.Itoa(round)
+}
+
+// Index is the place of a set's name in the order (Name's n), its
+// variants as one (2nd Blue is Second Blue), -1 for none.
+func (q RevisionSequence) Index(name string) int {
+	k := RevisionKey(name)
+	for n := 0; n < len(q.Colors)*10; n++ {
+		if RevisionKey(q.Name(n)) == k {
 			return n
 		}
 	}
 	return -1
 }
 
+// After is the name of the set after name in the order: the next
+// revision's. A set of a colour the order lacks (Tan in the WGA's) ends
+// its round: the next round starts (Second Blue; after 2nd Tan, Third
+// Blue). One of another spelling goes by its colour ("Blue Rev." is
+// Blue); "" or a name of no colour is followed by the first after White.
+func (q RevisionSequence) After(name string) string {
+	if n := q.Index(name); n >= 0 {
+		return q.Name(n + 1)
+	}
+	c := RevisionColor(name)
+	if c != "" && !slices.Contains(q.Colors, c) {
+		round := 1
+		for _, w := range strings.Fields(RevisionKey(name)) {
+			if r, err := strconv.Atoi(strings.TrimRight(w, "ndrsth")); err == nil && r > 1 && w != strconv.Itoa(r) {
+				round = r
+			}
+		}
+		cycle := len(q.Colors) - 1
+		if q.WhiteAgain {
+			cycle = len(q.Colors)
+		}
+		return q.Name(len(q.Colors) + (round-1)*cycle)
+	}
+	return q.Name(max(q.Index(c), 0) + 1)
+}
+
+// RevisionName is the name of the n-th set issued in the WGA's order (0:
+// White, the first issue; 1: Blue; 8: Cherry; 9: Second Blue … 16: Second
+// Cherry; 17: Third Blue).
+func RevisionName(n int) string {
+	return RevisionSequences[0].Name(n)
+}
+
+// RevisionIndex is the place of a set's name in the WGA's order
+// (RevisionName's n; 2nd Blue as Second Blue), or -1 for a name that is
+// not one of them.
+func RevisionIndex(name string) int {
+	return RevisionSequences[0].Index(name)
+}
+
+// RevisionKey is what the names of one set have alike: lower case, 2nd
+// for Second and Double, 3rd for Third and Triple, the colours' aliases as
+// the colour (Grey Gray, Golden Rod Goldenrod, Red Cherry).
+func RevisionKey(name string) string {
+	s := strings.ToLower(strings.Join(strings.Fields(name), " "))
+	s = strings.NewReplacer("golden rod", "goldenrod", "golden-rod", "goldenrod").Replace(s)
+	words := strings.Fields(s)
+	for i, w := range words {
+		switch w {
+		case "second", "double":
+			w = "2nd"
+		case "third", "triple":
+			w = "3rd"
+		case "fourth":
+			w = "4th"
+		case "fifth":
+			w = "5th"
+		case "sixth":
+			w = "6th"
+		}
+		if c, ok := revisionAliases[w]; ok {
+			w = strings.ToLower(c)
+		}
+		words[i] = w
+	}
+	return strings.Join(words, " ")
+}
+
 // RevisionColor is the colour a set's name is in ("Second Blue Rev." is
-// Blue, "2nd White" and "Double White" White, "Tan Revisions" Tan), ""
-// when it names none.
+// Blue, "2nd White" and "Double White" White, "Tan Revisions" Tan, "Grey"
+// Gray, "Red" Cherry), "" when it names none.
 func RevisionColor(name string) string {
-	words := strings.Fields(strings.ToLower(name))
-	for _, w := range words {
+	for _, w := range strings.Fields(RevisionKey(name)) {
 		w = strings.Trim(w, ".,()")
 		for _, cs := range [][]string{RevisionColors, OtherRevisionColors} {
 			for _, c := range cs {
@@ -93,8 +248,9 @@ var revisionPaper = map[string][3]uint8{
 	"Green": {209, 254, 208}, "Goldenrod": {250, 205, 57}, "Buff": {252, 237, 157}, "Salmon": {248, 174, 142},
 	"Cherry": {251, 164, 180},
 	// the others: as close as the paper is sold
-	"Tan": {222, 196, 160}, "Ivory": {255, 252, 228}, "Gray": {216, 216, 216}, "Grey": {216, 216, 216},
-	"Lavender": {226, 216, 250}, "Orange": {255, 204, 140}, "Peach": {255, 218, 185}, "Gold": {245, 210, 90},
+	"Tan":   {253, 241, 199}, // Final Draft's own Tan
+	"Ivory": {255, 252, 228}, "Gray": {216, 216, 216},
+	"Lavender": {226, 216, 250}, "Orange": {255, 204, 140}, "Peach": {255, 218, 185},
 	"Canary": {255, 248, 150}, "Beige": {240, 232, 210}, "Lilac": {220, 200, 245}, "Mint": {200, 245, 215},
 	"Rose": {250, 200, 210},
 }
@@ -106,8 +262,8 @@ var revisionInk = map[string][3]uint8{
 	"Green": {46, 160, 67}, "Goldenrod": {218, 165, 32}, "Buff": {196, 154, 92}, "Salmon": {240, 112, 90},
 	"Cherry": {206, 22, 64},
 	// the others
-	"Tan": {170, 128, 80}, "Ivory": {176, 164, 110}, "Gray": {128, 128, 128}, "Grey": {128, 128, 128},
-	"Lavender": {140, 110, 210}, "Orange": {240, 140, 20}, "Peach": {232, 140, 100}, "Gold": {200, 160, 0},
+	"Tan": {170, 128, 80}, "Ivory": {176, 164, 110}, "Gray": {128, 128, 128},
+	"Lavender": {140, 110, 210}, "Orange": {240, 140, 20}, "Peach": {232, 140, 100},
 	"Canary": {196, 184, 0}, "Beige": {168, 150, 112}, "Lilac": {164, 112, 212}, "Mint": {40, 168, 120},
 	"Rose": {220, 90, 128},
 }

@@ -8,13 +8,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Revision colour orders** (Joop: "a recommended way and derivative ways that make sense";
+  `docs/revision-colours.md` has the sources): the WGA's, recommended and the default, and `tan` (…
+  Cherry, Tan, Second Blue: Scriptation, Celtx), `finaldraft` (… Tan, 2nd White, 2nd Blue: the sets
+  Final Draft writes), `double` (… Tan, Double White: Filmustage), `ivory` (… Tan, Ivory, Double White:
+  Wikipedia) and `bbc` (Pink before Blue: BBC Writers' Room). `-revisionorder`, `cli.Options.RevisionOrder`
+  and the settings file's `RevisionOrder` choose one; `-nextrevision` writes the name of the set after
+  the input's latest (Benjamin Button, after Tan: Second Blue; with `finaldraft` 2nd White);
+  `pdfin.Options.RevisionOrder` names a PDF's unnamed marks (`bbc`: Pink). In Go: `lex.RevisionSequences`,
+  `lex.RevisionSequenceOf`, `.Name`, `.Index`, `.After`. `lex.RevisionName` stays the WGA's.
+- **The names of one set read as one** (`lex.RevisionKey`): 2nd, Second and Double; 3rd, Third and
+  Triple; Grey is Gray, Golden Rod and Gold are Goldenrod, Red is Cherry (`lex.RevisionColor` too), in
+  PDF headers, title page lists and FDX names; `lex.RevisionIndex` knows "2nd Blue" as Second Blue
+  (`TestRevisionSequences`, `TestNextRevision`).
 - **`-revisions`** prints the input's revisions: an FDX's sets and marks, a PDF's as read below; the PDF
   gets the marks and the changed pages' headers, the FDX its `<Revisions>` and RevisionIDs
   (`cli.Options.Revisions` takes the input's sets when it has none of its own).
 - **`pdfin.ReadRevisions`**: a PDF's screenplay with its revision sets, oldest first, as
   `fdx.ParseRevisions` gives an FDX's.
-- **Revision colours beyond the WGA's nine** (`lex.OtherRevisionColors`): Tan, Ivory, Gray, Lavender,
-  Orange, Peach, Gold, Canary, Beige, Lilac, Mint and Rose are colours to `lex.RevisionColor` ("2nd
+- **Revision colours beyond the WGA's nine** (`lex.OtherRevisionColors`): Tan (Final Draft's paper),
+  Ivory, Gray, Lavender, Orange, Peach, Canary, Beige, Lilac, Mint and Rose are colours to `lex.RevisionColor` ("2nd
   White" and "Double White" White, "Tan Revisions" Tan), with their paper and ink; `RevisionName`'s
   order stays the WGA's.
 

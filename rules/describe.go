@@ -37,6 +37,8 @@ func ConfFields() []Field {
 		{Key: "TitlePages", Kind: "tables", Doc: "Title page templates, by name: where each title page key goes (centred under the title, " +
 			"at the top, at the foot left or right, or anywhere), in what size and style, and a picture. A key a template does not name is " +
 			"placed by the language's TitleCentred. Standard, bold and poster are known without being written; one of one's own named so takes its place."},
+		{Key: "RevisionOrder", Kind: "text", Doc: "The order of the revision colours when -revisionorder is not given: wga (the WGA's, " +
+			"the default), tan, finaldraft, double, ivory or bbc (docs/revision-colours.md)."},
 		{Key: "Scenes", Kind: "table", Doc: "Legacy: scene words by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Matchups", Kind: "table", Doc: "Legacy: scene words by role, by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Directions", Kind: "table", Doc: "Legacy: the direction by language, from before [Languages]. Read into Languages, never written."},
