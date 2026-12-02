@@ -141,7 +141,7 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		ln(4, 1.0+2*step, at(1.75, "Quiet.")),
 	}
 	var got []string
-	for _, l := range classify([][]line{page1, page2, page3, page4}, 8.5, scenePrefix) {
+	for _, l := range classify([][]line{page1, page2, page3, page4}, 8.5, scenePrefix, nil) {
 		row := string(l.Type) + ": " + l.Contents
 		if l.Revision != "" {
 			row += " {" + l.Revision + "}"

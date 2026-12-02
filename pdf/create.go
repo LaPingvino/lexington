@@ -136,8 +136,8 @@ type Tree struct {
 	numberSides         string
 	moreText, contdText string
 	paper               string
-	pages      *pageState
-	rtl        bool // the language's direction, for lines with none of their own
+	pages               *pageState
+	rtl                 bool // the language's direction, for lines with none of their own
 	// the pages' starts (resume.go): where Render is, each page's start
 	// by PDF page, the script's lines on each page
 	loop      loopState
