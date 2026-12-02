@@ -86,10 +86,17 @@ A body is a list of values:
 |---|---|
 | `01` hex digits | a number ("short"); a `-` before the digits for a negative one |
 | `02` hex digits | a number ("long") |
-| `81`, `82` | a zero (of the short and of the long kind) |
-| `C1 n`, `C2 n` | n zeros |
+| `81`, `82` | the value before, again (a short and a long one) |
+| `C1 n`, `C2 n` | the value before, n times |
 | `00` hex digits `,` bytes | a string of that many bytes |
 | `03` | the end |
+
+The repeats count from the last number written, whatever its kind (0
+before any): Final Draft writes a style of four flags on as `01 "-1" 81 81
+01 "0"` (bold, italic and underline on, then off), and a run of zeros as
+one zero and `C2 n`. (Taken for zeros at first, that read every combined
+style as its first flag only; a file of Joop's with bold-and-italic and
+italic-and-underline runs showed which.)
 
 ### Records
 
@@ -116,49 +123,105 @@ pair is a sentinel two past the text's end.
 **Paragraph styles** (`0007`) are 37 numbers each. The first is the
 alignment (0 left, 1 centred, 2 right, 3 justified), the third the element
 type: an `eLEM` number, positive for the element's own style, negative for
-the style paragraphs of that element use. Others are the indents in points
-(fourth and fifth: 108 and 72 for a scene heading, 252 and 90 for a
-character, 216 for a parenthetical, 180 for dialogue, 396 for a transition)
-and spacing.
+the style paragraphs of that element use (0 on the title page). Others are
+the indents in points (fourth and fifth: 108 and 72 for a scene heading, 252
+and 90 for a character, 216 for a parenthetical, 180 for dialogue, 396 for
+a transition) and spacing; the 21st is how many paragraph runs use the
+style (1 for an unused one), the 31st 24. The kinds of the 37:
+`sssLLLLLLLLLLLLLLLsLLLLLLLLLLsLsLsssL`.
 
-**Character styles** (`0006`) are one number (not known) and then 77 numbers
-each. Of those:
+**Character styles** (`0006`) are one number (not known: 10 to 20 in a
+script, 1 on a title page) and then 77 numbers each, of the kinds
+`sssssssLLssssssssLLLLLLLLLLLLLLLLLLLLLLssssssssssssssssssssssssssssssssLLsssL`.
+Of those:
 
 | Field | Meaning |
 |---|---|
+| 0 | the font, by its place in the document's font list (`0008`): 3 in a script, 1 on a title page |
 | 8 | the element type (as in the paragraph styles) |
 | 13 | FFFF (a colour, not known) |
 | 18 | the size, 16.16 fixed (C0000 = 12 pt) |
+| 30 | how many character runs use the style (1 for an unused one) |
 | 37 | an object's serial number |
 | 38 | the object the run anchors (its `0014` record's first number), 0 for none |
-| 39, 40, 41 | bold, italic, underline (-1 on) |
+| 39, 40, 41 | bold, italic, underline (-1 on; any of them together) |
 | 47 | -1 on runs in the British soap templates' cues and parentheses: not known (strikeout or word underline?) |
 | 54 | all capitals |
-| 67 | the revision set (1, 2, 3) |
+| 67 | the revision set the run was written in (its number in `rVIS`), 0 for none |
 | 68 | -1 on single words (misspelled or unknown ones, it seems): not known |
 
 A run whose style anchors an object has `[]` as its text, which is the
 anchor's, not the script's.
 
 **Objects** (`0014`): its first number is its id (as the character styles
-refer to it), its fourth its kind. A plain script note (kind 0) has three
-strings: 44 zeros, 14 zeros, then u32 length, u32 7, 8 bytes, u32 n and the
-note's text (n bytes, CR between its paragraphs; n is 0 in the templates' empty
-notes, which are left out). A note with formatted text
+refer to it), its fourth its kind. A scene object (kind 0) is anchored at
+the end of a scene heading that has a number (below), and can hold a note:
+three strings, 44 zeros, 14 zeros, then u32 length, u32 7, 8 bytes, u32 n
+and the note's text (n bytes, CR between its paragraphs; n is 0 in a scene
+without a note, as in the templates and Joop's files). Final Draft's
+tutorial has two such notes on its scene headings; Lexington reads the text
+as a script note. A note with formatted text
 (kind 0D, and some of kind 0) has a text document in its body, after some
 binary. Dual dialogue (kind 1A7, 1B0, 1C2) has two text documents, one per
 column, each a character and the speech. The header's page number is an
 object too ("Page #").
 
 *Inferred*: an anchored object with two documents is read as dual
-dialogue. Every such object in the files seen (35 in 8 files: 6 in the Lost
-template, 20 in the West Wing script) has a character style referring to
+dialogue. But Final Draft 7 itself does not seem to keep dual dialogue so:
+a file Joop saved in Final Draft 7 with an exchange made dual dialogue has
+no object at all, and nothing in it but the text, its runs and its styles
+(as any speeches have) tells the two speeches are paired: compared byte by
+byte with Final Draft's blank screenplay and with Joop's later saves of
+the same script. Either Final Draft 7 (in its demo, at least) does not save
+dual dialogue, or it keeps it where nothing differs; Lexington reads such
+dialogue as two speeches. Every two-document object in the files seen (35
+in 8 files: 6 in the Lost template, 20 in the West Wing script) has a character style referring to
 it but no run of the text using that style. They look like leftovers of
 edits: the West Wing script's 20 hold versions of the same few exchanges,
 some repeated, some differing from the text, not one per exchange. The
 text itself has its dual dialogue as General paragraphs with the two
 columns side by side in spaces ("C.J.          BARTLET (O.S.)"), which
 Lexington reads as they are: action lines (forced with `!` in Fountain).
+
+## Scene numbers
+
+The block the tagged tables' block starts with (before `eLEM`) is a block
+holding the scene numbers: a count, then a block each with the heading's
+start and end in the text (u32, u32; the end after its CR), its number
+(u32 length and the text, "1", "2", "7A") and 16 zero bytes. Without
+numbers the count is 0. A numbered heading has a scene object anchored at
+its end (`[]`). After the tables, a block holds each scene's length in
+eighths of a page (a count, then "0" for what is before the first scene and
+"1/8", "2/8", …, each a u32 length and the text), then "PAGE" (u32 4 and
+the text), then a block of each scene's page ("1", …); Final Draft works
+these out again, and Lexington reads neither.
+
+## Revisions and locked pages
+
+`rVIS`, after its tag and length, is a block of a count and a block for each
+revision set: its name (u32 length and text: "First Revision" …), 12 bytes
+(its colour, it seems), u32 its number, 6 bytes, its mark ("*"). A run
+written in revision mode has the set's number in field 67 of its style;
+Lexington reads it as the line's revision (FDX's RevisionID).
+
+Joop's file with a revised line and locked pages has, after `rVIS`'s sets,
+a 1 where the blank screenplay has 0 (`00 00 00 00 00 00 00 00 00 01 00 00
+02 2E`), then a block of the locked pages (a count, 2, then a block each: 16
+zeros for the first, FFFFFDD5 and an empty block for the second); in
+`sNTE`'s trailer a block of a count and (0x187, 1), and after it a block of
+a count and 27 (the first scene heading's end). Which is the lock and
+which the revision's place is not known; Lexington reads and writes none
+of them.
+
+## Title page
+
+An edited title page (a file of Joop's, saved after closing the title page
+through Final Draft's menu: the demo does not save it otherwise) has the
+same records as the template's: the text, two paragraph styles of element
+0 with an indent of 72 (left, and centred with alignment 1), character
+style 1 for the text, and the layout numbers of `0000`, `0001`, `000A` and
+`000C` worked out for the new text. A title page saved without closing it
+so is the template's.
 
 ## Codepage
 
@@ -180,22 +243,49 @@ are dropped.
 
 ## Unknown
 
-- **Scene numbers**: not located, and not read. Whether any file seen has
-  them, and where Final Draft 7 keeps them (a field of the paragraph
-  styles? an object?), is not known.
-- **Dual dialogue's anchor** (above).
-- **Revisions**: field 67 of a character style is the set, `rVIS` the sets;
-  not read.
+- **Dual dialogue** (above): where Final Draft 7 keeps it, if it does.
+- **Locked pages** and the revision's other records (above).
+- **Page breaks**: no file seen has a forced one.
+- **Scene colours**: not seen (Lexington writes a scene's colour as its
+  note).
 - **Header and footer**: read past (their text is `[].` and a space, the
   page number field).
-- **Fields 47 and 68** of a character style, and most of the others.
+- **Fields 47 and 68** of a character style, and most of the others; the
+  layout records (`0001`, `0009`–`000C`) and most of `0000`.
 - **Final Draft 5 and 6's files**: the samples are those Final Draft 7
   shipped (the "Ask the Expert" scripts may be older, but are in the same
   format). If 5 and 6 wrote otherwise, the reader refuses or misreads them.
 - **The Windows installer's** files were not looked at (a Wise installer);
   the Mac package's were.
 
+## Writing
+
+`lexington -to fdr` (package `fdr`'s `FDRWriter`) writes what package `fdx`
+writes for Final Draft in these records: each paragraph's element (the
+built-in ones by number, the others as new `eLEM` entries after them, as
+General is), its runs' bold, italics, underlining and capitals (a style for
+each combination), revision sets, scene numbers (the list and an object at
+each numbered heading), script notes as notes in objects anchored where
+they were, the title page. Around them it writes the settings of Final
+Draft 7's blank screenplay (Screenplay.fdt): its document settings, fonts,
+the built-in element types, SmartType lists (its characters from the
+script), macros, revision sets, note types, header and footer, as
+`fdr/skeleton.go` holds them (numbers and Final Draft's default words, no
+script text). The text is Windows-1252 (the settings say 101); a
+character it has not is "?". The layout numbers are the blank screenplay's
+and the text's offsets; Final Draft works the layout out again. Dual
+dialogue is written as its two speeches one after the other (as Final
+Draft 7 saved Joop's), a page break is left out.
+
+Every file of Joop's reads back the same after Lexington writes it again.
+
 ## Sources
+
+- **Final Draft 7 files Joop saved** (demo, under Wine), kept out of the
+  repository: a dual dialogue exchange, scene numbers 1 and 2, a line of
+  combined styles and a revised line with the pages locked, and an edited
+  title page. Their bytes settled the repeats, the scene list, field 67
+  and the title page above.
 
 - **Samples**: the Final Draft 7 disc ("Final Draft Version 7 Academic",
   [archive.org item `final-draft-7`](https://archive.org/details/final-draft-7),

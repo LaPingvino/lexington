@@ -1,0 +1,78 @@
+Title: **THE KETTLE**
+    _A Test of Everything_
+Credit: written by
+Author: A. N. Example
+Source: from an idea nobody had
+Draft date: 2 December 2026
+Contact:
+    Example Pictures
+    1 Harbour Road
+    Nowhere 1234
+    +00 0000 0000
+
+# ACT ONE
+
+FADE IN:
+
+A General paragraph, as Final Draft has them. [[fdr: General]]
+
+INT. KITCHEN - MORNING #1#
+
+A small kitchen. Steam rises from an old **kettle**. Plain, **bold**, *italic*, _underlined_, ***bold italic***, **_bold underlined_**, *_italic underlined_*, and ***_all three_***.
+
+CLOSE ON THE KETTLE [[fdr: Shot]]
+
+ACT ONE [[fdr: New Act]]
+
+The radio plays a café song: “Über den Wolken” — or is it “Mañana”? The price tag says 5 € … and the shop is Straße 12.
+A second line in the same paragraph,
+and a third.
+
+MARGOT (V.O.)
+I bought that kettle in ’92.
+
+MARGOT
+(to the kettle)
+Don’t you dare whistle.
+
+ARTHUR (O.S.)
+Is it ready yet?
+
+MARGOT
+Almost. [[Margot never answers straight; keep it dry.]]
+
+ARTHUR
+I'll put the cups out.
+
+MARGOT ^
+Not the blue ones.
+
+> THE KETTLE WHISTLES <
+
+CUT TO:
+
+EXT. GARDEN - CONTINUOUS #2#
+
+ARTHUR stands among the cabbages, holding two cups.
+
+ARTHUR
+This is a long speech, long enough to run from one page to the next, so that Final Draft has to break it with (MORE) at the foot of the page and ARTHUR (CONT'D) at the top of the next. It goes on about cabbages, about cups, about the blue ones and the white ones, about the kettle that his grandmother bought in a shop that is no longer there, about the radio, about the song, about the morning, about the garden and the gate and the path to the river. It goes on and on, because a test of pagination needs a speech that does not fit on what is left of a page. It goes on about the weather, too: rain in the morning, sun at noon, a wind in the evening that rattles the shed door. And about the neighbours, who keep bees, and the bees, who keep to themselves. And about the river, which is low this year, and the boat, which is not.
+
+===
+
+INT. KITCHEN - LATER #3#
+
+~Little kettle, sing your song,
+~sing it short and not too long.
+
+END OF ACT ONE [[fdr: End of Act]]
+
+FADE OUT.
+
+/*
+Lexington's demo for Final Draft 7's .fdr: every element and style the
+format holds, in text of Lexington's own. The paragraphs whose note is
+[[fdr: General]], [[fdr: Shot]], [[fdr: New Act]] or
+[[fdr: End of Act]] are written as
+those element types (fdr.Demo); Fountain has no such elements.
+*/

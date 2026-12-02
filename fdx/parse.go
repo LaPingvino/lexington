@@ -115,6 +115,10 @@ type FdxParagraph struct {
 	noteAt []int
 }
 
+// NotesAt are, for each of the ScriptNotes read, the number of Texts
+// before it (where it is among the paragraph's text).
+func (p FdxParagraph) NotesAt() []int { return p.noteAt }
+
 // trailingNote is a script note after a paragraph's text.
 type trailingNote struct {
 	XMLName xml.Name `xml:"ScriptNote"`

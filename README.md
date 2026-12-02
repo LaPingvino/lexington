@@ -12,7 +12,7 @@
 ## 🎯 Key Features
 
 - **✅ Dual Dialogue Support**: Perfect side-by-side formatting in PDF and HTML
-- **📄 Multiple Formats**: Fountain, FDX (Final Draft), LEX, PDF, HTML, LaTeX, EPUB; Final Draft 5–7's old `.fdr` read
+- **📄 Multiple Formats**: Fountain, FDX (Final Draft), LEX, PDF, HTML, LaTeX, EPUB; Final Draft 5–7's old `.fdr`
 - **🎨 Professional Output**: Industry-standard margins and typography
 - **⚙️ Highly Configurable**: Customize fonts, margins, and styling
 - **🌍 International**: Multi-language scene heading support
@@ -559,7 +559,7 @@ lexington -mode full film.fountain film.fdx           # through Final Draft and 
 | Trelby (`.trelby`) | formats 1–3 | format 3 | the text of each element and its type, emphasis and dual dialogue as Fountain's markers in the text, centred lines indented as Trelby's own import indents them, scene numbers as Fountain's (`#1#`), notes, the boneyard as a note (`/* … */`), the title page; no page breaks |
 | KIT Scenarist (`.kitsp`) | its projects (0.7) | a new project, as KIT 0.7.2 makes one | all elements and emphasis, dual dialogue, scene numbers and colours, folders as sections, notes as review comments, the title page's fields; no page breaks |
 | Celtx (`.celtx`, desktop 2.x) | its projects: the first script, or `-script`; screenplays, stage plays, audio plays, AV scripts, comics and text documents | a project of one screenplay or stage play (*unverified* in Celtx) | all elements and emphasis, notes, a scene's index card as its synopsis, the title page Celtx has, and for programs the breakdown tags (Cast, Props, Sound written); dual dialogue, centred lines, lyrics, the outline and scene numbers as Fountain's markers, the title page's other fields (Draft date) as `Key: value` lines atop the contact, the boneyard as a note (`/* … */`); no page breaks |
-| Final Draft 5–7 (`.fdr`, templates `.fdt`) | the format Final Draft 7 saved | — (FDX is today's) | all elements (the template's own as theirs), bold, italics, underlining and capitals, script notes, the title page; no scene numbers, revision marks, header or footer; dual dialogue only as the script's spaced columns |
+| Final Draft 5–7 (`.fdr`, templates `.fdt`) | the format Final Draft 7 saved | as Final Draft 7 saves a script (*being tried in Final Draft 7*) | all elements (the template's own as theirs), bold, italics, underlining and capitals in any combination, script notes, scene numbers, revisions (`-revisions`), the title page; no header, footer or locked pages; dual dialogue as two speeches (Final Draft 7 keeps it in no way seen) |
 
 - **Fade In:** a `.fadein` is a zip holding the script as `document.xml`, in Fade In's Open Screenplay
   Format; like a `.highland` it can be a folder, and is written back in the form it has, what else is in it
@@ -649,15 +649,17 @@ lexington -mode full film.fountain film.fdx           # through Final Draft and 
   templates as `.fdt`, a binary format it never published (today's Final Draft opens them, converting
   them to FDX, but no longer saves them). Lexington reads them (by the extension, or by their first bytes,
   `FD FD FD FD`), to salvage an old script without Final Draft into any format it writes: `lexington
-  old.fdr old.fountain`, or `old.fdx` for today's Final Draft. The format is as
-  Final Draft 7's own files show it, its tutorial, sample scripts and 102 templates (none of them in this
-  repository): [docs/fdr-format.md](docs/fdr-format.md) describes it and what is not known of it. The
+  old.fdr old.fountain`, or `old.fdx` for today's Final Draft; and writes them (`lexington script.fountain
+  script.fdr`) for those who still write in Final Draft 7, around the settings of Final Draft 7's blank
+  screenplay, its text in Windows-1252. The format is as
+  Final Draft 7's own files show it, its tutorial, sample scripts and 102 templates, and files saved in it
+  (none of them in this repository): [docs/fdr-format.md](docs/fdr-format.md) describes it and what is not known of it. The
   text is in the codepage of the computer that saved it, Mac Roman or Windows-1252, as a number in the
-  script's settings says (else as its curly quotes, dashes and accented letters suggest). Not read: scene
-  numbers (where Final Draft 7 keeps them is not known), revision marks, the header and footer. Dual
-  dialogue in the scripts seen is plain paragraphs with the two columns side by side in spaces, and comes
-  out so, as action lines (Final Draft 7's own dual dialogue objects are in those files too, but none is
-  placed in the text: they are left out).
+  script's settings says (else as its curly quotes, dashes and accented letters suggest). Not read or
+  written: the header and footer, locked pages, page breaks. Dual dialogue: a file saved in Final Draft 7
+  with dual dialogue keeps nothing that pairs the two speeches, so they are two speeches either way (the
+  sample scripts have theirs as plain paragraphs with the columns side by side in spaces, read as
+  action).
 - **For programs:** `cli.ReadScreenplay` reads a file in any of these formats as the command line does;
   `cli.Inputs` and `cli.Formats` list what is read and written; the `osf`, `trelby`, `kitsp`, `celtx`
   and `fdr` packages do each format alone.

@@ -175,7 +175,7 @@ func TestInputs(t *testing.T) {
 		}
 	}
 	for _, f := range Inputs {
-		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" || f.Key == formatFDR { // only read
+		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" {
 			continue
 		}
 		if _, ok := FormatFor(f.Key); !ok {

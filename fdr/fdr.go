@@ -1,36 +1,41 @@
-// Package fdr reads Final Draft 5–7's own files: scripts (.fdr) and
-// templates (.fdt), the binary format Final Draft saved before FDX (Final
-// Draft 8, 2009), which Final Draft 10 and later can no longer save.
+// Package fdr reads and writes Final Draft 5–7's own files: scripts
+// (.fdr) and templates (.fdt), the binary format Final Draft saved before
+// FDX (Final Draft 8, 2009), which Final Draft 10 and later can no longer
+// save.
 //
 // The format was never published. What this package knows of it is from
 // files Final Draft 7 itself shipped (its tutorial script, its sample
-// scripts and its templates), as docs/fdr-format.md describes; no other
-// reader's code is in it. In short: after a magic of four FD bytes, the
-// file is a list of blocks, each eight FF bytes and a length. The second
-// block is the script, the third its title page, both as a text document
-// of Final Draft's own: records in ASCII hex ("0002" + length + offset +
-// body), whose bodies are numbers in hex and counted strings. The text
-// records hold the script's text, paragraphs ending in CR; other records
-// give each paragraph's style (and so its element: Scene Heading, Action,
-// ...) and each run's (bold, italics, underlining, capitals, or an object
-// such as a script note) by offsets into that text. The element types'
-// names are in an "eLEM" table after the script.
+// scripts and its templates) and files Joop saved in it, as
+// docs/fdr-format.md describes; no other program's code is in it. In
+// short: after a magic of four FD bytes, the file is a list of blocks,
+// each eight FF bytes and a length. The second block is the script, the
+// third its title page, both as a text document of Final Draft's own:
+// records in ASCII hex ("0002" + length + offset + body), whose bodies
+// are numbers in hex (a number the same as the one before packed into a
+// byte) and counted strings. The text records hold the script's text,
+// paragraphs ending in CR; other records give each paragraph's style (and
+// so its element: Scene Heading, Action, ...) and each run's (bold,
+// italics, underlining, capitals, revision, or an object such as a scene
+// number's or a note) by offsets into that text. The element types' names
+// are in an "eLEM" table after the script, the scene numbers in a list
+// before it, the revision sets in an "rVIS" table.
 //
 // The reader makes Final Draft's FDX of what it reads (a paragraph its
-// element, its runs their style, a script note where its anchor is, the
-// title page's paragraphs centred or not) and reads that as package fdx
-// reads every FDX, so that an element means the same from both formats.
-// The text is in the codepage of the computer that saved the file, Mac
-// Roman or Windows-1252, which a number of the script's settings tells;
-// for a file whose number is neither, what the bytes above 7F would be in
-// each (a letter in a word, a curly quote, a dash) does.
+// element and scene number, its runs their style and revision, a script
+// note where its anchor is, the title page's paragraphs centred or not)
+// and reads that as package fdx reads every FDX, so that an element means
+// the same from both formats. The text is in the codepage of the computer
+// that saved the file, Mac Roman or Windows-1252, which a number of the
+// script's settings tells; for a file whose number is neither, what the
+// bytes above 7F would be in each (a letter in a word, a curly quote, a
+// dash) does.
 //
-// Not read: the header and footer (Final Draft's own page numbers), the
-// revision marks, scene numbers (not located in the format), and dual
-// dialogue as Final Draft 7 keeps it, an object of two documents that no
-// file seen anchors in its text (one that is anchored is read as dual
-// dialogue); the scripts seen have their dual dialogue as plain paragraphs
-// with the columns side by side, read as they are.
+// Not read: the header and footer (Final Draft's own page numbers), locked
+// pages, and dual dialogue, which Final Draft 7 does not keep in any way
+// seen (an object of two documents, which the samples have but never in
+// their text, is read as dual dialogue where it is); the scripts seen have
+// theirs as plain paragraphs with the columns side by side, read as they
+// are.
 package fdr
 
 import (
@@ -81,6 +86,14 @@ type File struct {
 	// Elements are the element types' names by their number (the
 	// paragraph styles' Element).
 	Elements map[int]string
+	// Revisions are the revision sets (a run's Revision is one's Number).
+	Revisions []RevisionSet
+}
+
+// RevisionSet is a revision set: its number, name and mark.
+type RevisionSet struct {
+	Number     int
+	Name, Mark string
 }
 
 // Doc is a text document: its paragraphs.
@@ -97,13 +110,17 @@ type Paragraph struct {
 	Element int
 	// Align is its alignment: 0 left, 1 centred, 2 right, 3 justified.
 	Align int
-	Runs  []Run
+	// Number is a scene heading's number ("" for none).
+	Number string
+	Runs   []Run
 }
 
 // Run is a run of a paragraph's text in one style, or an object.
 type Run struct {
 	Text                             string
 	Bold, Italic, Underline, AllCaps bool
+	// Revision is the revision set the run was changed in (0: none).
+	Revision int
 	// Object is what the run anchors (its text is the anchor's, "[]",
 	// and not the script's): a script note, or dual dialogue.
 	Object *Object
@@ -124,12 +141,13 @@ func Decode(data []byte) (*File, error) {
 	// The script is the second block, its title page the third, each a
 	// document; in a file not laid out so, the first document is read.
 	var script, title []byte
+	scriptAt := 0
 	for i, b := range splitBlocks(data) {
 		block := data[b[0]:b[1]]
 		switch {
 		case !bytes.HasPrefix(block, docStart):
 		case script == nil:
-			script = block
+			script, scriptAt = block, b[0]
 		case i == 2:
 			title = block
 		}
@@ -155,7 +173,117 @@ func Decode(data []byte) (*File, error) {
 	if len(raw) > 1 {
 		f.TitlePage = raw[1].doc(cp)
 	}
+	f.Revisions = revisionSets(data, cp)
+	if script != nil && scriptAt > 0 {
+		f.Script.number(sceneList(data, scriptAt+raw[0].end, scriptAt+len(script)), raw[0].text())
+	}
 	return f, nil
+}
+
+// sceneList is the script's scene numbers, by where their headings start
+// in its text: the first block of the block (after the script's
+// document, from at to end) in which the tagged tables start. That block
+// holds a count, then a block each: the heading's start and end in the
+// text, its number (a length and the number), 16 bytes.
+func sceneList(data []byte, at, end int) map[int]string {
+	if len(data) < 8 {
+		return nil
+	}
+	tables := int(binary.BigEndian.Uint32(data[4:8]))
+	for _, b := range splitBlocksAt(data, at, end) {
+		if tables < b[0] || tables >= b[1] {
+			continue
+		}
+		outer := splitBlocksAt(data, b[0], b[1])
+		if len(outer) == 0 {
+			return nil
+		}
+		inner := splitBlocksAt(data, outer[0][0], outer[0][1])
+		if len(inner) == 0 || inner[0][1]-inner[0][0] < 4 {
+			return nil
+		}
+		list := data[inner[0][0]:inner[0][1]]
+		out := map[int]string{}
+		for _, e := range splitBlocksAt(list, 4, len(list)) {
+			entry := list[e[0]:e[1]]
+			if len(entry) < 12 {
+				continue
+			}
+			n := int(binary.BigEndian.Uint32(entry[8:12]))
+			if n <= len(entry)-12 {
+				out[int(binary.BigEndian.Uint32(entry[0:4]))] = string(entry[12 : 12+n])
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// splitBlocksAt are the blocks from at to end, one after the other.
+func splitBlocksAt(data []byte, at, end int) [][2]int {
+	var out [][2]int
+	end = min(end, len(data))
+	for p := at; p+12 <= end && bytes.Equal(data[p:p+8], blockMark); {
+		n := int(binary.BigEndian.Uint32(data[p+8 : p+12]))
+		start := p + 12
+		if n > end-start {
+			n = end - start
+		}
+		out = append(out, [2]int{start, start + n})
+		p = start + n
+	}
+	return out
+}
+
+// number gives the paragraphs that start where a scene number's heading
+// does that number.
+func (d *Doc) number(numbers map[int]string, text []byte) {
+	if len(numbers) == 0 {
+		return
+	}
+	at := 0
+	for i := range d.Paragraphs {
+		if n, ok := numbers[at]; ok {
+			d.Paragraphs[i].Number = n
+		}
+		next := bytes.IndexByte(text[min(at, len(text)):], '\r')
+		if next < 0 {
+			return
+		}
+		at += next + 1
+	}
+}
+
+// revisionSets reads the rVIS table: after its tag, a length, then a
+// block of a count and a block each: the set's name (a length and the
+// name), 12 bytes (its colour), its number, and last its mark.
+func revisionSets(data []byte, cp codepage) []RevisionSet {
+	i := tagged(data, "rVIS")
+	if i < 0 || i+8 > len(data) {
+		return nil
+	}
+	blocks := splitBlocksAt(data, i+8, len(data))
+	if len(blocks) == 0 || blocks[0][1]-blocks[0][0] < 4 {
+		return nil
+	}
+	var out []RevisionSet
+	for _, e := range splitBlocksAt(data, blocks[0][0]+4, blocks[0][1]) {
+		entry := data[e[0]:e[1]]
+		if len(entry) < 4 {
+			continue
+		}
+		n := int(binary.BigEndian.Uint32(entry[:4]))
+		if n > len(entry)-4-16 {
+			continue
+		}
+		rest := entry[4+n:]
+		out = append(out, RevisionSet{
+			Number: int(binary.BigEndian.Uint32(rest[12:16])),
+			Name:   cp.decode(entry[4 : 4+n]),
+			Mark:   cp.decode(rest[len(rest)-1:]),
+		})
+	}
+	return out
 }
 
 // splitBlocks are the start and end of each block of the file, after the
@@ -343,6 +471,7 @@ const (
 
 	charElement, charObject                       = 8, 38
 	charBold, charItalic, charUnderline, charCaps = 39, 40, 41, 54
+	charRevision                                  = 67
 
 	paraAlign, paraElement = 0, 2
 )
@@ -472,6 +601,7 @@ func runsOf(text []byte, start, end int, charRuns []span, chars [][]int64,
 			}
 			r.Bold, r.Italic, r.Underline = style[charBold] != 0, style[charItalic] != 0, style[charUnderline] != 0
 			r.AllCaps = style[charCaps] != 0
+			r.Revision = int(style[charRevision])
 		}
 		if r.Text != "" || r.Object != nil {
 			out = append(out, r)
@@ -488,19 +618,22 @@ type value struct {
 }
 
 // values are the numbers and strings of a record's body: 01 or 02 and
-// a number in hex (a short or a long one), 80 + 1 or 2 a zero, C0 + 1 or
-// 2 and a count that many zeros, 00 and a length in hex, a comma and that
-// many bytes; 03 ends the body. Only the first maxValues are read (a
+// a number in hex (a short or a long one), 80 + 1 or 2 the number before
+// again, C0 + 1 or 2 and a count the number before that many times (0
+// before any), 00 and a length in hex, a comma and that many bytes; 03
+// ends the body. Only the first maxValues are read (a
 // style table has some thousands; runs of zeros would make a few bytes
 // many).
 func values(b []byte) []value {
 	var out []value
+	var last int64
 	for i := 0; i < len(b) && len(out) < maxValues; {
 		c := b[i]
 		switch {
 		case c == 0x01 || c == 0x02:
 			n, next := hexDigits(b, i+1, true)
 			out = append(out, value{num: n})
+			last = n
 			i = next
 		case c == 0x03:
 			return out
@@ -512,12 +645,12 @@ func values(b []byte) []value {
 			out = append(out, value{str: s})
 			i = next
 		case c >= 0xC0:
-			if i+1 < len(b) {
-				out = append(out, make([]value, b[i+1])...)
+			for k := 0; i+1 < len(b) && k < int(b[i+1]); k++ {
+				out = append(out, value{num: last})
 			}
 			i += 2
 		case c >= 0x80:
-			out = append(out, value{})
+			out = append(out, value{num: last})
 			i++
 		default:
 			i++
@@ -560,7 +693,7 @@ func counted(b []byte, i int) ([]byte, int, bool) {
 // builtin are the element types every script has, by their numbers, as
 // FDX names them.
 var builtin = map[int]string{
-	1: "General", 2: fdx.FDXSceneHeading, 3: fdx.FDXAction, 4: fdx.FDXCharacter,
+	1: fdx.FDXGeneral, 2: fdx.FDXSceneHeading, 3: fdx.FDXAction, 4: fdx.FDXCharacter,
 	5: fdx.FDXParenthetical, 6: fdx.FDXDialogue, 7: fdx.FDXTransition, 8: "Shot",
 }
 

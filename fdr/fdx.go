@@ -2,7 +2,11 @@ package fdr
 
 import (
 	"encoding/xml"
+	"fmt"
+	"strconv"
 	"strings"
+
+	"github.com/LaPingvino/lexington/fdx"
 )
 
 // FDX is the file as Final Draft's FDX: its script's paragraphs with
@@ -21,6 +25,13 @@ func (f *File) FDX() []byte {
 		f.writeParagraphs(&b, f.TitlePage, false)
 		b.WriteString("</Content>\n</TitlePage>\n")
 	}
+	if len(f.Revisions) > 0 {
+		b.WriteString("<Revisions>\n")
+		for _, r := range f.Revisions {
+			fmt.Fprintf(&b, `<Revision ID="%d" Name="%s" Mark="%s"/>`+"\n", r.Number, escape(r.Name), escape(r.Mark))
+		}
+		b.WriteString("</Revisions>\n")
+	}
 	b.WriteString("</FinalDraft>\n")
 	return []byte(b.String())
 }
@@ -30,7 +41,7 @@ func (f *File) typeName(element int) string {
 	if name, ok := f.Elements[element]; ok {
 		return name
 	}
-	return "General"
+	return fdx.FDXGeneral
 }
 
 var alignments = map[int]string{1: "Center", 2: "Right", 3: "Full"}
@@ -68,6 +79,9 @@ func (f *File) writeParagraph(b *strings.Builder, p Paragraph, runs []Run, typed
 	}
 	if a, ok := alignments[p.Align]; ok {
 		b.WriteString(` Alignment="` + a + `"`)
+	}
+	if p.Number != "" {
+		b.WriteString(` Number="` + escape(p.Number) + `"`)
 	}
 	b.WriteString(">\n")
 	wrote := false
@@ -123,6 +137,9 @@ func writeText(b *strings.Builder, r Run) {
 		}
 	}
 	b.WriteString("<Text")
+	if r.Revision > 0 {
+		b.WriteString(` RevisionID="` + strconv.Itoa(r.Revision) + `"`)
+	}
 	if len(style) > 0 {
 		b.WriteString(` Style="` + strings.Join(style, "+") + `"`)
 	}

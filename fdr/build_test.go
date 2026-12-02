@@ -126,32 +126,17 @@ func spanBody(ss [][2]int64) [][]byte {
 	return out
 }
 
-// styleBody writes the styles' numbers, zeros as Final Draft does (80 + kind
-// for one, C0 + kind and a count for several), a 0006 with its number
-// before them.
+// styleBody writes the styles' numbers as the writer does, a 0006 with
+// a number before them.
 func styleBody(rows [][]int64, lead bool) [][]byte {
 	var out [][]byte
+	kinds := paraKinds
 	if lead {
 		out = append(out, short(int64(len(rows))))
+		kinds = charKinds
 	}
 	for _, row := range rows {
-		for i := 0; i < len(row); {
-			if row[i] != 0 {
-				out = append(out, long(row[i]))
-				i++
-				continue
-			}
-			j := i
-			for j < len(row) && row[j] == 0 {
-				j++
-			}
-			if j-i == 1 {
-				out = append(out, []byte{0x81})
-			} else {
-				out = append(out, zeros(j-i))
-			}
-			i = j
-		}
+		out = append(out, numbers(kinds, row))
 	}
 	return out
 }

@@ -806,6 +806,44 @@
       }
     },
     {
+      "key": "fdr",
+      "name": "Final Draft 5–7 (FDR)",
+      "read": true,
+      "write": true,
+      "features": {
+        "acts": {
+          "status": "lost"
+        },
+        "centred": {
+          "status": "survives"
+        },
+        "dual": {
+          "status": "lost"
+        },
+        "emphasis": {
+          "status": "survives"
+        },
+        "notes": {
+          "status": "survives"
+        },
+        "outline": {
+          "status": "lost"
+        },
+        "titlepage": {
+          "status": "degrades",
+          "note": "7 of 9 come back as they were (in testdata/input/complex_screenplay.fountain)"
+        },
+        "transitions": {
+          "status": "survives"
+        }
+      },
+      "score": {
+        "points": 4.5,
+        "of": 8,
+        "percent": 56
+      }
+    },
+    {
       "key": "pdf",
       "name": "PDF",
       "read": true,

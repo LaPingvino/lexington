@@ -31,6 +31,9 @@ func fdColor(color string) string {
 	return fmt.Sprintf("#%02X%02X%02X%02X%02X%02X", rgb[0], rgb[0], rgb[1], rgb[1], rgb[2], rgb[2])
 }
 
+// ColorName is a Final Draft color as a Fountain note's (colorName).
+func ColorName(fd string) string { return colorName(fd) }
+
 // colorName is a Final Draft color as a Fountain note's: the name for a
 // color of its palette (or Beat's), else #rrggbb; "" for none (black, the
 // color of a scene without one, or no color at all).

@@ -87,7 +87,7 @@ func (f Format) Extension() string {
 // The keys of the formats with modes.
 const formatFadeIn, formatOSF, formatTrelby, formatCeltx = "fadein", "osf", "trelby", "celtx"
 
-// formatFDR is Final Draft 5–7's, only read (Inputs).
+// formatFDR is Final Draft 5–7's own (.fdr).
 const formatFDR = "fdr"
 
 // Formats are the output formats, Lexington's own first.
@@ -97,6 +97,7 @@ var Formats = []Format{
 	{Key: "docx", Name: "Word (DOCX)"},
 	{Key: "odt", Name: "OpenDocument (ODT)"},
 	{Key: "fdx", Name: "Final Draft (FDX)", Modes: true, Clean: fdx.CleanDrops},
+	{Key: formatFDR, Name: "Final Draft 5–7 (FDR)"},
 	{Key: formatFadeIn, Name: "Fade In", Modes: true, Clean: osf.CleanDrops},
 	{Key: formatOSF, Name: "Open Screenplay Format (OSF)", Modes: true, Clean: osf.CleanDrops},
 	{Key: formatTrelby, Name: "Trelby", Modes: true, Clean: trelby.CleanDrops},
@@ -1414,6 +1415,8 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 			TitlePictures: o.TitlePictures}, nil
 	case internal.FormatLaTeX:
 		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, TitlePage: o.tpl}, nil
+	case formatFDR:
+		return &fdr.FDRWriter{Revisions: o.Revisions}, nil
 	case "osf":
 		return &osf.OSFWriter{Version: o.OSFVersion, Mode: o.Mode}, nil
 	case "fadein":
