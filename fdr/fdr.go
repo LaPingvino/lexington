@@ -1,0 +1,647 @@
+// Package fdr reads Final Draft 5–7's own files: scripts (.fdr) and
+// templates (.fdt), the binary format Final Draft saved before FDX (Final
+// Draft 8, 2009), which Final Draft 10 and later can no longer save.
+//
+// The format was never published. What this package knows of it is from
+// files Final Draft 7 itself shipped (its tutorial script, its sample
+// scripts and its templates), as docs/fdr-format.md describes; no other
+// reader's code is in it. In short: after a magic of four FD bytes, the
+// file is a list of blocks, each eight FF bytes and a length. The second
+// block is the script, the third its title page, both as a text document
+// of Final Draft's own: records in ASCII hex ("0002" + length + offset +
+// body), whose bodies are numbers in hex and counted strings. The text
+// records hold the script's text, paragraphs ending in CR; other records
+// give each paragraph's style (and so its element: Scene Heading, Action,
+// ...) and each run's (bold, italics, underlining, capitals, or an object
+// such as a script note) by offsets into that text. The element types'
+// names are in an "eLEM" table after the script.
+//
+// The reader makes Final Draft's FDX of what it reads (a paragraph its
+// element, its runs their style, a script note where its anchor is, the
+// title page's paragraphs centred or not) and reads that as package fdx
+// reads every FDX, so that an element means the same from both formats.
+// The text is in the codepage of the computer that saved the file, Mac
+// Roman or Windows-1252, which a number of the script's settings tells;
+// for a file whose number is neither, what the bytes above 7F would be in
+// each (a letter in a word, a curly quote, a dash) does.
+//
+// Not read: the header and footer (Final Draft's own page numbers), the
+// revision marks, scene numbers (not located in the format), and dual
+// dialogue as Final Draft 7 keeps it, an object of two documents that no
+// file seen anchors in its text (one that is anchored is read as dual
+// dialogue); the scripts seen have their dual dialogue as plain paragraphs
+// with the columns side by side, read as they are.
+package fdr
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+
+	"github.com/LaPingvino/lexington/fdx"
+	"github.com/LaPingvino/lexington/lex"
+)
+
+// magic is how a .fdr or .fdt file starts.
+var magic = []byte{0xFD, 0xFD, 0xFD, 0xFD}
+
+// blockMark is what each block of the file starts with, before its length.
+var blockMark = bytes.Repeat([]byte{0xFF}, 8)
+
+// docStart is how a text document (the script, the title page, a header,
+// a note's text) starts: its first record, of type FFFF.
+var docStart = []byte("FFFF0000000600020001")
+
+// IsFDR tells whether a file's first bytes are Final Draft 5–7's.
+func IsFDR(head []byte) bool {
+	return bytes.HasPrefix(head, magic)
+}
+
+// Parse reads a Final Draft 5–7 script or template.
+func Parse(r io.Reader) (lex.Screenplay, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	f, err := Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	return fdx.ParseWithError(bytes.NewReader(f.FDX()))
+}
+
+// File is what is read of a Final Draft 5–7 file.
+type File struct {
+	// Script is the script's text, TitlePage its title page's (nil: none).
+	Script, TitlePage *Doc
+	// Elements are the element types' names by their number (the
+	// paragraph styles' Element).
+	Elements map[int]string
+}
+
+// Doc is a text document: its paragraphs.
+type Doc struct {
+	Paragraphs []Paragraph
+}
+
+// Paragraph is a paragraph of a document.
+type Paragraph struct {
+	// Element is the number of its element type (File.Elements); the
+	// paragraph style gives it, its sign telling an element's own style
+	// (positive) from one a paragraph uses (negative), so it is kept
+	// without its sign.
+	Element int
+	// Align is its alignment: 0 left, 1 centred, 2 right, 3 justified.
+	Align int
+	Runs  []Run
+}
+
+// Run is a run of a paragraph's text in one style, or an object.
+type Run struct {
+	Text                             string
+	Bold, Italic, Underline, AllCaps bool
+	// Object is what the run anchors (its text is the anchor's, "[]",
+	// and not the script's): a script note, or dual dialogue.
+	Object *Object
+}
+
+// Object is a script note (one document, or a plain Text) or dual
+// dialogue (two documents, one a column).
+type Object struct {
+	Docs []*Doc
+	Text string
+}
+
+// Decode reads a Final Draft 5–7 file.
+func Decode(data []byte) (*File, error) {
+	if !IsFDR(data) {
+		return nil, errors.New("not a Final Draft 5–7 file: no FD FD FD FD at its start")
+	}
+	// The script is the second block, its title page the third, each a
+	// document; in a file not laid out so, the first document is read.
+	var script, title []byte
+	for i, b := range splitBlocks(data) {
+		block := data[b[0]:b[1]]
+		switch {
+		case !bytes.HasPrefix(block, docStart):
+		case script == nil:
+			script = block
+		case i == 2:
+			title = block
+		}
+	}
+	if script == nil {
+		at := bytes.Index(data, docStart)
+		if at < 0 {
+			return nil, errors.New("not a Final Draft 5–7 script: no text document in it")
+		}
+		script = data[at:]
+	}
+	raw := []*rawDoc{readDoc(script, 0)}
+	if title != nil {
+		raw = append(raw, readDoc(title, 0))
+	}
+	var all [][]byte
+	for _, d := range raw {
+		all = append(all, d.allText()...)
+	}
+	cp := codepageOf(raw[0], all)
+	f := &File{Elements: elements(data, cp)}
+	f.Script = raw[0].doc(cp)
+	if len(raw) > 1 {
+		f.TitlePage = raw[1].doc(cp)
+	}
+	return f, nil
+}
+
+// splitBlocks are the start and end of each block of the file, after the
+// magic and its four bytes: eight FF bytes, a length, that many bytes.
+func splitBlocks(data []byte) [][2]int {
+	var out [][2]int
+	p := 8
+	for p+12 <= len(data) && bytes.Equal(data[p:p+8], blockMark) {
+		n := int(binary.BigEndian.Uint32(data[p+8 : p+12]))
+		start := p + 12
+		if n > len(data)-start {
+			n = len(data) - start
+		}
+		out = append(out, [2]int{start, start + n})
+		p = start + n
+	}
+	return out
+}
+
+// record is a record of a text document: its type (four hex digits),
+// the number after its length (an offset, a count), its body.
+type record struct {
+	typ  string
+	x    int
+	body []byte
+}
+
+// rawDoc is a text document's records.
+type rawDoc struct {
+	data    []byte
+	records []record
+	end     int
+	depth   int // how deep in objects it is: 0 the script's, the title page's
+}
+
+// maxDepth is how deep documents in objects are read (a note's text is
+// one deep; Final Draft has no deeper ones).
+const maxDepth = 3
+
+// readDoc reads the records of the document at p in data, to its FFFE
+// record (or data's end: an object's documents are read in its body).
+func readDoc(data []byte, p int) *rawDoc {
+	d := &rawDoc{data: data}
+	for p+20 <= len(data) {
+		typ := string(data[p : p+4])
+		n, ok1 := hexNumber(data[p+4 : p+12])
+		x, ok2 := hexNumber(data[p+12 : p+20])
+		if !isHex(data[p:p+4]) || !ok1 || !ok2 || n < 0 {
+			break
+		}
+		start := p + 20
+		end := start + int(n)
+		if int(n) > len(data)-start {
+			end = len(data)
+		}
+		d.records = append(d.records, record{typ: typ, x: int(x), body: data[start:end:end]})
+		p = end
+		if typ == "FFFE" {
+			break
+		}
+	}
+	d.end = p
+	return d
+}
+
+func isHex(b []byte) bool {
+	for _, c := range b {
+		if (c < '0' || c > '9') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+func hexNumber(b []byte) (int64, bool) {
+	if !isHex(b) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(string(b), 16, 64)
+	return n, err == nil
+}
+
+// first is the body of the document's first record of a type.
+func (d *rawDoc) first(typ string) []byte {
+	for _, r := range d.records {
+		if r.typ == typ {
+			return r.body
+		}
+	}
+	return nil
+}
+
+// text is the document's text, its text records' strings each at its
+// offset.
+func (d *rawDoc) text() []byte {
+	var out []byte
+	for _, r := range d.records {
+		if r.typ != "0002" {
+			continue
+		}
+		vs := values(r.body)
+		if len(vs) == 0 || vs[0].str == nil || r.x < 0 || r.x > len(d.data) {
+			continue
+		}
+		s := vs[0].str
+		if need := r.x + len(s); need > len(out) {
+			out = append(out, make([]byte, need-len(out))...)
+		}
+		copy(out[r.x:], s)
+	}
+	return out
+}
+
+// allText are the document's texts and its objects', for the codepage.
+func (d *rawDoc) allText() [][]byte {
+	out := [][]byte{d.text()}
+	for _, o := range d.rawObjects() {
+		for _, n := range o.docs {
+			out = append(out, n.allText()...)
+		}
+		out = append(out, o.text)
+	}
+	return out
+}
+
+// rawObject is an object (record 0014): its number, its documents, or
+// its text.
+type rawObject struct {
+	id   int64
+	docs []*rawDoc
+	text []byte
+}
+
+// rawObjects are the document's objects.
+func (d *rawDoc) rawObjects() []rawObject {
+	var out []rawObject
+	for _, r := range d.records {
+		if r.typ != "0014" {
+			continue
+		}
+		vs := values(r.body)
+		if len(vs) == 0 {
+			continue
+		}
+		o := rawObject{id: vs[0].num}
+		for p := 0; d.depth < maxDepth; {
+			i := bytes.Index(r.body[p:], docStart)
+			if i < 0 {
+				break
+			}
+			nd := readDoc(r.body, p+i)
+			nd.depth = d.depth + 1
+			o.docs = append(o.docs, nd)
+			p = max(nd.end, p+i+len(docStart))
+		}
+		if len(o.docs) == 0 {
+			o.text = noteText(vs)
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// noteText is a plain script note's text: in a string of its record,
+// after 16 bytes, a length (four bytes) and that many bytes.
+func noteText(vs []value) []byte {
+	for _, v := range vs {
+		s := v.str
+		if len(s) < 20 {
+			continue
+		}
+		n := int(binary.BigEndian.Uint32(s[16:20]))
+		if n > 0 && n <= len(s)-20 {
+			return s[20 : 20+n]
+		}
+	}
+	return nil
+}
+
+// The fields of a character style (record 0006, 77 numbers each, after
+// one number before them all) and of a paragraph style (record 0007, 37
+// each) that are read.
+const (
+	charStride, paraStride = 77, 37
+
+	charElement, charObject                       = 8, 38
+	charBold, charItalic, charUnderline, charCaps = 39, 40, 41, 54
+
+	paraAlign, paraElement = 0, 2
+)
+
+// styles are the rows of a style record: count rows of stride numbers,
+// after skip numbers; nil if the record does not have them.
+func styles(body []byte, count, stride, skip int) [][]int64 {
+	if count <= 0 {
+		return nil
+	}
+	var nums []int64
+	for _, v := range values(body) {
+		nums = append(nums, v.num)
+	}
+	if len(nums) < skip+count*stride {
+		return nil
+	}
+	nums = nums[skip:]
+	out := make([][]int64, count)
+	for i := range out {
+		out[i] = nums[i*stride : (i+1)*stride]
+	}
+	return out
+}
+
+// runs are a run record's (0004, 0005) offsets and styles.
+type span struct {
+	at    int
+	style int
+}
+
+func spans(body []byte) []span {
+	vs := values(body)
+	var out []span
+	for i := 0; i+1 < len(vs); i += 2 {
+		out = append(out, span{int(vs[i].num), int(vs[i+1].num)})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at < out[j].at })
+	return out
+}
+
+// styleAt is the style of the span an offset is in (-1: none), and where
+// the next span starts (-1: none).
+func styleAt(ss []span, at int) (style, next int) {
+	i := sort.Search(len(ss), func(i int) bool { return ss[i].at > at })
+	style, next = -1, -1
+	if i > 0 {
+		style = ss[i-1].style
+	}
+	if i < len(ss) {
+		next = ss[i].at
+	}
+	return style, next
+}
+
+func (d *rawDoc) recordX(typ string) int {
+	for _, r := range d.records {
+		if r.typ == typ {
+			return r.x
+		}
+	}
+	return 0
+}
+
+// doc reads the document: its paragraphs, their styles and runs.
+func (d *rawDoc) doc(cp codepage) *Doc {
+	text := d.text()
+	chars := styles(d.first("0006"), d.recordX("0006"), charStride, 1)
+	paras := styles(d.first("0007"), d.recordX("0007"), paraStride, 0)
+	charRuns, paraRuns := spans(d.first("0004")), spans(d.first("0005"))
+	objects := map[int64]*Object{}
+	for _, o := range d.rawObjects() {
+		obj := &Object{Text: cp.decode(o.text)}
+		for _, nd := range o.docs {
+			obj.Docs = append(obj.Docs, nd.doc(cp))
+		}
+		objects[o.id] = obj
+	}
+	out := &Doc{}
+	for start := 0; start <= len(text); {
+		end := bytes.IndexByte(text[start:], '\r')
+		last := end < 0
+		if last {
+			end = len(text)
+		} else {
+			end += start
+		}
+		if last && start == end && start > 0 {
+			break // the text's last CR ends the last paragraph
+		}
+		p := Paragraph{Element: 1}
+		if ps, _ := styleAt(paraRuns, start); ps >= 0 && ps < len(paras) {
+			p.Align = int(paras[ps][paraAlign])
+			if e := int(paras[ps][paraElement]); e != 0 {
+				p.Element = max(e, -e)
+			}
+		}
+		p.Runs = runsOf(text, start, end, charRuns, chars, objects, cp)
+		out.Paragraphs = append(out.Paragraphs, p)
+		if last {
+			break
+		}
+		start = end + 1
+	}
+	return out
+}
+
+// runsOf are the runs of the text from start to end, by the character
+// styles' spans.
+func runsOf(text []byte, start, end int, charRuns []span, chars [][]int64,
+	objects map[int64]*Object, cp codepage) []Run {
+	var out []Run
+	for at := start; at < end; {
+		cs, next := styleAt(charRuns, at)
+		if next < 0 || next > end {
+			next = end
+		}
+		var style []int64
+		if cs >= 0 && cs < len(chars) {
+			style = chars[cs]
+		}
+		r := Run{Text: cp.decode(text[at:next])}
+		if style != nil {
+			if id := style[charObject]; id != 0 {
+				r.Object = objects[id] // nil: an anchor whose object is not there
+				r.Text = ""            // the anchor's []
+			}
+			r.Bold, r.Italic, r.Underline = style[charBold] != 0, style[charItalic] != 0, style[charUnderline] != 0
+			r.AllCaps = style[charCaps] != 0
+		}
+		if r.Text != "" || r.Object != nil {
+			out = append(out, r)
+		}
+		at = next
+	}
+	return out
+}
+
+// value is a number or a string of a record's body.
+type value struct {
+	num int64
+	str []byte
+}
+
+// values are the numbers and strings of a record's body: 01 or 02 and
+// a number in hex (a short or a long one), 80 + 1 or 2 a zero, C0 + 1 or
+// 2 and a count that many zeros, 00 and a length in hex, a comma and that
+// many bytes; 03 ends the body. Only the first maxValues are read (a
+// style table has some thousands; runs of zeros would make a few bytes
+// many).
+func values(b []byte) []value {
+	var out []value
+	for i := 0; i < len(b) && len(out) < maxValues; {
+		c := b[i]
+		switch {
+		case c == 0x01 || c == 0x02:
+			n, next := hexDigits(b, i+1, true)
+			out = append(out, value{num: n})
+			i = next
+		case c == 0x03:
+			return out
+		case c == 0x00:
+			s, next, ok := counted(b, i+1)
+			if !ok {
+				return out
+			}
+			out = append(out, value{str: s})
+			i = next
+		case c >= 0xC0:
+			if i+1 < len(b) {
+				out = append(out, make([]value, b[i+1])...)
+			}
+			i += 2
+		case c >= 0x80:
+			out = append(out, value{})
+			i++
+		default:
+			i++
+		}
+	}
+	return out
+}
+
+const maxValues = 1 << 20
+
+// hexDigits is the number in hex at i (0 for none; a minus before it if
+// signed) and where it ends.
+func hexDigits(b []byte, i int, signed bool) (int64, int) {
+	j := i
+	if signed && j < len(b) && b[j] == '-' {
+		j++
+	}
+	for j < len(b) && isHex(b[j:j+1]) {
+		j++
+	}
+	n, err := strconv.ParseInt(string(b[i:j]), 16, 64)
+	if err != nil {
+		n = 0
+	}
+	return n, j
+}
+
+// counted is the string at i, its length in hex and a comma before it
+// (cut at the body's end), and where it ends; not ok if there is none.
+func counted(b []byte, i int) ([]byte, int, bool) {
+	n, j := hexDigits(b, i, false)
+	if j == i || j >= len(b) || b[j] != ',' {
+		return nil, i, false
+	}
+	j++
+	n = min(n, int64(len(b)-j))
+	return append([]byte{}, b[j:j+int(n)]...), j + int(n), true
+}
+
+// builtin are the element types every script has, by their numbers, as
+// FDX names them.
+var builtin = map[int]string{
+	1: "General", 2: fdx.FDXSceneHeading, 3: fdx.FDXAction, 4: fdx.FDXCharacter,
+	5: fdx.FDXParenthetical, 6: fdx.FDXDialogue, 7: fdx.FDXTransition, 8: "Shot",
+}
+
+// elements are the element types' names, from the eLEM table: the
+// built-in ones (1–7) always by their FDX names, the others (8 and on)
+// by the table's, else Shot for 8.
+func elements(data []byte, cp codepage) map[int]string {
+	out := map[int]string{}
+	for k, v := range builtin {
+		out[k] = v
+	}
+	for k, v := range elementTable(data, cp) {
+		if k > 7 {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// tagged is where the tagged table of a tag is (its tag's place), or -1:
+// the file's four bytes after its magic are where the first table is,
+// each table's four bytes before its tag where the next one is.
+func tagged(data []byte, tag string) int {
+	at := int64(-1)
+	if len(data) >= 8 {
+		at = int64(binary.BigEndian.Uint32(data[4:8]))
+	}
+	for n := 0; at >= 0 && at+8 <= int64(len(data)) && n < 64; n++ {
+		if string(data[at+4:at+8]) == tag {
+			return int(at + 4)
+		}
+		next := int64(binary.BigEndian.Uint32(data[at : at+4]))
+		if next <= at {
+			break
+		}
+		at = next
+	}
+	return bytes.Index(data, []byte(tag)) // tables not chained as Final Draft 7 chains them
+}
+
+// elementTable reads the eLEM table: its length and count, then an entry
+// a block (eight FF bytes, a length) starting with its name (a length
+// and the name), its number in the block of ten bytes in it.
+func elementTable(data []byte, cp codepage) map[int]string {
+	i := tagged(data, "eLEM")
+	if i < 0 || i+12 > len(data) {
+		return nil
+	}
+	count := int(binary.BigEndian.Uint32(data[i+8 : i+12]))
+	out := map[int]string{}
+	p := i + 12
+	for k := 0; k < count && p+16 <= len(data) && bytes.Equal(data[p:p+8], blockMark); k++ {
+		n := int(binary.BigEndian.Uint32(data[p+8 : p+12]))
+		start := p + 12
+		if n < 4 || n > len(data)-start {
+			break
+		}
+		entry := data[start : start+n]
+		p = start + n
+		nameLen := int(binary.BigEndian.Uint32(entry[:4]))
+		if nameLen > len(entry)-4 {
+			continue
+		}
+		name := cp.decode(entry[4 : 4+nameLen])
+		idAt := bytes.Index(entry, append(append([]byte{}, blockMark...), 0, 0, 0, 10))
+		if idAt < 0 || idAt+16 > len(entry) {
+			continue
+		}
+		id := int(binary.BigEndian.Uint32(entry[idAt+12 : idAt+16]))
+		if name != "" && id > 0 {
+			out[id] = name
+		}
+	}
+	return out
+}
+
+// String is the file's outline, for errors and debugging.
+func (f *File) String() string {
+	n := 0
+	if f.Script != nil {
+		n = len(f.Script.Paragraphs)
+	}
+	return fmt.Sprintf("Final Draft 5–7 script: %d paragraphs, %d element types", n, len(f.Elements))
+}

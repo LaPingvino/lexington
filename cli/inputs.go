@@ -11,6 +11,7 @@ import (
 
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/celtx"
+	"github.com/LaPingvino/lexington/fdr"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/lex"
@@ -36,6 +37,7 @@ type InputFormat struct {
 var Inputs = []InputFormat{
 	{Key: internal.FormatFountain, Name: "Fountain", Exts: []string{".fountain", ".spmd"}},
 	{Key: internal.FormatFDX, Name: "Final Draft (FDX)", Exts: []string{".fdx"}},
+	{Key: formatFDR, Name: "Final Draft 5–7 (FDR)", Exts: []string{".fdr", ".fdt"}},
 	{Key: internal.FormatPDF, Name: "Screenplay (PDF)", Exts: []string{".pdf"}},
 	{Key: "fadein", Name: "Fade In", Exts: []string{".fadein"}, Folder: true},
 	{Key: "osf", Name: "Open Screenplay Format (OSF)", Exts: []string{".osf"}},
@@ -69,11 +71,14 @@ func inputKey(key string) bool {
 
 // Sniff is the input format a file's first bytes say it is in: a KIT
 // project's database, a Fade In zip, a Celtx project's, Trelby's #Version line, a PDF, Final
-// Draft's or OSF's XML, a Celtx script's HTML; "" for none of them (Fountain, or a bundle).
+// Draft 5–7's FD FD FD FD, Final Draft's or OSF's XML, a Celtx script's HTML; "" for none of them
+// (Fountain, or a bundle).
 func Sniff(head []byte) string {
 	switch {
 	case kitsp.IsProject(head):
 		return "kitsp"
+	case fdr.IsFDR(head):
+		return formatFDR
 	case bytes.HasPrefix(head, []byte("%PDF")):
 		return internal.FormatPDF
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")):

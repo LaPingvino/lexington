@@ -156,6 +156,7 @@ func TestSniff(t *testing.T) {
 		"kitsp":  "SQLite format 3\x00rest",
 		"pdf":    "%PDF-1.7",
 		"trelby": "\ufeff#Version 3\n",
+		"fdr":    "\xfd\xfd\xfd\xfd\x00\x00\x44\x4f",
 		"fdx":    `<?xml version="1.0"?><FinalDraft DocumentType="Script">`,
 		"osf":    `<?xml version="1.0"?>` + "\n" + `<document type="Open Screenplay Format document" version="40">`,
 		"":       "INT. HALL - DAY\n\nJohn walks.",
@@ -167,13 +168,14 @@ func TestSniff(t *testing.T) {
 }
 
 func TestInputs(t *testing.T) {
-	for name, key := range map[string]string{"a.fadein": "fadein", "a.FadeIn/": "fadein", "b.kitsp": "kitsp", "c.trelby": "trelby", "d.osf": "osf", "e.fdx": "fdx", "f.celtx": "celtx"} {
+	for name, key := range map[string]string{"a.fadein": "fadein", "a.FadeIn/": "fadein", "b.kitsp": "kitsp",
+		"c.trelby": "trelby", "d.osf": "osf", "e.fdx": "fdx", "f.celtx": "celtx", "g.fdr": "fdr", "h.FDT": "fdr"} {
 		if f, ok := InputFor(name); !ok || f.Key != key {
 			t.Errorf("InputFor(%q) = %v, %v", name, f, ok)
 		}
 	}
 	for _, f := range Inputs {
-		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" {
+		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" || f.Key == formatFDR { // only read
 			continue
 		}
 		if _, ok := FormatFor(f.Key); !ok {
@@ -293,5 +295,34 @@ func TestCeltxKinds(t *testing.T) {
 	}
 	if !strings.Contains(string(got), "# The Kitchen\n\nAnna came down.\n\nThe tin was there.") {
 		t.Errorf("the text document read as:\n%s", got)
+	}
+}
+
+// TestFinalDraft7: a Final Draft 5–7 script is read by its extension, and
+// without one by its content, into any format.
+func TestFinalDraft7(t *testing.T) {
+	data, err := os.ReadFile("../fdr/testdata/lighthouse.fdr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for _, name := range []string{"lighthouse.fdr", "download"} {
+		in, out := filepath.Join(dir, name), filepath.Join(dir, name+".fountain")
+		if err := os.WriteFile(in, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code := Main(context.Background(), []string{in, out}); code != 0 {
+			t.Fatalf("%s: exit %d", name, code)
+		}
+		got, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"Title: THE LAMP", "INT. LIGHTHOUSE - NIGHT [[Shot on the coast.]]",
+			"KEEPER\n(to the gulls)\nNot tonight — it’s too dark."} {
+			if !strings.Contains(string(got), want) {
+				t.Errorf("%s: no %q in\n%s", name, want, got)
+			}
+		}
 	}
 }

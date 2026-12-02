@@ -20,6 +20,7 @@ import (
 
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/celtx"
+	"github.com/LaPingvino/lexington/fdr"
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/html"
@@ -85,6 +86,9 @@ func (f Format) Extension() string {
 
 // The keys of the formats with modes.
 const formatFadeIn, formatOSF, formatTrelby, formatCeltx = "fadein", "osf", "trelby", "celtx"
+
+// formatFDR is Final Draft 5–7's, only read (Inputs).
+const formatFDR = "fdr"
 
 // Formats are the output formats, Lexington's own first.
 var Formats = []Format{
@@ -178,7 +182,7 @@ type Options struct {
 	Page         string          // paper for pdf, docx and odt: letter, a4, a5; "" for the preset's
 	Input        string          // file name, "-" for standard input
 	Output       string          // file name, "-" for standard output
-	From         string          // input format (Inputs' keys: fountain, fdx, pdf, fadein, osf, trelby, kitsp, celtx, lex)
+	From         string          // input format (Inputs' keys: fountain, fdx, fdr, pdf, fadein, osf, trelby, kitsp, celtx, lex)
 	To           string          // output format (Formats)
 	TemplatePath string          // a template for HTML, FDX or LaTeX
 	Lint         bool            // run the Fountain linter
@@ -1276,6 +1280,12 @@ func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay
 		s, err := osf.Parse(input)
 		if err != nil {
 			return nil, fmt.Errorf("could not read the OSF document: %w", err)
+		}
+		return s, nil
+	case formatFDR:
+		s, err := fdr.Parse(input)
+		if err != nil {
+			return nil, fmt.Errorf("could not read the Final Draft 5–7 script: %w", err)
 		}
 		return s, nil
 	case "trelby":

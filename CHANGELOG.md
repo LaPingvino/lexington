@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Final Draft 5–7's own files read: `.fdr` scripts and `.fdt` templates.** The binary format Final Draft
+  saved before FDX (and today's Final Draft no longer saves), is read (by its extension or its first bytes)
+  into every format Lexington writes, to salvage old scripts without Final Draft: each paragraph as its
+  element (the template's own elements by their names, Lyrics as lyrics), bold, italics, underlining and
+  capitals, script notes where they were, the title page; the text in Mac Roman or Windows-1252, as the
+  script's settings say (else as its quotes, dashes and accented letters suggest).
+  Package `fdr`, which makes Final Draft's FDX of a file and reads it as package `fdx` does. The format, as
+  worked out from the 114 files Final Draft 7 shipped (none in the repository; the tests build their own),
+  and what is not known of it (where scene numbers are, dual dialogue's anchor, revisions) are in
+  `docs/fdr-format.md`.
+
 ## [1.70.0] - 2026-12-02
 
 ### Added
