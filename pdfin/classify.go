@@ -731,7 +731,7 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 	for i, l := range ls {
 		// a revision's mark in the right margin, apart from the text
 		if n := len(l.Runs); n >= 2 && revisionMark.MatchString(l.Runs[n-1].Text) &&
-			l.Runs[n-1].X > width-1.25 && l.Runs[n-1].X-l.Runs[n-2].End > 0.15 {
+			l.Runs[n-1].X > width-1.25 && (l.Runs[n-1].X-l.Runs[n-2].End > 0.15 || l.Runs[n-1].X > width-1.0) {
 			l.Runs, l.revised = l.Runs[:n-1], true
 		} else if last := l.Runs[n-1]; last.End > width-1.0 && trailingMark.MatchString(last.Text) {
 			// or run into it, where the text reaches the margin
@@ -805,7 +805,9 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 	l := ls[i]
 	mid := width / 2
 	name := func(t string) bool { return t == strings.ToUpper(t) && hasLetter(t) && !inSpeechEnd(t) }
-	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) {
+	// (not a heading and its scene number: "#78A#")
+	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) ||
+		strings.HasPrefix(l.Runs[1].Text, "#") {
 		return 0, nil
 	}
 	var cols [2][]string

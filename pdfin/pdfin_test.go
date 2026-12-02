@@ -124,6 +124,7 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		ln(2, 1.0+9*step, at(2.75, "Good."), at(7.78, "*")),
 		ln(2, 1.0+11*step, at(1.0, "57-58A"), at(1.75, "OMITTED"), at(7.46, "57-58A")),
 		ln(2, 1.0+13*step, at(1.0, "59"), at(1.75, "INT. HOUSE - NIGHT"), at(7.56, "59")),
+		ln(2, 1.0+15*step, at(1.0, "59A"), at(1.75, "INT. POLICE CHIEF'S OFFICE - DAY"), at(7.46, "59A"), at(7.78, "*")),
 	}
 	page3 := []line{
 		ln(3, 0.62, at(6.5, "73.")),
@@ -157,6 +158,8 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		"scene: OMITTED #57-58A#",
 		"empty: ",
 		"scene: INT. HOUSE - NIGHT #59#",
+		"empty: ",
+		"scene: INT. POLICE CHIEF'S OFFICE - DAY #59A# {Blue}",
 		"empty: ",
 		"action: Dark. {Blue}",
 		"empty: ",
