@@ -37,6 +37,12 @@ func ConfFields() []Field {
 		{Key: "TitlePages", Kind: "tables", Doc: "Title page templates, by name: where each title page key goes (centred under the title, " +
 			"at the top, at the foot left or right, or anywhere), in what size and style, and a picture. A key a template does not name is " +
 			"placed by the language's TitleCentred. Standard, bold and poster are known without being written; one of one's own named so takes its place."},
+		{Key: "RevisionOrder", Kind: "text", Doc: "The order of the revision colours when -revisionorder is not given: one of RevisionOrders " +
+			"(wga, the WGA's, when empty; docs/revision-colours.md)."},
+		{Key: "RevisionOrders", Kind: "tables", Doc: "Orders of the revision colours, by name: the colours of the first round and how later rounds " +
+			"are named. wga, tan, finaldraft, double, ivory and bbc are known without being written; one of one's own named so takes its place."},
+		{Key: "RevisionColours", Kind: "table", Doc: "The paper and ink of colours of one's own, by name: Puce = \"#CC8899\" (the paper; " +
+			"the ink the paper, darker), or Mauve = { Paper = \"#E0B0FF\", Ink = \"#7A3D99\" }. A colour Lexington knows is shown so by default."},
 		{Key: "Scenes", Kind: "table", Doc: "Legacy: scene words by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Matchups", Kind: "table", Doc: "Legacy: scene words by role, by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Directions", Kind: "table", Doc: "Legacy: the direction by language, from before [Languages]. Read into Languages, never written."},
@@ -141,6 +147,29 @@ func ElementKeys() []Field {
 			"(keep: headings and cues go over with what follows; widows: two lines of a paragraph on each page; more: (MORE) and CONT'D)."},
 		{Key: KeySideBySide.String(), Kind: "tables", Doc: "A switch: a shot (action) and the speeches after it printed side by side, " +
 			"each at its own margins, as an AV script's video and audio columns (in the PDF)."},
+	}
+}
+
+// RevisionOrderFields are the fields of a revision order
+// ([RevisionOrders.name]), in the order of RevisionOrder.
+func RevisionOrderFields() []Field {
+	return []Field{
+		{Key: "Name", Kind: "text", Doc: "The order's name, as lists show it (its key if none)."},
+		{Key: "Description", Kind: "text", Doc: "What the order is, or where it comes from."},
+		{Key: "Colours", Kind: "list", Doc: "The colours of the first round, White (the first issue) first: no colour twice. " +
+			"A colour Lexington does not know is kept as given; [RevisionColours] can give its paper and ink."},
+		{Key: "Next", Kind: "choice", Choices: []string{"", "Second", "2nd", "Double"}, Doc: "How the rounds after the first are named: " +
+			"Second (Second Blue, Third Blue …; the default), 2nd (2nd Blue, 3rd Blue …) or Double (Double Blue, Triple Blue, 4th Blue …)."},
+		{Key: "WhiteAgain", Kind: "bool", Doc: "The later rounds start with White (2nd White), not with the colour after it (Second Blue)."},
+	}
+}
+
+// RevisionColourFields are the fields of a colour of one's own
+// ([RevisionColours.name] as a table), in the order of RevisionColour.
+func RevisionColourFields() []Field {
+	return []Field{
+		{Key: "Paper", Kind: "text", Doc: "The colour of the set's paper, #rrggbb."},
+		{Key: "Ink", Kind: "text", Doc: "The colour its marks are shown in on a screen, #rrggbb (empty: the paper, darker)."},
 	}
 }
 

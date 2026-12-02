@@ -68,6 +68,19 @@ func (c TOMLConf) With(layer TOMLConf) TOMLConf {
 	for k, v := range layer.TitlePages { // a template whole, as a set
 		out.TitlePages[k] = v.clone()
 	}
+	out.RevisionOrder = cmpOr(layer.RevisionOrder, c.RevisionOrder)
+	out.RevisionOrders = maps.Clone(c.RevisionOrders)
+	if len(layer.RevisionOrders) > 0 && out.RevisionOrders == nil {
+		out.RevisionOrders = map[string]RevisionOrder{}
+	}
+	for k, v := range layer.RevisionOrders { // an order whole, as a set
+		out.RevisionOrders[k] = v.clone()
+	}
+	out.RevisionColours = maps.Clone(c.RevisionColours)
+	if len(layer.RevisionColours) > 0 && out.RevisionColours == nil {
+		out.RevisionColours = map[string]RevisionColour{}
+	}
+	maps.Copy(out.RevisionColours, layer.RevisionColours)
 	if len(layer.Extensions) > 0 {
 		out.Extensions = maps.Clone(c.Extensions)
 		if out.Extensions == nil {
@@ -126,15 +139,17 @@ func (c TOMLConf) Part(langs, sets []string, titles ...string) TOMLConf {
 
 // The kinds of Item.
 const (
-	ItemLanguage  = "language"
-	ItemElements  = "elements"
-	ItemExtension = "extension"
-	ItemTitlePage = "titlepage"
-	ItemStandard  = "standard"
+	ItemLanguage      = "language"
+	ItemElements      = "elements"
+	ItemExtension     = "extension"
+	ItemTitlePage     = "titlepage"
+	ItemRevisionOrder = "revisionorder"
+	ItemStandard      = "standard"
 )
 
 // Item is one named thing in a configuration: a language (Language), an
-// element set, an extension, a title page template, or the Standard.
+// element set, an extension, a title page template, a revision order, or
+// the Standard.
 type Item struct {
 	Kind string // one of Item...: ItemLanguage, ItemElements and so on
 	Key  string // the language, set, extension or template ("" for the standard)
@@ -155,6 +170,9 @@ func (c TOMLConf) Items() []Item {
 	}
 	for _, t := range slices.Sorted(maps.Keys(c.TitlePages)) {
 		out = append(out, Item{ItemTitlePage, t})
+	}
+	for _, o := range slices.Sorted(maps.Keys(c.RevisionOrders)) {
+		out = append(out, Item{ItemRevisionOrder, o})
 	}
 	if c.Standard != "" {
 		out = append(out, Item{ItemStandard, ""})
@@ -178,6 +196,9 @@ func (c TOMLConf) Of(it Item) (TOMLConf, bool) {
 		p := c.Part(nil, nil, it.Key)
 		p.Standard = ""
 		return p, p.TitlePages != nil
+	case ItemRevisionOrder:
+		o, ok := c.RevisionOrders[it.Key]
+		return TOMLConf{RevisionOrders: map[string]RevisionOrder{it.Key: o.clone()}}, ok
 	case ItemStandard:
 		return TOMLConf{Standard: c.Standard}, c.Standard != ""
 	case ItemExtension:
@@ -214,6 +235,10 @@ func Renamed(item TOMLConf, it Item, to string) (TOMLConf, error) {
 	case ItemTitlePage:
 		if t, ok := item.TitlePages[it.Key]; ok {
 			out.TitlePages = map[string]TitlePage{to: t.clone()}
+		}
+	case ItemRevisionOrder:
+		if o, ok := item.RevisionOrders[it.Key]; ok {
+			out.RevisionOrders = map[string]RevisionOrder{to: o.clone()}
 		}
 	default:
 		return TOMLConf{}, fmt.Errorf("the %s has no name to change", it.Kind)

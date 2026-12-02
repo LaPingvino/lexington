@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 // OCR recognises the text of a scanned page: an image in, hOCR out (the
@@ -41,6 +43,13 @@ func hocrOf(ctx context.Context, ocr OCR, img image.Image, dpi float64) (string,
 
 // Options for reading a PDF.
 type Options struct {
+	// RevisionOrder is the order of the revision sets (a key of
+	// lex.RevisionSequences, "" the WGA's) ReadRevisions sorts the sets of
+	// one day by and takes the set of a mark from when the PDF names none.
+	RevisionOrder string
+	// RevisionOrders are orders of one's own by key (a settings file's),
+	// one named as a built-in taking its place.
+	RevisionOrders map[string]lex.RevisionSequence
 	// OCR reads pages without text (a scanned script); without it such
 	// a PDF is an error.
 	OCR OCR

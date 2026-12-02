@@ -31,6 +31,18 @@ type TOMLConf struct {
 	// (titlepage.go): one named as a preset (standard, bold, poster)
 	// takes its place.
 	TitlePages map[string]TitlePage `toml:"TitlePages,omitempty"`
+	// RevisionOrder is the order of the revision colours the command line
+	// takes when -revisionorder is not given: a key of RevisionOrders
+	// (revisions.go), "" the WGA's.
+	RevisionOrder string `toml:"RevisionOrder,omitempty"`
+	// RevisionOrders are orders of the revision colours of one's own, by
+	// name; the built-in ones (wga, tan, finaldraft, double, ivory, bbc)
+	// are known without being written, and one of one's own named so
+	// takes its place.
+	RevisionOrders map[string]RevisionOrder `toml:"RevisionOrders,omitempty"`
+	// RevisionColours are the paper and ink of colours of one's own, by
+	// name: Puce = "#CC8899", or { Paper = "#…", Ink = "#…" }.
+	RevisionColours map[string]RevisionColour `toml:"RevisionColours,omitempty"`
 	// The tables of configuration files from before Languages: by
 	// language its scene words, its matchup and its direction. Reading a
 	// file moves them into Languages (normalized); they are never
@@ -100,6 +112,12 @@ func GetConf(file string) TOMLConf {
 		return DefaultConf().withPresets()
 	}
 	log.Printf("Configuration loaded from %s", file)
+	if _, err := c.RevisionSequences(); err != nil {
+		log.Printf("%s: %v", file, err)
+	}
+	if _, err := c.RevisionShades(); err != nil {
+		log.Printf("%s: %v", file, err)
+	}
 	return c.withPresets()
 }
 

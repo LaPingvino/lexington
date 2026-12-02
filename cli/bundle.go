@@ -213,7 +213,7 @@ func convertToBundle(ctx context.Context, o Options, src *bundle.Bundle) error {
 	if err != nil {
 		return err
 	}
-	if o.Report != "" || o.LockPages {
+	if o.Report != "" || o.LockPages || o.NextRevision {
 		return fmt.Errorf("a bundle holds a script, not a report or a lock: give -o another file than %s", filepath.Base(o.Output))
 	}
 	if o.To != "" && o.To != internal.FormatFountain && !bundle.Is("."+o.To) {

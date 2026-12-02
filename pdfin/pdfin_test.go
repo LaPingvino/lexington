@@ -650,3 +650,28 @@ func TestNamesAtTheMargin(t *testing.T) {
 		t.Errorf("counts %v in\n%v", counts, s)
 	}
 }
+
+// A speech goes on over a page after NAME (CONT'D) and a blank line (the
+// page's revision header taken out above it; Billions 101's 68A).
+func TestContdThenBlankLine(t *testing.T) {
+	const step = 1.0 / 6
+	page1 := []line{
+		ln(1, 1.0, at(1.5, "INT. HOUSE - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Anna sits.")),
+		ln(1, 1.0+3*step, at(1.5, "She waits.")),
+		ln(1, 1.0+5*step, at(3.7, "ANNA")),
+		ln(1, 1.0+6*step, at(2.5, "Put together a team.")),
+		ln(1, 1.0+7*step, at(3.7, "(MORE)")),
+		ln(1, 10.4, at(6.3, "(CONTINUED)")),
+	}
+	page2 := []line{
+		ln(2, 0.5, at(1.0, "SHOW - Blue Revisions - 02/09/15"), at(7.0, "2.")),
+		ln(2, 1.0, at(3.7, "ANNA (CONT'D)")),
+		ln(2, 1.0+2*step, at(2.5, "We have work to do.")),
+	}
+	got := kinds(classify([][]line{page1, page2}, 8.5, scenePrefix, nil))
+	want := "scene: INT. HOUSE - DAY\naction: Anna sits. She waits.\nspeaker: ANNA\ndialog: Put together a team. We have work to do."
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

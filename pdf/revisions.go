@@ -201,7 +201,7 @@ func (t *Tree) drawRevisions() {
 			s = lex.RevisionSet{Name: set}
 		}
 		pdf.SetPage(page)
-		if c, ok := lex.RevisionPaper(s.Name); ok && t.revs.PageColors {
+		if c, ok := t.revs.Paper(s.Name); ok && t.revs.PageColors {
 			pdf.SetAlpha(1, "Multiply")
 			pdf.SetFillColor(int(c[0]), int(c[1]), int(c[2]))
 			pdf.Rect(0, 0, pageWidth, pageHeight, "F")

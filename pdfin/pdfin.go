@@ -7,8 +7,8 @@
 // right. Page numbers, (MORE), (CONT'D) and CONTINUED at page breaks are
 // dropped, scene numbers in the margins kept, the title page recognised.
 // A revision's mark (*) in the right margin marks its element revised
-// (lex.Line.Revision: Blue, the first set after White, as the PDF does
-// not name its set).
+// (lex.Line.Revision): in the set its page's header names, else the
+// latest the title page lists (ReadRevisions), else Blue.
 package pdfin
 
 import (
@@ -48,8 +48,10 @@ type line struct {
 	numbered bool
 	numberAt float64 // where a scene number before the heading stood
 	ocr      bool    // read by OCR, with its misreadings
-	// revised: a revision's mark (*) stood in the right margin
+	// revised: a revision's mark (*) stood in the right margin; set: the
+	// revision set it is in
 	revised bool
+	set     string
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -148,7 +150,32 @@ func ReadWith(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return classify(pages, width, scenePattern(opts.Scenes), opts.Extensions), nil
+	s, _, err := classifyWith(opts, pages, width)
+	return s, err
+}
+
+// ReadRevisions reads the screenplay in a PDF as ReadWith does, with its
+// revision sets, oldest first: those its title page lists ("Blue
+// Revisions - 10/31/06") and its pages' headers name ("Tan Rev.
+// 11/2/06"), by the names they give. A line with a revision's mark is in
+// its page's header's set; without a header, in the latest set (when the
+// PDF names none, the first after White in opts.RevisionOrder: Blue).
+func ReadRevisions(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, []lex.RevisionSet, error) {
+	pages, width, err := readPages(r, size, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return classifyWith(opts, pages, width)
+}
+
+// classifyWith classifies the pages with opts' settings.
+func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, []lex.RevisionSet, error) {
+	seq, ok := lex.RevisionSequenceIn(opts.RevisionOrder, opts.RevisionOrders)
+	if !ok {
+		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
+	}
+	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq)
+	return s, sets, nil
 }
 
 // readPages are the lines of every page that could be read (OCRed if
