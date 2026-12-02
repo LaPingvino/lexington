@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.70.0] - 2026-12-02
+
 ### Added
 - **A PDF without a text layer is read with OCR by itself** (Joop: "Lexington should automatically try
   using its built-in OCR"): tesseract if it is installed, else Lexington's own (`ocrwasm`), saying `no text
@@ -20,6 +22,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `ocrwasm.OCR` (a pHYs chunk in the PNG) are.
 
 ### Fixed
+- **Final Draft's page furniture no longer comes in as script** (Joop's Benjamin Button PDF, 2026-12-02):
+  a page-top `CONTINUED: (2)` between scene numbers (`56 CONTINUED: (2) 56`, also `137A CONTINUED:`) and a
+  page-bottom `(CONTINUED)` are dropped like (MORE) and (CONT'D), so a speech split over a page joins up
+  again (Benjamin Button: 35 such scene headings → 0); a page-number range in the corner (`70A-71.`) is no
+  transition; a name's `(CONT'D)` wrapped onto the line below is dropped (`TestFinalDraftPageBreaks`).
+- **Revision asterisks in the right margin leave the text**: the line they mark is marked revised
+  (`Line.Revision`, as "Blue" for now: the PDF does not say which set), which FDX and PDF show with
+  `-revisions` (Benjamin Button: 31 lines → 0; 22 Jump Street 1,550; Adaptation 1,325).
+- **Scene headings with Final Draft's numbering**: a heading with a lettered scene number (`#78A#`) is no
+  longer taken for dual dialogue; a number glued to its heading without a full stop (`104A EXT. …`) is
+  split off; omitted scenes come out as `OMIT #46-47A#`; a heading wrapped after `,` or ` -` is joined
+  with its second line.
 - **OCR loses no scene numbers in the margins** (the tester's PDF import report, 2026-11-30): the OCR is
   told the scan's resolution, which Tesseract otherwise guessed too high, taking a lone number for a
   speck; and a number Tesseract puts in one line with the next one, a page apart, is a line of its own,
