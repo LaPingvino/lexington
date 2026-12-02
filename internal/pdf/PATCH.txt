@@ -36,3 +36,7 @@ processor's bold, a page drawn twice) once.
 
 Page.Rotate: the page's /Rotate (its own or inherited), for pdfin to
 read a page shown upside down the way it is shown.
+
+NewReaderEncrypted takes any header "%PDF-1.0" to "%PDF-1.7" or
+"%PDF-2.0", whatever follows it: Acrobat PDFWriter for the Mac wrote
+"%PDF-1.2 \r", which was refused.

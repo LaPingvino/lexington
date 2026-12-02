@@ -203,3 +203,17 @@ action: Nobody answers.`
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A header with a space before its line end ("%PDF-1.2 \r", as an old
+// Mac driver wrote it) is a PDF's.
+func TestHeaderWithSpace(t *testing.T) {
+	data := streamPDF("BT /F1 12 Tf 90 700 Td (INT. HALL - DAY)Tj ET", courierWidths)
+	data = bytes.Replace(data, []byte("%PDF-1.4\n"), []byte("%PDF-1.2 \r"), 1)
+	s, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(s); got != "scene: INT. HALL - DAY" {
+		t.Errorf("got %q", got)
+	}
+}

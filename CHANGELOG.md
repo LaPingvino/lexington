@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
+  the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
 - **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193
   scans with a text layer), faults in where the reader placed text took whole scripts' dialogue for action
   and their names for scene headings, put words out of order, or read lines twice:
