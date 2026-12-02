@@ -302,27 +302,49 @@ func dualList(data []byte) []int {
 	return out
 }
 
-// dual gives the paragraphs that start at a dual dialogue's offset as
-// its start.
+// dual gives the paragraphs dual dialogue starts at as its start. The
+// list counts as Final Draft 7 does while it shows a dual dialogue: each
+// one before as three characters (an anchor and its paragraph's end, it
+// seems, "[]" and CR), not as the two speeches it saves in the text.
 func (d *Doc) dual(offsets []int, text []byte) {
 	if len(offsets) == 0 {
 		return
 	}
-	starts := map[int]bool{}
-	for _, o := range offsets {
-		starts[o] = true
+	starts := paragraphStarts(text, len(d.Paragraphs))
+	index := map[int]int{}
+	for i, at := range starts {
+		index[at] = i
 	}
-	at := 0
-	for i := range d.Paragraphs {
-		if starts[at] {
-			d.Duals = append(d.Duals, i)
+	sort.Ints(offsets)
+	shift := 0
+	for _, o := range offsets {
+		i, ok := index[o+shift]
+		if !ok || i >= len(d.Paragraphs) {
+			continue
 		}
+		d.Duals = append(d.Duals, i)
+		shift += starts[speechEnd(d.Paragraphs, speechEnd(d.Paragraphs, i))] - starts[i] - dualUnits
+	}
+}
+
+// dualUnits is what a dual dialogue counts as in the list's offsets.
+const dualUnits = 3
+
+// paragraphStarts are where the text's n paragraphs start, and where one
+// after the last would (n+1 of them).
+func paragraphStarts(text []byte, n int) []int {
+	out := make([]int, 0, n+1)
+	at := 0
+	for len(out) < n {
+		out = append(out, at)
 		next := bytes.IndexByte(text[min(at, len(text)):], '\r')
 		if next < 0 {
-			return
+			at = len(text) + 1
+		} else {
+			at += next + 1
 		}
-		at += next + 1
 	}
+	return append(out, at)
 }
 
 // lockedPages reads where the locked pages start: after the rVIS table

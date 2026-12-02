@@ -342,3 +342,28 @@ func TestWriteConsistent(t *testing.T) {
 		}
 	}
 }
+
+// TestTwoDualDialogues: the list counts a dual dialogue before as three
+// characters, as Final Draft 7 does (Joop's save of the demo: 467 and 496,
+// the second pair at 580 in the text, the first 87 characters long), and
+// both read back.
+func TestTwoDualDialogues(t *testing.T) {
+	src := "INT. A - DAY\n\nANNA\nNow!\n\nBEN ^\nLater!\n\nANNA\nAgain.\n\nBEN ^\nAnd again.\n"
+	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))
+	var out bytes.Buffer
+	if err := (&FDRWriter{}).Write(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	// the second pair starts a pair after the first, which counts as 3
+	first := len("INT. A - DAY\r")
+	if got := dualList(out.Bytes()); len(got) != 2 || got[0] != first || got[1] != first+3 {
+		t.Errorf("the list has %v, want [%d %d]", got, first, first+3)
+	}
+	back, err := Parse(bytes.NewReader(out.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fountainOf(t, back); strings.Count(got, "BEN ^") != 2 {
+		t.Errorf("got\n%s", got)
+	}
+}

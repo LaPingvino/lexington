@@ -198,14 +198,15 @@ Lexington took for plain speeches before.
 Before it, in the same trailer, is another block (a block of a count, 0 in
 every file seen).
 
-Open: Joop's save of Lexington's demo, after he made a second exchange dual
-dialogue, has two entries, 467 and 496. 467 is where the new pair starts
-(MARGOT, "(to the kettle)"); 496 is no paragraph's start (it falls in a
-parenthetical), and the pair Lexington wrote (ARTHUR at 562 in the file
-written, at 580 in his save, after Final Draft added two "(CONT'D)") is in
-no entry. Whether Final Draft keeps the second entry stale, counts it some
-other way, or dropped that pair, is not known yet; Lexington pairs only
-the speeches that start at an entry.
+The offsets count as Final Draft 7 does while it shows dual dialogue:
+each dual dialogue before as three characters (its anchor and paragraph
+end, it seems, "[]" and CR, as if the pair were an object in the text),
+not as the two speeches it saves. Joop's save of Lexington's demo, with a
+second pair made in Final Draft, has 467 and 496: the first pair starts at
+467 and is 87 characters long (its five paragraphs, CRs and Final Draft's
+own "(CONT'D)" in them); the second starts at 580 in the text, 580 - 87 +
+3 = 496. Final Draft 7 shows both side by side. Lost's two entries (892,
+1176) map to its two pairs so too; Lexington's reader and writer count so.
 
 ## Scene numbers
 
@@ -312,7 +313,6 @@ are dropped.
 
 ## Unknown
 
-- **The second dual dialogue entry** of Joop's demo save (above).
 - **Header and footer options**, one by one, and the revision records in
   sNTE (above).
 - **Page breaks**: no file seen has a forced one.

@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -726,11 +727,19 @@ func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte
 	for _, o := range e.objects {
 		out = append(out, o...)
 	}
+	// the dual dialogue list counts each one before as Final Draft does
+	// (Doc.dual)
 	var duals []int
-	for _, i := range d.Duals {
-		if i >= 0 && i < len(e.starts) {
-			duals = append(duals, e.starts[i])
+	sorted := append([]int(nil), d.Duals...)
+	sort.Ints(sorted)
+	starts := append(append([]int(nil), e.starts...), len(e.text)+1)
+	shift := 0
+	for _, i := range sorted {
+		if i < 0 || i >= len(e.starts) {
+			continue
 		}
+		duals = append(duals, starts[i]-shift)
+		shift += starts[speechEnd(d.Paragraphs, speechEnd(d.Paragraphs, i))] - starts[i] - dualUnits
 	}
 	return append(out, "FFFE0000000600020001\x0177AA\x03"...), e.scenes, duals
 }

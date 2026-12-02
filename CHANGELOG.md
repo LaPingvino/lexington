@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same after Lexington writes it again; whether Final Draft 7 opens Lexington's is being tried.
 - **Final Draft 5–7: scene numbers, dual dialogue, revisions and combined styles read.** The scene
   numbers are a list before the element types; dual dialogue a list of where each starts (its first
-  speech's Character) after the sNTE table, which three of Final Draft's own templates have too; a run's
+  speech's Character, each pair before it counted as three characters) after the sNTE table, which three
+  of Final Draft's own templates have too; a run's
   revision set is a field of its style; and a packed number in a record is the number before it again,
   not a zero, which read a run both bold and italic as bold only.
 - **Final Draft 5–7's locked pages read:** `fdr.ParseLockedPages`, as `fdx.ParseLockedPages` reads an
