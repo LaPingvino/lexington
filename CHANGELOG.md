@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.71.1] - 2026-12-02
+
 ### Changed
 - **Final Draft 5–7: a script's own revision sets written.** The .fdr's revision table (rVIS) holds the
   script's sets, as `-revisions` gives them (their names as Final Draft names them, "Blue Rev. 12/03/26",
