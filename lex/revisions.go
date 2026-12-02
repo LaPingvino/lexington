@@ -28,6 +28,13 @@ import (
 // RevisionColors are the revision colours in their order, White first.
 var RevisionColors = []string{"White", "Blue", "Pink", "Yellow", "Green", "Goldenrod", "Buff", "Salmon", "Cherry"}
 
+// OtherRevisionColors are colours productions use beyond the WGA's nine
+// (Final Draft's defaults go on with Tan, then 2nd White; Ivory and
+// others turn up in shooting scripts): RevisionColor knows them, though
+// they have no place in RevisionName's order.
+var OtherRevisionColors = []string{"Tan", "Ivory", "Gray", "Grey", "Lavender", "Orange", "Peach", "Gold", "Canary",
+	"Beige", "Lilac", "Mint", "Rose"}
+
 // cycleNames are the words before a colour in its second, third … round.
 var cycleNames = []string{"", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"}
 
@@ -61,14 +68,17 @@ func RevisionIndex(name string) int {
 }
 
 // RevisionColor is the colour a set's name is in ("Second Blue Rev." is
-// Blue), "" when it names none.
+// Blue, "2nd White" and "Double White" White, "Tan Revisions" Tan), ""
+// when it names none.
 func RevisionColor(name string) string {
 	words := strings.Fields(strings.ToLower(name))
 	for _, w := range words {
 		w = strings.Trim(w, ".,()")
-		for _, c := range RevisionColors {
-			if w == strings.ToLower(c) {
-				return c
+		for _, cs := range [][]string{RevisionColors, OtherRevisionColors} {
+			for _, c := range cs {
+				if w == strings.ToLower(c) {
+					return c
+				}
 			}
 		}
 	}
@@ -82,6 +92,11 @@ var revisionPaper = map[string][3]uint8{
 	"White": {255, 255, 255}, "Blue": {198, 237, 254}, "Pink": {253, 204, 212}, "Yellow": {253, 255, 171},
 	"Green": {209, 254, 208}, "Goldenrod": {250, 205, 57}, "Buff": {252, 237, 157}, "Salmon": {248, 174, 142},
 	"Cherry": {251, 164, 180},
+	// the others: as close as the paper is sold
+	"Tan": {222, 196, 160}, "Ivory": {255, 252, 228}, "Gray": {216, 216, 216}, "Grey": {216, 216, 216},
+	"Lavender": {226, 216, 250}, "Orange": {255, 204, 140}, "Peach": {255, 218, 185}, "Gold": {245, 210, 90},
+	"Canary": {255, 248, 150}, "Beige": {240, 232, 210}, "Lilac": {220, 200, 245}, "Mint": {200, 245, 215},
+	"Rose": {250, 200, 210},
 }
 
 // revisionInk are the colours a set's marks are shown in on a screen:
@@ -90,6 +105,11 @@ var revisionInk = map[string][3]uint8{
 	"White": {160, 160, 160}, "Blue": {52, 120, 220}, "Pink": {226, 92, 160}, "Yellow": {204, 170, 0},
 	"Green": {46, 160, 67}, "Goldenrod": {218, 165, 32}, "Buff": {196, 154, 92}, "Salmon": {240, 112, 90},
 	"Cherry": {206, 22, 64},
+	// the others
+	"Tan": {170, 128, 80}, "Ivory": {176, 164, 110}, "Gray": {128, 128, 128}, "Grey": {128, 128, 128},
+	"Lavender": {140, 110, 210}, "Orange": {240, 140, 20}, "Peach": {232, 140, 100}, "Gold": {200, 160, 0},
+	"Canary": {196, 184, 0}, "Beige": {168, 150, 112}, "Lilac": {164, 112, 212}, "Mint": {40, 168, 120},
+	"Rose": {220, 90, 128},
 }
 
 // RevisionPaper is the colour of a set's paper, ok false for a name with

@@ -1,6 +1,7 @@
 package pdfin
 
 import (
+	"cmp"
 	"math"
 	"regexp"
 	"sort"
@@ -22,27 +23,66 @@ const (
 	nameTo       = 3.2
 )
 
-// revisedSet is the set a line with a revision's mark is in: the first
-// after White, as a PDF does not name it.
+// revisedSet is the set a line with a revision's mark is in when the PDF
+// names no set (no header on its page, no list on the title page): the
+// first after White.
 var revisedSet = lex.RevisionName(1)
 
 // classify turns the pages' lines into a screenplay.
+func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
+	s, _ := classifyRevisions(pages, width, scene, exts)
+	return s
+}
+
+// classifyRevisions turns the pages' lines into a screenplay, and names
+// the revision sets: the title page's list, the pages' headers (taken out
+// of the text), and the set of each line with a mark (its page's header's,
+// else the latest set).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
+func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string) (lex.Screenplay, []lex.RevisionSet) {
 	var out lex.Screenplay
+	var sets revisionSets
 	start := 0
 	if title, ok := titlePage(pages[0], width, scene); ok {
 		out = append(out, title...)
 		start = 1
+		rw := newRevisionWords()
+		for _, l := range title {
+			if l.Type == revisionsKey {
+				if s, ok := rw.listed(l.Contents, true); ok {
+					sets.add(s)
+				}
+			}
+		}
 	}
-	running := runningLines(pages[start:])
+	var names []string
+	for _, s := range sets.sets {
+		names = append(names, s.Name)
+	}
+	rw := newRevisionWords(names...)
+	pageSets := make([]string, len(pages)-start)
+	bodyPages := make([][]line, len(pages)-start)
+	for i, p := range pages[start:] {
+		if s, rest, ok := pageHeader(p, rw); ok {
+			pageSets[i], p = sets.add(s), rest
+		}
+		bodyPages[i] = p
+	}
+	sets.ordered()
+	fallback := cmp.Or(sets.latest(), revisedSet)
+	running := runningLines(bodyPages)
 	var body []line
-	for _, p := range pages[start:] {
-		body = append(body, cleanPage(p, running, scene, width)...)
+	for i, p := range bodyPages {
+		for _, l := range cleanPage(p, running, scene, width) {
+			if l.revised {
+				l.set = cmp.Or(pageSets[i], fallback)
+			}
+			body = append(body, l)
+		}
 	}
 	if len(body) == 0 {
-		return out
+		return out, sets.used(out)
 	}
 	margin := actionMargin(body)
 	step := lineStep(body)
@@ -58,9 +98,9 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	resume := false // the speech goes on after NAME (CONT'D) on a new page
 	// the elements a line with a revision's mark went to: those it added
 	// from revFrom on, or the one it joined
-	revFrom, revised := 0, false
+	revFrom, revSet := 0, ""
 	markRevised := func() {
-		if !revised || len(out) == 0 {
+		if revSet == "" || len(out) == 0 {
 			return
 		}
 		from := min(revFrom, len(out)-1)
@@ -68,19 +108,24 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 			switch out[k].Type {
 			case lex.TypeEmpty, lex.TypeNewPage, lex.TypeDualOpen, lex.TypeDualNext, lex.TypeDualClose:
 			default:
-				out[k].Revision = revisedSet
+				out[k].Revision = revSet
 			}
 		}
 	}
 	for i := 0; i < len(body); i++ {
 		markRevised()
 		l := body[i]
-		revFrom, revised = len(out), l.revised
+		revFrom, revSet = len(out), l.set
 		// a speech continued on the next page: NAME (CONT'D) after (MORE)
 		if prev != nil && l.Page != prev.Page && (prevType == lex.TypeDialog || prevType == lex.TypeParen) &&
 			strings.Contains(strings.ToUpper(l.text()), "CONT") && l.x()-margin >= nameFrom && l.x()-margin < nameTo {
 			if name := speakerBefore(out); name != "" && name == baseName(contd.ReplaceAllString(l.text(), "")) {
 				prev, resume = &body[i], true
+				// the speech after it as after a name, a blank line between or
+				// not (a parenthetical still open goes on as it was)
+				if prevType == lex.TypeDialog || strings.HasSuffix(out[len(out)-1].Contents, ")") {
+					prevType = lex.TypeSpeaker
+				}
 				continue
 			}
 		}
@@ -107,7 +152,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		// dual dialogue: two names side by side
 		if j, dual := dualBlock(body, i, margin, width); dual != nil {
 			for _, d := range body[i:j] {
-				revised = revised || d.revised
+				revSet = cmp.Or(d.set, revSet)
 			}
 			out = append(out, dual...)
 			prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
@@ -201,7 +246,8 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		prevType, prev = t, &body[i]
 	}
 	markRevised()
-	return dehyphenate(out)
+	out = dehyphenate(out)
+	return out, sets.used(out)
 }
 
 // hardBreak: a line of action much shorter than the one after it, which
@@ -874,9 +920,27 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp) (lex.Screenplay, 
 	fields := []string{"Title", "Credit", "Author"}
 	stage, meta := 0, false
 	credit := hasCreditLine(ls, width)
+	rw := newRevisionWords()
+	coloured := false // the list names a colour: a Production Draft in it is White
+	for _, l := range ls {
+		if _, ok := rw.listed(l.text(), false); ok {
+			coloured = true
+		}
+	}
 	for _, l := range ls {
 		t := l.text()
 		if pageNumber.MatchString(t) {
+			continue
+		}
+		// a line of the list of the revision sets (or a column of the line:
+		// "Imagine Television      Green Pages 3/26/03")
+		if k := listedFrom(l, rw, coloured); stage > 0 && k >= 0 {
+			meta = true
+			if k > 0 {
+				t = joinRuns(l.Runs[:k])
+				out = append(out, lex.Line{Type: detailKey(t), Contents: t})
+			}
+			out = append(out, lex.Line{Type: revisionsKey, Contents: joinRuns(l.Runs[k:])})
 			continue
 		}
 		isCentred := math.Abs((l.x()+l.end())/2-width/2) < 0.6
@@ -897,19 +961,37 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp) (lex.Screenplay, 
 			continue
 		}
 		meta = true
-		key := "Contact"
-		switch {
-		case sourceLine.MatchString(t):
-			key = "Source"
-		case dateLike.MatchString(t):
-			key = "Draft date"
-		}
-		out = append(out, lex.Line{Type: key, Contents: t})
+		out = append(out, lex.Line{Type: detailKey(t), Contents: t})
 	}
 	if stage == 0 {
 		return nil, false
 	}
 	return append(out, lex.Line{Type: lex.TypeNewPage}), true
+}
+
+// detailKey is the title page's key of a line below the title and author.
+func detailKey(t string) string {
+	switch {
+	case sourceLine.MatchString(t):
+		return "Source"
+	case dateLike.MatchString(t):
+		return "Draft date"
+	}
+	return "Contact"
+}
+
+// revisionsKey is the title page's key of the list of the revision sets.
+const revisionsKey = "Revisions"
+
+// listedFrom is the run from which a title page's line is one of the
+// revision sets' list, -1 if it is none.
+func listedFrom(l line, rw revisionWords, original bool) int {
+	for k := range l.Runs {
+		if _, ok := rw.listed(joinRuns(l.Runs[k:]), original); ok {
+			return k
+		}
+	}
+	return -1
 }
 
 // hasCreditLine: whether one of the title page's centred lines in its

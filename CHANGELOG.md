@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`-revisions`** prints the input's revisions: an FDX's sets and marks, a PDF's as read below; the PDF
+  gets the marks and the changed pages' headers, the FDX its `<Revisions>` and RevisionIDs
+  (`cli.Options.Revisions` takes the input's sets when it has none of its own).
+- **`pdfin.ReadRevisions`**: a PDF's screenplay with its revision sets, oldest first, as
+  `fdx.ParseRevisions` gives an FDX's.
+- **Revision colours beyond the WGA's nine** (`lex.OtherRevisionColors`): Tan, Ivory, Gray, Lavender,
+  Orange, Peach, Gold, Canary, Beige, Lilac, Mint and Rose are colours to `lex.RevisionColor` ("2nd
+  White" and "Double White" White, "Tan Revisions" Tan), with their paper and ink; `RevisionName`'s
+  order stays the WGA's.
+
+### Fixed
+- **A PDF's revision marks name their real set** (Joop: "support properly"), not Blue for all: a changed
+  page's header names it ("Tan Rev. 11/2/06", "SHOW - 2nd Yellow Revisions - 02/09/15", "2nd Blue Pages
+  11.17.19", "(YELLOW Revisions) 3-24-03", "- YELLOW - 03/30/16", "(FULL BLUE)") and leaves the text; a
+  page without one takes the latest set on the title page's list; Blue only when the PDF names none.
+  The title page's list of sets ("Blue Revisions - 10/31/06", "Pink Pages 3/21/03", "Full Pink -
+  01/08/15", "Production Draft (White) 3/19/03") is the script's sets, in order of date, and comes in
+  under the title page key `Revisions`, no longer as Contact and Draft date. Names are kept as the
+  script gives them (2nd Blue, Goldenrod for GOLDENROD). Benjamin Button: its marked lines are Tan
+  (its list White to Tan); Billions 101: sets Blue to 2nd Yellow, the marks 2nd Yellow, the list out of
+  the author's line; Cobra Kai 310: Green, Goldenrod, 2nd White and 2nd Blue from the headers, which
+  leave the text; 21 Jump Street: Pink, and thirteen A-pages' headers out of the action, two speeches
+  joined again over them; Atlanta 102: Yellow; Arrested Development 101: White to Goldenrod
+  (`TestRevisionSets`, `TestRevisionHeaders`, `TestRevisionOrder`).
+- **A speech that goes on over a page after `NAME (CONT'D)` and a blank line** stays one speech; its
+  rest no longer comes in as action (Billions 101, once its page header no longer stood between;
+  `TestContdThenBlankLine`).
+
 ## [1.70.0] - 2026-12-02
 
 ### Added

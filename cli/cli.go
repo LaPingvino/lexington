@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/lexington/bundle"
@@ -466,6 +467,7 @@ type flagState struct {
 	o                                        Options
 	dump, help, presets, titlePages, version bool
 	scripts                                  bool
+	revisions                                bool
 	status                                   string // -status-file: read before (statusFileOf)
 }
 
@@ -567,6 +569,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
 		"Write each scene's page and length in eighths into the FDX (SceneProperties Page and Length), measured as -e and -page print them.")
 	fs.BoolVar(&st.o.NoTitlePage, "notitlepage", false, "Leave the script's title page out.")
+	fs.BoolVar(&st.revisions, "revisions", false,
+		"Print the revisions the input has (an FDX's, or a PDF's marks, page headers and title page list): the PDF the marks and the changed pages' headers, the FDX its revision sets.")
 	fs.StringVar(&st.o.SceneNumbers, "scenenumbers", "",
 		"Where the PDF prints scene numbers: left, right, both (the scenes without one numbered, "+
 			"as -number count) or none (default: both, for the scenes with a number).")
@@ -623,6 +627,9 @@ func parseFlags(args []string) (o Options, ok bool, err error) {
 // after does what the flags that are no conversion's ask.
 func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 	o := st.o
+	if st.revisions && o.Revisions == nil {
+		o.Revisions = &lex.Revisions{}
+	}
 	switch {
 	case st.help:
 		fs.Usage()
@@ -725,9 +732,17 @@ func convert(ctx context.Context, o Options) error {
 	} else if o.KeepLoose {
 		return keepLoose(o, conf, in)
 	}
-	screenplay, err := parseInput(o, conf, in)
+	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
 		return err
+	}
+	if o.Revisions != nil && len(o.Revisions.Sets) == 0 {
+		r := *o.Revisions
+		r.Sets = sets
+		if len(r.Sets) == 0 {
+			r.Sets = usedSets(screenplay)
+		}
+		o.Revisions = &r
 	}
 	if o.Direction == "" {
 		o.Direction = lex.TitleDirection(screenplay) // Hekaya's Direction: rtl
@@ -1258,45 +1273,76 @@ func stripHelp() string {
 }
 
 func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay, error) {
+	s, _, err := parseInputSets(o, conf, input)
+	return s, err
+}
+
+// usedSets are the revision sets the lines are in, in their order (as
+// lex.RevisionIndex has it, else as they come).
+func usedSets(s lex.Screenplay) []lex.RevisionSet {
+	var names []string
+	for _, l := range s {
+		if l.Revision != "" && !slices.Contains(names, l.Revision) {
+			names = append(names, l.Revision)
+		}
+	}
+	slices.SortStableFunc(names, func(a, b string) int {
+		ia, ib := lex.RevisionIndex(a), lex.RevisionIndex(b)
+		if ia < 0 || ib < 0 {
+			return 0
+		}
+		return ia - ib
+	})
+	var out []lex.RevisionSet
+	for _, n := range names {
+		out = append(out, lex.RevisionSet{Name: n})
+	}
+	return out
+}
+
+// parseInputSets reads the input, with the revision sets it names (an
+// FDX's, a PDF's; nil for the others).
+func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay, []lex.RevisionSet, error) {
 	switch o.From {
 	case internal.FormatLex:
-		return lex.Parse(input), nil
+		return lex.Parse(input), nil, nil
 	case internal.FormatFountain:
 		if o.Loose {
-			return fountain.ParseLoose(conf.Scenes(o.SceneIn), input), nil
+			return fountain.ParseLoose(conf.Scenes(o.SceneIn), input), nil, nil
 		}
-		return fountain.ParseIn(conf.Language(o.SceneIn), input), nil
+		return fountain.ParseIn(conf.Language(o.SceneIn), input), nil, nil
 	case internal.FormatFDX:
-		s, err := fdx.ParseWithError(input)
+		s, sets, err := fdx.ParseRevisions(input)
 		if err != nil {
-			return nil, fmt.Errorf("could not read FDX input: %w", err)
+			return nil, nil, fmt.Errorf("could not read FDX input: %w", err)
 		}
-		return s, nil
+		return s, sets, nil
 	case "osf":
 		s, err := osf.Parse(input)
 		if err != nil {
-			return nil, fmt.Errorf("could not read the OSF document: %w", err)
+			return nil, nil, fmt.Errorf("could not read the OSF document: %w", err)
 		}
-		return s, nil
+		return s, nil, nil
 	case "trelby":
 		s, err := trelby.Parse(input)
 		if err != nil {
-			return nil, fmt.Errorf("could not read the Trelby screenplay: %w", err)
+			return nil, nil, fmt.Errorf("could not read the Trelby screenplay: %w", err)
 		}
-		return s, nil
+		return s, nil, nil
 	case "kitsp":
 		s, err := kitsp.Parse(input)
 		if err != nil {
-			return nil, fmt.Errorf("could not read the KIT Scenarist project: %w", err)
+			return nil, nil, fmt.Errorf("could not read the KIT Scenarist project: %w", err)
 		}
-		return s, nil
+		return s, nil, nil
 	case "celtx":
-		return readCeltx(o, input)
+		s, err := readCeltx(o, input)
+		return s, nil, err
 	case internal.FormatPDF:
 		// a PDF is read at random places, so it is read whole first
 		data, err := io.ReadAll(input)
 		if err != nil {
-			return nil, fmt.Errorf("could not read the PDF: %w", err)
+			return nil, nil, fmt.Errorf("could not read the PDF: %w", err)
 		}
 		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions}
 		// pages without a text layer (a scan) are read with OCR: tesseract
@@ -1310,16 +1356,16 @@ func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay
 			}
 		case "off":
 		default:
-			return nil, fmt.Errorf("-ocr %q: auto or off", o.OCR)
+			return nil, nil, fmt.Errorf("-ocr %q: auto or off", o.OCR)
 		}
 		opts.Skipped = func(page int, err error) { log.Printf("Left out page %d: %v", page, err) }
-		s, err := pdfin.ReadWith(bytes.NewReader(data), int64(len(data)), opts)
+		s, sets, err := pdfin.ReadRevisions(bytes.NewReader(data), int64(len(data)), opts)
 		if err != nil {
-			return nil, fmt.Errorf("could not read the PDF: %w", err)
+			return nil, nil, fmt.Errorf("could not read the PDF: %w", err)
 		}
-		return s, nil
+		return s, sets, nil
 	}
-	return nil, fmt.Errorf("%s is not a valid input type", o.From)
+	return nil, nil, fmt.Errorf("%s is not a valid input type", o.From)
 }
 
 // lint reports the linter's findings; it reports whether it ran.

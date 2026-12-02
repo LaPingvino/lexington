@@ -14,7 +14,7 @@ func TestRevisionNames(t *testing.T) {
 			t.Errorf("index of %q", want)
 		}
 	}
-	if RevisionColor("2nd Pink Rev.") != "Pink" || RevisionColor("Tan") != "" {
+	if RevisionColor("2nd Pink Rev.") != "Pink" || RevisionColor("Tan") != "Tan" || RevisionColor("2nd White") != "White" || RevisionColor("Puce") != "" {
 		t.Error("colours")
 	}
 	s := RevisionSet{Name: "Blue", Date: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)}
