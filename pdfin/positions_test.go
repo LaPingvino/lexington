@@ -251,7 +251,8 @@ func TestTalkyScriptMargin(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		h := fmt.Sprintf("INT. HALL %d - DAY", i+1)
 		add(1.5, h, 2)
-		want = append(want, "scene: "+h)
+		add(1.5, "They come in.", 2)
+		want = append(want, "scene: "+h, "action: They come in.")
 		for _, sp := range []string{"ADA", "BEN", "ADA", "BEN"} {
 			add(3.5, sp, 2)
 			add(2.5, "We keep on talking, as people", 1)
@@ -329,5 +330,27 @@ speaker: ADA
 dialog: Is anyone there?`
 	if got := kinds(s); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A typescript's scene numbers before its headings stand left of the
+// action: the headings do not move the margin there.
+func TestNumberedHeadingsKeepMargin(t *testing.T) {
+	const step = 1.0 / 6
+	var page []line
+	y := 0.5
+	add := func(x float64, text string, gap float64) {
+		y += gap * step
+		page = append(page, ln(1, y, at(x, text)))
+	}
+	for i := 0; i < 6; i++ {
+		add(0.9, fmt.Sprintf("%d INT. HALL - DAY", i+1), 2)
+		add(1.7, "Ada waits by the door, then opens it.", 2)
+		add(3.7, "ADA", 2)
+		add(2.4, "Is anyone there?", 1)
+	}
+	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	if strings.Count(got, "speaker: ADA") != 6 || strings.Count(got, "dialog: Is anyone there?") != 6 {
+		t.Errorf("got:\n%s", got)
 	}
 }

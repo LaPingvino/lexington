@@ -740,7 +740,11 @@ func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
 	n := 0
 	for _, l := range ls {
 		if scene.MatchString(l.text()) {
-			heads[math.Round(l.x()*10)/10]++
+			x := l.x()
+			if l.wordsAt > 0 {
+				x = l.wordsAt
+			}
+			heads[math.Round(x*10)/10]++
 			n++
 		}
 	}
@@ -753,9 +757,12 @@ func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
 	if n < 5 || c*2 < n || best > margin-0.3 {
 		return margin
 	}
+	// and action there: lines in lower case, not headings (a typescript's
+	// scene numbers before its headings and shots stand left of the action)
 	at := 0
 	for _, l := range ls {
-		if math.Abs(math.Round(l.x()*10)/10-best) < 0.05 {
+		if t := l.text(); math.Abs(math.Round(l.x()*10)/10-best) < 0.05 && !scene.MatchString(t) &&
+			strings.ToUpper(t) != t {
 			at++
 		}
 	}
@@ -882,6 +889,12 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		// a scene number before a heading's words in one run: 12. INT. HOUSE
 		if m := numberedHeading.FindStringSubmatch(l.Runs[0].Text); m != nil && scene.MatchString(m[2]) {
 			first := l.Runs[0]
+			// (where its words stand in the run, by its characters' width:
+			// a typescript's "9    INT. KITCHEN", the heading at the
+			// action's margin, its number left of it; for headingMargin)
+			if n := len([]rune(first.Text)); n > 0 {
+				l.wordsAt = first.X + (first.End-first.X)/float64(n)*float64(len([]rune(first.Text))-len([]rune(m[2])))
+			}
 			l.Runs = append([]run{{X: first.X, End: first.X, Text: m[1]}, {X: first.X, End: first.End, Text: m[2]}}, l.Runs[1:]...)
 		}
 		// a scene number left (and right) of a heading

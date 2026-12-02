@@ -47,6 +47,7 @@ type line struct {
 	// scene heading, INT. or not
 	numbered bool
 	numberAt float64 // where a scene number before the heading stood
+	wordsAt  float64 // where a heading's words stand, its number in the same run
 	ocr      bool    // read by OCR, with its misreadings
 	// revised: a revision's mark (*) stood in the right margin; set: the
 	// revision set it is in
