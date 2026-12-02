@@ -183,6 +183,21 @@ func (d *Doc) place() {
 	d.Paragraphs = append(out, others...)
 }
 
+// textColor is a set's paper colour as the colour Final Draft 7 shows
+// its text in: the tint made strong (its weakest channel 0, its strongest
+// full), so that pink is no near white; zero for a grey or white one.
+func textColor(c [3]uint16) [3]uint16 {
+	lo, hi := min(c[0], c[1], c[2]), max(c[0], c[1], c[2])
+	if hi-lo < 0x1000 {
+		return [3]uint16{}
+	}
+	var out [3]uint16
+	for i, v := range c {
+		out[i] = uint16(uint32(v-lo) * 0xFFFF / uint32(hi-lo))
+	}
+	return out
+}
+
 // hexColor is an FDX colour ("#RRRRGGGGBBBB") as three channels; zero
 // for none.
 func hexColor(s string) [3]uint16 {
@@ -377,8 +392,9 @@ var defaultRevisionSets = []RevisionSet{
 // revisionSetsBlock is the rVIS table's block of sets: the file's own, by
 // their numbers, then the blank screenplay's after them up to its four
 // (Final Draft 7 may want them). A set is its name (a length and the
-// name), its colour (red, green, blue, a u32 each, 16 bits a channel),
-// its number, a zero and its mark (a length and the mark).
+// name), its colour (red, green, blue, a u32 each, 16 bits a channel: the
+// colour of the set's text, the strong colour of its paper's tint), its
+// number, a zero and its mark (a length and the mark).
 func (f *File) revisionSetsBlock() []byte {
 	sets := append([]RevisionSet(nil), f.Revisions...)
 	sort.SliceStable(sets, func(i, j int) bool { return sets[i].Number < sets[j].Number })
@@ -394,8 +410,8 @@ func (f *File) revisionSetsBlock() []byte {
 	out := binary.BigEndian.AppendUint32(nil, uint32(len(sets)))
 	for _, s := range sets {
 		e := u32string(s.Name)
-		c := s.Color
-		if c == ([3]uint16{}) || c == ([3]uint16{0xFFFF, 0xFFFF, 0xFFFF}) {
+		c := textColor(s.Color)
+		if c == ([3]uint16{}) {
 			c = defaultRevisionSets[(max(s.Number, 1)-1)%len(defaultRevisionSets)].Color // no colour, or white
 		}
 		for _, ch := range c {

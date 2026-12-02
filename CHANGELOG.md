@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Final Draft 5–7: a script's own revision sets written.** The .fdr's revision table (rVIS) holds the
   script's sets, as `-revisions` gives them (their names as Final Draft names them, "Blue Rev. 12/03/26",
-  their marks, their paper's colour as the sets' colour), the blank template's "Third Revision", ... after
+  their marks, their paper's tint made strong as the colour Final Draft shows their text in), the blank template's "Third Revision", ... after
   them up to its four; before, it was always the template's four. The reader reads a set's colour and its
   mark whole.
 

@@ -231,8 +231,10 @@ its mark (u32 length and text, "*"). A run
 written in revision mode has the set's number in field 67 of its style;
 Lexington reads it as the line's revision (FDX's RevisionID). The writer writes the
 script's own sets (their names as FDX names them, "Blue Rev. 12/03/26",
-their marks, their paper's colour as package fdx gives it), then the blank
-screenplay's after them up to four.
+their marks, and as their colour, which Final Draft 7 shows the revised
+text in, their paper's tint made strong: its weakest channel 0, its
+strongest full; the tint itself, near white, showed nothing for Pink),
+then the blank screenplay's after them up to four.
 
 Locked pages: after `rVIS`'s sets come 14 bytes (`rVIS`'s length counts
 them) whose 10th is 1 with the pages locked, 0 without; then a block of a

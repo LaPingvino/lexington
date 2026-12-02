@@ -436,9 +436,10 @@ func TestWriteRevisionSets(t *testing.T) {
 		names = append(names, fmt.Sprintf("%d %s %s %04X", r.Number, r.Name, r.Mark, r.Color))
 	}
 	want := []string{
-		// the sets' paper, as package fdx gives it (FDX's PageColor)
-		"1 Blue Rev. " + when.Format(lex.DefaultDateLayout) + " * [C6C6 EDED FEFE]",
-		"2 Pink # [FDFD CCCC D4D4]", "3 Third Revision * [0000 FFFF 0000]", "4 Fourth Revision * [FFFF FFFF 0000]",
+		// the strong colour of the sets' paper (FDX's PageColor, C6C6EDEDFEFE
+		// and FDFDCCCCD4D4)
+		"1 Blue Rev. " + when.Format(lex.DefaultDateLayout) + " * [0000 B248 FFFF]",
+		"2 Pink # [FFFF 0000 29CB]", "3 Third Revision * [0000 FFFF 0000]", "4 Fourth Revision * [FFFF FFFF 0000]",
 	}
 	if strings.Join(names, "\n") != strings.Join(want, "\n") {
 		t.Errorf("sets\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
