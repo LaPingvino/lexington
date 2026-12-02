@@ -40,6 +40,8 @@ func TestDescribeCoversEverything(t *testing.T) {
 		{"presetFile", reflect.TypeOf(presetFile{}), FormatFileFields()},
 		{"TitlePage", reflect.TypeOf(TitlePage{}), TitlePageFields()},
 		{"TitleKey", reflect.TypeOf(TitleKey{}), TitleKeyFields()},
+		{"RevisionOrder", reflect.TypeOf(RevisionOrder{}), RevisionOrderFields()},
+		{"RevisionColour", reflect.TypeOf(RevisionColour{}), RevisionColourFields()},
 	} {
 		keys := tomlKeys(c.typ)
 		var got []string

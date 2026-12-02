@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the input's latest (Benjamin Button, after Tan: Second Blue; with `finaldraft` 2nd White);
   `pdfin.Options.RevisionOrder` names a PDF's unnamed marks (`bbc`: Pink). In Go: `lex.RevisionSequences`,
   `lex.RevisionSequenceOf`, `.Name`, `.Index`, `.After`. `lex.RevisionName` stays the WGA's.
+- **Revision orders of one's own in the settings file**, configured as element sets are: `[RevisionOrders.name]`
+  with `Name`, `Description`, `Colours` (the first round, White first), `Next` (Second, 2nd or Double) and
+  `WhiteAgain`; the built-in orders are known without being written, one of one's own named as one takes its
+  place (a production's own `bbc`). `RevisionOrder = "studio"` or `-revisionorder studio` picks it;
+  `-revisionorders` lists them. `[RevisionColours]` gives a colour's paper and ink (`Puce = "#CC8899"`, or
+  `{ Paper = …, Ink = … }`), which the PDF's tint and the FDX's PageColor take (`lex.Revisions.Colours`,
+  `Revisions.Paper`, `.Ink`). An order with no colours, a colour twice in its round or an unknown `Next` is an
+  error naming its key. In Go: `rules.TOMLConf.RevisionSequence`, `RevisionSequences`, `RevisionOrderNames`,
+  `RevisionShades`, `RevisionOrderFields`, `RevisionColourFields`, the item kind `ItemRevisionOrder`;
+  `lex.RevisionSequenceIn`, `RevisionSequence.Check`; `pdfin.Options.RevisionOrders` (`TestRevisionOrders`,
+  `TestRevisionOrderOfOnesOwn`).
 - **The names of one set read as one** (`lex.RevisionKey`): 2nd, Second and Double; 3rd, Third and
   Triple; Grey is Gray, Golden Rod and Gold are Goldenrod, Red is Cherry (`lex.RevisionColor` too), in
   PDF headers, title page lists and FDX names; `lex.RevisionIndex` knows "2nd Blue" as Second Blue

@@ -103,6 +103,13 @@ func TestRevisionSets(t *testing.T) {
 	if s[len(s)-1].Revision != "Blue" || len(sets) != 1 || sets[0].Name != "Blue" {
 		t.Errorf("placeholder: %+v, sets %+v", s, sets)
 	}
+	// an order of one's own: its colour named in a header
+	studio := lex.RevisionSequence{Key: "studio", Colors: []string{"White", "Puce"}, Rounds: lex.RoundWords["Second"]}
+	puce := append([]line{ln(2, 0.5, at(1.0, "SHOW - Puce Revisions - 1/2/08"), at(7.0, "2."))}, page2[1:]...)
+	if s, sets = classifyRevisions([][]line{puce, page3}, 8.5, scenePrefix, nil, studio); s[len(s)-3].Revision != "Puce" ||
+		s[len(s)-1].Revision != "Puce" || len(sets) != 1 {
+		t.Errorf("Puce: %+v, sets %+v", s, sets)
+	}
 	// in the BBC's order, Pink
 	bbc, _ := lex.RevisionSequenceOf("bbc")
 	if s, _ = classifyRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, bbc); s[len(s)-1].Revision != "Pink" {

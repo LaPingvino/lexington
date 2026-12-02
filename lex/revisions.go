@@ -1,6 +1,7 @@
 package lex
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -112,6 +113,50 @@ func RevisionSequenceOf(key string) (RevisionSequence, bool) {
 		}
 	}
 	return RevisionSequences[0], false
+}
+
+// RevisionSequenceIn is the order of a key among own, a settings file's
+// orders by key (one named as a built-in takes its place), else the
+// built-ins (RevisionSequenceOf); ok false for none.
+func RevisionSequenceIn(key string, own map[string]RevisionSequence) (RevisionSequence, bool) {
+	k := strings.TrimSpace(key)
+	if k == "" {
+		k = DefaultRevisionSequence
+	}
+	if q, ok := own[k]; ok {
+		return q, true
+	}
+	for name, q := range own {
+		if strings.EqualFold(name, k) {
+			return q, true
+		}
+	}
+	return RevisionSequenceOf(key)
+}
+
+// RoundWords are the ways a round after the first is named: Second
+// (Second Blue, Third Blue …), 2nd (2nd Blue, 3rd Blue …) and Double
+// (Double Blue, Triple Blue, 4th Blue …), by the word of the second round.
+var RoundWords = map[string][]string{"Second": secondRounds, "2nd": ordinalRound, "Double": doubleRounds}
+
+// Check tells what is wrong with an order: no colours, or a colour twice
+// in a round.
+func (q RevisionSequence) Check() error {
+	if len(q.Colors) == 0 {
+		return fmt.Errorf("revision order %q has no colours", q.Key)
+	}
+	seen := map[string]bool{}
+	for _, c := range q.Colors {
+		k := RevisionKey(c)
+		if k == "" {
+			return fmt.Errorf("revision order %q has an empty colour", q.Key)
+		}
+		if seen[k] {
+			return fmt.Errorf("revision order %q has %q twice in a round", q.Key, c)
+		}
+		seen[k] = true
+	}
+	return nil
 }
 
 // RevisionSequenceKeys are the keys of the orders, for a message.
@@ -281,6 +326,56 @@ func RevisionInk(name string) (rgb [3]uint8, ok bool) {
 	return
 }
 
+// RevisionShade is a colour of one's own (a settings file's
+// [RevisionColours]): its paper, and the ink its marks are shown in
+// (zero: the paper, darker).
+type RevisionShade struct {
+	Paper, Ink [3]uint8
+	HasInk     bool
+}
+
+// shade is the colour of one's own a set's name is in: the whole name or
+// one of its words, by RevisionKey.
+func (r *Revisions) shade(name string) (RevisionShade, bool) {
+	if r == nil || len(r.Colours) == 0 {
+		return RevisionShade{}, false
+	}
+	key := RevisionKey(name)
+	words := strings.Fields(key)
+	for k, sh := range r.Colours {
+		k = RevisionKey(k)
+		if k == key || slices.Contains(words, k) {
+			return sh, true
+		}
+	}
+	return RevisionShade{}, false
+}
+
+// Paper is the colour of a set's paper: one of r's own, else the
+// colour's (RevisionPaper).
+func (r *Revisions) Paper(name string) ([3]uint8, bool) {
+	if sh, ok := r.shade(name); ok {
+		return sh.Paper, true
+	}
+	return RevisionPaper(name)
+}
+
+// Ink is the colour a set's marks are shown in: one of r's own (its
+// paper, darker, when it gives no ink), else the colour's (RevisionInk).
+func (r *Revisions) Ink(name string) ([3]uint8, bool) {
+	if sh, ok := r.shade(name); ok {
+		if sh.HasInk {
+			return sh.Ink, true
+		}
+		var ink [3]uint8
+		for i, c := range sh.Paper {
+			ink[i] = uint8(int(c) * 3 / 5)
+		}
+		return ink, true
+	}
+	return RevisionInk(name)
+}
+
 // RevisionSet is one issued (or open) set.
 type RevisionSet struct {
 	Name string    // "Blue", or a name of the file's own ("Blue Rev. (mm/dd/yy)")
@@ -303,6 +398,10 @@ type Revisions struct {
 	PagesOnly bool
 	// PageColors prints a changed page on its set's paper (a tint).
 	PageColors bool
+	// Colours are colours of one's own by name (Puce), for sets whose
+	// colour Lexington does not know or should show otherwise (Paper,
+	// Ink).
+	Colours map[string]RevisionShade
 }
 
 // DefaultRevisionHeader and DefaultDateLayout are a changed page's header:

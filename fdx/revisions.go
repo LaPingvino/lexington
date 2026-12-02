@@ -141,7 +141,7 @@ func buildRevisions(r *lex.Revisions, ids map[string]string) *FdxRevisions {
 			continue
 		}
 		paper := [3]uint8{255, 255, 255}
-		if c, ok := lex.RevisionPaper(s.Name); ok {
+		if c, ok := r.Paper(s.Name); ok {
 			paper = c
 		}
 		out.Revisions = append(out.Revisions, FdxRevision{Color: "#000000000000", FullRevision: "No", ID: id,

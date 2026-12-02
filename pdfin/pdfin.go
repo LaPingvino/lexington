@@ -170,7 +170,7 @@ func ReadRevisions(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, []l
 
 // classifyWith classifies the pages with opts' settings.
 func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, []lex.RevisionSet, error) {
-	seq, ok := lex.RevisionSequenceOf(opts.RevisionOrder)
+	seq, ok := lex.RevisionSequenceIn(opts.RevisionOrder, opts.RevisionOrders)
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}

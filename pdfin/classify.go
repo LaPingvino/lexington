@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -41,10 +42,10 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	var out lex.Screenplay
 	sets := revisionSets{seq: seq}
 	start := 0
-	if title, ok := titlePage(pages[0], width, scene); ok {
+	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok {
 		out = append(out, title...)
 		start = 1
-		rw := newRevisionWords()
+		rw := newRevisionWords(seq.Colors...)
 		for _, l := range title {
 			if l.Type == revisionsKey {
 				if s, ok := rw.listed(l.Contents, true); ok {
@@ -53,7 +54,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			}
 		}
 	}
-	var names []string
+	names := slices.Clone(seq.Colors) // an order's own colours (Puce)
 	for _, s := range sets.sets {
 		names = append(names, s.Name)
 	}
@@ -897,8 +898,10 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 // page: the title, the credit ("Written by") and the author centred in
 // the upper part, the rest (contact, draft) as details.
 //
+// Names are colours of a revision order of one's own, for its list.
+//
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
-func titlePage(ls []line, width float64, scene *regexp.Regexp) (lex.Screenplay, bool) {
+func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) (lex.Screenplay, bool) {
 	if len(ls) == 0 || len(ls) > 30 {
 		return nil, false
 	}
@@ -917,7 +920,7 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp) (lex.Screenplay, 
 	fields := []string{"Title", "Credit", "Author"}
 	stage, meta := 0, false
 	credit := hasCreditLine(ls, width)
-	rw := newRevisionWords()
+	rw := newRevisionWords(names...)
 	coloured := false // the list names a colour: a Production Draft in it is White
 	for _, l := range ls {
 		if _, ok := rw.listed(l.text(), false); ok {

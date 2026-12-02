@@ -245,10 +245,11 @@ type Options struct {
 	// marks, changed pages' headers, those pages only or on coloured
 	// paper; the FDX's <Revisions> and RevisionIDs. nil: none.
 	Revisions *lex.Revisions
-	// RevisionOrder is the order of the revision sets (a key of
-	// lex.RevisionSequences: wga, the default, tan, finaldraft, double,
-	// ivory, bbc; else the settings file's RevisionOrder): what a PDF's
-	// unnamed marks are, and the next set's name (NextRevision).
+	// RevisionOrder is the order of the revision sets: one of the
+	// settings file's RevisionOrders, or a built-in one (wga, the default,
+	// tan, finaldraft, double, ivory, bbc); "" the settings file's
+	// RevisionOrder. It says what a PDF's unnamed marks are, and the next
+	// set's name (NextRevision).
 	RevisionOrder string
 	// NextRevision writes, instead of the script, the name of the
 	// revision set after the input's latest in RevisionOrder.
@@ -475,7 +476,7 @@ type flagState struct {
 	o                                        Options
 	dump, help, presets, titlePages, version bool
 	scripts                                  bool
-	revisions                                bool
+	revisions, revisionOrders                bool
 	status                                   string // -status-file: read before (statusFileOf)
 }
 
@@ -578,7 +579,9 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Write each scene's page and length in eighths into the FDX (SceneProperties Page and Length), measured as -e and -page print them.")
 	fs.BoolVar(&st.o.NoTitlePage, "notitlepage", false, "Leave the script's title page out.")
 	fs.StringVar(&st.o.RevisionOrder, "revisionorder", "",
-		"The order of the revision colours: "+revisionOrders()+" (default: the settings file's RevisionOrder, else wga). See docs/revision-colours.md.")
+		"The order of the revision colours: "+revisionOrders()+", or one of the settings file's [RevisionOrders] (-revisionorders lists them; "+
+			"default: the settings file's RevisionOrder, else wga). See docs/revision-colours.md.")
+	fs.BoolVar(&st.revisionOrders, "revisionorders", false, "List the revision orders for -revisionorder, the settings file's own too.")
 	fs.BoolVar(&st.o.NextRevision, "nextrevision", false,
 		"Write the name of the next revision set (after the input's latest, in -revisionorder) instead of the script.")
 	fs.BoolVar(&st.revisions, "revisions", false,
@@ -658,6 +661,20 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 		for _, k := range conf.TitlePageNames() {
 			t, _ := conf.TitlePage(k)
 			fmt.Printf("%-12s %s\n%-12s %s\n\n", k, cmp.Or(t.Name, k), "", t.Description)
+		}
+	case st.revisionOrders:
+		conf := rules.GetConf(o.ConfigFile)
+		for _, k := range conf.RevisionOrderNames() {
+			q, err := conf.RevisionSequence(k)
+			if err != nil {
+				fmt.Printf("%-12s %v\n\n", k, err)
+				continue
+			}
+			var names []string
+			for n := range len(q.Colors) + 2 {
+				names = append(names, q.Name(n))
+			}
+			fmt.Printf("%-12s %s\n%-12s %s …\n\n", k, cmp.Or(conf.RevisionOrderName(k), k), "", strings.Join(names, ", "))
 		}
 	case st.scripts:
 		if err := listScripts(o.Input); err != nil {
@@ -747,9 +764,9 @@ func convert(ctx context.Context, o Options) error {
 	if o.RevisionOrder == "" {
 		o.RevisionOrder = conf.RevisionOrder
 	}
-	seq, ok := lex.RevisionSequenceOf(o.RevisionOrder)
-	if !ok {
-		return fmt.Errorf("-revisionorder %q: one of %s", o.RevisionOrder, lex.RevisionSequenceKeys())
+	seq, err := conf.RevisionSequence(o.RevisionOrder)
+	if err != nil {
+		return fmt.Errorf("-revisionorder: %w", err)
 	}
 	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
@@ -765,9 +782,16 @@ func convert(ctx context.Context, o Options) error {
 		}
 		return writeOutputText(o, seq.After(latest)+"\n")
 	}
-	if o.Revisions != nil && len(o.Revisions.Sets) == 0 {
+	if o.Revisions != nil && (len(o.Revisions.Sets) == 0 || o.Revisions.Colours == nil) {
 		r := *o.Revisions
-		r.Sets = sets
+		if len(r.Sets) == 0 {
+			r.Sets = sets
+		}
+		if r.Colours == nil {
+			if r.Colours, err = conf.RevisionShades(); err != nil {
+				return err
+			}
+		}
 		o.Revisions = &r
 	}
 	if o.Direction == "" {
@@ -1389,6 +1413,7 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		}
 		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions,
 			RevisionOrder: cmpOr(o.RevisionOrder, conf.RevisionOrder)}
+		opts.RevisionOrders, _ = conf.RevisionSequences() // a wrong one is said where it is chosen
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {

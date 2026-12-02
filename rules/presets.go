@@ -228,5 +228,15 @@ func (c TOMLConf) withPresets() TOMLConf {
 			c.Elements[p.Key] = p.Elements
 		}
 	}
+	// the revision orders likewise
+	c.RevisionOrders = maps.Clone(c.RevisionOrders)
+	if c.RevisionOrders == nil {
+		c.RevisionOrders = map[string]RevisionOrder{}
+	}
+	for k, o := range RevisionOrderPresets() {
+		if _, ok := c.RevisionOrders[k]; !ok {
+			c.RevisionOrders[k] = o
+		}
+	}
 	return c
 }
