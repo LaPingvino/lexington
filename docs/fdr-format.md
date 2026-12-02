@@ -166,22 +166,33 @@ binary. Dual dialogue (kind 1A7, 1B0, 1C2) has two text documents, one per
 column, each a character and the speech. The header's page number is an
 object too ("Page #").
 
-*Inferred*: an anchored object with two documents is read as dual
-dialogue. But Final Draft 7 itself does not seem to keep dual dialogue so:
-a file Joop saved in Final Draft 7 with an exchange made dual dialogue has
-no object at all, and nothing in it but the text, its runs and its styles
-(as any speeches have) tells the two speeches are paired: compared byte by
-byte with Final Draft's blank screenplay and with Joop's later saves of
-the same script. Either Final Draft 7 (in its demo, at least) does not save
-dual dialogue, or it keeps it where nothing differs; Lexington reads such
-dialogue as two speeches. Every two-document object in the files seen (35
-in 8 files: 6 in the Lost template, 20 in the West Wing script) has a character style referring to
-it but no run of the text using that style. They look like leftovers of
-edits: the West Wing script's 20 hold versions of the same few exchanges,
-some repeated, some differing from the text, not one per exchange. The
-text itself has its dual dialogue as General paragraphs with the two
-columns side by side in spaces ("C.J.          BARTLET (O.S.)"), which
-Lexington reads as they are: action lines (forced with `!` in Fountain).
+Two-document objects are not how Final Draft 7 keeps dual dialogue (the 35
+in the samples, in 8 files, 20 of them in the West Wing script, are in the
+style table but never in the text: leftovers of edits, it seems; one that
+is anchored is still read as dual dialogue). See [Dual dialogue](#dual-dialogue).
+
+## Dual dialogue
+
+Final Draft 7 keeps dual dialogue as a list, the last block of the `sNTE`
+table (before the next table's offset): a count, then a block each with
+the offset in the text where one starts, the first speech's Character
+(u32). The two speeches are what follows from there: the first Character
+with the Parentheticals and Dialogue after it, then the next Character
+with its own. Nothing else marks them: the paragraphs, their styles and
+runs are those of any speech. Without dual dialogue the block holds a
+count of 0.
+
+This was found with files Joop saved: he wrote two speeches, put the
+cursor on the first Character (JOOP) and chose Dual Dialogue, and the
+print of the file has JOOP and COUNTERPART side by side; the list held 0
+(JOOP at the text's start), and 27 in a later save where a scene heading
+of 27 bytes came before JOOP. A second, ordinary JOOP speech after them
+in the same file is not in the list. Three of Final Draft's own templates
+have such a list too (Lost's "Sample of dual dialogue" among them), which
+Lexington took for plain speeches before.
+
+Before it, in the same trailer, is a block of what seems the locked pages
+(below).
 
 ## Scene numbers
 
@@ -208,10 +219,18 @@ Joop's file with a revised line and locked pages has, after `rVIS`'s sets,
 a 1 where the blank screenplay has 0 (`00 00 00 00 00 00 00 00 00 01 00 00
 02 2E`), then a block of the locked pages (a count, 2, then a block each: 16
 zeros for the first, FFFFFDD5 and an empty block for the second); in
-`sNTE`'s trailer a block of a count and (0x187, 1), and after it a block of
-a count and 27 (the first scene heading's end). Which is the lock and
-which the revision's place is not known; Lexington reads and writes none
-of them.
+`sNTE`'s trailer a block of a count and (0x187, 1): a page's start in the
+text and a flag, it seems (a later save with a third page has (0x18F, 1)
+too); after it the dual dialogue list. Lexington reads and writes none of
+the lock's.
+
+## What a print shows
+
+A print of one of Joop's files (through Wine's PostScript driver) has the
+scene numbers on both sides of each heading, the revised line's `*` in the
+right margin, JOOP and COUNTERPART side by side, and "Final Draft 7 Demo"
+on every page: the demo's watermark, which is in the print but in nothing
+of the file's, as it seems.
 
 ## Title page
 
@@ -243,7 +262,6 @@ are dropped.
 
 ## Unknown
 
-- **Dual dialogue** (above): where Final Draft 7 keeps it, if it does.
 - **Locked pages** and the revision's other records (above).
 - **Page breaks**: no file seen has a forced one.
 - **Scene colours**: not seen (Lexington writes a scene's colour as its
@@ -265,8 +283,8 @@ writes for Final Draft in these records: each paragraph's element (the
 built-in ones by number, the others as new `eLEM` entries after them, as
 General is), its runs' bold, italics, underlining and capitals (a style for
 each combination), revision sets, scene numbers (the list and an object at
-each numbered heading), script notes as notes in objects anchored where
-they were, the title page. Around them it writes the settings of Final
+each numbered heading), dual dialogue (the list), script notes as notes in
+objects anchored where they were, the title page. Around them it writes the settings of Final
 Draft 7's blank screenplay (Screenplay.fdt): its document settings, fonts,
 the built-in element types, SmartType lists (its characters from the
 script), macros, revision sets, note types, header and footer, as
@@ -274,8 +292,8 @@ script), macros, revision sets, note types, header and footer, as
 script text). The text is Windows-1252 (the settings say 101); a
 character it has not is "?". The layout numbers are the blank screenplay's
 and the text's offsets; Final Draft works the layout out again. Dual
-dialogue is written as its two speeches one after the other (as Final
-Draft 7 saved Joop's), a page break is left out.
+dialogue is its two speeches and its start in the list; a page break is
+left out.
 
 Every file of Joop's reads back the same after Lexington writes it again.
 
@@ -284,8 +302,9 @@ Every file of Joop's reads back the same after Lexington writes it again.
 - **Final Draft 7 files Joop saved** (demo, under Wine), kept out of the
   repository: a dual dialogue exchange, scene numbers 1 and 2, a line of
   combined styles and a revised line with the pages locked, and an edited
-  title page. Their bytes settled the repeats, the scene list, field 67
-  and the title page above.
+  title page, and a print of the last. Their bytes settled the repeats,
+  the scene list, the dual dialogue list, field 67 and the title page
+  above.
 
 - **Samples**: the Final Draft 7 disc ("Final Draft Version 7 Academic",
   [archive.org item `final-draft-7`](https://archive.org/details/final-draft-7),

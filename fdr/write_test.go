@@ -43,8 +43,7 @@ func viaFDX(t *testing.T, s lex.Screenplay) lex.Screenplay {
 }
 
 // TestWriteRoundTrip: a script written as .fdr reads back as it does
-// through FDX, but for what the .fdr has no place for: dual dialogue is
-// two speeches one after the other, and page breaks are left out.
+// through FDX, but for page breaks, which the .fdr has no place for.
 func TestWriteRoundTrip(t *testing.T) {
 	src, err := os.ReadFile("testdata/demo.fountain")
 	if err != nil {
@@ -59,13 +58,7 @@ func TestWriteRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want lex.Screenplay
-	for _, l := range viaFDX(t, s) {
-		if !l.IsDualDialogueMarker() {
-			want = append(want, l)
-		}
-	}
-	got, exp := lines(back), lines(want)
+	got, exp := lines(back), lines(viaFDX(t, s))
 	if strings.Join(got, "\n") != strings.Join(exp, "\n") {
 		t.Errorf("read back:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(exp, "\n"))
 	}
@@ -133,22 +126,33 @@ func TestWriteLayout(t *testing.T) {
 	}
 }
 
-// TestWriteDualDialogue: dual dialogue is written as Final Draft 7 saved
-// Joop's (the two speeches one after the other, nothing to pair them:
-// no file seen keeps more), and so reads back.
+// TestWriteDualDialogue: dual dialogue is written as Final Draft 7 saves
+// it, the two speeches one after the other and where the first starts in
+// the list at the end of the sNTE table, and so reads back; the speech
+// after them is no part of it.
 func TestWriteDualDialogue(t *testing.T) {
-	src := "INT. A - DAY\n\nANNA\nNow!\n\nBEN ^\nLater!\n"
+	src := "INT. A - DAY\n\nANNA\n(quietly)\nNow!\n\nBEN ^\nLater!\n(beat)\nMuch later.\n\nANNA\nFine.\n"
 	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))
 	var out bytes.Buffer
 	if err := (&FDRWriter{}).Write(&out, s); err != nil {
 		t.Fatal(err)
 	}
-	back, err := Parse(&out)
+	f, err := Decode(out.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Script.Duals) != 1 || f.Script.Duals[0] != 1 {
+		t.Errorf("dual dialogue at %v, want [1] (ANNA's first speech)", f.Script.Duals)
+	}
+	if got := dualList(out.Bytes()); len(got) != 1 || got[0] != len("INT. A - DAY\r") {
+		t.Errorf("the sNTE list has %v, want ANNA's offset", got)
+	}
+	back, err := Parse(bytes.NewReader(out.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := fountainOf(t, back)
-	if !strings.Contains(got, "ANNA\nNow!\n\nBEN\nLater!") || strings.Contains(got, "^") {
+	if !strings.Contains(got, "ANNA\n(quietly)\nNow!\n\nBEN ^\nLater!\n(beat)\nMuch later.\n\nANNA\nFine.") {
 		t.Errorf("got\n%s", got)
 	}
 }

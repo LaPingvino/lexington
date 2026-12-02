@@ -25,12 +25,12 @@ import (
 // footer: skeleton.go). The text is in Windows-1252, as the file's
 // settings say; a character it has not is written as "?".
 //
-// What it cannot write as Final Draft 7 would, it writes as near as it
-// can: dual dialogue as the two speeches one after the other (a file
-// saved in Final Draft 7 keeps nothing that pairs them), a script note as
-// a note in the object Final Draft 7 anchors at a numbered scene heading
-// (its own notes are not known), a scene's colour as its note; page
-// breaks are left out.
+// Dual dialogue is written as Final Draft 7 saves it: its two speeches,
+// and where it starts in the list after the sNTE table. What it cannot
+// write as Final Draft 7 would, it writes as near as it can: a script
+// note as a note in the object Final Draft 7 anchors at a numbered scene
+// heading (its own notes are not known), a scene's colour as its note;
+// page breaks are left out.
 type FDRWriter struct {
 	// Revisions are the script's revision sets, as fdx.FDXWriter takes
 	// them: a run's set is written as Final Draft 7's revision level.
@@ -54,7 +54,7 @@ func (w *FDRWriter) Write(out io.Writer, screenplay lex.Screenplay) error {
 // FromFDX is an FDX document as a Final Draft 7 file: its paragraphs'
 // types as element types (the built-in ones by their numbers, the others
 // numbered after them in the order they come), dual dialogue's
-// paragraphs one after the other.
+// paragraphs one after the other and the first's place in Duals.
 func FromFDX(doc *fdx.FdxFile) *File {
 	f := &File{Elements: map[int]string{}, Script: &Doc{}}
 	for k, v := range builtin {
@@ -88,6 +88,9 @@ func FromFDX(doc *fdx.FdxFile) *File {
 	add = func(ps []fdx.FdxParagraph, d *Doc, typed bool) {
 		for _, p := range ps {
 			if p.DualDialogue != nil {
+				if typed {
+					d.Duals = append(d.Duals, len(d.Paragraphs))
+				}
 				add(p.DualDialogue.Paragraphs, d, typed)
 				continue
 			}
@@ -183,7 +186,7 @@ var capsElements = map[int]bool{2: true, 4: true, 7: true, 8: true}
 // and spacing, as fields of a paragraph style); others take General's.
 var elementLayout = map[int]map[int]int64{
 	1: {3: 108, 4: 72}, 2: {3: 108, 4: 72, 10: 24}, 3: {3: 108, 4: 72, 10: 12}, 4: {3: 252, 4: 90, 10: 12},
-	5: {3: 216, 5: -7}, 6: {3: 180}, 7: {0: 2, 3: 396, 4: 99, 10: 12}, 8: {3: 108, 4: 72, 10: 24},
+	5: {3: 216, 4: 216, 5: -7}, 6: {3: 180, 4: 180}, 7: {0: 2, 3: 396, 4: 99, 10: 12}, 8: {3: 108, 4: 72, 10: 24},
 }
 
 // Encode is the file as Final Draft 7 writes one.
@@ -200,14 +203,14 @@ func (f *File) Encode() []byte {
 	if script == nil {
 		script = &Doc{}
 	}
-	doc, scenes := f.encodeDoc(script, mainRecords, true)
+	doc, scenes, duals := f.encodeDoc(script, mainRecords, true)
 	b.block(func() {
 		b.raw(doc)
 		b.raw(mainTail)
 		b.raw(mainHeaderFooter)
 		b.block(func() {
 			b.block(func() { b.block(func() { b.sceneList(scenes) }) })
-			f.tables(&b, tablesAt, script)
+			f.tables(&b, tablesAt, script, duals)
 		})
 		b.sceneStats(len(scenes))
 	})
@@ -216,7 +219,7 @@ func (f *File) Encode() []byte {
 		title = &Doc{}
 	}
 	b.block(func() {
-		doc, _ := f.encodeDoc(title, titleRecords, false)
+		doc, _, _ := f.encodeDoc(title, titleRecords, false)
 		b.raw(doc)
 		b.raw(titleTail)
 		b.raw(titleHeaderFooter)
@@ -227,7 +230,7 @@ func (f *File) Encode() []byte {
 
 // tables writes the tagged tables: eLEM with the file's element types,
 // sTCH with its characters, the rest as the blank screenplay has them.
-func (f *File) tables(b *fileBuilder, tablesAt int, script *Doc) {
+func (f *File) tables(b *fileBuilder, tablesAt int, script *Doc, duals []int) {
 	b.fill(tablesAt, b.len())
 	next := b.placeholder()
 	b.raw([]byte("eLEM"))
@@ -251,15 +254,35 @@ func (f *File) tables(b *fileBuilder, tablesAt int, script *Doc) {
 	b.u32(uint32(count))
 	b.raw(names)
 	b.fill(next, b.len())
+	// the rest as the blank screenplay has it, but for its list of dual
+	// dialogue (sNTE's last block): a count, then a block each of where
+	// one starts in the text
+	var dual []byte
+	dual = binary.BigEndian.AppendUint32(dual, uint32(len(duals)))
+	for _, at := range duals {
+		dual = append(dual, blockOf(binary.BigEndian.AppendUint32(nil, uint32(at)))...)
+	}
+	dual = blockOf(dual)
+	shift := len(dual) - (dualListEnd - dualListAt)
 	base := b.len()
 	rest := append([]byte(nil), tablesRest...)
 	for _, at := range tablesRestNext {
-		if n := binary.BigEndian.Uint32(rest[at:]); n != 0xFFFFFFFF {
-			binary.BigEndian.PutUint32(rest[at:], n-uint32(tablesRestStart)+uint32(base))
+		if n := int(binary.BigEndian.Uint32(rest[at:])); n != 0xFFFFFFFF {
+			n += base - tablesRestStart
+			if n-base >= dualListEnd {
+				n += shift
+			}
+			binary.BigEndian.PutUint32(rest[at:], uint32(n))
 		}
 	}
-	b.raw(rest)
+	b.raw(rest[:dualListAt])
+	b.raw(dual)
+	b.raw(rest[dualListEnd:])
 }
+
+// dualListAt and dualListEnd are where tablesRest has its (empty) list of
+// dual dialogue.
+const dualListAt, dualListEnd = 6090, 6106
 
 // tablesRestStart is where tablesRest was in the blank screenplay.
 const tablesRestStart = 7689
@@ -388,6 +411,7 @@ type docEncoder struct {
 	paraRefs  map[int]int
 	objects   [][]byte
 	scenes    []sceneNumbered
+	starts    []int // where each paragraph starts in the text
 	main      bool
 	f         *File
 }
@@ -452,6 +476,7 @@ func (e *docEncoder) lay(d *Doc) {
 		if e.main {
 			element = -int64(p.Element)
 		}
+		e.starts = append(e.starts, len(e.text))
 		ps := e.paraStyleOf(paraStyle{element: element, align: p.Align})
 		e.paraRuns = append(e.paraRuns, [2]int64{int64(len(e.text)), int64(ps)})
 		e.paraRefs[ps]++
@@ -605,7 +630,7 @@ func neg(b bool) int64 {
 }
 
 // encodeDoc is a text document's records.
-func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte, []sceneNumbered) {
+func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte, []sceneNumbered, []int) {
 	e := &docEncoder{main: main, f: f}
 	e.baseStyles()
 	e.lay(d)
@@ -642,7 +667,13 @@ func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte
 	for _, o := range e.objects {
 		out = append(out, o...)
 	}
-	return append(out, "FFFE0000000600020001\x0177AA\x03"...), e.scenes
+	var duals []int
+	for _, i := range d.Duals {
+		if i >= 0 && i < len(e.starts) {
+			duals = append(duals, e.starts[i])
+		}
+	}
+	return append(out, "FFFE0000000600020001\x0177AA\x03"...), e.scenes, duals
 }
 
 // constantCount are the numbers the constant records have after their

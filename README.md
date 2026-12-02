@@ -441,6 +441,7 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | Lexington's own (lex) | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Highland\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Accolade\* | ██████████ 100% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Final Draft 5–7 (FDR) | ████████░░ 82% | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✓ | ✓ |
 | Fade In, roundtrip | ████████░░ 82% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> | ~<sup>4</sup> | ✓ | ✓ |
 | Fade In, clean | ███████░░░ 73% | ✓ | ✓ | ✓ | ✓ | ~<sup>5</sup> | ✓ | ✓ | ✓ | ~<sup>6</sup> | ✗<sup>7</sup> | ✗<sup>8</sup> | ✓ | ✓ |
 | Open Screenplay Format (OSF), roundtrip | ████████░░ 82% | ✓ | ✓ | ✓ | ✓ | ✓<sup>1</sup> | ✓ | ✓ | ✓ | ~<sup>2</sup> | ✗<sup>3</sup> | ~<sup>4</sup> | ✓ | ✓ |
@@ -559,7 +560,7 @@ lexington -mode full film.fountain film.fdx           # through Final Draft and 
 | Trelby (`.trelby`) | formats 1–3 | format 3 | the text of each element and its type, emphasis and dual dialogue as Fountain's markers in the text, centred lines indented as Trelby's own import indents them, scene numbers as Fountain's (`#1#`), notes, the boneyard as a note (`/* … */`), the title page; no page breaks |
 | KIT Scenarist (`.kitsp`) | its projects (0.7) | a new project, as KIT 0.7.2 makes one | all elements and emphasis, dual dialogue, scene numbers and colours, folders as sections, notes as review comments, the title page's fields; no page breaks |
 | Celtx (`.celtx`, desktop 2.x) | its projects: the first script, or `-script`; screenplays, stage plays, audio plays, AV scripts, comics and text documents | a project of one screenplay or stage play (*unverified* in Celtx) | all elements and emphasis, notes, a scene's index card as its synopsis, the title page Celtx has, and for programs the breakdown tags (Cast, Props, Sound written); dual dialogue, centred lines, lyrics, the outline and scene numbers as Fountain's markers, the title page's other fields (Draft date) as `Key: value` lines atop the contact, the boneyard as a note (`/* … */`); no page breaks |
-| Final Draft 5–7 (`.fdr`, templates `.fdt`) | the format Final Draft 7 saved | as Final Draft 7 saves a script (*being tried in Final Draft 7*) | all elements (the template's own as theirs), bold, italics, underlining and capitals in any combination, script notes, scene numbers, revisions (`-revisions`), the title page; no header, footer or locked pages; dual dialogue as two speeches (Final Draft 7 keeps it in no way seen) |
+| Final Draft 5–7 (`.fdr`, templates `.fdt`) | the format Final Draft 7 saved | as Final Draft 7 saves a script (*being tried in Final Draft 7*) | all elements (the template's own as theirs), bold, italics, underlining and capitals in any combination, script notes, scene numbers, revisions (`-revisions`), the title page; dual dialogue; no header, footer, locked pages or page breaks |
 
 - **Fade In:** a `.fadein` is a zip holding the script as `document.xml`, in Fade In's Open Screenplay
   Format; like a `.highland` it can be a folder, and is written back in the form it has, what else is in it
@@ -655,11 +656,9 @@ lexington -mode full film.fountain film.fdx           # through Final Draft and 
   Final Draft 7's own files show it, its tutorial, sample scripts and 102 templates, and files saved in it
   (none of them in this repository): [docs/fdr-format.md](docs/fdr-format.md) describes it and what is not known of it. The
   text is in the codepage of the computer that saved it, Mac Roman or Windows-1252, as a number in the
-  script's settings says (else as its curly quotes, dashes and accented letters suggest). Not read or
-  written: the header and footer, locked pages, page breaks. Dual dialogue: a file saved in Final Draft 7
-  with dual dialogue keeps nothing that pairs the two speeches, so they are two speeches either way (the
-  sample scripts have theirs as plain paragraphs with the columns side by side in spaces, read as
-  action).
+  script's settings says (else as its curly quotes, dashes and accented letters suggest). Dual dialogue
+  is read and written as Final Draft 7 keeps it, a list of where each starts. Not read or written: the
+  header and footer, locked pages, page breaks.
 - **For programs:** `cli.ReadScreenplay` reads a file in any of these formats as the command line does;
   `cli.Inputs` and `cli.Formats` list what is read and written; the `osf`, `trelby`, `kitsp`, `celtx`
   and `fdr` packages do each format alone.

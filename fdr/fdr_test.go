@@ -58,7 +58,7 @@ func TestElements(t *testing.T) {
 	got := rows(parse(t, file(script, nil, map[int]string{8: "Shot", 9: "Lyrics"})))
 	want := []string{
 		"scene: INT. LIGHTHOUSE - NIGHT",
-		"action: Waves hit the rocks. The lamp turns\nand turns.",
+		"action: Waves hit the rocks. The lamp turns", "action: and turns.", // a line of a paragraph a row
 		"speaker: KEEPER", "paren: (to the gulls)", "dialog: Not tonight.",
 		"action: CLOSE ON THE LAMP",
 		"lyrics: THE BALLAD OF THE LAMP",

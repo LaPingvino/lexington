@@ -47,22 +47,39 @@ func (f *File) typeName(element int) string {
 var alignments = map[int]string{1: "Center", 2: "Right", 3: "Full"}
 
 // writeParagraphs writes a document's paragraphs; typed, with their
-// element types (a title page's have none).
+// element types (a title page's have none). A dual dialogue is its two
+// speeches (each a Character and the Parentheticals and Dialogue after
+// it) in a DualDialogue; an object of two documents anchored in a
+// paragraph is one too, after it.
 func (f *File) writeParagraphs(b *strings.Builder, d *Doc, typed bool) {
-	for _, p := range d.Paragraphs {
-		var duals []*Object
+	duals := map[int]bool{}
+	for _, i := range d.Duals {
+		duals[i] = true
+	}
+	ps := d.Paragraphs
+	for i := 0; i < len(ps); i++ {
+		if duals[i] && typed {
+			end := speechEnd(ps, speechEnd(ps, i))
+			b.WriteString("<Paragraph>\n<DualDialogue>\n")
+			f.writeParagraphs(b, &Doc{Paragraphs: ps[i:end]}, true)
+			b.WriteString("</DualDialogue>\n</Paragraph>\n")
+			i = end - 1
+			continue
+		}
+		p := ps[i]
+		var objects []*Object
 		var body []Run
 		for _, r := range p.Runs {
 			if r.Object != nil && len(r.Object.Docs) >= 2 {
-				duals = append(duals, r.Object)
+				objects = append(objects, r.Object)
 				continue
 			}
 			body = append(body, r)
 		}
-		if len(body) > 0 || len(duals) == 0 {
+		if len(body) > 0 || len(objects) == 0 {
 			f.writeParagraph(b, p, body, typed)
 		}
-		for _, o := range duals {
+		for _, o := range objects {
 			b.WriteString("<Paragraph>\n<DualDialogue>\n")
 			for _, col := range o.Docs[:2] {
 				f.writeParagraphs(b, col, true)
@@ -70,6 +87,19 @@ func (f *File) writeParagraphs(b *strings.Builder, d *Doc, typed bool) {
 			b.WriteString("</DualDialogue>\n</Paragraph>\n")
 		}
 	}
+}
+
+// speechEnd is where the speech at i ends: after its Character, the
+// Parentheticals and Dialogue that follow it.
+func speechEnd(ps []Paragraph, i int) int {
+	if i >= len(ps) {
+		return i
+	}
+	i++
+	for i < len(ps) && (ps[i].Element == 5 || ps[i].Element == 6) {
+		i++
+	}
+	return i
 }
 
 func (f *File) writeParagraph(b *strings.Builder, p Paragraph, runs []Run, typed bool) {

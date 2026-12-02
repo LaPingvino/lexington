@@ -18,7 +18,8 @@
 // italics, underlining, capitals, revision, or an object such as a scene
 // number's or a note) by offsets into that text. The element types' names
 // are in an "eLEM" table after the script, the scene numbers in a list
-// before it, the revision sets in an "rVIS" table.
+// before it, the revision sets in an "rVIS" table, dual dialogue in a list
+// after the sNTE table.
 //
 // The reader makes Final Draft's FDX of what it reads (a paragraph its
 // element and scene number, its runs their style and revision, a script
@@ -30,12 +31,10 @@
 // bytes above 7F would be in each (a letter in a word, a curly quote, a
 // dash) does.
 //
-// Not read: the header and footer (Final Draft's own page numbers), locked
-// pages, and dual dialogue, which Final Draft 7 does not keep in any way
-// seen (an object of two documents, which the samples have but never in
-// their text, is read as dual dialogue where it is); the scripts seen have
-// theirs as plain paragraphs with the columns side by side, read as they
-// are.
+// Dual dialogue is a list of where each starts (its first speech's
+// Character), at the end of the sNTE table; the speeches are ordinary
+// ones. Not read: the header and footer (Final Draft's own page numbers)
+// and locked pages.
 package fdr
 
 import (
@@ -99,6 +98,9 @@ type RevisionSet struct {
 // Doc is a text document: its paragraphs.
 type Doc struct {
 	Paragraphs []Paragraph
+	// Duals are the paragraphs dual dialogue starts at: the first
+	// speech's Character, the speech after its own the second.
+	Duals []int
 }
 
 // Paragraph is a paragraph of a document.
@@ -177,6 +179,7 @@ func Decode(data []byte) (*File, error) {
 	if script != nil && scriptAt > 0 {
 		f.Script.number(sceneList(data, scriptAt+raw[0].end, scriptAt+len(script)), raw[0].text())
 	}
+	f.Script.dual(dualList(data), raw[0].text())
 	return f, nil
 }
 
@@ -245,6 +248,56 @@ func (d *Doc) number(numbers map[int]string, text []byte) {
 	for i := range d.Paragraphs {
 		if n, ok := numbers[at]; ok {
 			d.Paragraphs[i].Number = n
+		}
+		next := bytes.IndexByte(text[min(at, len(text)):], '\r')
+		if next < 0 {
+			return
+		}
+		at += next + 1
+	}
+}
+
+// dualList is where the script's dual dialogue starts (its first
+// speech's Character), from the last block of the sNTE table: a count,
+// then a block each of an offset into the text.
+func dualList(data []byte) []int {
+	i := tagged(data, "sNTE")
+	if i < 4 || i+8 > len(data) {
+		return nil
+	}
+	next := int(binary.BigEndian.Uint32(data[i-4 : i]))
+	n := int(binary.BigEndian.Uint32(data[i+4 : i+8]))
+	if next <= i || next > len(data) || n > next-i-8 {
+		return nil
+	}
+	blocks := splitBlocksAt(data, i+8+n, next)
+	if len(blocks) < 3 {
+		return nil
+	}
+	last := blocks[len(blocks)-1]
+	var out []int
+	for _, e := range splitBlocksAt(data, last[0]+4, last[1]) {
+		if e[1]-e[0] >= 4 {
+			out = append(out, int(binary.BigEndian.Uint32(data[e[0]:e[0]+4])))
+		}
+	}
+	return out
+}
+
+// dual gives the paragraphs that start at a dual dialogue's offset as
+// its start.
+func (d *Doc) dual(offsets []int, text []byte) {
+	if len(offsets) == 0 {
+		return
+	}
+	starts := map[int]bool{}
+	for _, o := range offsets {
+		starts[o] = true
+	}
+	at := 0
+	for i := range d.Paragraphs {
+		if starts[at] {
+			d.Duals = append(d.Duals, i)
 		}
 		next := bytes.IndexByte(text[min(at, len(text)):], '\r')
 		if next < 0 {

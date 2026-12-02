@@ -12,12 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   element (the script's own types as new element types), bold, italics, underlining and capitals in any
   combination, script notes where they were, scene numbers, revisions (`-revisions`), the title page,
   around the settings of Final Draft 7's blank screenplay (`fdr/skeleton.go`), the text in Windows-1252.
-  Dual dialogue is two speeches one after the other, as a file saved in Final Draft 7 keeps it; page
-  breaks, header and footer are left out. Every file saved in Final Draft 7 that was tried reads back the
+  Dual dialogue is written as Final Draft 7 keeps it: the two speeches, and where they start in a list
+  after the sNTE table; page breaks, header and footer are left out. Every file saved in Final Draft 7 that was tried reads back the
   same after Lexington writes it again; whether Final Draft 7 opens Lexington's is being tried.
-- **Final Draft 5–7: scene numbers, revisions and combined styles read.** The scene numbers are a list
-  before the element types; a run's revision set is a field of its style; and a packed number in a record
-  is the number before it again, not a zero, which read a run both bold and italic as bold only.
+- **Final Draft 5–7: scene numbers, dual dialogue, revisions and combined styles read.** The scene
+  numbers are a list before the element types; dual dialogue a list of where each starts (its first
+  speech's Character) after the sNTE table, which three of Final Draft's own templates have too; a run's
+  revision set is a field of its style; and a packed number in a record is the number before it again,
+  not a zero, which read a run both bold and italic as bold only.
 - **Final Draft 5–7's own files read: `.fdr` scripts and `.fdt` templates.** The binary format Final Draft
   saved before FDX (and today's Final Draft no longer saves), is read (by its extension or its first bytes)
   into every format Lexington writes, to salvage old scripts without Final Draft: each paragraph as its
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   script's settings say (else as its quotes, dashes and accented letters suggest).
   Package `fdr`, which makes Final Draft's FDX of a file and reads it as package `fdx` does. The format, as
   worked out from the 114 files Final Draft 7 shipped (none in the repository; the tests build their own),
-  and what is not known of it (dual dialogue, locked pages) are in
+  and what is not known of it (locked pages, the header and footer) are in
   `docs/fdr-format.md`.
 
 ## [1.70.0] - 2026-12-02
