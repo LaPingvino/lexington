@@ -183,6 +183,17 @@ func (d *Doc) place() {
 	d.Paragraphs = append(out, others...)
 }
 
+// latestRevision is the latest revision set a run of the script is in.
+func (d *Doc) latestRevision() int {
+	n := 0
+	for _, p := range d.Paragraphs {
+		for _, r := range p.Runs {
+			n = max(n, r.Revision)
+		}
+	}
+	return n
+}
+
 // textColor is a set's paper colour as the colour Final Draft 7 shows
 // its text in: the tint made strong (its weakest channel 0, its strongest
 // full), so that pink is no near white; zero for a grey or white one.
@@ -342,7 +353,12 @@ func (f *File) tables(b *fileBuilder, tablesAt int, script *Doc, duals []int) {
 	sets := f.revisionSetsBlock()
 	rvis := binary.BigEndian.AppendUint32(nil, uint32(len(sets)+rvisTrailer))
 	rvis = append(rvis, sets...)
-	rvis = append(rvis, tablesRest[rvisSetsEnd:rvisSetsEnd+rvisTrailer]...)
+	trailer := append([]byte(nil), tablesRest[rvisSetsEnd:rvisSetsEnd+rvisTrailer]...)
+	// the set Final Draft shows (it shows one at a time): the latest one
+	// the script's text is in, 0 for none, as a u16 at the trailer's 9th
+	// byte (1 in Final Draft's own file with a line of set 1)
+	binary.BigEndian.PutUint16(trailer[8:], uint16(script.latestRevision()))
+	rvis = append(rvis, trailer...)
 	splices := []struct {
 		at, end int
 		with    []byte

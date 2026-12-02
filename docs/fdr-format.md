@@ -233,11 +233,17 @@ Lexington reads it as the line's revision (FDX's RevisionID). The writer writes 
 script's own sets (their names as FDX names them, "Blue Rev. 12/03/26",
 their marks, and as their colour, which Final Draft 7 shows the revised
 text in, their paper's tint made strong: its weakest channel 0, its
-strongest full; the tint itself, near white, showed nothing for Pink),
+strongest full: a paper tint is no ink),
 then the blank screenplay's after them up to four.
 
-Locked pages: after `rVIS`'s sets come 14 bytes (`rVIS`'s length counts
-them) whose 10th is 1 with the pages locked, 0 without; then a block of a
+Final Draft 7 shows one revision set at a time (its Revisions dialog
+switches which), in the set's colour: the colour is the revised text's
+ink, so Lexington writes a strong one. After `rVIS`'s sets come 14 bytes
+(`rVIS`'s length counts them) whose 9th and 10th, a u16, are the set shown,
+it seems: 1 in Final Draft's own file with a line of set 1, 0 in the blank
+screenplay. Lexington writes the latest set the script's text is in, so
+that Final Draft opens on the newest revision, and does not read it.
+Locked pages: after those 14 bytes, a block of a
 block of a count and a block each of 16 bytes: where the page starts in the
 text (as FDX's LockedPage Position counts: a paragraph's end one), the
 page's index, 8 zeros. The last entry, FFFFFDD5 and an empty block, ends

@@ -2,6 +2,7 @@ package fdr
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/xml"
 	"flag"
 	"fmt"
@@ -422,6 +423,9 @@ func TestWriteRevisionSets(t *testing.T) {
 	if bad := consistency(data); bad != "" {
 		t.Error(bad)
 	}
+	if at := tagged(data, "rVIS"); at < 0 || shownSet(data[at:]) != 2 {
+		t.Errorf("the set shown is not Pink's, the latest: %d", shownSet(data[at:]))
+	}
 	for _, tag := range []string{"rVIS", "sNTE", "aCTR"} {
 		if at := tagged(data, tag); at < 0 || string(data[at:at+4]) != tag {
 			t.Errorf("no %s in the chain", tag)
@@ -455,4 +459,10 @@ func TestWriteRevisionSets(t *testing.T) {
 	if got["Dust."] != "Blue" || got["More dust."] != "Pink" {
 		t.Errorf("the lines' revisions read back as %v", got)
 	}
+}
+
+// shownSet is the set an rVIS table (from its tag) says Final Draft shows.
+func shownSet(rvis []byte) int {
+	n := int(binary.BigEndian.Uint32(rvis[4:8]))
+	return int(binary.BigEndian.Uint16(rvis[8+n-rvisTrailer+8:]))
 }
