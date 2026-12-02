@@ -224,10 +224,15 @@ these out again, and Lexington reads neither.
 ## Revisions and locked pages
 
 `rVIS`, after its tag and length, is a block of a count and a block for each
-revision set: its name (u32 length and text: "First Revision" …), 12 bytes
-(its colour, it seems), u32 its number, 6 bytes, its mark ("*"). A run
+revision set: its name (u32 length and text: "First Revision" …), its
+colour (red, green and blue, a u32 each, 16 bits used: the blank
+screenplay's four are red, blue, green and yellow), u32 its number, u32 0,
+its mark (u32 length and text, "*"). A run
 written in revision mode has the set's number in field 67 of its style;
-Lexington reads it as the line's revision (FDX's RevisionID).
+Lexington reads it as the line's revision (FDX's RevisionID). The writer writes the
+script's own sets (their names as FDX names them, "Blue Rev. 12/03/26",
+their marks, their paper's colour as package fdx gives it), then the blank
+screenplay's after them up to four.
 
 Locked pages: after `rVIS`'s sets come 14 bytes (`rVIS`'s length counts
 them) whose 10th is 1 with the pages locked, 0 without; then a block of a

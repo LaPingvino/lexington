@@ -81,7 +81,8 @@ func FromFDX(doc *fdx.FdxFile) *File {
 		for _, r := range doc.Revisions.Revisions {
 			if n, err := strconv.Atoi(r.ID); err == nil && n > 0 {
 				revisions[r.ID] = n
-				f.Revisions = append(f.Revisions, RevisionSet{Number: n, Name: r.Name, Mark: r.Mark})
+				f.Revisions = append(f.Revisions, RevisionSet{Number: n, Name: r.Name, Mark: r.Mark,
+					Color: hexColor(r.PageColor)})
 			}
 		}
 	}
@@ -180,6 +181,23 @@ func (d *Doc) place() {
 	out = append(out, centred...)
 	out = append(out, blank(max(titleLines-len(out)-len(others), 1))...)
 	d.Paragraphs = append(out, others...)
+}
+
+// hexColor is an FDX colour ("#RRRRGGGGBBBB") as three channels; zero
+// for none.
+func hexColor(s string) [3]uint16 {
+	var c [3]uint16
+	if len(s) != 13 || s[0] != '#' {
+		return c
+	}
+	for i := range c {
+		n, err := strconv.ParseUint(s[1+4*i:5+4*i], 16, 16)
+		if err != nil {
+			return [3]uint16{}
+		}
+		c[i] = uint16(n)
+	}
+	return c
 }
 
 func alignOf(a string) int {
@@ -304,21 +322,95 @@ func (f *File) tables(b *fileBuilder, tablesAt int, script *Doc, duals []int) {
 		dual = append(dual, blockOf(binary.BigEndian.AppendUint32(nil, uint32(at)))...)
 	}
 	dual = blockOf(dual)
-	shift := len(dual) - (dualListEnd - dualListAt)
+	// and for the revision sets, the script's (rVIS: its length, then its
+	// sets and the 14 bytes after them)
+	sets := f.revisionSetsBlock()
+	rvis := binary.BigEndian.AppendUint32(nil, uint32(len(sets)+rvisTrailer))
+	rvis = append(rvis, sets...)
+	rvis = append(rvis, tablesRest[rvisSetsEnd:rvisSetsEnd+rvisTrailer]...)
+	splices := []struct {
+		at, end int
+		with    []byte
+	}{
+		{rvisLengthAt, rvisSetsEnd + rvisTrailer, rvis},
+		{dualListAt, dualListEnd, dual},
+	}
 	base := b.len()
 	rest := append([]byte(nil), tablesRest...)
 	for _, at := range tablesRestNext {
-		if n := int(binary.BigEndian.Uint32(rest[at:])); n != 0xFFFFFFFF {
-			n += base - tablesRestStart
-			if n-base >= dualListEnd {
-				n += shift
+		n := int(binary.BigEndian.Uint32(rest[at:]))
+		if n == 0xFFFFFFFF {
+			continue
+		}
+		n -= tablesRestStart
+		moved := n
+		for _, sp := range splices {
+			if n >= sp.end {
+				moved += len(sp.with) - (sp.end - sp.at)
 			}
-			binary.BigEndian.PutUint32(rest[at:], uint32(n))
+		}
+		binary.BigEndian.PutUint32(rest[at:], uint32(base+moved))
+	}
+	at := 0
+	for _, sp := range splices {
+		b.raw(rest[at:sp.at])
+		b.raw(sp.with)
+		at = sp.end
+	}
+	b.raw(rest[at:])
+}
+
+// Where tablesRest has the rVIS table's length (after its next table's
+// offset and its tag), the end of its sets' block, and the 14 bytes after
+// them.
+const rvisLengthAt, rvisSetsEnd, rvisTrailer = 5456, 5698, 14
+
+// defaultRevisionSets are the blank screenplay's revision sets: their
+// names and colours (red, blue, green and yellow, 16 bits a channel).
+var defaultRevisionSets = []RevisionSet{
+	{Number: 1, Name: "First Revision", Mark: "*", Color: [3]uint16{0xFFFF, 0, 0}},
+	{Number: 2, Name: "Second Revision", Mark: "*", Color: [3]uint16{0, 0, 0xFFFF}},
+	{Number: 3, Name: "Third Revision", Mark: "*", Color: [3]uint16{0, 0xFFFF, 0}},
+	{Number: 4, Name: "Fourth Revision", Mark: "*", Color: [3]uint16{0xFFFF, 0xFFFF, 0}},
+}
+
+// revisionSetsBlock is the rVIS table's block of sets: the file's own, by
+// their numbers, then the blank screenplay's after them up to its four
+// (Final Draft 7 may want them). A set is its name (a length and the
+// name), its colour (red, green, blue, a u32 each, 16 bits a channel),
+// its number, a zero and its mark (a length and the mark).
+func (f *File) revisionSetsBlock() []byte {
+	sets := append([]RevisionSet(nil), f.Revisions...)
+	sort.SliceStable(sets, func(i, j int) bool { return sets[i].Number < sets[j].Number })
+	last := 0
+	if len(sets) > 0 {
+		last = sets[len(sets)-1].Number
+	}
+	for _, d := range defaultRevisionSets {
+		if d.Number > last {
+			sets = append(sets, d)
 		}
 	}
-	b.raw(rest[:dualListAt])
-	b.raw(dual)
-	b.raw(rest[dualListEnd:])
+	out := binary.BigEndian.AppendUint32(nil, uint32(len(sets)))
+	for _, s := range sets {
+		e := u32string(s.Name)
+		c := s.Color
+		if c == ([3]uint16{}) || c == ([3]uint16{0xFFFF, 0xFFFF, 0xFFFF}) {
+			c = defaultRevisionSets[(max(s.Number, 1)-1)%len(defaultRevisionSets)].Color // no colour, or white
+		}
+		for _, ch := range c {
+			e = binary.BigEndian.AppendUint32(e, uint32(ch))
+		}
+		e = binary.BigEndian.AppendUint32(e, uint32(s.Number))
+		e = binary.BigEndian.AppendUint32(e, 0)
+		mark := s.Mark
+		if mark == "" {
+			mark = "*"
+		}
+		e = append(e, u32string(mark)...)
+		out = append(out, blockOf(e)...)
+	}
+	return blockOf(out)
 }
 
 // dualListAt and dualListEnd are where tablesRest has its (empty) list of

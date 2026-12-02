@@ -111,10 +111,12 @@ type File struct {
 	EncodingGuessed bool
 }
 
-// RevisionSet is a revision set: its number, name and mark.
+// RevisionSet is a revision set: its number, name, mark and colour (16
+// bits a channel: red, green, blue).
 type RevisionSet struct {
 	Number     int
 	Name, Mark string
+	Color      [3]uint16
 }
 
 // Doc is a text document: its paragraphs.
@@ -389,7 +391,8 @@ func lockedPages(data []byte, textLen int) []int {
 
 // revisionSets reads the rVIS table: after its tag, a length, then a
 // block of a count and a block each: the set's name (a length and the
-// name), 12 bytes (its colour), its number, and last its mark.
+// name), its colour (red, green, blue: a u32 each, 16 bits used), its
+// number, a zero, its mark (a length and the mark).
 func revisionSets(data []byte, cp codepage) []RevisionSet {
 	i := tagged(data, "rVIS")
 	if i < 0 || i+8 > len(data) {
@@ -410,11 +413,20 @@ func revisionSets(data []byte, cp codepage) []RevisionSet {
 			continue
 		}
 		rest := entry[4+n:]
-		out = append(out, RevisionSet{
+		set := RevisionSet{
 			Number: int(binary.BigEndian.Uint32(rest[12:16])),
 			Name:   cp.decode(entry[4 : 4+n]),
 			Mark:   cp.decode(rest[len(rest)-1:]),
-		})
+		}
+		for c := range set.Color {
+			set.Color[c] = uint16(binary.BigEndian.Uint32(rest[4*c : 4*c+4]))
+		}
+		if len(rest) >= 24 { // the mark: a length and the mark
+			if m := int(binary.BigEndian.Uint32(rest[20:24])); m <= len(rest)-24 {
+				set.Mark = cp.decode(rest[24 : 24+m])
+			}
+		}
+		out = append(out, set)
 	}
 	return out
 }

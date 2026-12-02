@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/fountain"
@@ -392,5 +393,65 @@ func TestWriteKeepsElements(t *testing.T) {
 		if seen[e] != text {
 			t.Errorf("%s is %q, want %q", e, seen[e], text)
 		}
+	}
+}
+
+// TestWriteRevisionSets: the script's own revision sets are written in
+// the rVIS table (their names, marks and colours, the blank screenplay's
+// after them to four), the tables after it still chained, and read back
+// (-demo DIR writes the file to DIR/demo-revisions.fdr).
+func TestWriteRevisionSets(t *testing.T) {
+	when := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	revs := &lex.Revisions{Sets: []lex.RevisionSet{{Name: "Blue", Date: when}, {Name: "Pink", Mark: "#"}}}
+	s := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. HALL - DAY"},
+		{Type: lex.TypeAction, Contents: "Dust.", Revision: "Blue"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "More dust.", Revision: "Pink"},
+	}
+	var out bytes.Buffer
+	if err := (&FDRWriter{Revisions: revs}).Write(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	data := out.Bytes()
+	if *demoDir != "" { // for Final Draft 7 to show: two named sets
+		if err := os.WriteFile(filepath.Join(*demoDir, "demo-revisions.fdr"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if bad := consistency(data); bad != "" {
+		t.Error(bad)
+	}
+	for _, tag := range []string{"rVIS", "sNTE", "aCTR"} {
+		if at := tagged(data, tag); at < 0 || string(data[at:at+4]) != tag {
+			t.Errorf("no %s in the chain", tag)
+		}
+	}
+	f, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range f.Revisions {
+		names = append(names, fmt.Sprintf("%d %s %s %04X", r.Number, r.Name, r.Mark, r.Color))
+	}
+	want := []string{
+		// the sets' paper, as package fdx gives it (FDX's PageColor)
+		"1 Blue Rev. " + when.Format(lex.DefaultDateLayout) + " * [C6C6 EDED FEFE]",
+		"2 Pink # [FDFD CCCC D4D4]", "3 Third Revision * [0000 FFFF 0000]", "4 Fourth Revision * [FFFF FFFF 0000]",
+	}
+	if strings.Join(names, "\n") != strings.Join(want, "\n") {
+		t.Errorf("sets\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
+	}
+	back, err := Parse(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, l := range back {
+		got[l.Contents] = l.Revision
+	}
+	if got["Dust."] != "Blue" || got["More dust."] != "Pink" {
+		t.Errorf("the lines' revisions read back as %v", got)
 	}
 }
