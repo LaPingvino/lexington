@@ -288,10 +288,14 @@ func ocrPage(ctx context.Context, i int, p pdf.Page, width float64, ocr OCR) ([]
 
 // lines are a page's text lines, top to bottom.
 func lines(page int, p pdf.Page) []line {
-	height := 11.0
+	height, width := 11.0, 8.5
 	if box := p.V.Key("MediaBox"); box.Len() == 4 {
-		height = box.Index(3).Float64() / 72
+		height, width = box.Index(3).Float64()/72, box.Index(2).Float64()/72
 	}
+	// a page shown upside down (/Rotate 180, as some scans are, their OCR
+	// text upside down with them): read as it is shown, its glyphs turned
+	// the right way up, else every line's words came out back to front
+	turned := p.Rotate() == 180
 	type glyph struct {
 		x, y, size, w float64 // w: the glyph's width, 0 if the PDF does not say
 		s             string
@@ -304,7 +308,11 @@ func lines(page int, p pdf.Page) []line {
 			continue
 		}
 		font := strings.ToLower(t.Font)
-		gs = append(gs, glyph{t.X / 72, height - t.Y/72, t.FontSize, t.W / 72, t.S,
+		x, y, size, w := t.X/72, height-t.Y/72, t.FontSize, t.W/72
+		if turned {
+			x, y, size, w = width-x, height-y, math.Abs(size), math.Abs(w)
+		}
+		gs = append(gs, glyph{x, y, size, w, t.S,
 			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
 			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font})
 	}
@@ -338,6 +346,17 @@ func lines(page int, p pdf.Page) []line {
 				est = g.x
 			}
 			r := &runs[len(runs)-1]
+			// a run starts at its first glyph that is not a space: a line
+			// indented with spaces (Ghostscript's "(    NAME)Tj") stands
+			// where its text does, not where its spaces began (in a font
+			// whose widths are unknown, its glyphs all drawn from one
+			// position: where the estimate has got to)
+			if strings.TrimSpace(r.Text) == "" && strings.TrimSpace(g.s) != "" {
+				r.X, r.Text = g.x, ""
+				if math.Abs(g.x-last) < 0.02 {
+					r.X = math.Max(est, g.x)
+				}
+			}
 			// a glyph after the run's estimated end with a gap is a space
 			// the PDF left out
 			if g.x > est+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {

@@ -1,0 +1,205 @@
+package pdfin
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// streamPDF is a one-page PDF with the content stream given, its font F1
+// the dictionary font (a Courier without widths, say), the page's
+// dictionary with extra entries if any ("/Rotate 180").
+func streamPDF(content, font string, extra ...string) []byte {
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R " +
+			strings.Join(extra, " ") + ">>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
+		font,
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n")
+	offs := make([]int, len(objs))
+	for i, o := range objs {
+		offs[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
+	return b.Bytes()
+}
+
+const (
+	courierNoWidths = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>"
+	courierWidths   = "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 32 /LastChar 126 /Widths [" +
+		"600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 " +
+		"600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 " +
+		"600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 " +
+		"600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600 600] >>"
+)
+
+func readStream(t *testing.T, content, font string, extra ...string) string {
+	t.Helper()
+	data := streamPDF(content, font, extra...)
+	s, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kinds(s)
+}
+
+// Every line drawn from the margin, its indent made of spaces in a
+// standard font that lists no widths (as Ghostscript and old Windows
+// drivers print a typescript): names and speeches stand where their text
+// does, not where their spaces begin.
+func TestSpaceIndentedLines(t *testing.T) {
+	sp := func(n int) string { return strings.Repeat(" ", n) }
+	content := "BT /F1 12 Tf 12 TL 90 700 Td\n" +
+		"(INT. HALL - DAY)Tj T* T*\n" +
+		"(Ada waits by the door.)Tj T* T*\n" +
+		"(" + sp(20) + "ADA)Tj T*\n" +
+		"(" + sp(10) + "Is anyone there?)Tj T* T*\n" +
+		"(Nobody answers.)Tj\nET"
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?
+action: Nobody answers.`
+	if got := readStream(t, content, courierNoWidths); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A line set with word spacing (Tw), its indent a space widened by it, as
+// some word processors justify: the space is as wide as Tw makes it, and
+// the words keep their order.
+func TestWordSpacing(t *testing.T) {
+	content := "BT /F1 12 Tf 12 TL 90 700 Td\n" +
+		"(INT. HALL - DAY)Tj T* T*\n" +
+		"(Ada waits by the door.)Tj T* T*\n" +
+		"125 Tw ( ADA)Tj 0 Tw T*\n" +
+		"50 Tw ( Is anyone there?)Tj 0 Tw T* T*\n" +
+		"30 Tw [( FADE )-1000 (OUT.)]TJ 0 Tw\nET"
+	got := readStream(t, content, courierWidths)
+	for _, w := range []string{"speaker: ADA\n", "dialog: Is anyone there?", "FADE OUT."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %q in:\n%s", w, got)
+		}
+	}
+}
+
+// Text printed twice over itself (a word processor's bold, a page drawn
+// twice) is read once.
+func TestOverprintedTextOnce(t *testing.T) {
+	content := "BT /F1 12 Tf 12 TL 90 700 Td\n" +
+		"(INT. HALL - DAY)Tj 0 0 Td (INT. HALL - DAY)Tj T* T*\n" +
+		"(Ada waits by the door.)Tj T* T*\n" +
+		"144 0 Td (ADA)Tj 0.3 0 Td (ADA)Tj -0.3 0 Td -72 -12 Td\n" +
+		"(Is anyone there?)Tj T*\nET"
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?`
+	if got := readStream(t, content, courierWidths); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A parenthetical whose second line is indented as far as the names, its
+// first line deep under the name (as typescripts set them).
+func TestDeepParenthetical(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
+		ln(1, 1.0+4*step, at(3.9, "ADA")),
+		ln(1, 1.0+5*step, at(3.2, "(turning to the")),
+		ln(1, 1.0+6*step, at(3.35, "window)")),
+		ln(1, 1.0+7*step, at(2.5, "Is anyone there?")),
+		ln(1, 1.0+9*step, at(1.5, "Nobody answers.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+paren: (turning to the window)
+dialog: Is anyone there?
+action: Nobody answers.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Names 1.8" in from an action margin of 1.25", which is found as 1.3"
+// (to a tenth of an inch): names still.
+func TestNamesNearTheirIndent(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.25, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.25, "Ada waits by the door.")),
+		ln(1, 1.0+4*step, at(3.07, "ADA")),
+		ln(1, 1.0+5*step, at(2.17, "Is anyone there?")),
+		ln(1, 1.0+7*step, at(1.25, "Nobody answers.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?
+action: Nobody answers.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A page shown upside down (/Rotate 180), its text drawn upside down with
+// it (as some scans' OCR layers are): read as it is shown.
+func TestUpsideDownPage(t *testing.T) {
+	// each line at (x, y) as shown is drawn at (612-x, 792-y), turned
+	line := func(x, y float64, text string) string {
+		return fmt.Sprintf("-1 0 0 -1 %g %g Tm (%s)Tj\n", 612-x, 792-y, text)
+	}
+	content := "BT /F1 12 Tf\n" +
+		line(90, 700, "INT. HALL - DAY") +
+		line(90, 676, "Ada waits by the door.") +
+		line(234, 652, "ADA") +
+		line(162, 640, "Is anyone there?") +
+		line(90, 616, "Nobody answers.") + "ET"
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?
+action: Nobody answers.`
+	if got := readStream(t, content, courierWidths, "/Rotate 180"); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A parenthetical's words in capitals on its second line, a little short
+// of where names stand, go on with it.
+func TestParentheticalCapitalsNoCue(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
+		ln(1, 1.0+4*step, at(3.9, "ADA")),
+		ln(1, 1.0+5*step, at(3.2, "(with a nod to")),
+		ln(1, 1.0+6*step, at(3.27, "THE DOOR")),
+		ln(1, 1.0+7*step, at(3.27, "behind her)")),
+		ln(1, 1.0+8*step, at(2.5, "Is anyone there?")),
+		ln(1, 1.0+10*step, at(1.5, "Nobody answers.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+paren: (with a nod to THE DOOR behind her)
+dialog: Is anyone there?
+action: Nobody answers.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

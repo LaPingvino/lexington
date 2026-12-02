@@ -16,11 +16,15 @@ import (
 // The indents of the screenplay's elements, in inches from the action's
 // margin, with some room on both sides: Final Draft, Highland, Fade In
 // and Lexington put dialogue at 1", parentheticals at 1.5-1.6", names at
-// 2-2.2".
+// 2-2.2". A name in capitals over its speech counts from cueFrom: the
+// margin is found to a tenth of an inch, and a typescript's names stand
+// 1.8" in, or less on a page printed smaller (its parentheticals as deep
+// stay parentheticals: they start with "(").
 const (
 	dialogueFrom = 0.6
 	parenFrom    = 1.3
 	nameFrom     = 1.8
+	cueFrom      = nameFrom - 0.05
 	nameTo       = 3.2
 )
 
@@ -572,6 +576,14 @@ func (lay layout) element(l line, next *line, prev lex.ElementType, margin float
 	return t, text
 }
 
+// cueAt: a line d in from the margin stands where a name can, after a
+// line of type prev: from nameFrom, or a little short of it (cueFrom)
+// unless it goes on from a parenthetical, whose words in capitals stand
+// there too ("(with a nod to" / " THE DOOR)").
+func cueAt(d float64, prev lex.ElementType) bool {
+	return d < nameTo && (d >= nameFrom || d >= cueFrom && prev != lex.TypeParen)
+}
+
 // cueName is a name at the margin without the colon a stage play's
 // names have ("EDWARD:").
 func cueName(text string) string {
@@ -603,6 +615,11 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
 	case prev == lex.TypeSpeaker && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not
+	case prev == lex.TypeParen && d >= nameFrom && d < nameTo && !strings.Contains(text, "(") &&
+		strings.HasSuffix(text, ")"):
+		// a parenthetical's last line as far in as the names, its first
+		// line deep, as typescripts set them: "(turning to the" / " window)"
+		return lex.TypeParen, text
 	case endMark.MatchString(text):
 		// the script's last line, numbered as a scene's or not
 		return lex.TypeCenter, endMark.FindStringSubmatch(text)[1]
@@ -619,10 +636,10 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrComma.ReplaceAllString(text, "$1.")
 	case l.upper() && d > 2.5 && (transition.MatchString(text) || l.end() > right-0.4):
 		return lex.TypeTrans, text
-	case d >= nameFrom && d < nameTo && cueCaps(text) && !inSpeechEnd(text) && speechUnder(next):
+	case cueAt(d, prev) && cueCaps(text) && !inSpeechEnd(text) && speechUnder(next):
 		// a name, with its speech on the next line
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case d >= nameFrom && d < nameTo && cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 &&
+	case cueAt(d, prev) && cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 &&
 		speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(")):
 		// a name with a blank line before its speech, as some scripts set them
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")

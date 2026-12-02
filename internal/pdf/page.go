@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -115,6 +116,12 @@ func (r *Reader) GetStyledTexts() (sentences []Text, err error) {
 	return sentences, err
 }
 
+// Rotate is how far the page is turned clockwise when shown (its own
+// or an ancestor's /Rotate): 0, 90, 180 or 270.
+func (p Page) Rotate() int {
+	return ((int(p.findInherited("Rotate").Int64())%360 + 360) % 360) / 90 * 90
+}
+
 func (p Page) findInherited(key string) Value {
 	for v := p.V; !v.IsNull(); v = v.Key("Parent") {
 		if r := v.Key(key); !r.IsNull() {
@@ -195,8 +202,16 @@ func (f Font) Widths() []float64 {
 	return out
 }
 
-// Width returns the width of the given code point.
+// Width returns the width of the given code point: a standard font's
+// own when the font lists none.
 func (f Font) Width(code int) float64 {
+	if f.V.Key("Widths").Len() == 0 {
+		switch f.V.Key("Subtype").Name() {
+		case "Type1", "TrueType", "MMType1":
+			return standardWidth(f.BaseFont(), code)
+		}
+		return 0
+	}
 	first := f.FirstChar()
 	last := f.LastChar()
 	if code < first || last < code {
@@ -864,9 +879,30 @@ func (p Page) Content() Content {
 	// an ActualText's span open (Lexington's shaped Devanagari): its text,
 	// read in place of the glyphs shown in it, which give it its place
 	var actual *actualSpan
+	// the strings shown, by font and text, and where: one shown again over
+	// itself (a word processor's bold, a page drawn twice) is read once
+	shown := map[string][][2]float64{}
 	showText := func(s string) {
 		if slices.Contains(marked, true) {
 			return
+		}
+		// (only where the font's widths place each glyph: without them,
+		// as in a CID font this reader does not measure, every glyph of a
+		// line stands within a point of the others)
+		dup := false
+		if strings.TrimSpace(s) != "" && g.Tf.V.Key("Subtype").Name() != "Type0" && g.Tf.Width(int(s[0])) > 0 {
+			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
+			x, y := Trm[2][0], Trm[2][1]
+			key := g.Tf.BaseFont() + "\x00" + s
+			for _, p := range shown[key] {
+				if math.Abs(p[0]-x) < 1 && math.Abs(p[1]-y) < 1 {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				shown[key] = append(shown[key], [2]float64{x, y})
+			}
 		}
 		if actual != nil {
 			start := len(text)
@@ -891,10 +927,13 @@ func (p Page) Content() Content {
 		}
 		n := 0
 		decoded := enc.Decode(s)
+		simple := g.Tf.V.Key("Subtype").Name() != "Type0"
 		for _, ch := range decoded {
 			var w0 float64
+			space := false // a simple font's code 32, which word spacing widens
 			if n < len(s) {
 				w0 = g.Tf.Width(int(s[n]))
+				space = simple && s[n] == ' '
 			}
 			n++
 
@@ -904,9 +943,14 @@ func (p Page) Content() Content {
 			}
 
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
-			text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch)})
+			if !dup {
+				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch)})
+			}
 
 			tx := w0/1000*g.Tfs + g.Tc
+			if space {
+				tx += g.Tw
+			}
 			tx *= g.Th
 			g.Tm = matrix{{1, 0, 0}, {0, 1, 0}, {tx, 0, 1}}.mul(g.Tm)
 		}

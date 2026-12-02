@@ -20,3 +20,19 @@ Page.Content leaves out the text of marked content whose ActualText is
 empty (/Span <</ActualText ()>> BDC … EMC): Lexington prints a vowel
 mark placed by the font's GPOS so, shown but not read, with the mark
 read where it stands in the text printed invisibly.
+
+Page.Content widens a simple font's space (code 32) by the word
+spacing (Tw), as the spec says: a line justified or indented with it
+stood where its spaces began, its words out of order.
+
+Font.Width gives a standard font's widths (Courier, Helvetica and Arial,
+Times) when its dictionary lists none (stdwidths.go, from gofpdf's
+metrics): without them every glyph of a string was placed where the
+string began.
+
+Page.Content reads a string shown again over itself (the same font and
+text within a point of where it was shown before on the page: a word
+processor's bold, a page drawn twice) once.
+
+Page.Rotate: the page's /Rotate (its own or inherited), for pdfin to
+read a page shown upside down the way it is shown.

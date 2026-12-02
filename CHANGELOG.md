@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193
+  scans with a text layer), faults in where the reader placed text took whole scripts' dialogue for action
+  and their names for scene headings, put words out of order, or read lines twice:
+  - a standard font (Courier, Helvetica, Times) that lists no widths had every glyph of a string placed
+    where the string began, so a line indented with spaces (Ghostscript's and old Windows drivers'
+    typescripts) stood at the margin; the reader now knows those fonts' widths, and a line starts at its
+    first glyph that is not a space;
+  - word spacing (`Tw`), which some PDF makers justify or indent with, was ignored ("IN: FADE");
+  - text shown twice over itself (a word processor's bold, a page drawn twice) was read twice ("(MORE)
+    (MORE)", every line of a script doubled); it is read once;
+  - a page turned upside down (`/Rotate 180`, as some scans are, with their OCR text) is read the way it
+    is shown, not back to front.
+
+  With text where it stands, two layouts read right: a parenthetical's last line indented as far as the
+  names, and names in capitals 1.75–1.8" in from the action's margin (as found to a tenth of an inch;
+  not a parenthetical's words in capitals going on there).
+
 ## [1.71.0] - 2026-12-02
 
 ### Added
