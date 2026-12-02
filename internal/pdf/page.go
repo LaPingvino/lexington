@@ -882,15 +882,28 @@ func (p Page) Content() Content {
 	// the strings shown, by font and text, and where: one shown again over
 	// itself (a word processor's bold, a page drawn twice) is read once
 	shown := map[string][][2]float64{}
+	// the widths of the CID fonts shown (cidwidths.go), by font
+	cids := map[objptr]*cidWidths{}
+	cidOf := func() *cidWidths {
+		k := g.Tf.V.ptr
+		if c, ok := cids[k]; ok && k != (objptr{}) {
+			return c
+		}
+		c := cidWidthsOf(g.Tf)
+		cids[k] = c
+		return c
+	}
 	showText := func(s string) {
 		if slices.Contains(marked, true) {
 			return
 		}
+		cw := cidOf()
 		// (only where the font's widths place each glyph: without them,
-		// as in a CID font this reader does not measure, every glyph of a
-		// line stands within a point of the others)
+		// as in a CID font with none, every glyph of a line stands within
+		// a point of the others)
+		measured := cw != nil && cw.known || g.Tf.V.Key("Subtype").Name() != "Type0" && len(s) > 0 && g.Tf.Width(int(s[0])) > 0
 		dup := false
-		if strings.TrimSpace(s) != "" && g.Tf.V.Key("Subtype").Name() != "Type0" && g.Tf.Width(int(s[0])) > 0 {
+		if strings.TrimSpace(s) != "" && measured {
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			x, y := Trm[2][0], Trm[2][1]
 			key := g.Tf.BaseFont() + "\x00" + s
@@ -924,6 +937,31 @@ func (p Page) Content() Content {
 				}
 				text = text[:start]
 			}()
+		}
+		if cw != nil && len(s)%2 == 0 {
+			// two-byte codes, each its CID: its width from the font's /W
+			f := g.Tf.BaseFont()
+			if i := strings.Index(f, "+"); i >= 0 {
+				f = f[i+1:]
+			}
+			for k := 0; k+1 < len(s); k += 2 {
+				w0 := cw.width(int(s[k])<<8 | int(s[k+1]))
+				Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
+				if !dup {
+					first := true
+					for _, ch := range enc.Decode(s[k : k+2]) {
+						w := 0.0
+						if first {
+							w = w0 / 1000 * Trm[0][0]
+						}
+						first = false
+						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, string(ch)})
+					}
+				}
+				tx := (w0/1000*g.Tfs + g.Tc) * g.Th
+				g.Tm = matrix{{1, 0, 0}, {0, 1, 0}, {tx, 0, 1}}.mul(g.Tm)
+			}
+			return
 		}
 		n := 0
 		decoded := enc.Decode(s)

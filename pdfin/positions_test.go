@@ -11,6 +11,11 @@ import (
 // the dictionary font (a Courier without widths, say), the page's
 // dictionary with extra entries if any ("/Rotate 180").
 func streamPDF(content, font string, extra ...string) []byte {
+	return objectsPDF(content, font, nil, extra...)
+}
+
+// objectsPDF is streamPDF with more objects after the font (6 0 R on).
+func objectsPDF(content, font string, more []string, extra ...string) []byte {
 	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -19,6 +24,7 @@ func streamPDF(content, font string, extra ...string) []byte {
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content),
 		font,
 	}
+	objs = append(objs, more...)
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 	offs := make([]int, len(objs))
@@ -282,6 +288,46 @@ func TestPageFurniture(t *testing.T) {
 action: Ada waits by door 2.
 action: Ada waits by door 3.`
 	if got := kinds(classify(pages, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A CID font (Type0, Identity-H) with its widths in /W: a line indented
+// with spaces stands where its text does, and a string shown twice over
+// itself is read once.
+func TestCIDFontWidths(t *testing.T) {
+	hex := func(s string) string {
+		var b strings.Builder
+		b.WriteString("<")
+		for _, r := range s {
+			fmt.Fprintf(&b, "%04X", r)
+		}
+		return b.String() + ">"
+	}
+	sp := strings.Repeat(" ", 20)
+	content := "BT /F1 12 Tf 12 TL 90 700 Td\n" +
+		hex("INT. HALL - DAY") + "Tj T* T*\n" +
+		hex("Ada waits by the door.") + "Tj T* T*\n" +
+		hex(sp+"ADA") + "Tj 0 0 Td " + hex(sp+"ADA") + "Tj T*\n" +
+		hex(sp[:10]+"Is anyone there?") + "Tj\nET"
+	cmap := "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n" +
+		"1 begincodespacerange <0000> <FFFF> endcodespacerange\n" +
+		"1 beginbfrange <0000> <00FF> <0000> endbfrange\nendcmap end end"
+	data := objectsPDF(content,
+		"<< /Type /Font /Subtype /Type0 /BaseFont /Mono /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>",
+		[]string{
+			"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Mono /DW 1000 /W [0 255 600] >>",
+			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(cmap), cmap),
+		})
+	s, err := Read(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?`
+	if got := kinds(s); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

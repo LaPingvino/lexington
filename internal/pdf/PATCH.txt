@@ -44,3 +44,8 @@ NewReaderEncrypted takes any header "%PDF-1.0" to "%PDF-1.7" or
 AES-256 encryption (/V 5, /R 5 and 6) is read (aes256.go): the file key
 unwrapped from /UE with algorithm 2.B's hash of the user password, and
 used as each object's key (cryptKey passes a 32-byte AES key through).
+
+Page.Content reads a Type0 font's widths from its descendant's /W and
+/DW when its codes are its CIDs (Identity-H/V, two bytes; cidwidths.go):
+each glyph is placed by its width, and the check for a string shown
+over itself covers those fonts too.

@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a running header of 24 characters or more within 1.25" of the edge; and "56 CONTINUED: (2) 56" with its
   scene numbers in the same run (letter-prefixed too: "AA39"). Silence of the Lambs, Prometheus, Saving
   Private Ryan and The Godfather kept a page number on every page.
+- **PDF import: CID fonts' widths are read.** A Type0 font with Identity codes (Final Draft's
+  CourierFinalDraft saved as CID TrueType, for one) had every glyph of a string placed where it began:
+  lines indented with spaces stood at the margin and text drawn twice was read twice. Their widths come
+  from the font's /W now. Malcolm & Marie read with no dialogue; it reads 651 lines of it.
 - **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
   the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
 - **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193
