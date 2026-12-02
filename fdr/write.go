@@ -137,8 +137,48 @@ func FromFDX(doc *fdx.FdxFile) *File {
 	if doc.TitlePage != nil {
 		f.TitlePage = &Doc{}
 		add(doc.TitlePage.Content.Paragraphs, f.TitlePage, false)
+		f.TitlePage.place()
 	}
 	return f
+}
+
+// The lines of a title page as Final Draft's places its text with empty
+// lines: the title on line 21, the contact ending on line 54 of 54.
+const titleLine, titleLines = 20, 54
+
+// place lays a title page out as Final Draft's: its centred lines (the
+// title, the credit, the authors) a third down, the others (the contact,
+// the draft) at the page's foot, empty lines before them.
+func (d *Doc) place() {
+	var centred, others []Paragraph
+	for _, p := range d.Paragraphs {
+		if p.Align == 1 {
+			centred = append(centred, p)
+		} else {
+			others = append(others, p)
+		}
+	}
+	trim := func(ps []Paragraph) []Paragraph {
+		for len(ps) > 0 && strings.TrimSpace(ps[0].text()) == "" {
+			ps = ps[1:]
+		}
+		for len(ps) > 0 && strings.TrimSpace(ps[len(ps)-1].text()) == "" {
+			ps = ps[:len(ps)-1]
+		}
+		return ps
+	}
+	centred, others = trim(centred), trim(others)
+	blank := func(n int) []Paragraph {
+		out := make([]Paragraph, max(n, 0))
+		for i := range out {
+			out[i] = Paragraph{Element: 1}
+		}
+		return out
+	}
+	out := blank(titleLine)
+	out = append(out, centred...)
+	out = append(out, blank(max(titleLines-len(out)-len(others), 1))...)
+	d.Paragraphs = append(out, others...)
 }
 
 func alignOf(a string) int {
@@ -478,19 +518,29 @@ func (e *docEncoder) lay(d *Doc) {
 		}
 		e.starts = append(e.starts, len(e.text))
 		ps := e.paraStyleOf(paraStyle{element: element, align: p.Align})
-		e.paraRuns = append(e.paraRuns, [2]int64{int64(len(e.text)), int64(ps)})
-		e.paraRefs[ps]++
+		// a paragraph in the style of the one before is in its run, as
+		// Final Draft writes them
+		if n := len(e.paraRuns); n == 0 || e.paraRuns[n-1][1] != int64(ps) {
+			e.paraRuns = append(e.paraRuns, [2]int64{int64(len(e.text)), int64(ps)})
+			e.paraRefs[ps]++
+		}
 		caps := e.main && capsElements[p.Element]
 		addRun := func(c charStyle, text []byte) {
 			cs := e.charStyleOf(c)
-			if n := len(e.charRuns); n > 0 && e.charRuns[n-1][1] == int64(cs) {
-				e.text = append(e.text, text...)
-				return
+			n := len(e.charRuns)
+			switch {
+			case n > 0 && e.charRuns[n-1][1] == int64(cs):
+			case n > 0 && e.charRuns[n-1][0] == int64(len(e.text)): // an empty run: this one in its place
+				e.charRefs[int(e.charRuns[n-1][1])]--
+				e.charRuns[n-1][1] = int64(cs)
+				e.charRefs[cs]++
+			default:
+				e.charRuns = append(e.charRuns, [2]int64{int64(len(e.text)), int64(cs)})
+				e.charRefs[cs]++
 			}
-			e.charRuns = append(e.charRuns, [2]int64{int64(len(e.text)), int64(cs)})
-			e.charRefs[cs]++
 			e.text = append(e.text, text...)
 		}
+		plain := charStyle{element: element, allCaps: caps}
 		start := len(e.text)
 		anchor := func(note string) {
 			id := int64(0x2331800) + int64(len(e.objects))*16
@@ -519,11 +569,14 @@ func (e *docEncoder) lay(d *Doc) {
 			}
 		}
 		if len(e.text) == start {
-			addRun(charStyle{element: element, allCaps: caps}, nil)
+			addRun(plain, nil)
 		}
 		if p.Number != "" {
 			anchor(strings.Join(sceneNotes, "\n"))
 			e.scenes = append(e.scenes, sceneNumbered{start, len(e.text) + 1, p.Number})
+		}
+		if n := len(e.charRuns); n > 0 && e.chars[e.charRuns[n-1][1]].object != 0 {
+			addRun(plain, nil) // the paragraph's end is no part of an anchor
 		}
 		if i < len(d.Paragraphs)-1 {
 			e.text = append(e.text, '\r')
@@ -563,7 +616,8 @@ func sceneObject(id int64, note []byte) []byte {
 // charStyleRow is a character style's 77 numbers.
 func (e *docEncoder) charStyleRow(i int, c charStyle) []int64 {
 	row := make([]int64, charStride)
-	row[3], row[4], row[13], row[18] = 9, 3, 0xFFFF, 0xC0000
+	row[3], row[4], row[18] = 9, 3, 0xC0000
+	row[13], row[14], row[15] = 0xFFFF, 0xFFFF, 0xFFFF // white, it seems: 0 is red
 	// the first number is the font's, in the document's font list
 	// (record 0008): Courier Final Draft in the script's, Courier in the
 	// title page's
@@ -575,7 +629,7 @@ func (e *docEncoder) charStyleRow(i int, c charStyle) []int64 {
 	}
 	switch i {
 	case 0:
-		row[0], row[3] = 0, 12
+		row[0], row[3], row[4] = 0, 12, 8
 	case 1:
 		row[0] = 1
 	}
@@ -610,7 +664,7 @@ func (e *docEncoder) paraStyleRow(i int, p paraStyle) []int64 {
 		layout = elementLayout[1]
 	}
 	if !e.main {
-		layout = map[int]int64{3: 72}
+		layout = map[int]int64{3: 72, 4: 72}
 	}
 	for k, v := range layout {
 		row[k] = v
@@ -658,10 +712,15 @@ func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte
 		paras = append(paras, numbers(paraKinds, e.paraStyleRow(i, p))...)
 	}
 	out = append(out, recordBytes("0007", len(e.paras), paras)...)
-	for _, r := range []string{"0008", "0009", "000A", "000B", "000C", "000F", "0013"} {
-		out = append(out, recordBytes(r, constantCount[r], bytes.TrimSuffix(constants[r], []byte{3}))...)
+	counts := map[string]int{"0008": 4, "0009": 2, "000A": 2, "000B": 2, "000C": 1}
+	if !main {
+		counts["0008"] = 2 // the title page's two fonts
 	}
-	caret := numbers(caretKinds, []int64{int64(len(e.text) + 2), 0, 0, 0, 0, 0, 0})
+	for _, r := range []string{"0008", "0009", "000A", "000B", "000C", "000F", "0013"} {
+		out = append(out, recordBytes(r, counts[r], bytes.TrimSuffix(constants[r], []byte{3}))...)
+	}
+	end := int64(len(e.text) + 2) // the selection: from and to the text's end
+	caret := numbers(caretKinds, []int64{end, end, 0, 0, 0, 0, 0})
 	out = append(out, recordBytes("0128", 1, caret)...)
 	out = append(out, recordBytes("0129", 1, caret)...)
 	for _, o := range e.objects {
@@ -675,10 +734,6 @@ func (f *File) encodeDoc(d *Doc, constants map[string][]byte, main bool) ([]byte
 	}
 	return append(out, "FFFE0000000600020001\x0177AA\x03"...), e.scenes, duals
 }
-
-// constantCount are the numbers the constant records have after their
-// length.
-var constantCount = map[string]int{"0008": 4, "0009": 2, "000A": 2, "000B": 2, "000C": 1}
 
 // chunk splits the text into the pieces of its text records: at a
 // paragraph's end after 1,600 bytes or so, as Final Draft does.

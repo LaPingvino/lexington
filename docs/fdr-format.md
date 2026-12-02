@@ -117,7 +117,11 @@ italic-and-underline runs showed which.)
 
 The text is the `0002` records' strings, each at its offset; Final Draft
 writes it in pieces of about 1,700 bytes. A paragraph ends with CR (0D); a
-line break within a paragraph is LF (0A), and tabs are kept. The runs' last
+line break within a paragraph is LF (0A) (Final Draft's templates have
+them, "24" among them), and tabs are kept. A run of an object's anchor
+holds the anchor alone: the CR after it is in a run of the paragraph's own
+style again. Paragraphs in the same style one after the other are in one
+paragraph run. The runs' last
 pair is a sentinel two past the text's end.
 
 **Paragraph styles** (`0007`) are 37 numbers each. The first is the
@@ -139,7 +143,7 @@ Of those:
 |---|---|
 | 0 | the font, by its place in the document's font list (`0008`): 3 in a script, 1 on a title page |
 | 8 | the element type (as in the paragraph styles) |
-| 13 | FFFF (a colour, not known) |
+| 13, 14, 15 | FFFF, FFFF, FFFF: a colour (red, green, blue, it seems: Final Draft 7 shows a style of FFFF, 0, 0 as a red mark over the text) |
 | 18 | the size, 16.16 fixed (C0000 = 12 pt) |
 | 30 | how many character runs use the style (1 for an unused one) |
 | 37 | an object's serial number |
@@ -224,6 +228,14 @@ text and a flag, it seems (a later save with a third page has (0x18F, 1)
 too); after it the dual dialogue list. Lexington reads and writes none of
 the lock's.
 
+## Title page layout
+
+Final Draft places a title page's text with empty paragraphs: in its
+template and in Joop's edited one, 54 lines, the title on the 21st (after
+20 empty ones, in the left style), the centred block after it, and the
+contact ending on the 54th. Lexington's writer lays a title page out so;
+the reader passes the empty lines over.
+
 ## What a print shows
 
 A print of one of Joop's files (through Wine's PostScript driver) has the
@@ -290,7 +302,10 @@ the built-in element types, SmartType lists (its characters from the
 script), macros, revision sets, note types, header and footer, as
 `fdr/skeleton.go` holds them (numbers and Final Draft's default words, no
 script text). The text is Windows-1252 (the settings say 101); a
-character it has not is "?". The layout numbers are the blank screenplay's
+character it has not is "?". Each document's constant records keep their
+counts as the blank screenplay has them (the title page's font list `0008`
+has 2 fonts, the script's 4: a count of 4 on the title page's had Final
+Draft 7 read a font named ""). The layout numbers are the blank screenplay's
 and the text's offsets; Final Draft works the layout out again. Dual
 dialogue is its two speeches and its start in the list; a page break is
 left out.

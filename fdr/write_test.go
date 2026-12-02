@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -234,5 +235,110 @@ func TestDemo(t *testing.T) {
 	}
 	if f.TitlePage == nil || len(f.TitlePage.Paragraphs) < 5 {
 		t.Errorf("title page %+v", f.TitlePage)
+	}
+}
+
+// consistency checks a file's script as Final Draft 7's own saves are:
+// its runs start at 0, go up, end in the sentinel two past the text; no
+// paragraph's end is in an anchor's run; every anchor is "[]" and its
+// object is there; each scene number and dual dialogue starts a
+// paragraph; the blocks add up to the file. It is "" for a file so, else
+// what is not.
+func consistency(data []byte) string {
+	var bad []string
+	end := 8
+	for _, b := range splitBlocks(data) {
+		end = b[1]
+	}
+	if end != len(data) {
+		bad = append(bad, fmt.Sprintf("blocks end at %d of %d", end, len(data)))
+	}
+	blocks := splitBlocks(data)
+	if len(blocks) < 3 {
+		return "no script"
+	}
+	d := readDoc(data[blocks[1][0]:blocks[1][1]], 0)
+	text := d.text()
+	chars := styles(d.first("0006"), d.recordX("0006"), charStride, 1)
+	paraStyles := styles(d.first("0007"), d.recordX("0007"), paraStride, 0)
+	objects := map[int64]bool{}
+	for _, o := range d.rawObjects() {
+		objects[o.id] = true
+	}
+	for _, rec := range []string{"0004", "0005"} {
+		ss := spans(d.first(rec))
+		n := len(chars)
+		if rec == "0005" {
+			n = len(paraStyles)
+		}
+		if len(ss) == 0 || ss[0].at != 0 || ss[len(ss)-1].at != len(text)+2 {
+			bad = append(bad, rec+": not from 0 to the sentinel")
+		}
+		for i, s := range ss {
+			if s.style < 0 || s.style >= n {
+				bad = append(bad, fmt.Sprintf("%s: style %d of %d", rec, s.style, n))
+			}
+			if i > 0 && s.at <= ss[i-1].at {
+				bad = append(bad, fmt.Sprintf("%s: %d after %d", rec, s.at, ss[i-1].at))
+			}
+			if rec == "0005" && s.at > 0 && s.at < len(text) && text[s.at-1] != '\r' {
+				bad = append(bad, fmt.Sprintf("a paragraph run at %d, not a paragraph's start", s.at))
+			}
+		}
+		if rec != "0004" {
+			continue
+		}
+		for i := 0; i+1 < len(ss); i++ {
+			s, next := ss[i], min(ss[i+1].at, len(text))
+			if s.style >= len(chars) || chars[s.style][charObject] == 0 {
+				continue
+			}
+			if string(text[s.at:next]) != "[]" {
+				bad = append(bad, fmt.Sprintf("an anchor's run at %d is %q", s.at, text[s.at:next]))
+			}
+			if !objects[chars[s.style][charObject]] {
+				bad = append(bad, fmt.Sprintf("the anchor at %d has no object", s.at))
+			}
+		}
+	}
+	starts := map[int]bool{0: true}
+	for i, c := range text {
+		if c == '\r' {
+			starts[i+1] = true
+		}
+	}
+	for at := range sceneList(data, blocks[1][0]+d.end, blocks[1][1]) {
+		if !starts[at] {
+			bad = append(bad, fmt.Sprintf("a scene number at %d, not a paragraph's start", at))
+		}
+	}
+	for _, at := range dualList(data) {
+		if !starts[at] {
+			bad = append(bad, fmt.Sprintf("dual dialogue at %d, not a paragraph's start", at))
+		}
+	}
+	return strings.Join(bad, "; ")
+}
+
+// TestWriteConsistent: what the writer writes is consistent as Final
+// Draft 7's own saves are (and the check finds what is not).
+func TestWriteConsistent(t *testing.T) {
+	if bad := consistency(Demo(t)); bad != "" {
+		t.Errorf("the demo: %s", bad)
+	}
+	if bad := consistency(lighthouse()); bad == "" {
+		t.Error("the test builder's file (no sentinel two past the text's end) passed")
+	}
+	if dir := os.Getenv("FDR_SAVED"); dir != "" { // files saved in Final Draft 7, and Lexington's of them
+		files, _ := filepath.Glob(filepath.Join(dir, "*.fdr"))
+		for _, name := range files {
+			data, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bad := consistency(data); bad != "" {
+				t.Errorf("%s: %s", filepath.Base(name), bad)
+			}
+		}
 	}
 }
