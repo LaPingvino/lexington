@@ -22,6 +22,10 @@ const (
 	nameTo       = 3.2
 )
 
+// revisedSet is the set a line with a revision's mark is in: the first
+// after White, as a PDF does not name it.
+var revisedSet = lex.RevisionName(1)
+
 // classify turns the pages' lines into a screenplay.
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
@@ -35,7 +39,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	running := runningLines(pages[start:])
 	var body []line
 	for _, p := range pages[start:] {
-		body = append(body, cleanPage(p, running, scene)...)
+		body = append(body, cleanPage(p, running, scene, width)...)
 	}
 	if len(body) == 0 {
 		return out
@@ -52,8 +56,26 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	var prevType lex.ElementType
 	var prev *line
 	resume := false // the speech goes on after NAME (CONT'D) on a new page
+	// the elements a line with a revision's mark went to: those it added
+	// from revFrom on, or the one it joined
+	revFrom, revised := 0, false
+	markRevised := func() {
+		if !revised || len(out) == 0 {
+			return
+		}
+		from := min(revFrom, len(out)-1)
+		for k := from; k < len(out); k++ {
+			switch out[k].Type {
+			case lex.TypeEmpty, lex.TypeNewPage, lex.TypeDualOpen, lex.TypeDualNext, lex.TypeDualClose:
+			default:
+				out[k].Revision = revisedSet
+			}
+		}
+	}
 	for i := 0; i < len(body); i++ {
+		markRevised()
 		l := body[i]
+		revFrom, revised = len(out), l.revised
 		// a speech continued on the next page: NAME (CONT'D) after (MORE)
 		if prev != nil && l.Page != prev.Page && (prevType == lex.TypeDialog || prevType == lex.TypeParen) &&
 			strings.Contains(strings.ToUpper(l.text()), "CONT") && l.x()-margin >= nameFrom && l.x()-margin < nameTo {
@@ -84,6 +106,9 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		}
 		// dual dialogue: two names side by side
 		if j, dual := dualBlock(body, i, margin, width); dual != nil {
+			for _, d := range body[i:j] {
+				revised = revised || d.revised
+			}
 			out = append(out, dual...)
 			prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
 			continue
@@ -133,6 +158,30 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 			continue
 		}
 		resume = false
+		near := prev != nil && l.Page == prev.Page && l.Y-prev.Y <= 1.5*step && len(out) > 0
+		// a name's (CONT'D) wrapped onto the line under it
+		if near && prevType == lex.TypeSpeaker && contdAlone.MatchString(text) {
+			prev = &body[i]
+			continue
+		}
+		// a scene heading wrapped after a comma or dash: "… - DAY," / "1935"
+		if near && prevType == lex.TypeScene && t == lex.TypeAction && math.Abs(l.x()-prev.x()) < 0.1 &&
+			text == strings.ToUpper(text) {
+			h := out[len(out)-1].Contents
+			num := ""
+			if k := strings.LastIndex(h, " #"); k >= 0 && strings.HasSuffix(h, "#") {
+				h, num = h[:k], h[k:]
+			}
+			// (not after "--": a shot's words running on)
+			if strings.HasSuffix(h, ",") || strings.HasSuffix(h, " -") || strings.HasSuffix(h, " –") {
+				if num != "" { // the scene number in the margin of the line it wrapped to
+					text = strings.TrimSuffix(text, " "+strings.Trim(num, " #"))
+				}
+				out[len(out)-1].Contents = h + " " + text + num
+				prev = &body[i]
+				continue
+			}
+		}
 		// a scene number on the line above its heading: "3." / "EXT. …"
 		if t == lex.TypeScene && prevType == lex.TypeAction && prev != nil && l.Y-prev.Y <= 1.5*step && len(out) > 0 &&
 			sceneNumber.MatchString(out[len(out)-1].Contents) && !strings.HasSuffix(text, "#") {
@@ -151,6 +200,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		out = append(out, lex.Line{Type: t, Contents: text})
 		prevType, prev = t, &body[i]
 	}
+	markRevised()
 	return dehyphenate(out)
 }
 
@@ -676,9 +726,19 @@ func lineStep(ls []line) float64 {
 // CONTINUED; scene numbers in the margins go to the end of their heading.
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
-func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp) []line {
+func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width float64) []line {
 	var out []line
 	for i, l := range ls {
+		// a revision's mark in the right margin, apart from the text
+		if n := len(l.Runs); n >= 2 && revisionMark.MatchString(l.Runs[n-1].Text) &&
+			l.Runs[n-1].X > width-1.25 && l.Runs[n-1].X-l.Runs[n-2].End > 0.15 {
+			l.Runs, l.revised = l.Runs[:n-1], true
+		} else if last := l.Runs[n-1]; last.End > width-1.0 && trailingMark.MatchString(last.Text) {
+			// or run into it, where the text reaches the margin
+			last.Text = trailingMark.ReplaceAllString(last.Text, "")
+			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), last)
+			l.revised = true
+		}
 		t := l.text()
 		if running[runningKey(l)] {
 			continue
@@ -689,10 +749,19 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp) []line 
 		}
 		top := i < 2 && l.Y < 0.9
 		bottom := i >= len(ls)-2 && l.Y > 10.0
+		// CONTINUED between its scene's numbers: 56 CONTINUED: (2) 56
+		core := l.Runs
+		if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
+			core = core[1:]
+		}
+		if len(core) >= 2 && sceneNumber.MatchString(core[len(core)-1].Text) {
+			core = core[:len(core)-1]
+		}
+		cont := continued.MatchString(strings.ToUpper(joinRuns(core)))
 		switch {
-		case (top || bottom) && (pageNumber.MatchString(t) || continued.MatchString(strings.ToUpper(t))):
+		case (top || bottom) && pageNumber.MatchString(t):
 			continue
-		case more.MatchString(t), continued.MatchString(strings.ToUpper(t)):
+		case more.MatchString(t), cont:
 			continue
 		}
 		// a scene number before a heading's words in one run: 12. INT. HOUSE

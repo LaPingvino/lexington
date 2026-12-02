@@ -4,8 +4,11 @@
 // elements apart by their indents, as a reader does: scene headings and
 // action at the margin, dialogue about an inch in, parentheticals a bit
 // further, character names about two inches in, transitions at the
-// right. Page numbers, (MORE) and (CONT'D) at page breaks are dropped,
-// scene numbers in the margins kept, the title page recognised.
+// right. Page numbers, (MORE), (CONT'D) and CONTINUED at page breaks are
+// dropped, scene numbers in the margins kept, the title page recognised.
+// A revision's mark (*) in the right margin marks its element revised
+// (lex.Line.Revision: Blue, the first set after White, as the PDF does
+// not name its set).
 package pdfin
 
 import (
@@ -45,6 +48,8 @@ type line struct {
 	numbered bool
 	numberAt float64 // where a scene number before the heading stood
 	ocr      bool    // read by OCR, with its misreadings
+	// revised: a revision's mark (*) stood in the right margin
+	revised bool
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -365,12 +370,15 @@ func lines(page int, p pdf.Page) []line {
 }
 
 var (
-	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?\.?\)?$`)
+	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?(-\d+[A-Z]?)?\.?\)?$`) // 12, 12A., 70A-71.
 	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.) +(.+)$`)
-	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?\.?$`) // 12, 12A, 4-A, P3
+	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?(-[0-9]+[A-Z]{0,3})?\.?$`) // 12, 12A, 4-A, P3, 46-47
 	more            = regexp.MustCompile(`^\(MORE\)$`)
+	contdAlone      = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd)\)$`)
 	contd           = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd)\)\s*$`)
-	continued       = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED: ?(\(\d+\))?$`)
+	continued       = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)
+	revisionMark    = regexp.MustCompile(`^\*+$`)
+	trailingMark    = regexp.MustCompile(` +\*+$`)
 	// a comma for the full stop: as OCR often reads it
 	scenePrefix = regexp.MustCompile(`^(INT|EXT|EST|INT\.?/EXT|EXT\.?/INT|I/E)[ .,]`)
 	ocrComma    = regexp.MustCompile(`^(INT|EXT|EST|I/E),`)

@@ -96,6 +96,80 @@ func TestPageBreaks(t *testing.T) {
 	}
 }
 
+// Final Draft's page breaks in a shooting script: (CONTINUED) at the
+// bottom, CONTINUED: (2) between the scene's numbers at the top, a range
+// of pages in the corner; revision marks (*) in the right margin mark
+// their elements revised and leave the text; a heading wrapped after a
+// comma and a name's (CONT'D) on the line under it are one line.
+func TestFinalDraftPageBreaks(t *testing.T) {
+	const step = 1.0 / 6
+	page1 := []line{
+		ln(1, 0.62, at(6.5, "70A-71.")),
+		ln(1, 1.0, at(1.0, "56"), at(1.75, "EXT. THE LAWN - LATE IN THE DAY,"), at(7.56, "56")),
+		ln(1, 1.0+step, at(1.75, "1930 56")),
+		ln(1, 1.0+3*step, at(1.75, "Anna sits."), at(7.78, "*")),
+		ln(1, 1.0+5*step, at(4.12, "ANNA")),
+		ln(1, 1.0+6*step, at(2.75, "I have been waiting"), at(7.78, "*")),
+		ln(1, 1.0+7*step, at(4.12, "(MORE)")),
+		ln(1, 10.46, at(6.31, "(CONTINUED)")),
+	}
+	page2 := []line{
+		ln(2, 0.62, at(6.5, "72.")),
+		ln(2, 1.0, at(1.0, "56"), at(1.75, "CONTINUED: (2)"), at(7.56, "56")),
+		ln(2, 1.0+2*step, at(4.12, "ANNA (CONT'D)")),
+		ln(2, 1.0+3*step, at(2.75, "for this biscuit.")),
+		ln(2, 1.0+5*step, at(1.75, "She eats it.")),
+		ln(2, 1.0+7*step, at(4.12, "BOB")),
+		ln(2, 1.0+8*step, at(4.12, "(CONT'D)")),
+		ln(2, 1.0+9*step, at(2.75, "Good."), at(7.78, "*")),
+		ln(2, 1.0+11*step, at(1.0, "57-58A"), at(1.75, "OMITTED"), at(7.46, "57-58A")),
+		ln(2, 1.0+13*step, at(1.0, "59"), at(1.75, "INT. HOUSE - NIGHT"), at(7.56, "59")),
+	}
+	page3 := []line{
+		ln(3, 0.62, at(6.5, "73.")),
+		ln(3, 1.0, at(1.0, "59"), at(1.75, "CONTINUED:"), at(7.56, "59")),
+		ln(3, 1.0+2*step, at(1.75, "Dark."), at(7.78, "*")),
+		ln(3, 1.0+4*step, at(1.5, "A long line of action that reaches the right margin and its mark *")),
+		ln(3, 1.0+6*step, at(1.0, "60"), at(1.75, "INT. CABIN - THE PLANE DROPS --"), at(7.56, "60")),
+		ln(3, 1.0+7*step, at(1.75, "SCREAMS.")),
+	}
+	var got []string
+	for _, l := range classify([][]line{page1, page2, page3}, 8.5, scenePrefix) {
+		row := string(l.Type) + ": " + l.Contents
+		if l.Revision != "" {
+			row += " {" + l.Revision + "}"
+		}
+		got = append(got, row)
+	}
+	want := []string{
+		"scene: EXT. THE LAWN - LATE IN THE DAY, 1930 #56#",
+		"empty: ",
+		"action: Anna sits. {Blue}",
+		"empty: ",
+		"speaker: ANNA",
+		"dialog: I have been waiting for this biscuit. {Blue}",
+		"empty: ",
+		"action: She eats it.",
+		"empty: ",
+		"speaker: BOB",
+		"dialog: Good. {Blue}",
+		"empty: ",
+		"scene: OMITTED #57-58A#",
+		"empty: ",
+		"scene: INT. HOUSE - NIGHT #59#",
+		"empty: ",
+		"action: Dark. {Blue}",
+		"empty: ",
+		"action: A long line of action that reaches the right margin and its mark {Blue}",
+		"empty: ",
+		"scene: INT. CABIN - THE PLANE DROPS -- #60#",
+		"action: SCREAMS.",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // A line with the same scene number in both margins is a scene heading,
 // INT. or not, words or not, as shooting scripts number title cards and
 // sung lines.
