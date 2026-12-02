@@ -133,9 +133,15 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		ln(3, 1.0+4*step, at(1.5, "A long line of action that reaches the right margin and its mark *")),
 		ln(3, 1.0+6*step, at(1.0, "60"), at(1.75, "INT. CABIN - THE PLANE DROPS --"), at(7.56, "60")),
 		ln(3, 1.0+7*step, at(1.75, "SCREAMS.")),
+		ln(3, 1.0+9*step, at(1.0, "59B INT. CELLAR - NIGHT"), at(7.46, "59B"), at(7.78, "*")),
+	}
+	page4 := []line{
+		ln(4, 0.62, at(6.5, "74.")),
+		ln(4, 1.0, at(1.0, "59B CONTINUED:"), at(7.46, "59B")),
+		ln(4, 1.0+2*step, at(1.75, "Quiet.")),
 	}
 	var got []string
-	for _, l := range classify([][]line{page1, page2, page3}, 8.5, scenePrefix) {
+	for _, l := range classify([][]line{page1, page2, page3, page4}, 8.5, scenePrefix) {
 		row := string(l.Type) + ": " + l.Contents
 		if l.Revision != "" {
 			row += " {" + l.Revision + "}"
@@ -167,6 +173,10 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		"empty: ",
 		"scene: INT. CABIN - THE PLANE DROPS -- #60#",
 		"action: SCREAMS.",
+		"empty: ",
+		"scene: INT. CELLAR - NIGHT #59B# {Blue}",
+		"empty: ",
+		"action: Quiet.",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

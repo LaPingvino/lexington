@@ -757,7 +757,11 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		if len(core) >= 2 && sceneNumber.MatchString(core[len(core)-1].Text) {
 			core = core[:len(core)-1]
 		}
-		cont := continued.MatchString(strings.ToUpper(joinRuns(core)))
+		ct := strings.ToUpper(joinRuns(core))
+		if m := numberedHeading.FindStringSubmatch(ct); m != nil && len(core) == len(l.Runs)-1 { // 137A CONTINUED: 137A
+			ct = m[2]
+		}
+		cont := continued.MatchString(ct)
 		switch {
 		case (top || bottom) && pageNumber.MatchString(t):
 			continue

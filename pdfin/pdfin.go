@@ -370,8 +370,8 @@ func lines(page int, p pdf.Page) []line {
 }
 
 var (
-	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?(-\d+[A-Z]?)?\.?\)?$`) // 12, 12A., 70A-71.
-	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.) +(.+)$`)
+	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?(-\d+[A-Z]?)?\.?\)?$`)                    // 12, 12A., 70A-71.
+	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.?) +(.+)$`)                      // 12. INT., 104A EXT.
 	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?(-[0-9]+[A-Z]{0,3})?\.?$`) // 12, 12A, 4-A, P3, 46-47
 	more            = regexp.MustCompile(`^\(MORE\)$`)
 	contdAlone      = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd)\)$`)
