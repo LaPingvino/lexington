@@ -238,17 +238,38 @@ func TestBatchReportAndOne(t *testing.T) {
 	mustHave(t, filepath.Join(out, "two.fountain"), "INT. LIGHTHOUSE - NIGHT")
 }
 
-// Two inputs onto one output: neither written, both failed, each naming
-// the other.
+// Two inputs onto one name: into a folder, those two keep their
+// extension in it (the others not); with a pattern, the user's names,
+// both fail and neither is written, each naming the other.
 func TestBatchCollision(t *testing.T) {
 	in := batchDir(t)
 	if err := os.WriteFile(filepath.Join(in, "two.fountain"), []byte("INT. TWO - DAY\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "out")
-	sum, text := runBatch(t, "-i", filepath.Join(in, "two.*"), "-o", out, "-to", "html")
+	sum, text := runBatch(t, "-i", in, "-o", out, "-to", "html")
+	if len(sum.Converted) != 4 || len(sum.Failed) != 1 { // broken.fdx
+		t.Fatalf("collision into a folder:\n%s", text)
+	}
+	mustHave(t, filepath.Join(out, "two.fdx.html"), "LIGHTHOUSE")
+	mustHave(t, filepath.Join(out, "two.fountain.html"), "INT. TWO - DAY")
+	mustHave(t, filepath.Join(out, "one.html"), "INT. HOUSE - DAY")
+	if _, err := os.Stat(filepath.Join(out, "two.html")); err == nil {
+		t.Error("two.html written")
+	}
+	for _, w := range []string{
+		filepath.Join(out, "two.fdx.html") + "; named with its extension: another input has its name\n",
+		"converted  " + filepath.Join(in, "one.fountain") + " -> " + filepath.Join(out, "one.html") + "\n",
+	} {
+		if !strings.Contains(text, w) {
+			t.Errorf("summary lacks %q:\n%s", w, text)
+		}
+	}
+
+	out = filepath.Join(t.TempDir(), "out")
+	sum, text = runBatch(t, "-i", filepath.Join(in, "two.*"), "-o", filepath.Join(out, "%t.html"))
 	if len(sum.Failed) != 2 || len(sum.Converted) != 0 {
-		t.Fatalf("collision:\n%s", text)
+		t.Fatalf("collision by a pattern:\n%s", text)
 	}
 	want := filepath.Join(out, "two.html") + " would be the output of " + filepath.Join(in, "two.fountain") + " too"
 	if !strings.Contains(text, want) {

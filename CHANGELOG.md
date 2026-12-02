@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   folder, `%t` its name without extension, `%e` its extension, `%f` its name, `%%`): `-o '%d/%t.fdx'`
   writes beside the inputs. Every file Lexington reads (by its extension, else its content) is converted
   with the same options, the rest skipped; an existing output is kept unless `-force` (`-f`); two inputs
-  onto one output both fail, neither written; one file's failure stops no other. A summary on standard
+  onto one name in a folder keep their extension in it (`Film.fdr.fountain`, `Film.fdt.fountain`), with a
+  pattern both fail, neither written; one file's failure stops no other. A summary on standard
   error lists each file (with a Final Draft 5–7 file's codepage) and the counts; the exit code is 1 when
   any failed. `fdr.File` tells the codepage its text was read in (`Encoding`, `EncodingGuessed`).
 - **Final Draft 5–7's files written: `-to fdr`.** A script as Final Draft 7 saves one: each paragraph's

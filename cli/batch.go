@@ -32,7 +32,10 @@ type BatchResult struct {
 	// Encoding is the codepage the input's text was in, where its reader
 	// knows it (Final Draft 5–7's: Mac Roman or Windows-1252).
 	Encoding string
-	Err      error
+	// Note is what the summary says of it besides: why its name is not
+	// the plain one.
+	Note string
+	Err  error
 }
 
 // Summary is what a batch did: the files converted, the files skipped
@@ -54,7 +57,11 @@ func (s *Summary) Print(w io.Writer) {
 		if r.Encoding != "" {
 			enc = " (" + r.Encoding + ")"
 		}
-		fmt.Fprintf(w, "converted  %s -> %s%s\n", r.Input, r.Output, enc)
+		note := ""
+		if r.Note != "" {
+			note = "; " + r.Note
+		}
+		fmt.Fprintf(w, "converted  %s -> %s%s%s\n", r.Input, r.Output, enc, note)
 	}
 	for _, r := range s.Unknown {
 		fmt.Fprintf(w, "skipped    %s: not a format Lexington reads\n", r.Input)
@@ -232,6 +239,7 @@ func RunBatch(ctx context.Context, o Options) (*Summary, error) {
 		out, to  string
 		absOut   string
 		absInput string
+		note     string
 	}
 	var jobs []job
 	for _, it := range items {
@@ -246,15 +254,33 @@ func RunBatch(ctx context.Context, o Options) (*Summary, error) {
 		}
 		absOut, _ := filepath.Abs(out)
 		absIn, _ := filepath.Abs(it.path)
-		jobs = append(jobs, job{it, out, to, absOut, absIn})
+		jobs = append(jobs, job{item: it, out: out, to: to, absOut: absOut, absInput: absIn})
 	}
-	// two inputs onto one output: neither is written
-	byOut := map[string][]string{}
-	for _, j := range jobs {
-		byOut[j.absOut] = append(byOut[j.absOut], j.item.path)
+	outputs := func() map[string][]string {
+		byOut := map[string][]string{}
+		for _, j := range jobs {
+			byOut[j.absOut] = append(byOut[j.absOut], j.item.path)
+		}
+		return byOut
 	}
+	byOut := outputs()
+	if !pattern {
+		// into a folder, two inputs onto one name (Film.fdr, Film.fdt):
+		// those keep their extension in it, Film.fdr.fountain
+		for i, j := range jobs {
+			if len(byOut[j.absOut]) < 2 {
+				continue
+			}
+			name := filepath.Base(strings.TrimRight(j.item.path, `/\`))
+			out := filepath.Join(filepath.Dir(j.out), name+filepath.Ext(j.out))
+			jobs[i].out, jobs[i].note = out, "named with its extension: another input has its name"
+			jobs[i].absOut, _ = filepath.Abs(out)
+		}
+		byOut = outputs()
+	}
+	// two inputs onto one output still (a pattern's names): neither is written
 	for _, j := range jobs {
-		res := BatchResult{Input: j.item.path, Output: j.out}
+		res := BatchResult{Input: j.item.path, Output: j.out, Note: j.note}
 		if others := byOut[j.absOut]; len(others) > 1 {
 			res.Err = fmt.Errorf("%s would be the output of %s too; give a pattern that tells them apart ('%%t.%%e.fountain')",
 				j.out, strings.Join(slices.DeleteFunc(slices.Clone(others), func(s string) bool { return s == j.item.path }), ", "))

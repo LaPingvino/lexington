@@ -547,7 +547,7 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"A bundle (.accolade, .highland, .textbundle, .textpack) gets the script as Fountain, all else in it kept; a .fadein its OSF document. "+
 		"For many inputs: a folder (made if missing; a folder input's subfolders mirrored, each file named as its input with -to's extension), "+
 		"or a pattern of ImageMagick's escapes: %d the input's folder, %t its name without extension, %e its extension, %f its name, %% a % "+
-		"('out/%t.fountain', '%d/%t.fdx' beside the inputs; the format -to's, else the pattern's extension). An existing file is not overwritten without -force.")
+		"('out/%t.fountain', '%d/%t.fdx' beside the inputs; the format -to's, else the pattern's extension). Two inputs onto one name in a folder keep their extension in it (Film.fdr.fountain); with a pattern they fail. An existing file is not overwritten without -force.")
 	fs.BoolVar(&st.o.recursive, "r", false, "With a folder as -i: its subfolders' files too, into the same subfolders of -o.")
 	fs.BoolVar(&st.o.force, "force", false, "With many inputs: overwrite output files that exist (else they are skipped).")
 	fs.BoolVar(&st.o.force, "f", false, "Short for -force.")

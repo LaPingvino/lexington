@@ -63,7 +63,7 @@ lexington -i old -o fountain -to fountain -r
 lexington -i 'old/**/*.fdr' -o fountain -to fountain
 # -o as a pattern: the format from -to, else the pattern's extension
 lexington -i 'old/*.fdr' -o '%d/%t.fdx'            # beside each input
-lexington -i old -o 'out/%t.%e.fountain'           # Film.fdr and Film.fdt apart
+lexington -i old -o 'out/%t.%e.fountain'           # every name with its extension
 # several inputs: -i more than once, or IN... OUT as the shell expands a glob
 lexington old/*.fdr old/*.fdt fountain -to fountain
 ```
@@ -82,9 +82,11 @@ lexington old/*.fdr old/*.fdt fountain -to fountain
   that is a folder already (or ends in `/`) is converted into it the same way. `-report` writes a `.csv`
   each; `-lockpages` needs a pattern.
 - **Nothing is overwritten:** an output that is already there is skipped, so a run broken off can be run
-  again; `-force` (or `-f`) overwrites. Two inputs that would get the same output (`Film.fdr` and
-  `Film.fdt` into one folder) both fail, and neither is written; an output that would be its input fails
-  too.
+  again; `-force` (or `-f`) overwrites.
+- **Two inputs, one name:** into a folder, inputs that would get the same output (`Film.fdr` and
+  `Film.fdt`) keep their extension in it, `Film.fdr.fountain` and `Film.fdt.fountain`, and the summary
+  says so on their lines; every other file keeps the plain name. With a pattern the names are yours: two
+  inputs onto one output both fail, and neither is written. An output that would be its input fails too.
 - **One file's failure stops no other.** At the end a summary on standard error says what became of each
   file, with the codepage a Final Draft 5–7 file was in (Mac Roman or Windows-1252, "guessed" when its
   settings did not say), and counts them: converted, skipped (not a format Lexington reads, or there
