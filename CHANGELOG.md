@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Many files at once, for archives.** `-i` takes a folder (its files; `-r` its subfolders too,
+  mirrored), a glob in quotes (`'old/*.fdr'`, `'old/**/*.fdr'` for any depth), or is given more than
+  once; plain `IN... OUT` takes several inputs as well. `-o` is a folder (made if missing; each output
+  named as its input with `-to`'s extension) or a pattern of ImageMagick's escapes (`%d` the input's
+  folder, `%t` its name without extension, `%e` its extension, `%f` its name, `%%`): `-o '%d/%t.fdx'`
+  writes beside the inputs. Every file Lexington reads (by its extension, else its content) is converted
+  with the same options, the rest skipped; an existing output is kept unless `-force` (`-f`); two inputs
+  onto one output both fail, neither written; one file's failure stops no other. A summary on standard
+  error lists each file (with a Final Draft 5–7 file's codepage) and the counts; the exit code is 1 when
+  any failed. `fdr.File` tells the codepage its text was read in (`Encoding`, `EncodingGuessed`).
 - **Final Draft 5–7's files written: `-to fdr`.** A script as Final Draft 7 saves one: each paragraph's
   element (the script's own types as new element types), bold, italics, underlining and capitals in any
   combination, script notes where they were, scene numbers, revisions (`-revisions`), the title page,

@@ -50,6 +50,46 @@ Convert to HTML with custom configuration:
 lexington -i script.fountain -o script.html -to html -config custom.toml
 ```
 
+### Many files at once: an archive
+
+A folder, a glob or several inputs convert in one run, each file with the same options:
+
+```bash
+# every file in old/ Lexington reads, into fountain/ (made if missing)
+lexington -i old -o fountain -to fountain
+# its subfolders too, mirrored under fountain/
+lexington -i old -o fountain -to fountain -r
+# a glob, in quotes so that Lexington expands it; ** is any depth of folders
+lexington -i 'old/**/*.fdr' -o fountain -to fountain
+# -o as a pattern: the format from -to, else the pattern's extension
+lexington -i 'old/*.fdr' -o '%d/%t.fdx'            # beside each input
+lexington -i old -o 'out/%t.%e.fountain'           # Film.fdr and Film.fdt apart
+# several inputs: -i more than once, or IN... OUT as the shell expands a glob
+lexington old/*.fdr old/*.fdt fountain -to fountain
+```
+
+- **Which files:** each one whose format Lexington reads, by its extension (a bundle's, a `.fadein`, a
+  language's own) or else by its content (Final Draft 5–7's, FDX, OSF, Trelby, PDF, ...). Fountain is
+  known by its extension only. Everything else is skipped, unless `-from` names the format, which then
+  holds for every file. Hidden files are left out of folders and globs. A bundle or `.fadein` folder is
+  one input.
+- **A folder:** its own files; `-r` takes its subfolders too, into the same subfolders of `-o`. A glob's
+  `**` does the same from where its wildcards start. (A folder as `-i` with a plain file as `-o`,
+  `-i film -o film.pdf`, still reads the folder as a bundle.)
+- **`-o`:** a folder, where each output is named as its input with the new format's extension
+  (`Film.fdr` → `Film.fountain`), or a pattern of ImageMagick's escapes: `%d` the input's folder, `%t` its
+  name without extension, `%e` its extension, `%f` its name, `%%` a `%`. Folders are made as needed. One input with an `-o`
+  that is a folder already (or ends in `/`) is converted into it the same way. `-report` writes a `.csv`
+  each; `-lockpages` needs a pattern.
+- **Nothing is overwritten:** an output that is already there is skipped, so a run broken off can be run
+  again; `-force` (or `-f`) overwrites. Two inputs that would get the same output (`Film.fdr` and
+  `Film.fdt` into one folder) both fail, and neither is written; an output that would be its input fails
+  too.
+- **One file's failure stops no other.** At the end a summary on standard error says what became of each
+  file, with the codepage a Final Draft 5–7 file was in (Mac Roman or Windows-1252, "guessed" when its
+  settings did not say), and counts them: converted, skipped (not a format Lexington reads, or there
+  already) and failed. The exit code is 1 when any failed.
+
 For a complete overview of command line options:
 ```bash
 lexington -help

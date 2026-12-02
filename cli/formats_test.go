@@ -117,7 +117,7 @@ func TestFadeInFolder(t *testing.T) {
 }
 
 // TestPlainFiles: IN [OUT] without -i and -o, the flags anywhere; mixed
-// with -i or -o, or more than two, an error.
+// with -i or -o an error; more than two are IN... OUT, a batch.
 func TestPlainFiles(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.fountain")
@@ -144,10 +144,15 @@ func TestPlainFiles(t *testing.T) {
 	if err != nil || !ok || o.Input != src || o.Output != "-" {
 		t.Errorf("one file: %+v %v %v", o.Input+" "+o.Output, ok, err)
 	}
-	for _, args := range [][]string{{"-i", src, out}, {src, "-o", out}, {src, out, back}} {
+	for _, args := range [][]string{{"-i", src, out}, {src, "-o", out}} {
 		if _, _, err := parseFlags(args); err == nil {
 			t.Errorf("%q: no error", args)
 		}
+	}
+	// more than two: IN... OUT, many files at once (cli/batch.go)
+	if o, ok, err := parseFlags([]string{src, out, dir}); err != nil || !ok || !isBatch(o) ||
+		len(o.inputs) != 2 || o.Output != dir {
+		t.Errorf("IN IN OUT: %v %v %v", o.inputs, o.Output, err)
 	}
 }
 

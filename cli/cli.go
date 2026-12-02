@@ -330,6 +330,28 @@ type Options struct {
 	tpl        *titlepage.Template
 	sink       *bytes.Buffer // where the output goes, to be put in a bundle
 	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
+	encoding   *string       // if not nil, set to the input's codepage where its reader knows it (FDR's)
+	inputs     []string      // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)
+	recursive  bool          // -r: a folder input's subfolders too
+	force      bool          // -force: a batch overwrites outputs that exist
+}
+
+// inputFlag is -i: the first sets Options.Input, every one is in inputs.
+type inputFlag Options
+
+func (f *inputFlag) String() string {
+	if f == nil {
+		return ""
+	}
+	return f.Input
+}
+
+func (f *inputFlag) Set(v string) error {
+	if len(f.inputs) == 0 {
+		f.Input = v
+	}
+	f.inputs = append(f.inputs, v)
+	return nil
 }
 
 // colorScheme is the color scheme o asks for, on the settings' own.
@@ -436,6 +458,18 @@ func Main(ctx context.Context, args []string) int {
 	if !ok {
 		return 0
 	}
+	if isBatch(o) {
+		sum, err := RunBatch(ctx, o)
+		if err != nil {
+			log.Print(err)
+			return failed(2, err)
+		}
+		sum.Print(os.Stderr)
+		if len(sum.Failed) > 0 {
+			return failed(1, fmt.Errorf("%d of %d files failed", len(sum.Failed), sum.Total()))
+		}
+		return 0
+	}
 	if err := convertAtomic(ctx, o); err != nil {
 		log.Print(err)
 		return failed(1, err)
@@ -481,6 +515,7 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "usage: %s [flags] IN [OUT], or %s -i IN -o OUT [flags]: "+
 			"each format as its name, else (IN) its content, says\n", name, name)
+		fmt.Fprintf(fs.Output(), "       %s [flags] IN... FOLDER|PATTERN, or -i FOLDER|'GLOB' -o FOLDER|PATTERN -to FORMAT: many files at once\n", name)
 		fmt.Fprintf(fs.Output(), "       %s --celtx-render [addr]: print Celtx 2.9's scripts (%s --celtx-render -help)\n",
 			name, name)
 		fs.PrintDefaults()
@@ -503,10 +538,19 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.TitlePage, "titlepage", "",
 		"The title page template: standard (Fountain's, the default), bold, poster, or one of the [TitlePages] in the settings file (see -titlepages).")
 	fs.BoolVar(&st.titlePages, "titlepages", false, "List the title page templates for -titlepage.")
-	fs.StringVar(&st.o.Input, "i", "-", "Input from provided filename. - means standard input. "+
-		"A bundle (.accolade, .highland, .textbundle, .textpack, zipped or a folder) is read for its text; a .fadein too, zipped or a folder.")
+	st.o.Input = "-"
+	fs.Var((*inputFlag)(&st.o), "i", "Input from provided filename. - means standard input. "+
+		"A bundle (.accolade, .highland, .textbundle, .textpack, zipped or a folder) is read for its text; a .fadein too, zipped or a folder. "+
+		"Many files at once: give -i more than once, a folder (its files; -r its subfolders too) or a glob in quotes ('old/*.fdr', 'old/**/*.fdr' in subfolders too), "+
+		"with -o a folder or a pattern; each file Lexington can read (by its name, else its content) is converted, the rest skipped, and a summary printed.")
 	fs.StringVar(&st.o.Output, "o", "-", "Output to provided filename. - means standard output. "+
-		"A bundle (.accolade, .highland, .textbundle, .textpack) gets the script as Fountain, all else in it kept; a .fadein its OSF document.")
+		"A bundle (.accolade, .highland, .textbundle, .textpack) gets the script as Fountain, all else in it kept; a .fadein its OSF document. "+
+		"For many inputs: a folder (made if missing; a folder input's subfolders mirrored, each file named as its input with -to's extension), "+
+		"or a pattern of ImageMagick's escapes: %d the input's folder, %t its name without extension, %e its extension, %f its name, %% a % "+
+		"('out/%t.fountain', '%d/%t.fdx' beside the inputs; the format -to's, else the pattern's extension). An existing file is not overwritten without -force.")
+	fs.BoolVar(&st.o.recursive, "r", false, "With a folder as -i: its subfolders' files too, into the same subfolders of -o.")
+	fs.BoolVar(&st.o.force, "force", false, "With many inputs: overwrite output files that exist (else they are skipped).")
+	fs.BoolVar(&st.o.force, "f", false, "Short for -force.")
 	fs.StringVar(&st.o.BundleForm, "form", "",
 		"The form of a bundle written: zip or folder (default: the bundle's own when rewritten, else zip, a .textbundle a folder).")
 	fs.StringVar(&st.o.OCR, "ocr", "auto", "A PDF's pages without a text layer (a scan): auto reads them with OCR "+
@@ -610,16 +654,17 @@ func parseFlags(args []string) (o Options, ok bool, err error) {
 		switch {
 		case named:
 			err = fmt.Errorf("give the files as IN [OUT] or as -i and -o, not both: %s", strings.Join(files, " "))
-		case len(files) > 2:
-			err = fmt.Errorf("one input and one output, not %d files: %s", len(files), strings.Join(files, " "))
 		}
 		if err != nil {
 			fmt.Fprintln(fs.Output(), err)
 			return st.o, false, err
 		}
 		st.o.Input = files[0]
-		if len(files) == 2 {
-			st.o.Output = files[1]
+		if len(files) >= 2 {
+			st.o.Output = files[len(files)-1]
+		}
+		if len(files) > 2 { // IN... OUT: many inputs, as ImageMagick takes them
+			st.o.inputs = files[:len(files)-1]
 		}
 	}
 	return st.after(fs)
@@ -1262,6 +1307,25 @@ func stripHelp() string {
 	return "the presets " + strings.Join(parts, ", ") + "; or the options " + strings.Join(keys, ", ") + ". They add up: writer,notes"
 }
 
+// readFDR reads a Final Draft 5–7 file, and the codepage its text was in
+// (fdr.File's Encoding, "(guessed)" after it when it was).
+func readFDR(input io.Reader) (lex.Screenplay, string, error) {
+	data, err := io.ReadAll(input)
+	if err != nil {
+		return nil, "", err
+	}
+	f, err := fdr.Decode(data)
+	if err != nil {
+		return nil, "", err
+	}
+	enc := f.Encoding
+	if f.EncodingGuessed {
+		enc += " (guessed)"
+	}
+	s, err := fdx.ParseWithError(bytes.NewReader(f.FDX()))
+	return s, enc, err
+}
+
 func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay, error) {
 	switch o.From {
 	case internal.FormatLex:
@@ -1284,9 +1348,12 @@ func parseInput(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screenplay
 		}
 		return s, nil
 	case formatFDR:
-		s, err := fdr.Parse(input)
+		s, enc, err := readFDR(input)
 		if err != nil {
 			return nil, fmt.Errorf("could not read the Final Draft 5–7 script: %w", err)
+		}
+		if o.encoding != nil {
+			*o.encoding = enc
 		}
 		return s, nil
 	case "trelby":

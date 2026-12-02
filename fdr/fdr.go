@@ -104,6 +104,11 @@ type File struct {
 	// Locked are the locked pages: where each starts in the script's
 	// text, in order (none: the pages are not locked).
 	Locked []int
+	// Encoding is the codepage the text was read in: "Mac Roman" or
+	// "Windows-1252". EncodingGuessed: the script's settings did not say
+	// which, its text's bytes above 7F did (guessCodepage).
+	Encoding        string
+	EncodingGuessed bool
 }
 
 // RevisionSet is a revision set: its number, name and mark.
@@ -186,8 +191,8 @@ func Decode(data []byte) (*File, error) {
 	for _, d := range raw {
 		all = append(all, d.allText()...)
 	}
-	cp := codepageOf(raw[0], all)
-	f := &File{Elements: elements(data, cp)}
+	cp, guessed := codepageOf(raw[0], all)
+	f := &File{Elements: elements(data, cp), Encoding: cp.String(), EncodingGuessed: guessed}
 	f.Script = raw[0].doc(cp)
 	if len(raw) > 1 {
 		f.TitlePage = raw[1].doc(cp)

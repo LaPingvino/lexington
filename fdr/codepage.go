@@ -24,17 +24,25 @@ const (
 )
 
 // codepageOf is the file's codepage: as its script's settings say, else as
-// its texts suggest.
-func codepageOf(script *rawDoc, texts [][]byte) codepage {
+// its texts suggest (guessed).
+func codepageOf(script *rawDoc, texts [][]byte) (cp codepage, guessed bool) {
 	if vs := values(script.first("0000")); len(vs) > 1 {
 		switch vs[1].num {
 		case savedOnMac:
-			return mac
+			return mac, false
 		case savedOnWindows:
-			return windows
+			return windows, false
 		}
 	}
-	return guessCodepage(texts)
+	return guessCodepage(texts), true
+}
+
+// String is the codepage's name: Mac Roman or Windows-1252.
+func (cp codepage) String() string {
+	if cp == mac {
+		return "Mac Roman"
+	}
+	return "Windows-1252"
 }
 
 // decode is text in the codepage as UTF-8, without the control
