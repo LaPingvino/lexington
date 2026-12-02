@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.71.0] - 2026-12-02
+
 ### Added
 - **Many files at once, for archives.** `-i` takes a folder (its files; `-r` its subfolders too,
   mirrored), a glob in quotes (`'old/*.fdr'`, `'old/**/*.fdr'` for any depth), or is given more than
