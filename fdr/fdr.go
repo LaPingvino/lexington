@@ -78,6 +78,20 @@ func Parse(r io.Reader) (lex.Screenplay, error) {
 	return fdx.ParseWithError(bytes.NewReader(f.FDX()))
 }
 
+// ParseLockedPages reads a Final Draft 5–7 file's locked pages (nil for
+// none), as fdx.ParseLockedPages reads an FDX's.
+func ParseLockedPages(r io.Reader) (*lex.PageLock, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	f, err := Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	return fdx.ParseLockedPages(bytes.NewReader(f.FDX()))
+}
+
 // File is what is read of a Final Draft 5–7 file.
 type File struct {
 	// Script is the script's text, TitlePage its title page's (nil: none).
@@ -87,6 +101,9 @@ type File struct {
 	Elements map[int]string
 	// Revisions are the revision sets (a run's Revision is one's Number).
 	Revisions []RevisionSet
+	// Locked are the locked pages: where each starts in the script's
+	// text, in order (none: the pages are not locked).
+	Locked []int
 }
 
 // RevisionSet is a revision set: its number, name and mark.
@@ -176,6 +193,7 @@ func Decode(data []byte) (*File, error) {
 		f.TitlePage = raw[1].doc(cp)
 	}
 	f.Revisions = revisionSets(data, cp)
+	f.Locked = lockedPages(data, len(raw[0].text()))
 	if script != nil && scriptAt > 0 {
 		f.Script.number(sceneList(data, scriptAt+raw[0].end, scriptAt+len(script)), raw[0].text())
 	}
@@ -305,6 +323,41 @@ func (d *Doc) dual(offsets []int, text []byte) {
 		}
 		at += next + 1
 	}
+}
+
+// lockedPages reads where the locked pages start: after the rVIS table
+// (its sets and 14 bytes, as its length counts), a block of a block of a count and a block each of
+// 16 bytes, the page's start in the text and its index (then zeros); the
+// last, FFFFFDD5 and an empty block, ends the list.
+func lockedPages(data []byte, textLen int) []int {
+	i := tagged(data, "rVIS")
+	if i < 0 || i+8 > len(data) {
+		return nil
+	}
+	n := int(binary.BigEndian.Uint32(data[i+4 : i+8]))
+	at := i + 8 + n
+	if n < 0 || at > len(data) {
+		return nil
+	}
+	outer := splitBlocksAt(data, at, len(data))
+	if len(outer) == 0 {
+		return nil
+	}
+	inner := splitBlocksAt(data, outer[0][0], outer[0][1])
+	if len(inner) == 0 {
+		return nil
+	}
+	var out []int
+	for _, e := range splitBlocksAt(data, inner[0][0]+4, inner[0][1]) {
+		if e[1]-e[0] < 4 {
+			continue
+		}
+		pos := int(int32(binary.BigEndian.Uint32(data[e[0] : e[0]+4])))
+		if pos >= 0 && pos <= textLen && (len(out) == 0 || pos > out[len(out)-1]) {
+			out = append(out, pos)
+		}
+	}
+	return out
 }
 
 // revisionSets reads the rVIS table: after its tag, a length, then a

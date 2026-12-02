@@ -71,8 +71,7 @@ FADE OUT.
 
 /*
 Lexington's demo for Final Draft 7's .fdr: every element and style the
-format holds, in text of Lexington's own. The paragraphs whose note is
-[[fdr: General]], [[fdr: Shot]], [[fdr: New Act]] or
-[[fdr: End of Act]] are written as
-those element types (fdr.Demo); Fountain has no such elements.
+format holds, in text of Lexington's own. The paragraphs with a note
+"fdr: General", "fdr: Shot", "fdr: New Act" or "fdr: End of Act" are
+written as those element types (fdr.Demo); Fountain has no such elements.
 */

@@ -25,6 +25,13 @@ func (f *File) FDX() []byte {
 		f.writeParagraphs(&b, f.TitlePage, false)
 		b.WriteString("</Content>\n</TitlePage>\n")
 	}
+	if len(f.Locked) > 0 {
+		b.WriteString("<LockedPages>\n")
+		for i, at := range f.Locked {
+			fmt.Fprintf(&b, `<LockedPage LevelIndex="%d" LockLevel="0" PageNumber="%d" Position="%d"/>`+"\n", i, i+1, at)
+		}
+		b.WriteString("</LockedPages>\n")
+	}
 	if len(f.Revisions) > 0 {
 		b.WriteString("<Revisions>\n")
 		for _, r := range f.Revisions {

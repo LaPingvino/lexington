@@ -195,8 +195,17 @@ in the same file is not in the list. Three of Final Draft's own templates
 have such a list too (Lost's "Sample of dual dialogue" among them), which
 Lexington took for plain speeches before.
 
-Before it, in the same trailer, is a block of what seems the locked pages
-(below).
+Before it, in the same trailer, is another block (a block of a count, 0 in
+every file seen).
+
+Open: Joop's save of Lexington's demo, after he made a second exchange dual
+dialogue, has two entries, 467 and 496. 467 is where the new pair starts
+(MARGOT, "(to the kettle)"); 496 is no paragraph's start (it falls in a
+parenthetical), and the pair Lexington wrote (ARTHUR at 562 in the file
+written, at 580 in his save, after Final Draft added two "(CONT'D)") is in
+no entry. Whether Final Draft keeps the second entry stale, counts it some
+other way, or dropped that pair, is not known yet; Lexington pairs only
+the speeches that start at an entry.
 
 ## Scene numbers
 
@@ -219,14 +228,19 @@ revision set: its name (u32 length and text: "First Revision" …), 12 bytes
 written in revision mode has the set's number in field 67 of its style;
 Lexington reads it as the line's revision (FDX's RevisionID).
 
-Joop's file with a revised line and locked pages has, after `rVIS`'s sets,
-a 1 where the blank screenplay has 0 (`00 00 00 00 00 00 00 00 00 01 00 00
-02 2E`), then a block of the locked pages (a count, 2, then a block each: 16
-zeros for the first, FFFFFDD5 and an empty block for the second); in
-`sNTE`'s trailer a block of a count and (0x187, 1): a page's start in the
-text and a flag, it seems (a later save with a third page has (0x18F, 1)
-too); after it the dual dialogue list. Lexington reads and writes none of
-the lock's.
+Locked pages: after `rVIS`'s sets come 14 bytes (`rVIS`'s length counts
+them) whose 10th is 1 with the pages locked, 0 without; then a block of a
+block of a count and a block each of 16 bytes: where the page starts in the
+text (as FDX's LockedPage Position counts: a paragraph's end one), the
+page's index, 8 zeros. The last entry, FFFFFDD5 and an empty block, ends
+the list. In Joop's demo save: 0, 961, 1800 (three pages). Lexington reads
+them (`fdr.ParseLockedPages`, as `fdx.ParseLockedPages` reads an FDX's)
+and does not write them. An A-page (3A) shows in the scene list's pages
+after "PAGE" ("3", "3", "3A", "5") but in no lock entry seen.
+
+In the file with a revised line, a block in `sNTE`'s trailer held a count
+and (0x187, 1), a later save (0x187, 1), (0x18F, 1): not known (the end of
+the revised text?).
 
 ## Title page layout
 
@@ -235,6 +249,30 @@ template and in Joop's edited one, 54 lines, the title on the 21st (after
 20 empty ones, in the left style), the centred block after it, and the
 contact ending on the 54th. Lexington's writer lays a title page out so;
 the reader passes the empty lines over.
+
+## Header and footer
+
+Block 1's header and footer documents (after the script's, a block of `0001`
+and a block of two: the header's document and the footer's, each with its
+68-byte trailer block, then 12 bytes of options, then 16 bytes of margins
+`48 48 24 24`) hold their text as any document does, the page number and
+other fields as anchored objects of kind 2: the object's eighth number is
+the field's code (66 page, 64 date, 67 scene, 65 label, 68 revision), its
+ninth and the character style's field 36 the field (1 page, 2 date, 3
+scene, 4 label, 5 revision), its third string the field's name ("Page #",
+"Date", "Scene #", "Label", "Revision"). The 12 bytes of options, in the
+blank screenplay `00 01 00 00 00 00 00 01 00 00 00 00`, were `00 01 00 01
+00 00 00 01 00 00 00 02` with a header not on the first page and the
+footer on every page from page 3: a u16 each, not mapped one by one. The
+title page has a pair of its own. Lexington reads neither (it has no header
+of a page but Highland's), and writes the blank screenplay's (an empty
+footer, the page number in the header).
+
+## Page breaks and acts
+
+A file stores no forced page break seen. "===" before ACT ONE when
+Lexington reads its demo is New Act's: package `fdx` gives that element
+type a page of its own, as Final Draft's FDX settings do.
 
 ## What a print shows
 
@@ -274,12 +312,12 @@ are dropped.
 
 ## Unknown
 
-- **Locked pages** and the revision's other records (above).
+- **The second dual dialogue entry** of Joop's demo save (above).
+- **Header and footer options**, one by one, and the revision records in
+  sNTE (above).
 - **Page breaks**: no file seen has a forced one.
 - **Scene colours**: not seen (Lexington writes a scene's colour as its
   note).
-- **Header and footer**: read past (their text is `[].` and a space, the
-  page number field).
 - **Fields 47 and 68** of a character style, and most of the others; the
   layout records (`0001`, `0009`–`000C`) and most of `0000`.
 - **Final Draft 5 and 6's files**: the samples are those Final Draft 7

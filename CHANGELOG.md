@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   speech's Character) after the sNTE table, which three of Final Draft's own templates have too; a run's
   revision set is a field of its style; and a packed number in a record is the number before it again,
   not a zero, which read a run both bold and italic as bold only.
+- **Final Draft 5–7's locked pages read:** `fdr.ParseLockedPages`, as `fdx.ParseLockedPages` reads an
+  FDX's (where each page starts, after the rVIS table). The header and footer, their fields and options
+  are described in `docs/fdr-format.md`, not read.
 - **Final Draft 5–7's own files read: `.fdr` scripts and `.fdt` templates.** The binary format Final Draft
   saved before FDX (and today's Final Draft no longer saves), is read (by its extension or its first bytes)
   into every format Lexington writes, to salvage old scripts without Final Draft: each paragraph as its

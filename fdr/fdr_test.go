@@ -2,6 +2,7 @@ package fdr
 
 import (
 	"bytes"
+	"encoding/binary"
 	"flag"
 	"os"
 	"strings"
@@ -244,5 +245,28 @@ func TestFixture(t *testing.T) {
 	}
 	if !bytes.Equal(data, lighthouse()) {
 		t.Errorf("%s is stale (go test ./fdr -run TestFixture -update)", name)
+	}
+}
+
+// TestLockedPages: the locked pages are read from the block after the
+// rVIS table, as Final Draft 7 writes it (a file Joop locked): each page's
+// start, the last entry (FFFFFDD5) ending them.
+func TestLockedPages(t *testing.T) {
+	entry := func(pos uint32, index uint32) []byte {
+		b := binary.BigEndian.AppendUint32(nil, pos)
+		return block(append(binary.BigEndian.AppendUint32(b, index), make([]byte, 8)...))
+	}
+	list := binary.BigEndian.AppendUint32(nil, 4)
+	list = append(list, entry(0, 0)...)
+	list = append(list, entry(961, 1)...)
+	list = append(list, entry(1800, 2)...)
+	list = append(list, block(append(binary.BigEndian.AppendUint32(nil, 0xFFFFFDD5), block(nil)...))...)
+	data := []byte{0xFD, 0xFD, 0xFD, 0xFD, 0, 0, 0, 8, 0xFF, 0xFF, 0xFF, 0xFF}
+	data = append(data, "rVIS"...)
+	data = binary.BigEndian.AppendUint32(data, 14)
+	data = append(data, make([]byte, 14)...)
+	data = append(data, block(block(list))...)
+	if got := lockedPages(data, 2000); len(got) != 3 || got[1] != 961 || got[2] != 1800 {
+		t.Errorf("locked pages at %v, want [0 961 1800]", got)
 	}
 }
