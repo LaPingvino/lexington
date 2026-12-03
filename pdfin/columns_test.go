@@ -129,3 +129,29 @@ dialog: Madness.`
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// What a scan's text layer reads where nothing is printed: an
+// apostrophe a little above its line read as "1" or "1 1" ("I m",
+// "didn t"), a mark at the paper's edge, and a scene number whose twin
+// stands in its heading's row.
+func TestStrayMarks(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step-0.04, at(2.1, "1")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits. I m sure she does.")),
+		ln(1, 1.0+3*step-0.04, at(2.3, "1 1")),
+		ln(1, 1.0+3*step, at(1.5, "She didn t say a word to anyone.")),
+		ln(1, 1.0+4*step, at(8.2, "0")),
+		ln(1, 1.0+6*step-0.04, at(7.4, "4")),
+		ln(1, 1.0+6*step, at(0.9, "4"), at(1.5, "THE YARD")),
+		ln(1, 1.0+8*step, at(1.5, "Rain falls.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits. I m sure she does. She didn t say a word to anyone.
+scene: THE YARD #4#
+action: Rain falls.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

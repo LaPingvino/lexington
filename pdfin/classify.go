@@ -905,7 +905,7 @@ func lineStep(ls []line) float64 {
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
 func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width float64) []line {
-	ls = strayNumbers(ls)
+	ls = strayNumbers(strayMarks(ls, width))
 	var out []line
 	for i, l := range ls {
 		// a revision's mark in the right margin, apart from the text
@@ -1066,6 +1066,55 @@ func withoutStars(l line) line {
 	return l
 }
 
+// strayMarks leaves out what a scan's text layer read as a number or a
+// letter where no text is: an apostrophe set a little above its line,
+// read as "1", "I" or "1 1" over the words of "I m" or "didn t" (closer
+// to them than any line's step, within their span); a mark at the
+// paper's edge, half an inch from it or less, with no letter or digit
+// but these ("0", "l~~", "1,").
+func strayMarks(ls []line, width float64) []line {
+	mark := func(t string) bool {
+		t = strings.ReplaceAll(t, " ", "")
+		return t != "" && len([]rune(t)) <= 3 && strings.Trim(t, "01Il|") == ""
+	}
+	over := func(l line, j int) bool {
+		if j < 0 || j >= len(ls) {
+			return false
+		}
+		n := ls[j]
+		return n.Page == l.Page && math.Abs(n.Y-l.Y) < 0.08 && l.x() >= n.x() && l.end() <= n.end()+0.05 &&
+			len([]rune(n.text())) > 6 && hasLetter(n.text())
+	}
+	var out []line
+	for i, l := range ls {
+		t := strings.TrimSpace(l.text())
+		if mark(t) && (over(l, i-1) || over(l, i+1)) {
+			continue
+		}
+		// (not a heading's number in its row: "14 OMITTED" / "14")
+		if junk := strings.Trim(t, "01Il|,.~'`-_ "); (junk == "" || !strings.ContainsFunc(junk, isAlnum)) &&
+			len([]rune(t)) <= 3 && (l.end() < 0.5 || l.x() > width-0.5) && !besideHeading(ls, i) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// isAlnum: a letter or a digit.
+func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// besideHeading: a line in capitals stands in line i's row (its scene
+// number's).
+func besideHeading(ls []line, i int) bool {
+	for _, j := range []int{i - 2, i - 1, i + 1, i + 2} {
+		if j >= 0 && j < len(ls) && ls[j].Page == ls[i].Page && math.Abs(ls[j].Y-ls[i].Y) < 0.12 && ls[j].upper() {
+			return true
+		}
+	}
+	return false
+}
+
 // strayNumbers folds a scene number that an OCR layer set a little above
 // or below its line (not on its row: "1" / "ROCKY'S CORNER" / "1") into
 // that line: a heading in capitals at the margin takes it as its number
@@ -1088,6 +1137,16 @@ func strayNumbers(ls []line) []line {
 			}
 			n := ls[j]
 			t := n.text()
+			// its twin in the heading's own row, the heading in capitals:
+			// "3 ROCKY'S CORNER" / "3" (it goes; the line is numbered)
+			if num := strings.TrimSuffix(l.Runs[0].Text, "."); len(n.Runs) >= 2 && t == strings.ToUpper(t) &&
+				n.Y > 1.25 && n.Y < 9.75 && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 &&
+				!strings.Contains(t, "CONT") {
+				n.numbered = true
+				ls[j] = n
+				drop[i] = true
+				break
+			}
 			// (not a running header near the page's edge: "REVISED - 6/27/78")
 			heading := t == strings.ToUpper(t) && n.x() < 2.5 && n.Y > 1.25 && n.Y < 9.75 && !strings.HasSuffix(t, "#") &&
 				!strings.Contains(t, "CONTINUED") && !strings.Contains(t, "(MORE)") &&

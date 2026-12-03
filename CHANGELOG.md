@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: a scan's stray marks.** An OCR layer reads an apostrophe set a little above its line
+  ("I m", "didn t") as "1", "I" or "1 1", and specks at the paper's edge as "0" or "l~~"; they were
+  left in as page numbers, scene numbers or names, and split paragraphs. They are left out. A scene
+  number whose twin stands in its heading's row ("3 ROCKY'S CORNER" / "3") numbers the heading.
+  Page-number lines left in the 193 scans of the collection fell from 8,158 to 3,831.
 - **PDF import: names and parentheticals where a layout puts them.** A parenthetical in capitals as
   deep as the names ("(DREAMY)") was read as a name; it is a parenthetical, after a blank line in the
   speech too. A name at the margin with its extension ("HICCUP (CONT'D)"), or over a parenthetical, is
