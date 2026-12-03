@@ -8,14 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Formats say more of how an element looks.** Four new fields of a format's element (`-presets`,
+- **Formats say more of how an element looks.** New fields of a format's element (`-presets`,
   `-describe`): `Caps` prints it in capitals whatever case the script has it in (a sitcom's
   action); `Spacing` puts its lines further apart (`2` double-spaced dialogue, `1.5`), between its
-  lines and not after the last, in the PDF, DOCX and ODT; `Beside`, on `paren`, prints a
-  parenthetical that comes right after the cue on the cue's line, after the name, in its own style
-  (`PIERRE (baissant les yeux)`); `Number`, on `scene`, prints each heading's number before it as a
-  pattern makes it (`"%s/"`: `12/INT-CHAMBRE-JOUR`), numbering the headings without one in order.
-  The script stays as it is: these are the format's, applied as it prints (`rules.Set.Arrange`).
+  lines and not after the last, in the PDF, DOCX and ODT; `Number`, on `scene`, prints each
+  heading's number before it as a pattern makes it (`"%s/"`: `12/INT-CHAMBRE-JOUR`), numbering the
+  headings without one in order. The script stays as it is: these are the format's, applied as it
+  prints (`rules.Set.Arrange`).
+- **Elements on the same line.** Any element can go on the line of the element before it instead
+  of a line of its own: `Join = "after"` right after its text, after `Separator` (`PIERRE
+  (baissant les yeux)`, `NAME: text`); `"indent"` at its own left margin on that line when the line
+  ends before it (`NAME:` and the speech at a tab); `"right"` at the right of the line (a
+  transition at the end of the action, across the blank line between them). Its next lines wrap at
+  its own margins, and the pagination counts them so (the PDF lays it out piece by piece; DOCX and
+  ODT as one paragraph with a tab stop and a hanging indent; HTML and LaTeX after a space). `To`
+  names the element it continues (a parenthetical and dialogue the cue, a transition the action
+  by default). A new element, `time`, takes a scene heading's time of day (after its last dash)
+  onto the heading's line in its own style (`Join = "right"`: at the right). Dual dialogue keeps
+  its lines apart. No preset joins anything but `continuite`'s parenthetical, so every other
+  preset prints as before (checked on the examples and test scripts, `inverse` among them).
 - **Television's layouts and the French continuité dialoguée as presets.** Final Draft 7's 102
   templates, read and grouped by what makes their pages differ (docs/formats.md), give `tv-drama`
   (acts on new pages, their headings centred and underlined), `sitcom` (dialogue double-spaced
@@ -25,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in Times, the name above the speech, action in capitals) and `uk-serial` (all of it
   double-spaced on the right of the page). `continuite` follows Franck Haro's *Écrire un scénario
   pour le cinéma*: `12/INT-CHAMBRE DE JEAN-JOUR` underlined, the name and the speech centred, a
-  stage direction in italics beside the name, `MURIEL (off)`; French headings written so
+  stage direction in italics on the name's line, `MURIEL (off)`; French headings written so
   (`INT-…-JOUR`, numbered `12/` or not) are read as headings, with APRÈS-MIDI and AUBE as times.
   A preset can be Based on another one among Lexington's own, as a format file of one's own could.
 

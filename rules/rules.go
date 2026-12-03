@@ -4,6 +4,7 @@ package rules
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -28,11 +29,20 @@ type Format struct {
 	// between the element's lines, not after its last: the blank line
 	// after a block is the script's. (PDF, DOCX and ODT.)
 	Spacing float64 `toml:",omitempty"`
-	// Beside, on paren, prints a parenthetical that comes right after
-	// the cue on the cue's line, after the name, in the parenthetical's
-	// style: NAME (softly), as the French continuité dialoguée has it
-	// (Arrange).
-	Beside bool `toml:",omitempty"`
+	// Join puts the element on the line of the element before it
+	// (JoinsTo) instead of a line of its own: "after" right after its
+	// text, after Separator (NAME (softly), NAME: text); "indent" at its
+	// own Left on that line when the line ends before it; "right" at the
+	// right of the line, against its own Right (a transition at the end
+	// of the action, a heading's time). Its next lines wrap at its own
+	// margins. "" a line of its own. Not in dual dialogue. (Arrange.)
+	Join string `toml:",omitempty"`
+	// Separator is what goes between the two on the line with Join
+	// after (" " if none; ": " for NAME: text).
+	Separator string `toml:",omitempty"`
+	// To is the element Join continues: speaker, action, ...; "" the
+	// one it follows in a script (Set.JoinsTo).
+	To string `toml:",omitempty"`
 	// Number, on scene, prints a heading's number before it, in the
 	// heading's text, as this pattern makes it ("%s/": 12/INT-…); the
 	// headings without a number of their own are numbered in order.
@@ -101,7 +111,7 @@ func (k ConfigKey) String() string {
 // IsValid checks if the key is a valid configuration key
 func (k ConfigKey) IsValid() bool {
 	switch k {
-	case KeyAction, KeySpeaker, KeyDialog, KeyScene, KeyParen, KeyTrans,
+	case KeyAction, KeySpeaker, KeyDialog, KeyScene, KeyParen, KeyTrans, KeyTime,
 		KeyPrintNotes, KeyNoteColors, KeyAllCaps, KeyEmpty, KeyDualSpeaker, KeyDualDialog,
 		KeyDualParen, KeyTitle, KeyMeta, KeyCenter, KeyLyrics, KeySection, KeyPagination, KeySideBySide:
 		return true
@@ -286,6 +296,10 @@ func (s Set) validateFormat(key ConfigKey, f Format) error {
 	}
 	if f.Number != "" && strings.Count(f.Number, "%s") != 1 {
 		return fmt.Errorf("a scene number's pattern needs one %%s, got %q", f.Number)
+	}
+
+	if !slices.Contains(JoinModes, f.Join) {
+		return fmt.Errorf("invalid join %q, must be after, indent or right", f.Join)
 	}
 
 	validAligns := map[string]bool{"L": true, "R": true, "C": true, "": true}

@@ -319,7 +319,7 @@ func (l *LaTeXWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	if elements == nil {
 		elements = rules.Default
 	}
-	screenplay = preprocessDualDialogue(elements.Arrange(lex.Printable(screenplay, printsNot)))
+	screenplay = preprocessDualDialogue(elements.Flat(elements.Arrange(lex.Printable(screenplay, printsNot))))
 	tpl := titlepage.Standard()
 	if l.TitlePage != nil {
 		tpl = *l.TitlePage

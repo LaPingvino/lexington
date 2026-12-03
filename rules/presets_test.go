@@ -133,7 +133,7 @@ func TestTelevisionPresets(t *testing.T) {
 		t.Errorf("screenplay-uk trans %+v", tr)
 	}
 	c := get("continuite")
-	if c.Get("scene").Number != "%s/" || !c.Get("paren").Beside || c.Get("dialog").Align != "C" || c.Get("speaker").Align != "C" {
+	if c.Get("scene").Number != "%s/" || c.Get("paren").Join != JoinAfter || c.Get("dialog").Align != "C" || c.Get("speaker").Align != "C" {
 		t.Errorf("continuite %+v", c)
 	}
 }

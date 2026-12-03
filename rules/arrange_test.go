@@ -1,7 +1,10 @@
 package rules
 
 import (
+	"bytes"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -11,7 +14,7 @@ func TestArrange(t *testing.T) {
 		"action":  {Caps: true},
 		"scene":   {Number: "%s/", Style: "u"},
 		"speaker": {Align: "C"},
-		"paren":   {Beside: true, Style: "i"},
+		"paren":   {Join: JoinAfter, Style: "i"},
 		"dialog":  {Align: "C"},
 	}
 	in := lex.Screenplay{
@@ -28,8 +31,8 @@ func TestArrange(t *testing.T) {
 		{Type: lex.TypeDialog, Contents: "Un accident."},
 	}
 	out := set.Arrange(in)
-	want := []string{"1/INT-CHAMBRE DE JEAN-JOUR", "JEAN ENTRE. [[a note]]", "25/INT-CHAMBRE JEAN-SOIR", "26/EXT-RUE-NUIT", "30/EXT-RUE-AUBE", "31/EXT-RUE-SOIR",
-		"PIERRE *(baissant les yeux)*", "Oui.", "(plus bas)", "Un accident."}
+	want := []string{"1/INT-CHAMBRE DE JEAN-JOUR", "JEAN ENTRE. [[a note]]", "25/INT-CHAMBRE JEAN-SOIR", "26/EXT-RUE-NUIT",
+		"30/EXT-RUE-AUBE", "31/EXT-RUE-SOIR", "PIERRE", "Oui.", "(plus bas)", "Un accident."}
 	if len(out) != len(want) {
 		t.Fatalf("%d rows: %+v", len(out), out)
 	}
@@ -38,8 +41,15 @@ func TestArrange(t *testing.T) {
 			t.Errorf("row %d: %q, want %q", i, out[i].Contents, w)
 		}
 	}
-	if out[6].Cue != "PIERRE" || out[6].Revision != "Blue" {
+	// the first parenthetical on the name's line, not the one in the speech
+	if j := out[6].Joined(); len(j) != 1 || j[0].Type != lex.TypeParen || j[0].Contents != "(baissant les yeux)" || out[6].Revision != "Blue" {
 		t.Errorf("joined cue %+v", out[6])
+	}
+	if out[8].Continued != "" {
+		t.Errorf("a parenthetical in the speech joined %+v", out[8])
+	}
+	if f := set.Flat(out); f[6].Contents != "PIERRE *(baissant les yeux)*" || f[6].Continued != "" {
+		t.Errorf("flat %q", f[6].Contents)
 	}
 	if in[0].Contents != "INT-CHAMBRE DE JEAN-JOUR" {
 		t.Error("the script changed")
@@ -49,5 +59,82 @@ func TestArrange(t *testing.T) {
 	}
 	if Styled("x", "bu") != "_**x**_" || Styled("x", "") != "x" || Styled("x", "bi") != "***x***" {
 		t.Error("Styled")
+	}
+}
+
+// Same-line placement: the speech after the name, a transition at the
+// right of the action (across the blank line), a heading's time; not in
+// dual dialogue.
+func TestArrangeJoins(t *testing.T) {
+	set := Set{
+		"speaker": {Left: 1.5, Postfix: ":"},
+		"dialog":  {Left: 3, Join: JoinIndent},
+		"trans":   {Join: JoinRight},
+		"time":    {Join: JoinRight, Style: "b"},
+	}
+	in := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. HOUSE - NIGHT"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "She waits."},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeTrans, Contents: "CUT TO:"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeSpeaker, Contents: "ANNA"},
+		{Type: lex.TypeDialog, Contents: "Hello."},
+		{Type: lex.TypeDialog, Contents: "Again."},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeDualOpen},
+		{Type: lex.TypeSpeaker, Contents: "BOB"},
+		{Type: lex.TypeDialog, Contents: "Hi."},
+		{Type: lex.TypeDualClose},
+	}
+	out := set.Arrange(in)
+	types := ""
+	for _, l := range out {
+		types += string(l.Type) + "|"
+	}
+	if want := "scene|empty|action|empty|speaker|dialog|empty|dualspeaker_open|speaker|dialog|dualspeaker_close|"; types != want {
+		t.Fatalf("rows %s\nwant %s", types, want)
+	}
+	if out[0].Contents != "INT. HOUSE" || out[0].Continued == "" || out[0].Joined()[0].Contents != "NIGHT" {
+		t.Errorf("heading %+v", out[0])
+	}
+	if j := out[2].Joined(); len(j) != 1 || j[0].Type != lex.TypeTrans {
+		t.Errorf("action %+v", out[2])
+	}
+	if j := out[4].Joined(); len(j) != 1 || j[0].Contents != "Hello." {
+		t.Errorf("cue %+v", out[4])
+	}
+	if out[8].Continued != "" {
+		t.Errorf("dual dialogue joined %+v", out[8])
+	}
+	if set.JoinsTo("dialog") != "speaker" || set.JoinsTo("speaker") != "" {
+		t.Error("JoinsTo")
+	}
+}
+
+// A format's same-line fields go through lexington.toml and back.
+func TestJoinThroughTOML(t *testing.T) {
+	conf := TOMLConf{Elements: map[string]Set{"mine": {
+		"speaker": {Left: 1.5, Postfix: ":", Caps: true},
+		"dialog":  {Left: 3, Join: JoinAfter, Separator: " ", To: "speaker", Spacing: 2},
+		"time":    {Left: 1.5, Right: 1, Join: JoinRight},
+		"scene":   {Left: 1.5, Number: "%s/"},
+	}}}
+	var b bytes.Buffer
+	if err := toml.NewEncoder(&b).Encode(conf); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Decode(b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, f := range conf.Elements["mine"] {
+		if got := back.Elements["mine"][k]; got != f {
+			t.Errorf("%s: %+v, want %+v\n%s", k, got, f, b.String())
+		}
+	}
+	if err := (Set{"action": {Join: "beside"}}).validateFormat("action", Format{Join: "beside"}); err == nil {
+		t.Error("a join of no kind")
 	}
 }

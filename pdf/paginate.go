@@ -1,7 +1,6 @@
 package pdf
 
 import (
-	"cmp"
 	"math"
 	"regexp"
 	"slices"
@@ -342,7 +341,7 @@ func speechOf(rows lex.Screenplay, j int) string {
 		switch rows[k].Type {
 		case lex.TypeSpeaker:
 			if k < j {
-				return cmp.Or(rows[k].Cue, rows[k].Contents) // a parenthetical beside the name is the first part's
+				return rows[k].Contents
 			}
 		case lex.TypeDialog, lex.TypeParen:
 		default:
@@ -410,7 +409,7 @@ walk:
 		if t.shouldSkipElement(r, "") {
 			continue
 		}
-		h := t.height(r.Type, r.Contents)
+		h := t.rowHeight(r)
 		if j == i || !continues(rows, j) {
 			start := j
 			for continues(rows, start) {
@@ -418,7 +417,7 @@ walk:
 			}
 			paraOff, paraLen = 0, 0
 			for k := start; k < len(rows) && (k == start || continues(rows, k)); k++ {
-				n := t.height(rows[k].Type, rows[k].Contents)
+				n := t.rowHeight(rows[k])
 				if k < j {
 					paraOff += n
 				}
@@ -449,6 +448,7 @@ walk:
 		// some of it to go over with it)
 		switch {
 		case r.Type == lex.TypePicture: // a picture is never broken
+		case r.Continued != "": // nor a row with others on its line (rules.Format.Join)
 		case p.Keep && unbreakable(r.Type):
 		case inSpeech && p.More && r.Type == lex.TypeDialog:
 			t.speechBreaks(r, j, used, room, speech, used+h > room, func(k, rest int) bool {
@@ -465,7 +465,7 @@ walk:
 			break
 		}
 		paraOff += h
-		prevKeep = p.Keep && keepsWithNext(r.Type)
+		prevKeep = p.Keep && keepsWithNext(r.Type) && !r.Continues(lex.TypeDialog) // a name with its speech on its line goes with it
 	}
 	if used <= room {
 		return rows, blocks // to the script's end

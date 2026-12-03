@@ -483,7 +483,12 @@ func (t *Tree) Render() {
 		if blockText {
 			t.PDF.SetTextColor(int(c[0]), int(c[1]), int(c[2]))
 		}
-		spans := t.pr(row.Type, row.Contents)
+		var spans []span
+		if row.Continued != "" { // rows printed on its line (rules.Format.Join)
+			spans = t.prJoined(row)
+		} else {
+			spans = t.pr(row.Type, row.Contents)
+		}
 		if row.Type == lex.TypeScene && *block == "" {
 			t.measure.heading(spans)
 		}
