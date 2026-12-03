@@ -132,7 +132,8 @@ func modeOf(xs []float64) (float64, float64) {
 }
 
 // learnColumns is the script's own indent model, where the usual windows
-// read few of its names over their speeches (less than three in ten; of
+// read few of its names over their speeches (less than three in ten, or
+// most but not all of a column of names on the window's edge; of
 // 562 scripts in a collection, none had between 0.16 and 0.43 of them
 // read) and its speeches mostly
 // stand in one column of their own: the speech's column from the lines
@@ -140,7 +141,7 @@ func modeOf(xs []float64) (float64, float64) {
 // Otherwise the zero model.
 func learnColumns(ls []line, margin, step float64, scene *regexp.Regexp) columns {
 	ps := cuePairs(ls, margin, step, scene)
-	if len(ps) < 10 || usualFit(ps) >= 0.3 {
+	if len(ps) < 10 {
 		return columns{}
 	}
 	var speech, names, parens []float64
@@ -149,6 +150,15 @@ func learnColumns(ls []line, margin, step float64, scene *regexp.Regexp) columns
 		names = append(names, p.name)
 		if p.paren >= 0 {
 			parens = append(parens, p.paren)
+		}
+	}
+	// (or where nearly all its names stand in one column on the edge of
+	// the names' window, a scan's jitter taking some of them out of it: a
+	// typescript's names 1.8" in, a scan's pages put level)
+	if fit := usualFit(ps); fit >= 0.3 {
+		n, share := modeOf(names)
+		if fit >= 0.95 || share < 0.9 || math.Abs(n-nameFrom) > 0.1 {
+			return columns{}
 		}
 	}
 	d, share := modeOf(speech)

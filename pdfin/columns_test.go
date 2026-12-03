@@ -193,3 +193,34 @@ action: Nobody answers.`
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A typescript's names in one column 1.8" in, on the edge of the names'
+// window, a scan's jitter taking some just short of it: all are names.
+func TestNamesOnWindowEdge(t *testing.T) {
+	const step = 1.0 / 6
+	var pages [][]line
+	who := []string{"ANNA", "BEN", "CARLA", "DAVID"}
+	for p := 1; p <= 6; p++ {
+		y := 1.0
+		var ls []line
+		add := func(x float64, text string) {
+			ls = append(ls, ln(p, y, at(x, text)))
+			y += step
+		}
+		add(1.5, "INT. A KITCHEN - DAY")
+		y += step
+		for k := range 8 {
+			jitter := []float64{-0.08, -0.03, 0, 0.03}[k%4]
+			add(1.5, "Somebody crosses the kitchen to the window.")
+			y += step
+			add(3.3+jitter, who[k%4])
+			add(2.5, "Words of a speech, and more of them.")
+			y += step
+		}
+		pages = append(pages, ls)
+	}
+	got := kinds(classify(pages, 8.5, scenePrefix, nil))
+	if n := strings.Count(got, "speaker: "); n != 48 {
+		t.Errorf("%d names, want 48:\n%s", n, got)
+	}
+}
