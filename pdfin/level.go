@@ -162,9 +162,11 @@ func levelDrift(ls []line) []line {
 	return ls
 }
 
-// centredPage: most of a page's lines are centred on one middle, starting
-// at many indents (a title page): its lines stand where they are, not at
-// a script's indents, and moved they are centred no more.
+// centredPage: most of a page's lines are short and centred on one
+// middle, nearly each starting at an indent of its own (a title page, a
+// cast list): its lines stand where they are, not at a script's indents,
+// and moved they are centred no more. (A page of speech, its lines at
+// one indent, or of action as wide as the page, is none.)
 func centredPage(ls []line, idx []int) bool {
 	var mids []float64
 	for _, i := range idx {
@@ -175,10 +177,11 @@ func centredPage(ls []line, idx []int) bool {
 	n := 0
 	xs := map[int]bool{}
 	for _, i := range idx {
-		if math.Abs((ls[i].x()+ls[i].end())/2-mid) < 0.2 {
+		l := ls[i]
+		if l.end()-l.x() < 3.5 && math.Abs((l.x()+l.end())/2-mid) < 0.2 {
 			n++
-			xs[int(math.Round(ls[i].x()*10))] = true
+			xs[int(math.Round(l.x()*10))] = true
 		}
 	}
-	return n*2 > len(idx) && len(xs) >= 3
+	return n*2 > len(idx) && len(xs)*2 >= n && len(xs) >= 3
 }
