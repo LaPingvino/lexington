@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **PDF import: a revision's star among the words is a mark.** Where a PDF placed it short of the right
   margin ("floor. * She opens the door"), it was left in the text; it is taken as the line's revision
-  mark. Stars around words ("** INTERCUT **") stay.
+  mark. Stars around words ("** INTERCUT **", "* sigh *") and a star starting a paragraph (a bullet)
+  stay.
 - **PDF import: numbers read as what they are.** A character whose name is a number ("22") is a name
   over its speech; an animated show's element numbers in the right margin ("RICK   3A") are left out,
   not read as a second name of dual dialogue; an OCR layer's scene numbers set a little above or below
