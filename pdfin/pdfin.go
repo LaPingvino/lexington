@@ -331,11 +331,62 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 		mirror(ls, width, true)
 	}
 	if len(ls) > 0 && isScan(p) { // a scan's text layer, an OCR's
+		ls = joinSplitLines(ls)
 		for k := range ls {
 			ls[k].scanned = true
 		}
 	}
 	return ls, nil
+}
+
+// joinSplitLines joins the pieces of a line a scan's text layer prints at
+// two heights (the page skewed or curved under the camera: "small radio
+// plays a" and, a little lower, "minuet. Pat is"): a line just under or
+// over the one before it, far closer than the next line, beside it and
+// not under it.
+func joinSplitLines(ls []line) []line {
+	if len(ls) < 5 {
+		return ls
+	}
+	gaps := make([]float64, 0, len(ls)-1)
+	for i := 1; i < len(ls); i++ {
+		gaps = append(gaps, ls[i].Y-ls[i-1].Y)
+	}
+	sort.Float64s(gaps)
+	step := gaps[len(gaps)/2] // a line's
+	out := []line{ls[0]}
+	for _, l := range ls[1:] {
+		p := &out[len(out)-1]
+		if l.Y-p.Y < 0.35*step && (l.x() >= p.end()-0.15 || l.end() <= p.x()+0.15) {
+			if len(l.text()) > len(p.text()) {
+				p.Y = l.Y // the height of the longer piece
+			}
+			p.Runs = mergeRuns(append(p.Runs, l.Runs...))
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// mergeRuns are runs from left to right, those that overlap or nearly
+// touch made one (words of an OCR text layer, each placed on its own,
+// estimated too wide).
+func mergeRuns(runs []run) []run {
+	sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
+	var joined []run
+	for _, r := range runs {
+		if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
+			j := &joined[n-1]
+			j.SmallCaps = j.SmallCaps || r.SmallCaps
+			j.Inks = addInks(j.Inks, r.Inks)
+			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
+			j.End = math.Max(j.End, r.End)
+			continue
+		}
+		joined = append(joined, r)
+	}
+	return joined
 }
 
 // ocrPage is a page's lines as OCR reads its scan.
@@ -471,22 +522,7 @@ func lines(page int, p pdf.Page) []line {
 			last = g.x
 			r.End = est
 		}
-		sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
-		// runs that overlap or nearly touch are one (words of an OCR text
-		// layer, each placed on its own, estimated too wide)
-		var joined []run
-		for _, r := range runs {
-			if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
-				j := &joined[n-1]
-				j.SmallCaps = j.SmallCaps || r.SmallCaps
-				j.Inks = addInks(j.Inks, r.Inks)
-				j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
-				j.End = math.Max(j.End, r.End)
-				continue
-			}
-			joined = append(joined, r)
-		}
-		runs = joined
+		runs = mergeRuns(runs)
 		var clean []run
 		for _, r := range runs {
 			r.Text = strings.Join(strings.Fields(r.Text), " ")

@@ -8,6 +8,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,5 +224,28 @@ func TestSplitLines(t *testing.T) {
 	}
 	if q := qualityOf(ls); q.Split != 1 || q.Odd != 0 {
 		t.Errorf("%+v", q)
+	}
+}
+
+// The pieces of a line a scan's layer prints at two heights are one line
+// again; the next line, and a word under another, are not joined.
+func TestJoinSplitLines(t *testing.T) {
+	ls := []line{
+		ln(1, 1.00, at(1.0, "the kettle sings on")),
+		ln(1, 1.04, at(2.95, "the stove.")), // a little lower, beside it
+		ln(1, 1.17, at(1.0, "Nobody comes")),
+		ln(1, 1.34, at(1.0, "to the door,")),
+		ln(1, 1.36, at(1.2, "x")), // under the line's words: not a piece
+		ln(1, 1.51, at(1.0, "and the")),
+		ln(1, 1.49, at(1.75, "lamp goes out.")), // a little higher
+		ln(1, 1.68, at(1.0, "Morning.")),
+	}
+	var got []string
+	for _, l := range joinSplitLines(ls) {
+		got = append(got, l.text())
+	}
+	want := []string{"the kettle sings on the stove.", "Nobody comes", "to the door,", "x", "and the lamp goes out.", "Morning."}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
 	}
 }
