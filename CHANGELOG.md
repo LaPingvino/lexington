@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.72.0] - 2026-12-03
+
 ### Added
 - **PDF import: a speech and its translation side by side.** One name centred over two columns (the
   speech on the left, the same speech in another language on the right, as Hope Talks prints its
