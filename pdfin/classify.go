@@ -113,6 +113,12 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		body = learnColumns(body, margin, step, scene).apply(body, margin)
 		lay = layoutOf(body, margin, step, scene)
 	}
+	// a narrated script: the narrator's paragraphs at the speech's indent,
+	// no name over them
+	var nr narration
+	if !bk.on() && !lay.flush {
+		nr = narrationOf(body, margin, step)
+	}
 	edges := rightEdges(body, step)
 	// the step between two lines: a speech's own, where its lines are set
 	// further apart than the action's
@@ -282,6 +288,38 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
 		}
+		if nr.on() && t != lex.TypeSpeaker && nr.footName(body, i, margin) {
+			t, text = lex.TypeSpeaker, contd.ReplaceAllString(text, "")
+		}
+		if nr.on() && t == lex.TypeDialog && nr.name(l, next, margin) {
+			t, text = lex.TypeSpeaker, contd.ReplaceAllString(text, "")
+		}
+		if nr.on() && prevType != lex.TypeParen {
+			if name, paren, ok := nr.openName(body, i, margin, step); ok {
+				out = append(out, lex.Line{Type: lex.TypeSpeaker, Contents: name})
+				t, text, prevType = lex.TypeParen, paren, lex.TypeSpeaker
+			}
+		}
+		// the parenthetical's next lines at the speech's indent, until it
+		// closes
+		if nr.on() && prevType == lex.TypeParen && t == lex.TypeDialog && len(out) > 0 &&
+			openParen(out[len(out)-1].Contents) && nr.atSpeech(l, margin) {
+			t = lex.TypeParen
+		}
+		if nr.on() {
+			if name, more, ok := nr.paragraph(body, i, out, prevType, margin, step); ok {
+				if more { // the speech before goes on, the blank line between gone
+					if len(out) > 0 && out[len(out)-1].Type == lex.TypeEmpty {
+						out = out[:len(out)-1]
+					}
+					prevType = lex.TypeDialog
+				} else {
+					out = append(out, lex.Line{Type: lex.TypeSpeaker, Contents: name})
+					prevType = lex.TypeSpeaker
+				}
+				t, text = lex.TypeDialog, l.text()
+			}
+		}
 		if bk.on() {
 			t, text = bk.element(l, prevType, len(out) > 0 && openParen(out[len(out)-1].Contents), margin)
 		}
@@ -392,6 +430,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	out = colourScenes(dehyphenate(out), body, owner)
 	if bk.on() {
 		out = bookBlanks(out)
+	} else {
+		out = blanksAfterSpeech(out)
 	}
 	return out, sets.used(out)
 }
@@ -557,6 +597,10 @@ func listMarker(text string) string {
 	switch head {
 	case "-", "*", "•":
 		return head
+	}
+	// a dash glued to the item's first word, a capital: "-Polishing the brass"
+	if r, n := utf8.DecodeRuneInString(head); (r == '-' || r == '•') && unicode.IsUpper(firstRune(head[n:])) {
+		return string(r)
 	}
 	if n := strings.TrimRight(head, ".)"); n != head && len(head)-len(n) == 1 && n != "" && len(n) <= 3 &&
 		strings.Trim(n, "0123456789") == "" {
@@ -1724,4 +1768,10 @@ func runningLines(pages [][]line) map[string]bool {
 		}
 	}
 	return out
+}
+
+// firstRune is s's first rune (0 for none).
+func firstRune(s string) rune {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r
 }

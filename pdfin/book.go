@@ -580,3 +580,21 @@ func bookBlanks(s lex.Screenplay) lex.Screenplay {
 	}
 	return out
 }
+
+// blanksAfterSpeech puts a blank line between a speech and what follows
+// it on the next line where that is no speech (a typescript's action
+// under the speech, no blank line between): written as Fountain, the
+// speech would go on into it.
+func blanksAfterSpeech(s lex.Screenplay) lex.Screenplay {
+	out := make(lex.Screenplay, 0, len(s))
+	for i, l := range s {
+		switch l.Type {
+		case lex.TypeSpeaker, lex.TypeScene, lex.TypeTrans, lex.TypeAction, lex.TypeCenter:
+			if i > 0 && (s[i-1].Type == lex.TypeDialog || s[i-1].Type == lex.TypeParen) {
+				out = append(out, lex.Line{Type: lex.TypeEmpty})
+			}
+		}
+		out = append(out, l)
+	}
+	return out
+}

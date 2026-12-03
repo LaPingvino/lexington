@@ -71,8 +71,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Internet Archive's Three Comrades). `auto` still reads only the pages without a text layer.
 - **PDF import: AES-256 encryption** (`/V 5`, revisions 5 and 6, as Acrobat X and later write it) is
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
+- **PDF import: a narrated typescript** (Amélie's English script): the names in capitals at the speech's
+  indent with a parenthetical on the name's line (as a French continuité dialoguée sets it), the action at
+  the margin, the shots described in brackets there, and the narrator's paragraphs at the speech's indent in
+  quotes with no name over them. Such a paragraph is the last voice-over's speech (VOICE OVER, VOICE OVER -
+  NAME); one after a speech, a blank line between, goes on with it (a list, a quotation's next paragraph).
+  A name with a parenthetical wrapped onto the next line, and a name at a page's foot with its speech on
+  the next page, are names. Found only where many names stand over their speech 1" in and quoted
+  paragraphs stand there without one.
 
 ### Fixed
+- **PDF import: a scan's pages level with each other.** A typescript copied on both sides of the sheet
+  stands further left on its even pages; measured against one margin, one set of pages had its action
+  where the other has its speech. Each page of a scan moves its margin to the one most pages have.
+- **PDF import: a blank line between a speech and the action under it** where the script sets none: as
+  Fountain, the speech went on into the action. A list's items with the dash glued to the word
+  ("-Polishing the brass") keep their lines.
 - **PDF import: a scan's line printed at two heights is one line.** A skewed or curved scan's text layer
   prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
   as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where
