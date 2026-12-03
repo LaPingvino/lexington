@@ -686,11 +686,14 @@ func cueCaps(text string) bool {
 // numberCue: a name that is a number ("22", "22 (V.O.)", as a character
 // may be called), with a speech at the speech's indent under it (the
 // caller's speechUnder): no page or scene number has one there.
+// (Not one of ones and noughts: an OCR layer reads a revision's bar as
+// "1", "11".)
 func numberCue(text string, next *line) bool {
-	return next != nil && numberName.MatchString(text)
+	m := numberName.FindStringSubmatch(text)
+	return next != nil && m != nil && strings.ContainsAny(m[1], "23456789")
 }
 
-var numberName = regexp.MustCompile(`^[0-9]{1,3}( \([^()]+\))?$`)
+var numberName = regexp.MustCompile(`^([0-9]{1,3})( \([^()]+\))?$`)
 
 // startsDash: the text starts with a dash (a shot's words going on).
 func startsDash(text string) bool {
@@ -997,7 +1000,9 @@ func withoutStars(l line) line {
 
 // strayNumbers folds a scene number that an OCR layer set a little above
 // or below its line (not on its row: "1" / "ROCKY'S CORNER" / "1") into
-// that line, as the numbers of a heading in capitals, or leaves it out.
+// that line: a heading in capitals at the margin takes it as its number
+// (and its twin on the other side goes); beside anything else (a name,
+// CONTINUED) it stays as it was read.
 func strayNumbers(ls []line) []line {
 	lone := func(l line) bool { return len(l.Runs) == 1 && sceneNumber.MatchString(l.Runs[0].Text) }
 	var out []line
@@ -1006,20 +1011,27 @@ func strayNumbers(ls []line) []line {
 		if !lone(l) {
 			continue
 		}
+		near := func(j int) bool {
+			return j >= 0 && j < len(ls) && j != i && ls[j].Page == l.Page && math.Abs(ls[j].Y-l.Y) < 0.12
+		}
 		for _, j := range []int{i - 1, i + 1, i - 2, i + 2} {
-			if j < 0 || j >= len(ls) || lone(ls[j]) || math.Abs(ls[j].Y-l.Y) >= 0.12 || ls[j].Page != l.Page {
+			if !near(j) || lone(ls[j]) || !hasLetter(ls[j].text()) {
 				continue
 			}
-			drop[i] = true
-			t := ls[j].text()
-			if t == strings.ToUpper(t) && hasLetter(t) && !strings.HasSuffix(t, "#") &&
-				!sceneNumber.MatchString(ls[j].Runs[len(ls[j].Runs)-1].Text) && !sceneNumber.MatchString(ls[j].Runs[0].Text) {
+			n := ls[j]
+			t := n.text()
+			heading := t == strings.ToUpper(t) && n.x() < 2.5 && !strings.HasSuffix(t, "#") &&
+				!strings.Contains(t, "CONTINUED") && !strings.Contains(t, "(MORE)") &&
+				!sceneNumber.MatchString(n.Runs[len(n.Runs)-1].Text) && !sceneNumber.MatchString(n.Runs[0].Text)
+			if heading {
 				num := strings.TrimSuffix(l.Runs[0].Text, ".")
-				n := ls[j]
 				last := n.Runs[len(n.Runs)-1]
 				n.Runs = append(append([]run(nil), n.Runs...), run{X: last.End, End: last.End, Text: "#" + num + "#"})
 				n.numbered = true
 				ls[j] = n
+				drop[i] = true
+			} else if strings.HasSuffix(t, "#") && n.numbered {
+				drop[i] = true // its other number
 			}
 			break
 		}
