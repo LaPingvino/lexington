@@ -1138,12 +1138,14 @@ func strayNumbers(ls []line) []line {
 			n := ls[j]
 			t := n.text()
 			// its twin in the heading's own row, the heading in capitals:
-			// "3 ROCKY'S CORNER" / "3" (it goes; the line is numbered)
+			// "3 ROCKY'S CORNER" / "3" (it goes; the line is numbered, a
+			// heading, unless it is "11 CONTINUED:")
 			if num := strings.TrimSuffix(l.Runs[0].Text, "."); len(n.Runs) >= 2 && t == strings.ToUpper(t) &&
-				n.Y > 1.25 && n.Y < 9.75 && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 &&
-				!strings.Contains(t, "CONT") {
-				n.numbered = true
-				ls[j] = n
+				n.Y > 1.25 && n.Y < 9.75 && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 {
+				if !strings.Contains(t, "CONT") {
+					n.numbered = true
+					ls[j] = n
+				}
 				drop[i] = true
 				break
 			}

@@ -154,6 +154,15 @@ action: Rain falls.`
 	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
+	// a CONTINUED line's twin goes too, and the line is no heading
+	cont := strayNumbers([]line{
+		ln(1, 2.0-0.04, at(7.4, "5")),
+		ln(1, 2.0, at(0.9, "5"), at(1.5, "CONTINUED :")),
+	})
+	if len(cont) != 1 || cont[0].numbered {
+		t.Errorf("CONTINUED's twin: got %d lines (numbered %v), want 1, not numbered",
+			len(cont), len(cont) > 0 && cont[0].numbered)
+	}
 }
 
 // A speech's "(more)" at a page's foot in lower case goes, as "(MORE)"
