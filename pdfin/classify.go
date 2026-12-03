@@ -1483,7 +1483,9 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 	name := func(t string) bool { return t == strings.ToUpper(t) && hasLetter(t) && !inSpeechEnd(t) }
 	// (not a heading and its scene number: "#78A#")
 	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) ||
-		strings.HasPrefix(l.Runs[1].Text, "#") {
+		strings.HasPrefix(l.Runs[1].Text, "#") ||
+		// (nor a heading and its number at the right: "169-B")
+		sceneNumber.MatchString(l.Runs[0].Text) || sceneNumber.MatchString(l.Runs[1].Text) {
 		return 0, nil
 	}
 	var cols [2][]string

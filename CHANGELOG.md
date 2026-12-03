@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
   as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where
   the other ends), a heading's scene number staying at its end.
+- **PDF import: a heading and its scene number at the right are no dual dialogue** ("INT. PASSAGE NEAR AIR
+  LOCK" … "169-B", "REVISED - ALIEN" … "13-A" in alien's scan were read as two names side by side).
 - **PDF import: a line in two colours gets its tags in one order** (`[[Blue]] [[Green]]`), not in the
   order a map happened to give them: Hope Talks read back differently now and then.
 - **PDF import: tesseract reads with one thread** (`OMP_THREAD_LIMIT=1`, unless it is set): its OpenMP
