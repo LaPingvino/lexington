@@ -263,3 +263,17 @@ func TestColumnBins(t *testing.T) {
 		t.Errorf("a speech's rows give columns %v, want 4.4\"", bins)
 	}
 }
+
+// A scanned page's text layer (an OCR's) has gaps that say nothing of
+// columns: no row of two columns is read there.
+func TestNoColumnsOnScans(t *testing.T) {
+	l := ln(1, 1, at(1.2, "Saluton, amiko."), at(4.4, "Hello, friend."))
+	pg := page{margin: 1.2, width: 8.27, step: 0.19}
+	if _, ok := columnRow(l, pg); !ok {
+		t.Fatalf("a row of two columns not read")
+	}
+	l.scanned = true
+	if _, ok := columnRow(l, pg); ok {
+		t.Errorf("a scan's row read as two columns")
+	}
+}

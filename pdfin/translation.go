@@ -115,6 +115,9 @@ func splitRow(l line, x float64) (left, right []run, ok bool) {
 // a little past the middle, as Lexington prints dual dialogue). It
 // returns where the right column starts.
 func columnRow(l line, pg page) (float64, bool) {
+	if l.ocr || l.scanned {
+		return 0, false // (an OCR's gaps say nothing of columns)
+	}
 	margin, mid := pg.margin, pg.width/2
 	for k := 1; k < len(l.Runs); k++ {
 		a, b := l.Runs[k-1], l.Runs[k]

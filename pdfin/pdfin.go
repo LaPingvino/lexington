@@ -59,6 +59,7 @@ type line struct {
 	numberAt float64 // where a scene number before the heading stood
 	wordsAt  float64 // where a heading's words stand, its number in the same run
 	ocr      bool    // read by OCR, with its misreadings
+	scanned  bool    // a scanned page's text layer (an OCR's)
 	// revised: a revision's mark (*) stood in the right margin; set: the
 	// revision set it is in
 	revised bool
@@ -328,6 +329,11 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 	}
 	if rtlPage(ls) {
 		mirror(ls, width, true)
+	}
+	if len(ls) > 0 && isScan(p) { // a scan's text layer, an OCR's
+		for k := range ls {
+			ls[k].scanned = true
+		}
 	}
 	return ls, nil
 }
