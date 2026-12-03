@@ -50,6 +50,10 @@ type PDFWriter struct {
 	// at the same place in the middle prints once across both columns
 	// (lex.ParenMerge; "" never).
 	ParenMerge lex.ParenMerge
+	// SideParen keeps an opening parenthetical only one side has over
+	// its column, with DualNames; by default it prints once in the
+	// middle, under the name.
+	SideParen bool
 	// MergeOmitted prints a run of OMITTED headings as one, "12-14
 	// OMITTED 12-14" (lex.MergeOmittedRuns): in the PDF and in its pages,
 	// lock and measures alike.
@@ -143,6 +147,7 @@ type Tree struct {
 	continueds bool
 	dualNames  bool           // PDFWriter.DualNames
 	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
+	sideParen  bool           // PDFWriter.SideParen
 	// numberSides is where scene numbers print (PDFWriter.SceneNumbers);
 	// moreText and contdText what a broken speech gets (PDFWriter.More,
 	// Contd)
@@ -1107,6 +1112,22 @@ func spansIn(spans []lex.Span, a, b int) []lex.Span {
 
 // renderDualDialogueLine renders a single line of dual dialogue and returns the height consumed
 func (t Tree) renderDualDialogueLine(format rules.Format, text string, columnWidth float64) float64 {
+	page, x, top := t.PDF.PageNo(), t.PDF.GetX(), t.PDF.GetY()
+	h := t.printDualDialogueLine(format, text, columnWidth)
+	// a marker over the block (-colorstyle marker -colorscope block)
+	// behind the column's line too, as behind any other line of the block
+	if t.bar != nil && strings.TrimSpace(text) != "" && t.PDF.PageNo() == page && h > 0 {
+		pageWidth, _ := t.PDF.GetPageSize()
+		cf := format
+		cf.Left, cf.Right = x, pageWidth-x-columnWidth
+		t.headingColor(cf, text, t.bar.block, false, []span{{page, top, top + h}})
+	}
+	return h
+}
+
+// printDualDialogueLine prints one line of a dual dialogue's column at
+// the PDF's position, columnWidth wide: the height it took.
+func (t Tree) printDualDialogueLine(format rules.Format, text string, columnWidth float64) float64 {
 	currentY := t.PDF.GetY()
 	if rtl := t.lineRTL(text); strings.TrimSpace(text) != "" && needsBidi(text, rtl) {
 		t.bidiPrint(format, text, rtl, t.PDF.GetX(), columnWidth)
@@ -1253,6 +1274,7 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		continueds:   continueds,
 		dualNames:    p.DualNames,
 		parenMerge:   p.ParenMerge,
+		sideParen:    p.SideParen,
 		paper:        strings.ToLower(size),
 		PDF:          pdf,
 		Rules:        elements,

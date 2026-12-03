@@ -52,6 +52,11 @@ type TOMLConf struct {
 	// never, speaker, always), as -parenmerge says when it is not given;
 	// "" never.
 	ParenMerge string `toml:"ParenMerge,omitempty"`
+	// SideParen keeps an opening parenthetical only one side of dual
+	// dialogue with the name once has over that side's column, as
+	// -sideparen does; by default it prints once in the middle, under
+	// the name.
+	SideParen bool `toml:"SideParen,omitempty"`
 	// The tables of configuration files from before Languages: by
 	// language its scene words, its matchup and its direction. Reading a
 	// file moves them into Languages (normalized); they are never

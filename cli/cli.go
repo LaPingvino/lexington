@@ -282,6 +282,8 @@ type Options struct {
 	// once; read from a PDF, given to both sides (lex.ParenMerge: never,
 	// speaker, always); "" the settings file's ParenMerge, else never.
 	ParenMerge string
+	// SideParen: -sideparen
+	SideParen bool
 	// Breakdown is the script's breakdown categories and elements, and
 	// LineTags the words tagged as them by the rows' Source line
 	// (fountain.ParseLines): the FDX's <TagData> and TagNumbers.
@@ -650,6 +652,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.ParenMerge, "parenmerge", "",
 		"When a parenthetical both sides of dual dialogue have at the same place in the middle is one across both columns: never (the default), speaker (only when both sides have the same name) or always. "+
 			"The PDF prints it once, at the parenthetical's indent; a PDF read gives such a one, across both columns, to both sides.")
+	fs.BoolVar(&st.o.SideParen, "sideparen", false,
+		"With -dualnames: keep an opening parenthetical only one side has over that side's column. By default it prints once in the middle, under the name, like one both sides have.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
@@ -1115,6 +1119,7 @@ func lockWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 func pdfPrinting(o Options, conf rules.TOMLConf, w *pdf.PDFWriter) *pdf.PDFWriter {
 	w.SceneNumbers, w.More, w.Contd = o.SceneNumbers, o.More, o.Contd
 	w.DualNames = o.DualNames || conf.DualNames
+	w.SideParen = o.SideParen || conf.SideParen
 	w.ParenMerge, _ = lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)) // a wrong one is said where the script is read
 	return w
 }

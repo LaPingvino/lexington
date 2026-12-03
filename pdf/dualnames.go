@@ -103,6 +103,16 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 		p.common = append(p.common, open[0][0].Contents)
 		open[0], open[1] = open[0][1:], open[1][1:]
 	}
+	// one parenthetical under the name on one side only goes in the middle
+	// too, under the name it belongs with, not over one column
+	if n := len(open[0]) + len(open[1]); n == 1 && !t.sideParen {
+		c := 0
+		if len(open[1]) == 1 {
+			c = 1
+		}
+		p.common = append(p.common, open[c][0].Contents)
+		open[c] = nil
+	}
 	for c := range 2 {
 		p.labels[c] = append(p.labels[c], open[c]...)
 	}
@@ -210,6 +220,11 @@ func (t *Tree) planHeight(p dualPlan, height func(c int, rows []lex.Line) int) i
 func (t *Tree) printShared(typ lex.ElementType, text string, y float64) float64 {
 	f, printed := t.format(typ, text)
 	t.PDF.SetY(y)
+	page := t.PDF.PageNo()
 	t.linePrint(f, printed)
-	return t.PDF.GetY() - y
+	h := t.PDF.GetY() - y
+	if t.bar != nil && t.PDF.PageNo() == page && h > 0 { // its marker, as any line's
+		t.headingColor(f, printed, t.bar.block, false, []span{{page, y, y + h}})
+	}
+	return h
 }

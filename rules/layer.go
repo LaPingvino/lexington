@@ -84,6 +84,7 @@ func (c TOMLConf) With(layer TOMLConf) TOMLConf {
 	// a layer can switch DualNames on, not off: a bool has no "not given"
 	out.DualNames = c.DualNames || layer.DualNames
 	out.ParenMerge = cmpOr(layer.ParenMerge, c.ParenMerge)
+	out.SideParen = c.SideParen || layer.SideParen
 	if len(layer.Extensions) > 0 {
 		out.Extensions = maps.Clone(c.Extensions)
 		if out.Extensions == nil {

@@ -14,7 +14,8 @@ import (
 
 // A speech and its translation printed with the name once (DualNames)
 // read back as they were: the name doubled onto both sides, the opening
-// parenthetical on the side (or both) it was on.
+// parenthetical on the side (or both) it was on, with SideParen; without,
+// one over one side prints in the middle and reads back on both.
 func TestTranslationRoundTrip(t *testing.T) {
 	const tmpl = `INT. AIRPORT - DAY
 
@@ -41,7 +42,7 @@ Grandpa!
 		src := fmt.Sprintf(c.tmpl, c.right)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "translation.pdf")
-		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}).Write(nil, orig); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadFile(file)
@@ -51,6 +52,21 @@ Grandpa!
 		if a, b := fountainOf(t, got), fountainOf(t, orig); a != b {
 			t.Errorf("read back:\n%s\n\nwant:\n%s", a, b)
 		}
+	}
+	// without SideParen the opener over one column prints in the middle,
+	// under the name, and reads back on both sides
+	orig := fountain.Parse(scenes, strings.NewReader(fmt.Sprintf(tmpl, "")))
+	file := filepath.Join(t.TempDir(), "middle.pdf")
+	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fountain.Parse(scenes, strings.NewReader(fmt.Sprintf(tmpl, "\n(IN ESPERANTO)")))
+	if a, b := fountainOf(t, got), fountainOf(t, want); a != b {
+		t.Errorf("opener in the middle: read back:\n%s\n\nwant:\n%s", a, b)
 	}
 }
 
@@ -107,8 +123,8 @@ Grandpa!
 
 // A speech and its translation too short for the script's columns to be
 // learnt (a line or two each, the only pair in the script), printed with
-// the name once, read back as they were: the opener on the side it was
-// on, one both sides have on both though the script has no other
+// the name once (and SideParen), read back as they were: the opener on
+// the side it was on, one both sides have on both though the script has no other
 // parenthetical to show where its parentheticals stand.
 func TestShortTranslationRoundTrip(t *testing.T) {
 	const tmpl = `INT. AIRPORT - DAY
@@ -152,7 +168,7 @@ Dominik takes the phone back.
 		src := fmt.Sprintf(tmpl, c.left, c.eo, c.right, c.en, c.tail, c.ext)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "short.pdf")
-		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}).Write(nil, orig); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadFile(file)

@@ -19,9 +19,10 @@ func texts(ls []lex.Line) []string {
 }
 
 // With DualNames, the name of two sides with the same name prints once:
-// the extensions both have with it, those that differ and the opening
-// parentheticals only one side has above their columns, those both have
-// once; a translation's side has no name; two names stay as they are.
+// the extensions both have with it, those that differ above their
+// columns; the opening parentheticals both have once, and one only one
+// side has too (with SideParen above its column); a translation's side
+// has no name; two names stay as they are.
 func TestPlanDualNames(t *testing.T) {
 	tr := &Tree{dualNames: true}
 	for _, c := range []struct {
@@ -31,7 +32,7 @@ func TestPlanDualNames(t *testing.T) {
 		labelL, labelR []string
 	}{
 		{[]lex.Line{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")}, []lex.Line{sp("BIZIMA"), dlg("Hello.")},
-			"BIZIMA", nil, []string{"(IN ESPERANTO)"}, nil},
+			"BIZIMA", []string{"(IN ESPERANTO)"}, nil, nil},
 		{[]lex.Line{sp("MARIE (English)"), dlg("Hello.")}, []lex.Line{sp("MARIE (Esperanto)"), dlg("Saluton.")},
 			"MARIE", nil, []string{"(English)"}, []string{"(Esperanto)"}},
 		{[]lex.Line{sp("MARIE (V.O.)"), pa("(quietly)"), dlg("Hello.")}, []lex.Line{sp("MARIE (V.O.)"), pa("(quietly)"), dlg("Saluton.")},
@@ -47,6 +48,14 @@ func TestPlanDualNames(t *testing.T) {
 			t.Errorf("%s / %s: name %q, common %q, labels %q %q; want %q, %q, %q %q", c.left[0].Contents, c.right[0].Contents,
 				p.name, p.common, texts(p.labels[0]), texts(p.labels[1]), c.name, c.common, c.labelL, c.labelR)
 		}
+	}
+	side := &Tree{dualNames: true, sideParen: true}
+	if p := side.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")}, {sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 ||
+		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) {
+		t.Errorf("SideParen: common %q, labels %q %q; want the parenthetical over the left column", p.common, texts(p.labels[0]), texts(p.labels[1]))
+	}
+	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), pa("(softly)"), dlg("Saluton.")}, {sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 {
+		t.Errorf("two parentheticals on one side: common %q; want them over their column", p.common)
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); !p.plain() {
 		t.Errorf("two names printed with one: %+v", p)
