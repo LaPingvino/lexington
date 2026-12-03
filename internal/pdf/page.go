@@ -938,8 +938,10 @@ func (p Page) Content() Content {
 				text = text[:start]
 			}()
 		}
-		if cw != nil && len(s)%2 == 0 {
+		if cw != nil && cw.known && len(s)%2 == 0 {
 			// two-byte codes, each its CID: its width from the font's /W
+			// (a font with only a /DW, as an OCR layer's GlyphLessFont,
+			// fits each word by scaling: read as before)
 			f := g.Tf.BaseFont()
 			if i := strings.Index(f, "+"); i >= 0 {
 				f = f[i+1:]
