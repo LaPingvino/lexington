@@ -458,7 +458,7 @@ func (h *HTMLWriter) getTemplateConfig() TemplateConfig {
 func (h *HTMLWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	// Get template configuration from rules
 	config := h.getTemplateConfig()
-	printable := lex.Printable(screenplay, printsNot)
+	printable := h.elements().Flat(h.elements().Arrange(lex.Printable(screenplay, printsNot))) // capitals, numbers, parentheticals beside the name
 	config.PageBoxes = pageBoxes(printable)
 	title, to := h.titlePageHTML(printable)
 	if to > 0 { // the title page, laid out by its template (titlepage.go)

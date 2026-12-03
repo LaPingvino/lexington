@@ -268,6 +268,22 @@ func (d *doc) addStyle(set rules.Set, p layout.Paragraph) {
 	d.byKey[p.Key] = st
 }
 
+// joinIndent is a paragraph with rows joined to its line (Joined): the
+// left margin of its next lines, those of the first joined row that
+// wraps (after it or at its indent), and its first line's from there
+// (negative: hanging), in inches from the text's left edge.
+func (d *doc) joinIndent(p layout.Paragraph) (left, first float64) {
+	own := math.Max(0, (p.Left-d.margin)*d.scale)
+	left = own
+	for _, j := range p.Joined {
+		if j.Join != rules.JoinRight {
+			left = math.Max(0, (j.Left-d.margin)*d.scale)
+			break
+		}
+	}
+	return left, own - left
+}
+
 // columnStart is where a dual dialogue column starts on a Letter page.
 func (d *doc) columnStart(column int) float64 {
 	return dualStart + float64(column-1)*(dualWidth+dualGap)

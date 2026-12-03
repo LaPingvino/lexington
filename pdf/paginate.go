@@ -107,7 +107,7 @@ func (t *Tree) height(a, text string) int {
 	}
 	f, printed := t.format(a, text)
 	pageWidth, _ := t.PDF.GetPageSize()
-	n := t.lines(f, printed, pageWidth-f.Left-f.Right)
+	n := spacedHeight(t.lines(f, printed, pageWidth-f.Left-f.Right), f.LineSpacing())
 	if t.heights == nil {
 		t.heights = map[[2]string]int{}
 	}
@@ -409,7 +409,7 @@ walk:
 		if t.shouldSkipElement(r, "") {
 			continue
 		}
-		h := t.height(r.Type, r.Contents)
+		h := t.rowHeight(r)
 		if j == i || !continues(rows, j) {
 			start := j
 			for continues(rows, start) {
@@ -417,7 +417,7 @@ walk:
 			}
 			paraOff, paraLen = 0, 0
 			for k := start; k < len(rows) && (k == start || continues(rows, k)); k++ {
-				n := t.height(rows[k].Type, rows[k].Contents)
+				n := t.rowHeight(rows[k])
 				if k < j {
 					paraOff += n
 				}
@@ -448,6 +448,7 @@ walk:
 		// some of it to go over with it)
 		switch {
 		case r.Type == lex.TypePicture: // a picture is never broken
+		case r.Continued != "": // nor a row with others on its line (rules.Format.Join)
 		case p.Keep && unbreakable(r.Type):
 		case inSpeech && p.More && r.Type == lex.TypeDialog:
 			t.speechBreaks(r, j, used, room, speech, used+h > room, func(k, rest int) bool {
@@ -464,7 +465,7 @@ walk:
 			break
 		}
 		paraOff += h
-		prevKeep = p.Keep && keepsWithNext(r.Type)
+		prevKeep = p.Keep && keepsWithNext(r.Type) && !r.Continues(lex.TypeDialog) // a name with its speech on its line goes with it
 	}
 	if used <= room {
 		return rows, blocks // to the script's end

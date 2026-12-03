@@ -312,7 +312,15 @@ Besides the screenplay (`default`), Lexington has presets for other
 kinds of scripts: US and UK stage plays, musicals, radio drama
 (hoorspel), comics, bande dessinée, AV scripts (`av`: the two columns of
 commercials and documentaries, each shot beside its sound), transcripts,
-and the "Character: text" layout `inverse`. They work without a configuration file:
+the "Character: text" layout `inverse`, and television's own layouts as Final Draft 7's templates
+have them: the one-hour drama with its acts (`tv-drama`), the multi-camera sitcom (`sitcom`:
+double-spaced dialogue, action in capitals), the animated half-hour (`animation`), the daytime
+serial (`daytime`), the British screenplay (`screenplay-uk`), British continuing drama
+(`uk-drama`) and double-spaced serials (`uk-serial`); and the French continuité dialoguée
+(`continuite`: the name and speech centred, a stage direction beside the name). Which templates
+each comes from: [docs/formats.md](docs/formats.md). A Final Draft script (.fdr, .fdt, .fdx) brings
+its own format, its element definitions: it prints by it unless `-e` names another, and
+`-saveformat from-mine.toml` keeps it for a `-formats` folder. They work without a configuration file:
 
 ```bash
 lexington -presets

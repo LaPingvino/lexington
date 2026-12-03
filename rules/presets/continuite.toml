@@ -1,0 +1,32 @@
+Name = "Continuité dialoguée (French)"
+Description = """
+The French continuité dialoguée as Franck Haro describes it (Écrire \
+un scénario pour le cinéma): sequences numbered before their heading \
+(12/INT-CHAMBRE DE JEAN-JOUR), underlined; the name in capitals and \
+the speech centred; a stage direction right after the name in \
+brackets and italics on the name's line (PIERRE (baissant les yeux)); \
+a voice off screen as MURIEL (off)."""
+
+[Elements.scene]
+Left = 1.5
+Right = 1.0
+Style = "u"
+Caps = true
+Number = "%s/"
+
+[Elements.speaker]
+Left = 1.5
+Right = 1.0
+Align = "C"
+
+[Elements.paren]
+Left = 1.5
+Right = 1.0
+Align = "C"
+Style = "i"
+Join = "after"
+
+[Elements.dialog]
+Left = 2.0
+Right = 1.5
+Align = "C"

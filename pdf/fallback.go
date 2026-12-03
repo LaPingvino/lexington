@@ -44,6 +44,7 @@ func fallbackRunes(s lex.Screenplay, extra ...any) []rune {
 	}
 	for _, l := range s {
 		add(string(l.Contents))
+		add(l.Continued) // the rows printed on its line
 	}
 	for _, e := range extra {
 		add(fmt.Sprintf("%+v", e))

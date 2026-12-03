@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -464,7 +465,12 @@ func (t *Tree) Render() {
 		if c, ok := lex.ColorFor(lex.ColorText, row.Color); ok && style == lex.ColorText &&
 			(row.Type == lex.TypeScene || row.Type == lex.TypeSection) {
 			t.PDF.SetTextColor(int(c[0]), int(c[1]), int(c[2]))
-			spans := t.pr(row.Type, row.Contents)
+			var spans []span
+			if row.Continued != "" { // its time on its line (rules.Format.Join)
+				spans = t.prJoined(row)
+			} else {
+				spans = t.pr(row.Type, row.Contents)
+			}
 			if row.Type == lex.TypeScene {
 				t.measure.heading(spans)
 			}
@@ -481,7 +487,12 @@ func (t *Tree) Render() {
 		if blockText {
 			t.PDF.SetTextColor(c[0], c[1], c[2])
 		}
-		spans := t.pr(row.Type, row.Contents)
+		var spans []span
+		if row.Continued != "" { // rows printed on its line (rules.Format.Join)
+			spans = t.prJoined(row)
+		} else {
+			spans = t.pr(row.Type, row.Contents)
+		}
 		if row.Type == lex.TypeScene && *block == "" {
 			t.measure.heading(spans)
 		}
@@ -924,12 +935,62 @@ func (t Tree) linePrint(format rules.Format, text string) {
 	pdf.SetX(0)
 	pdf.SetLeftMargin(format.Left)
 	pdf.SetRightMargin(format.Right)
+	if format.LineSpacing() > 1 {
+		t.spacedPrint(format, fontName, spans)
+		return
+	}
 	if len(spans) == 1 && !styled(spans[0]) {
 		pdf.MultiCell(0, t.lineH(), spans[0].Text, "", format.Align, false)
 		return
 	}
 	t.writeSpans(format, fontName, spans)
 	pdf.SetY(pdf.GetY() + t.lineH())
+}
+
+// spacedPrint prints text in a format whose lines are further apart
+// than one line (Format.Spacing): wrapped as the pagination wraps it,
+// each line printed as a line of its own, the space between them after
+// each but the last.
+func (t Tree) spacedPrint(format rules.Format, fontName string, spans []lex.Span) {
+	pdf := t.PDF
+	left, _, right, _ := pdf.GetMargins()
+	pageWidth, _ := pdf.GetPageSize()
+	clean := make([]lex.Span, len(spans))
+	for i, s := range spans {
+		s.Text = strings.ReplaceAll(s.Text, "\r", "")
+		clean[i] = s
+	}
+	text, starts := t.wrapSpans(format, fontName, clean, pageWidth-left-right, true)
+	gap := (format.LineSpacing() - 1) * t.lineH()
+	single := format
+	single.Spacing = 0
+	for k, a := range starts {
+		b := len(text)
+		if k+1 < len(starts) {
+			b = starts[k+1]
+		}
+		b = a + len(strings.TrimRight(text[a:b], " \n"))
+		if k > 0 {
+			pdf.SetY(pdf.GetY() + gap)
+		}
+		line := spansIn(clean, a, b)
+		pdf.SetX(left)
+		if len(line) == 1 && !styled(line[0]) {
+			pdf.MultiCell(0, t.lineH(), line[0].Text, "", single.Align, false)
+			continue
+		}
+		t.writeSpans(single, fontName, line)
+		pdf.SetY(pdf.GetY() + t.lineH())
+	}
+}
+
+// spacedHeight is how many lines n lines take at a spacing: the space
+// between them, not after the last, a part of a line counted whole.
+func spacedHeight(n int, spacing float64) int {
+	if n <= 1 || spacing <= 1 {
+		return n
+	}
+	return int(math.Ceil(float64(n-1)*spacing + 1 - 1e-9))
 }
 
 // lineH is the height of the lines printed: lineHeight, or the title
@@ -1174,6 +1235,7 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 	// Courier Badi, with the glyphs it lacks for the script's characters
 	// from the computer's fonts (fallback.go)
 	printed := lex.Printable(screenplay, elements.Hides) // notes are not printed
+	printed = elements.Arrange(printed)                  // capitals, numbers, parentheticals beside the name
 	runes := fallbackRunes(printed, p.TitlePage, elements, continueds)
 	for _, style := range []string{"", "B", "I", "BI"} {
 		AddFont(pdf, "CourierPrime", style, withFallback(font.GetFont("CourierPrime", style), style, runes, p.Language))

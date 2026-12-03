@@ -251,15 +251,29 @@ func (d *doc) docxParagraph(b *strings.Builder, p layout.Paragraph, breakBefore 
 		if p.Background != "" {
 			fmt.Fprintf(b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, hexVal(p.Background))
 		}
+		tabs := d.joinTabs(p)
 		if p.SceneNumber != "" && st != nil {
-			fmt.Fprintf(b, `<w:tabs><w:tab w:val="right" w:pos="%d"/></w:tabs>`, twips(d.textWidth()-st.Right))
+			tabs += fmt.Sprintf(`<w:tab w:val="right" w:pos="%d"/>`, twips(d.textWidth()-st.Right))
+		}
+		if tabs != "" {
+			b.WriteString(`<w:tabs>` + tabs + `</w:tabs>`)
 		}
 		sz, _ := titleRun(p, st)
 		switch {
 		case sz > 12: // a line as high as its type
 			fmt.Fprintf(b, `<w:spacing w:before="%d" w:line="%d" w:lineRule="atLeast"/>`, twips(spaceBefore*d.vscale), int(sz*20))
+		case p.Spacing > 1: // its lines further apart (rules.Format.Spacing)
+			fmt.Fprintf(b, `<w:spacing w:before="%d" w:line="%d" w:lineRule="auto"/>`, twips(spaceBefore*d.vscale), int(math.Round(240*p.Spacing)))
 		case spaceBefore > 0:
 			fmt.Fprintf(b, `<w:spacing w:before="%d"/>`, twips(spaceBefore*d.vscale))
+		}
+		if len(p.Joined) > 0 { // its next lines at the margin of what is joined to it
+			left, first := d.joinIndent(p)
+			if first < 0 {
+				fmt.Fprintf(b, `<w:ind w:left="%d" w:hanging="%d"/>`, twips(left), twips(-first))
+			} else {
+				fmt.Fprintf(b, `<w:ind w:left="%d" w:firstLine="%d"/>`, twips(left), twips(first))
+			}
 		}
 		if ownAlign {
 			if jc := docxJc(p.Align); jc != "" {
@@ -271,7 +285,21 @@ func (d *doc) docxParagraph(b *strings.Builder, p layout.Paragraph, breakBefore 
 		b.WriteString(`</w:pPr>`)
 	}
 	sz, font := titleRun(p, st)
-	for _, sp := range p.Spans {
+	spans := p.Spans
+	for _, j := range p.Joined {
+		switch {
+		case j.Join == rules.JoinRight || j.Join == rules.JoinIndent:
+			spans = append(spans, lex.Span{Text: "\t"})
+		default:
+			spans = append(spans, lex.Span{Text: j.Separator})
+		}
+		spans = append(spans, j.Spans...)
+	}
+	for _, sp := range spans {
+		if sp.Text == "\t" {
+			b.WriteString(`<w:r><w:tab/></w:r>`)
+			continue
+		}
 		b.WriteString(`<w:r>`)
 		if p.Color != "" || p.Marker != "" || sz > 0 || font != "" || st != nil && (sp.Bold != st.Bold || sp.Italic != st.Italic || sp.Underline != st.Underline) {
 			b.WriteString(`<w:rPr>`)
@@ -308,6 +336,22 @@ func (d *doc) docxParagraph(b *strings.Builder, p layout.Paragraph, breakBefore 
 		fmt.Fprintf(b, `<w:r><w:tab/><w:t>%s</w:t></w:r>`, esc(p.SceneNumber))
 	}
 	b.WriteString(`</w:p>`)
+}
+
+// joinTabs are the tab stops of the rows joined to a paragraph's line
+// (rules.Format.Join): at the left margin of one joined at its indent,
+// at the right margin of one joined at the right.
+func (d *doc) joinTabs(p layout.Paragraph) string {
+	var b strings.Builder
+	for _, j := range p.Joined {
+		switch j.Join {
+		case rules.JoinIndent:
+			fmt.Fprintf(&b, `<w:tab w:val="left" w:pos="%d"/>`, twips(math.Max(0, (j.Left-d.margin)*d.scale)))
+		case rules.JoinRight:
+			fmt.Fprintf(&b, `<w:tab w:val="right" w:pos="%d"/>`, twips(d.textWidth()-math.Max(0, (j.Right-d.rightMargin)*d.scale)))
+		}
+	}
+	return b.String()
 }
 
 // hexVal is a #rrggbb color as Word has it: RRGGBB.

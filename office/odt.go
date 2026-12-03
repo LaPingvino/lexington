@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/LaPingvino/lexington/layout"
@@ -217,9 +218,24 @@ func (d *doc) odtContent() (string, string) {
 		if first && d.titlePage {
 			master = ` style:master-page-name="First_20_Page"`
 		}
+		stops := ""
 		if p.SceneNumber != "" && st != nil {
-			tabs = `<style:tab-stops><style:tab-stop style:position="` + in(d.textWidth()-st.Left-st.Right) +
-				`" style:type="right"/></style:tab-stops>`
+			stops = `<style:tab-stop style:position="` + in(d.textWidth()-st.Left-st.Right) + `" style:type="right"/>`
+		}
+		if len(p.Joined) > 0 { // its next lines at the margin of what is joined to it
+			left, firstLine := d.joinIndent(p)
+			props += ` fo:margin-left="` + in(left) + `" fo:text-indent="` + in(firstLine) + `"`
+			for _, j := range p.Joined { // (tab positions from the paragraph's left margin)
+				switch j.Join {
+				case rules.JoinIndent:
+					stops += `<style:tab-stop style:position="` + in(math.Max(0, (j.Left-d.margin)*d.scale)-left) + `"/>`
+				case rules.JoinRight:
+					stops += `<style:tab-stop style:position="` + in(d.textWidth()-math.Max(0, (j.Right-d.rightMargin)*d.scale)-left) + `" style:type="right"/>`
+				}
+			}
+		}
+		if stops != "" {
+			tabs = `<style:tab-stops>` + stops + `</style:tab-stops>`
 		}
 		color := ""
 		if p.Color != "" {
@@ -236,6 +252,9 @@ func (d *doc) odtContent() (string, string) {
 			if font != "" {
 				color += ` style:font-name="` + esc(font) + `" fo:font-family="` + esc(font) + `"`
 			}
+		}
+		if p.Spacing > 1 && !strings.Contains(props, "line-height") { // its lines further apart (rules.Format.Spacing)
+			props += fmt.Sprintf(` fo:line-height="%g%%"`, math.Round(100*p.Spacing))
 		}
 		if p.TitleField != nil && st != nil && p.Align != st.Align {
 			props += ` fo:text-align="` + odtAlign(p.Align) + `"`
@@ -277,9 +296,22 @@ func (d *doc) odtContent() (string, string) {
 				`<draw:image xlink:href="Pictures/%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`+
 				`<svg:desc>%s</svg:desc></draw:frame>`, pic.name, in(pic.width), in(pic.height), pic.name, odtEsc(pic.alt))
 		}
-		for _, sp := range p.Spans {
+		spans := p.Spans
+		for _, j := range p.Joined {
+			if j.Join == rules.JoinRight || j.Join == rules.JoinIndent {
+				spans = append(spans, lex.Span{Text: "\t"})
+			} else {
+				spans = append(spans, lex.Span{Text: j.Separator})
+			}
+			spans = append(spans, j.Spans...)
+		}
+		for _, sp := range spans {
 			if pic != nil {
 				break // (the picture's name)
+			}
+			if sp.Text == "\t" {
+				body.WriteString(`<text:tab/>`)
+				continue
 			}
 			t := odtEsc(sp.Text)
 			if st != nil && (sp.Bold != st.Bold || sp.Italic != st.Italic || sp.Underline != st.Underline) {

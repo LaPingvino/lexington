@@ -1,0 +1,55 @@
+Name = "UK continuing drama"
+Description = """
+The layout of British continuing dramas and soaps (Final Draft's \
+templates for UK series): a column from 3" on A4, in Times; scene \
+headings bold, underlined and in capitals; action indented further, \
+in capitals; the name above the speech at the same indent, not \
+centred; transitions at the left of the column."""
+Page = "a4"
+
+[Elements.scene]
+Left = 3.0
+Right = 1.0
+Font = "Times"
+Style = "bu"
+Caps = true
+
+[Elements.action]
+Left = 3.4
+Right = 1.25
+Font = "Times"
+Caps = true
+
+[Elements.allcaps]
+Left = 3.4
+Right = 1.25
+Font = "Times"
+
+[Elements.speaker]
+Left = 3.0
+Right = 1.25
+Font = "Times"
+Caps = true
+
+[Elements.paren]
+Left = 3.0
+Right = 3.0
+Font = "Times"
+
+[Elements.dialog]
+Left = 3.0
+Right = 2.25
+Font = "Times"
+
+[Elements.trans]
+Left = 3.0
+Right = 1.25
+Font = "Times"
+Caps = true
+
+[Elements.center]
+Left = 3.0
+Right = 1.0
+Font = "Times"
+Align = "C"
+Caps = true

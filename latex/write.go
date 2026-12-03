@@ -315,7 +315,11 @@ func printsNot(t lex.ElementType) bool {
 // The PDF generation step is external to this Go program.
 func (l *LaTeXWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	// Preprocess screenplay to handle dual dialogue; notes are not printed
-	screenplay = preprocessDualDialogue(lex.Printable(screenplay, printsNot))
+	elements := l.Elements
+	if elements == nil {
+		elements = rules.Default
+	}
+	screenplay = preprocessDualDialogue(elements.Flat(elements.Arrange(lex.Printable(screenplay, printsNot))))
 	tpl := titlepage.Standard()
 	if l.TitlePage != nil {
 		tpl = *l.TitlePage

@@ -317,7 +317,7 @@ func readTags(d *FdxTagData) (*lex.TagSet, map[string][]string) {
 // lineTags are a paragraph's tags: each run of text with a TagNumber
 // (runs next to each other with the same one together), its text and the
 // time it stands in the paragraph's text before it.
-func lineTags(texts []FdxText, places map[string][]string, allCaps bool) []lex.LineTag {
+func lineTags(texts []FdxText, places map[string][]string, caps func(style string) bool) []lex.LineTag {
 	var out []lex.LineTag
 	var plain strings.Builder
 	var cur *lex.LineTag
@@ -333,7 +333,7 @@ func lineTags(texts []FdxText, places map[string][]string, allCaps bool) []lex.L
 	}
 	for _, x := range texts {
 		text := x.Content
-		if allCaps || strings.Contains(x.Style, "AllCaps") {
+		if caps(x.Style) {
 			text = strings.ToUpper(text)
 		}
 		if x.TagNumber != curNumber {
@@ -367,7 +367,10 @@ func ParseTags(file io.Reader) (lex.Screenplay, *lex.TagSet, map[int][]lex.LineT
 	byRow := map[int][]lex.LineTag{}
 	types := typeSettings(doc.ElementSettings)
 	for p, first := range rowOf {
-		tags := lineTags(p.Texts, places, types[p.Type].allCaps)
+		tags := lineTags(p.Texts, places, func(style string) bool { // in capitals as the reader has the text
+			return typeCaps(types[p.Type], p.Type, len(doc.ElementSettings) > 0) ||
+				runCaps(types[p.Type], p.Type, len(doc.ElementSettings) > 0, strings.Split(style, "+"))
+		})
 		if len(tags) == 0 || first < 0 {
 			continue
 		}

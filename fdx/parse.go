@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -263,7 +264,8 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 		return nil, fileRevisions{}, nil, nil, fmt.Errorf("reading FDX: %w", err)
 	}
 	rowOf := map[*FdxParagraph]int{}
-	r := reader{types: typeSettings(fdxFile.ElementSettings), revs: newFileRevisions(fdxFile.Revisions)}
+	r := reader{types: typeSettings(fdxFile.ElementSettings), revs: newFileRevisions(fdxFile.Revisions),
+		styled: len(fdxFile.ElementSettings) > 0}
 	r.deleted = deletedAt(fdxFile.Content, fdxFile.DeletedText)
 
 	var out lex.Screenplay
@@ -365,6 +367,10 @@ func noteRows(line lex.Line) lex.Screenplay {
 type settings struct {
 	allCaps, hidden, center, newPage bool
 	style                            []string // Bold, Italic, Underline
+	// carried: a type with no Fountain element whose look the format's
+	// centre element has (FormatOf: an act's heading), as the Fountain
+	// types' look is their elements'
+	carried bool
 }
 
 // defaultTypes are the settings of Final Draft's default script for files
@@ -387,7 +393,7 @@ func typeSettings(es []FdxElementSettings) map[string]settings {
 	if len(es) == 0 {
 		return defaultTypes
 	}
-	out := map[string]settings{}
+	out := maps.Clone(defaultTypes) // the types it does not set: Final Draft's
 	for _, e := range es {
 		styles := strings.Split(e.FontSpec.Style, "+")
 		s := settings{
@@ -403,12 +409,50 @@ func typeSettings(es []FdxElementSettings) map[string]settings {
 		}
 		out[e.Type] = s
 	}
+	if c := centredType(es); c != "" { // the format's centre element (FormatOf)
+		s := out[c]
+		s.carried = true
+		out[c] = s
+		for t, o := range out { // and the centred types that look as it does
+			if _, own := fountainTypes[t]; !own && o.center && o.allCaps == s.allCaps && slices.Equal(o.style, s.style) {
+				o.carried = true
+				out[t] = o
+			}
+		}
+	}
 	return out
+}
+
+// typeCaps reports whether a type's text is in capitals in the script:
+// the types Fountain needs so (a heading, a cue, a transition) in a file
+// with settings or of a type in capitals; with settings, another type
+// that the format has an element for has its capitals in the format;
+// one it has none for, and every type without settings, its type's.
+func typeCaps(set settings, typ string, styled bool) bool {
+	_, own := fountainTypes[typ]
+	formatted := own || set.carried
+	if formatted && capsTypes[typ] {
+		return set.allCaps || styled
+	}
+	return set.allCaps && (!formatted || !styled)
+}
+
+// runCaps reports whether a run in AllCaps is in capitals in the
+// script: not when its type is in capitals by its format's element.
+func runCaps(set settings, typ string, styled bool, styles []string) bool {
+	if !slices.Contains(styles, "AllCaps") {
+		return false
+	}
+	_, own := fountainTypes[typ]
+	return !((own || set.carried) && styled && set.allCaps)
 }
 
 // reader reads paragraphs with the file's settings.
 type reader struct {
-	types   map[string]settings
+	types map[string]settings
+	// styled: the file has element settings, which a format carries
+	// (FormatOf); without them Final Draft's look is the text's
+	styled  bool
 	revs    fileRevisions
 	deleted map[*FdxParagraph][]string
 }
@@ -652,9 +696,16 @@ type run = lex.Run
 // without a Fountain element of their own.
 func (r reader) runs(p FdxParagraph) []run {
 	set := r.types[p.Type]
-	if _, own := fountainTypes[p.Type]; own || set.hidden {
+	_, own := fountainTypes[p.Type]
+	// the type's own look is the format's (FormatOf), not the text's: a
+	// run's style that the type has is left out of it; a type the
+	// format has no element for has its look in the text
+	formatted := own || set.carried
+	own2 := set.style
+	if formatted || set.hidden {
 		set.style = nil
 	}
+	caps := typeCaps(set, p.Type, r.styled)
 	var out []run
 	note := 0
 	addNotes := func(upto int) {
@@ -673,9 +724,15 @@ func (r reader) runs(p FdxParagraph) []run {
 			}
 			continue
 		}
+		if formatted && r.styled {
+			styles = slices.DeleteFunc(styles, func(s string) bool { return slices.Contains(own2, s) })
+		}
+		if !runCaps(set, p.Type, r.styled, styles) {
+			styles = slices.DeleteFunc(styles, func(s string) bool { return s == "AllCaps" })
+		}
 		styles = append(styles, set.style...)
 		text := t.Content
-		if set.allCaps || slices.Contains(styles, "AllCaps") {
+		if caps || slices.Contains(styles, "AllCaps") {
 			text = strings.ToUpper(text)
 		}
 		out = append(out, run{Span: lex.Span{Text: text, Bold: slices.Contains(styles, "Bold"),

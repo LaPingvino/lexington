@@ -1,8 +1,10 @@
 package fdr
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -39,6 +41,7 @@ func (f *File) FDX() []byte {
 		}
 		b.WriteString("</Revisions>\n")
 	}
+	f.writeSettings(&b)
 	b.WriteString("</FinalDraft>\n")
 	return []byte(b.String())
 }
@@ -191,4 +194,31 @@ func escape(s string) string {
 		return ""
 	}
 	return b.String()
+}
+
+// writeSettings writes the element types' definitions as FDX's
+// ElementSettings, in the order of their numbers.
+func (f *File) writeSettings(b *strings.Builder) {
+	ids := make([]int, 0, len(f.Styles))
+	general, hasGeneral := f.Styles[1]
+	for id := range f.Styles {
+		if _, ok := f.Elements[id]; !ok {
+			continue
+		}
+		if _, builtin := builtin[id]; !builtin && hasGeneral && f.Styles[id] == general {
+			// a type defined as General is (Lexington's writer makes New
+			// Act so): Final Draft's defaults for it, not General's look
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		var out bytes.Buffer
+		if xml.NewEncoder(&out).EncodeElement(f.Styles[id].settings(f.typeName(id)),
+			xml.StartElement{Name: xml.Name{Local: "ElementSettings"}}) == nil {
+			b.Write(out.Bytes())
+			b.WriteString("\n")
+		}
+	}
 }

@@ -259,8 +259,10 @@ func defaultLanguages() map[string]Language {
 		// "5 - CHU GRENOBLE – INT/JOUR" (Anatomie d'une chute), "SÉQUENCE 1 – INT. JOUR" (Quinzaine)
 		"fr": latin([]string{"INT", "EXT", "INT./EXT", "INT/EXT", "EXT/INT", "EXT./INT", "I/E"},
 			[]string{"INT.", "EXT.", "INT./EXT.", "EXT./INT.", ""}, nil, nil).with(
-			[]string{"{n} - {place} - {io}/{time}", "SÉQUENCE {n} - {io}. {time}"}, []string{"INT", "EXT", "EXT+INT", "INT+EXT"},
-			[]string{"JOUR", "NUIT", "SOIR", "MATIN", "FIN DE JOURNÉE"},
+			// "12/INT-CHAMBRE DE JEAN-JOUR" (Haro, Écrire un scénario pour le cinéma)
+			[]string{"{n} - {place} - {io}/{time}", "SÉQUENCE {n} - {io}. {time}", "{n}/{io}-{place}-{time}", "{io}-{place}-{time}"},
+			[]string{"INT", "EXT", "EXT+INT", "INT+EXT"},
+			[]string{"JOUR", "NUIT", "SOIR", "MATIN", "FIN DE JOURNÉE", "APRÈS-MIDI", "AUBE"},
 			[]string{"OFF", "V.O.", "O.S.", "SUITE", "CONT'D"}, []string{"FONDU AU NOIR", "FONDU AU NOIR."}, nil),
 		"eo": latin([]string{"EN.", "ENE.", "EKST.", "EK.", "EN/EKST", "EKST/EN", "EKST./EN", "EN./EKST"},
 			[]string{"EN.", "EKST.", "EN./EKST.", "EKST./EN.", ""}, nil, nil).with(

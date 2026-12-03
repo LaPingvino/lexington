@@ -1,0 +1,290 @@
+package rules
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/LaPingvino/lexington/lex"
+)
+
+// The ways an element goes on the line of the element before it
+// (Format.Join).
+const (
+	// JoinAfter: right after the other's text, after the Separator
+	// (NAME (softly), NAME: text); its next lines at its own margins.
+	JoinAfter = "after"
+	// JoinIndent: at its own left margin on the other's last line, when
+	// that line ends before it (NAME:<tab>text); else after the
+	// Separator. Its next lines at its own margins.
+	JoinIndent = "indent"
+	// JoinRight: at the right of the other's last line, against its own
+	// right margin (a transition at the end of the action); on a line
+	// of its own, at the right, when it does not fit.
+	JoinRight = "right"
+)
+
+// JoinModes are the values of Format.Join ("" for a line of its own).
+var JoinModes = []string{"", JoinAfter, JoinIndent, JoinRight}
+
+// KeyTime is the format of a scene heading's time of day (the words
+// after its last dash), when a set has it: printed on the heading's
+// line as its Join says (right: at the right of the line), in its style;
+// without it the time is the heading's text.
+const KeyTime ConfigKey = "time"
+
+// joinsTo are the elements an element continues when its format does
+// not say (Format.To): a parenthetical and dialogue the cue, a
+// transition the action, a heading's time its heading.
+var joinsTo = map[string]string{
+	KeyParen.String(): KeySpeaker.String(), KeyDialog.String(): KeySpeaker.String(),
+	KeyTrans.String(): KeyAction.String(), KeyTime.String(): KeyScene.String(),
+}
+
+// JoinsTo is the element a format's element continues the line of: its
+// To, else the one it follows in a script (a parenthetical and dialogue
+// the cue, a transition the action, a heading's time the heading), else
+// any.
+func (s Set) JoinsTo(key string) string {
+	if to := s[key].To; to != "" {
+		return to
+	}
+	return joinsTo[key]
+}
+
+// JoinFormat is the format of a row printed on another's line (Join):
+// its key's, with the margins of the element it joins (JoinsTo) when it
+// has none of its own (a time format that says only Join = "right").
+func (s Set) JoinFormat(key string) Format {
+	f := s.Get(key)
+	if f.Left == 0 && f.Right == 0 {
+		if to := s.JoinsTo(key); to != "" {
+			o := s.Get(to)
+			f.Left, f.Right = o.Left, o.Right
+		}
+	}
+	return f
+}
+
+// Arrange is a screenplay as the set prints it, for the writers that lay
+// a script out (PDF, DOCX, ODT, HTML, LaTeX): what the set's formats say
+// of the text rather than of where it stands. A format with Caps puts
+// its lines in capitals (notes left as they are); a scene format with a
+// Number pattern puts each heading's number before it (the headings
+// without one numbered in order), not in the margins. A row whose format
+// Joins the element before it (a parenthetical the cue, dialogue the
+// cue, a transition the action, with the blank lines between them) goes
+// in that row's Continued, to be printed on its line; with a time
+// format, a heading's time of day is a Continued row of Type "time".
+// Rows in dual dialogue are not joined. The script itself is not
+// changed; a set that says none of this gives it back as it is.
+func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
+	if !s.arranges() {
+		return sp
+	}
+	out := make(lex.Screenplay, 0, len(sp))
+	dual, scenes := false, 0
+	anchor := -1 // the row of out the next may join: its last printed one
+	for i := 0; i < len(sp); i++ {
+		l := sp[i]
+		l.Continued = ""
+		switch l.Type {
+		case lex.TypeDualOpen:
+			dual = true
+		case lex.TypeDualClose:
+			dual = false
+		case lex.TypeScene:
+			l.Contents, scenes = s.numbered(l.Contents, scenes)
+		}
+		key := s.keyOf(l.Type, dual)
+		if f, ok := s[key]; ok && f.Caps {
+			l.Contents = Upper(l.Contents)
+		}
+		if l.Type == lex.TypeScene {
+			if f, ok := s[KeyTime.String()]; ok && !f.Hide && f.Join != "" {
+				if head, time, ok := SplitTime(l.Contents); ok {
+					if f.Caps {
+						time = Upper(time)
+					}
+					l.Contents = head
+					l.Continue(KeyTime.String(), time)
+				}
+			}
+		}
+		if f, ok := s[string(l.Type)]; ok && f.Join != "" && !dual && anchor >= 0 && s.joins(out, anchor, string(l.Type)) {
+			// the blank lines between them go
+			out = out[:anchor+1]
+			out[anchor].Continue(l.Type, l.Contents)
+			if out[anchor].Revision == "" {
+				out[anchor].Revision = l.Revision
+			}
+			continue
+		}
+		out = append(out, l)
+		switch l.Type {
+		case lex.TypeEmpty:
+		case lex.TypeNewPage, lex.TypeDualOpen, lex.TypeDualNext, lex.TypeDualClose, lex.TypeTitlePage:
+			anchor = -1
+		default:
+			anchor = len(out) - 1
+		}
+	}
+	return out
+}
+
+// joins reports whether a row of key continues out[anchor]: the element
+// it Joins is the anchor's (or the last row continued on its line),
+// with only blank lines between them, and only a transition across them.
+func (s Set) joins(out lex.Screenplay, anchor int, key string) bool {
+	if anchor != len(out)-1 && key != KeyTrans.String() {
+		return false
+	}
+	a := out[anchor]
+	last := string(a.Type)
+	if j := a.Joined(); len(j) > 0 && j[len(j)-1].Type != KeyTime.String() {
+		last = string(j[len(j)-1].Type)
+	}
+	to := s.JoinsTo(key)
+	switch {
+	case to == "":
+		return true
+	case to == last, to == KeyAction.String() && last == KeyAllCaps.String():
+		return true
+	}
+	return false
+}
+
+// SplitTime is a heading's place and its time of day: the words after
+// its last " - " (INT. HOUSE - NIGHT); not ok when it has none.
+func SplitTime(heading string) (string, string, bool) {
+	i := strings.LastIndex(heading, " - ")
+	if i <= 0 {
+		return heading, "", false
+	}
+	head, time := strings.TrimRightFunc(heading[:i], unicode.IsSpace), strings.TrimSpace(heading[i+3:])
+	if time == "" || head == "" {
+		return heading, "", false
+	}
+	return head, time, true
+}
+
+// Flat is a screenplay Arrange made with its Continued rows written into
+// the rows they continue, for a writer that cannot place them (HTML,
+// LaTeX): each after the Separator (a space if none) in its format's
+// style as Fountain's emphasis.
+func (s Set) Flat(sp lex.Screenplay) lex.Screenplay {
+	out := make(lex.Screenplay, len(sp))
+	for i, l := range sp {
+		for _, c := range l.Joined() {
+			f := s.JoinFormat(string(c.Type))
+			sep := f.Separator
+			if sep == "" {
+				sep = " "
+			}
+			l.Contents = strings.TrimRightFunc(l.Contents, unicode.IsSpace) + sep + Styled(strings.TrimSpace(f.Prefix+c.Contents+f.Postfix), f.Style)
+		}
+		l.Continued = ""
+		out[i] = l
+	}
+	return out
+}
+
+// arranges reports whether Arrange changes anything with the set.
+func (s Set) arranges() bool {
+	for k, f := range s {
+		if f.Caps || (f.Join != "" && !f.Hide) || (f.Number != "" && k == KeyScene.String()) {
+			return true
+		}
+	}
+	return false
+}
+
+// keyOf is the format of a row's type: a cue, parenthetical or dialogue
+// in dual dialogue the dual one's when the set has it.
+func (s Set) keyOf(t lex.ElementType, dual bool) string {
+	key := string(t)
+	if dual && (t == lex.TypeSpeaker || t == lex.TypeDialog || t == lex.TypeParen) {
+		if _, ok := s["dual"+key]; ok {
+			return "dual" + key
+		}
+	}
+	return key
+}
+
+// numbered is a heading with its number before it, as the scene
+// format's Number pattern makes it, and the count of headings so far.
+func (s Set) numbered(heading string, count int) (string, int) {
+	pattern := s[KeyScene.String()].Number
+	if pattern == "" || strings.Count(pattern, "%s") != 1 {
+		return heading, count
+	}
+	count++
+	before, after, _ := strings.Cut(pattern, "%s")
+	written := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(before) + `([0-9]+[A-Z]?)` + regexp.QuoteMeta(after))
+	if m := written.FindStringSubmatch(heading); m != nil { // numbered so in the script already
+		if n, err := strconv.Atoi(strings.TrimRight(m[1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ")); err == nil {
+			count = n
+		}
+		return heading, count
+	}
+	_, number := lex.SceneNumber(heading)
+	if number != "" {
+		if i := strings.LastIndex(heading, "#"+number+"#"); i >= 0 {
+			heading = strings.TrimSpace(heading[:i] + heading[i+len(number)+2:])
+		}
+		if n, err := strconv.Atoi(number); err == nil {
+			count = n
+		}
+	} else {
+		number = strconv.Itoa(count)
+	}
+	heading = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(heading), "."))
+	return fmt.Sprintf(pattern, number) + heading, count
+}
+
+// Upper is text in capitals, its [[notes]] as they are.
+func Upper(text string) string {
+	var b strings.Builder
+	for {
+		open := strings.Index(text, "[[")
+		if open < 0 {
+			break
+		}
+		end := strings.Index(text[open:], "]]")
+		if end < 0 {
+			break
+		}
+		end += open + 2
+		b.WriteString(strings.ToUpper(text[:open]))
+		b.WriteString(text[open:end])
+		text = text[end:]
+	}
+	b.WriteString(strings.ToUpper(text))
+	return b.String()
+}
+
+// Styled is text in Fountain's emphasis for a format's Style (b bold,
+// i italic, u underlined): *text* for "i".
+func Styled(text, style string) string {
+	style = strings.ToLower(style)
+	b, i, u := strings.Contains(style, "b"), strings.Contains(style, "i"), strings.Contains(style, "u")
+	open := ""
+	switch {
+	case b && i:
+		open = "***"
+	case b:
+		open = "**"
+	case i:
+		open = "*"
+	}
+	if u {
+		open = "_" + open
+	}
+	closing := []rune(open)
+	for l, r := 0, len(closing)-1; l < r; l, r = l+1, r-1 {
+		closing[l], closing[r] = closing[r], closing[l]
+	}
+	return open + text + string(closing)
+}

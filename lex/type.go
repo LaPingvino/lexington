@@ -70,6 +70,12 @@ type Line struct {
 	// Act, Cast List, ...), for writers of that program's formats to write
 	// it back as that type; "" for none. Fountain has no place for it.
 	Element string
+	// Continued are the rows printed on this row's line, after its
+	// text or at its right (a format's Join: rules.Set.Arrange), each of
+	// its own type, in its own format, as Continue writes them (a string,
+	// so that a Line stays comparable): read them with Joined. "" for
+	// most rows.
+	Continued string
 }
 
 // IsDialogueElement returns true if the line is part of dialogue
@@ -120,3 +126,42 @@ var bodyTypes = map[ElementType]bool{
 // title page key. A title page key spelled as one ("picture:",
 // "action:") is read with a capital (Picture) so it is not.
 func IsBodyType(t ElementType) bool { return bodyTypes[t] }
+
+// The marks between a Line's Continued rows and between a row's type and
+// text: ASCII's record and unit separators, which no script has.
+const continuedRow, continuedType = "\x1e", "\x1f"
+
+// Continue adds a row to the line's Continued: printed on its line,
+// after the ones before (rules.Set.Arrange).
+func (l *Line) Continue(t ElementType, contents string) {
+	clean := func(s string) string { return strings.NewReplacer(continuedRow, "", continuedType, "").Replace(s) }
+	if l.Continued != "" {
+		l.Continued += continuedRow
+	}
+	l.Continued += clean(t) + continuedType + clean(contents)
+}
+
+// Joined are the rows printed on the line's line (Continued), in order:
+// each its Type and Contents.
+func (l Line) Joined() Screenplay {
+	if l.Continued == "" {
+		return nil
+	}
+	var out Screenplay
+	for _, r := range strings.Split(l.Continued, continuedRow) {
+		t, c, _ := strings.Cut(r, continuedType)
+		out = append(out, Line{Type: t, Contents: c})
+	}
+	return out
+}
+
+// Continues reports whether a row of a type is among the ones printed on
+// the line's line (Continued).
+func (l Line) Continues(t ElementType) bool {
+	for _, r := range l.Joined() {
+		if r.Type == t {
+			return true
+		}
+	}
+	return false
+}

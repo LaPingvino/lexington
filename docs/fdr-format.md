@@ -63,6 +63,45 @@ Lyrics, Cast List, Act Break, Scene/Shot, …), with gaps where one was
 deleted. A file without `eLEM` (Final Draft's text documents) has only the
 first ones.
 
+### Element definitions
+
+Each `eLEM` entry, after its name, has two blocks: the element's font
+and its layout. Read on Final Draft 7's 102 templates against their
+element styles in the `0006`/`0007` records (1,091 entries, all
+agreeing but for four entries' capitals):
+
+```
+font block:   u32 length, the font's name; u32 its size in points;
+              u16 0; u16 flags: 0001 bold, 0002 italic, 0004 underline,
+              8000 all capitals; then colours and zeros
+layout block: (a block: u32 number, u32 number, u16 1)
+              i32 first-line indent, i32 left indent, i32 right indent
+              (points; the right one where its lines end, from the
+              page's left edge); u32 space before (lines);
+              u32 spacing (16.16: 0 single, 2.0 double, 1.5);
+              u16 a page break before (1); u16 0; u16 alignment
+              (0 left, 1 centred, 2 right)
+```
+
+then the names of the types after it on Return and Tab, and its
+shortcut. The paragraph style of the element's own (field 2 positive)
+has the same: the indents in fields 3 and 4 (the right one from the
+page's right edge, 612 points less), the first line's in 5, the
+spacing in 6 (16.16, 0 for single), the space before in 10 (in points:
+lines times the font's line height, 12 or 13 or 15), a page break
+before as 4 in field 31; its character style the flags in fields 39,
+40, 41 and 54. The runs of a paragraph keep the element's style as
+their own: a run of an underlined transition is underlined.
+
+Lexington reads the definitions (`fdr.File.Styles`) and hands them on
+as FDX's ElementSettings, so that the FDX reader makes the script's
+format of them (`fdx.FormatOf`) and leaves out of the text the styles
+the element has: an underlined transition is `CUT TO:`, not
+`_CUT TO:_`, and the format underlines it. The writer
+(`FDRWriter.Elements`) writes a format back into the definitions (the
+entries, the elements' own styles and the paragraphs' and runs'),
+leaving the fonts Final Draft's Courier.
+
 ## Text documents
 
 A text document (the script, the title page, a header or footer, the text
@@ -331,6 +370,9 @@ are dropped.
 - **Page breaks**: no file seen has a forced one.
 - **Scene colours**: not seen (Lexington writes a scene's colour as its
   note).
+- **Fonts in the element definitions**: read (`Styles`), not written:
+  the writer keeps Final Draft's Courier, whose place in the font list
+  the character styles name.
 - **Fields 47 and 68** of a character style, and most of the others; the
   layout records (`0001`, `0009`–`000C`) and most of `0000`.
 - **Final Draft 5 and 6's files**: the samples are those Final Draft 7

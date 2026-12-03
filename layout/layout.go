@@ -165,6 +165,14 @@ type Paragraph struct {
 	Column int
 	// SceneNumber of a scene heading (Fountain's #1A#).
 	SceneNumber string
+	// Spacing is the space from one of its lines to the next, in lines
+	// (rules.Format.Spacing): 1 single, 2 double.
+	Spacing float64
+	// Joined are the rows printed on its line (rules.Format.Join), in
+	// order, each where its Join puts it; none for most paragraphs. (A
+	// centred or right-aligned paragraph has them in its Spans, after
+	// their separators.)
+	Joined []Joined
 	// Colors of the line, as #rrggbb (or ""), when the rules print
 	// colors (rules.Set.ShowsColors), in their style (ColorStyle).
 	Colors
@@ -172,6 +180,19 @@ type Paragraph struct {
 	// (package titlepage); nil off the title page. Its Type is the
 	// field's key.
 	TitleField *TitleField
+}
+
+// Joined is a row printed on a paragraph's line (rules.Format.Join): how
+// (rules.JoinAfter, JoinIndent, JoinRight), after what (Separator),
+// within which margins its lines wrap (inches from the page's edges, as
+// a Paragraph's), its type's key and its text.
+type Joined struct {
+	Key       string
+	Join      string
+	Separator string
+	Left      float64
+	Right     float64
+	Spans     []Span
 }
 
 // TitleField is a title page paragraph's place and type: its template's
@@ -229,7 +250,7 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 	if set == nil {
 		set = rules.Default
 	}
-	s = lex.Printable(s, set.Hides)
+	s = set.Arrange(lex.Printable(s, set.Hides))
 	var out []Paragraph
 	var ids []int // the color block of each paragraph (lex.ColorBlocks)
 	add := func(p Paragraph, id int) {
@@ -303,8 +324,11 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 			contents = lex.SectionText(contents)
 		}
 		text := strings.TrimSpace(f.Prefix + contents + f.Postfix)
-		if t == lex.TypeScene || t == lex.TypeSpeaker {
+		switch t {
+		case lex.TypeScene:
 			text = strings.ToUpper(text)
+		case lex.TypeSpeaker:
+			text = upperCue(text)
 		}
 		left, right := f.Left, f.Right
 		if column != 0 {
@@ -328,8 +352,28 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 		if block != "" {
 			id = 0
 		}
-		add(Paragraph{Type: t, Block: block, Key: key, Left: left, Right: right, Align: align,
-			Spans: emphasis(text, base), Column: column, SceneNumber: number, Colors: cs}, id)
+		para := Paragraph{Type: t, Block: block, Key: key, Left: left, Right: right, Align: align,
+			Spans: emphasis(text, base), Column: column, SceneNumber: number, Spacing: f.LineSpacing(), Colors: cs}
+		for _, c := range row.Joined() {
+			cf := set.JoinFormat(string(c.Type))
+			ctext := strings.TrimSpace(cf.Prefix + c.Contents + cf.Postfix)
+			cbase := Span{Bold: strings.Contains(cf.Style, "b"), Italic: strings.Contains(cf.Style, "i"),
+				Underline: strings.Contains(cf.Style, "u")}
+			sep := cmp.Or(cf.Separator, " ")
+			if align != 'L' { // centred or at the right as a whole
+				para.Spans = append(para.Spans, emphasis(sep, base)...)
+				para.Spans = append(para.Spans, emphasis(ctext, cbase)...)
+				continue
+			}
+			join := cmp.Or(cf.Join, rules.JoinAfter)
+			if join == rules.JoinIndent && len(para.Joined) == 0 &&
+				left+float64(len([]rune(Paragraph{Spans: para.Spans}.Text()))+1)/CharsPerInch > cf.Left+1e-9 {
+				join = rules.JoinAfter // the line ends past its indent (in Courier): after the separator
+			}
+			para.Joined = append(para.Joined, Joined{Key: string(c.Type), Join: join,
+				Separator: sep, Left: cf.Left, Right: cf.Right, Spans: emphasis(ctext, cbase)})
+		}
+		add(para, id)
 	}
 	// a blank line at a block's edge, or a page's, shows no color
 	lex.TrimBlocks(ids, func(i int) bool { return out[i].Type != "" && strings.TrimSpace(out[i].Text()) != "" },
@@ -358,13 +402,133 @@ func Lay(s lex.Screenplay, set rules.Set) []Line {
 		indent := int(math.Round((p.Left - base) * CharsPerInch))
 		width := int(math.Round((PageWidth - p.Left - p.Right) * CharsPerInch))
 		number := p.SceneNumber
-		for _, spans := range wrap(p.Spans, width) {
+		if len(p.Joined) > 0 {
+			out = append(out, layJoined(p, base)...)
+			continue
+		}
+		gap := int(math.Round(p.Spacing)) - 1 // blank lines between its lines (Spacing)
+		for k, spans := range wrap(p.Spans, width) {
+			for g := 0; k > 0 && g < gap; g++ {
+				out = append(out, Line{Block: p.Block, Column: p.Column, Colors: p.Colors})
+			}
 			out = append(out, Line{Type: p.Type, Block: p.Block, Indent: indent, Width: width, Align: p.Align,
 				Spans: spans, Column: p.Column, SceneNumber: number, Colors: p.Colors})
 			number = ""
 		}
 	}
 	return out
+}
+
+// layJoined lays out a paragraph with rows on its line (Joined), as the
+// PDF does: its own lines, then each joined row from where the line
+// before it ends (after its separator, at its own left margin, or at
+// the right), its next lines at its own margins.
+func layJoined(p Paragraph, base float64) []Line {
+	col := func(in float64) int { return int(math.Round(in * CharsPerInch)) }
+	var out []Line
+	indent := col(p.Left - base)
+	width := col(PageWidth-p.Right-base) - indent
+	for _, spans := range wrap(p.Spans, width) {
+		out = append(out, Line{Type: p.Type, Block: p.Block, Indent: indent, Width: width, Align: 'L',
+			Spans: spans, SceneNumber: p.SceneNumber, Colors: p.Colors})
+		p.SceneNumber = ""
+	}
+	if len(out) == 0 {
+		out = append(out, Line{Type: p.Type, Indent: indent, Width: width, Align: 'L', Colors: p.Colors})
+	}
+	last := &out[len(out)-1]
+	end := last.Indent + len([]rune(last.Text()))
+	// put adds spans to the last line from column at
+	put := func(at int, spans []Span) {
+		last := &out[len(out)-1]
+		have := last.Indent + len([]rune(last.Text()))
+		if at > have {
+			pad := Span{Text: strings.Repeat(" ", at-have)}
+			last.Spans = append(last.Spans, pad)
+		}
+		last.Spans = merge(append(last.Spans, spans...))
+		last.Width = max(last.Width, at+len([]rune(Line{Spans: spans}.Text()))-last.Indent)
+		end = at + len([]rune(Line{Spans: spans}.Text()))
+	}
+	newLine := func(left, w int, spans []Span, align byte) {
+		out = append(out, Line{Type: p.Type, Block: p.Block, Indent: left, Width: w, Align: align, Spans: spans, Colors: p.Colors})
+		end = left + len([]rune(Line{Spans: spans}.Text()))
+	}
+	for _, j := range p.Joined {
+		left, right := col(j.Left-base), col(PageWidth-j.Right-base)
+		n := len([]rune(Line{Spans: j.Spans}.Text()))
+		if j.Join == rules.JoinRight {
+			if end+1+n <= right {
+				put(right-n, j.Spans)
+			} else {
+				for _, l := range wrap(j.Spans, right-left) {
+					newLine(left, right-left, l, 'R')
+				}
+			}
+			continue
+		}
+		start := end + len([]rune(j.Separator))
+		if j.Join == rules.JoinIndent && end+1 <= left {
+			start = left
+		} else if strings.TrimSpace(j.Separator) != "" {
+			put(end, []Span{{Text: j.Separator}})
+		}
+		lines := wrap(j.Spans, max(right-start, 1))
+		if len(lines) == 0 {
+			continue
+		}
+		rest := j.Spans
+		if first := strings.Fields(Line{Spans: lines[0]}.Text()); len(first) > 0 && len([]rune(first[0])) <= right-start {
+			put(start, lines[0])
+			rest = dropWords(j.Spans, len(first))
+		}
+		for _, l := range wrap(rest, right-left) {
+			if strings.TrimSpace(Line{Spans: l}.Text()) != "" {
+				newLine(left, right-left, l, 'L')
+			}
+		}
+	}
+	return out
+}
+
+// dropWords are spans without their first n words (and the spaces
+// after them).
+func dropWords(spans []Span, n int) []Span {
+	var out []Span
+	words, inWord, taking := 0, false, false
+	for _, s := range spans {
+		for _, r := range s.Text {
+			if !taking {
+				space := unicode.IsSpace(r)
+				if space && inWord {
+					words++
+				}
+				inWord = !space
+				if words < n || space {
+					continue
+				}
+				taking = true
+			}
+			if len(out) > 0 && sameStyle(out[len(out)-1], s) {
+				out[len(out)-1].Text += string(r)
+			} else {
+				c := s
+				c.Text = string(r)
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// upperCue is a cue in capitals: its name, not what is in brackets after
+// it, which is as written ("MURIEL (off)", a parenthetical beside the
+// name: rules.Format.Join).
+func upperCue(text string) string {
+	if i := strings.IndexByte(text, '('); i > 0 {
+		return strings.ToUpper(text[:i]) + text[i:]
+	}
+	return strings.ToUpper(text)
 }
 
 // emphasis reads Fountain's emphasis (lex.Emphasis) into spans on top

@@ -1,0 +1,19 @@
+Name = "Screenplay (UK)"
+Description = """
+The British film and television screenplay of the broadcasters' \
+templates: as the American one, on A4, but transitions (CUT TO:) at \
+the left margin, where the action is, and the name at 3.7"."""
+Page = "a4"
+
+[Elements.trans]
+Left = 1.5
+Right = 1.0
+Align = "L"
+Caps = true
+
+[Elements.center]
+Left = 1.5
+Right = 1.0
+Align = "C"
+Style = "u"
+Caps = true

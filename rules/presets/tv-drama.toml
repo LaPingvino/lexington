@@ -1,0 +1,13 @@
+Name = "One-hour TV drama"
+Description = """
+The screenplay layout of hour-long television: a teaser and acts, each \
+act on a new page (=== before it) with its heading centred, underlined \
+and in capitals (> ACT ONE <, > END OF ACT ONE <), the rest as in a \
+screenplay."""
+
+[Elements.center]
+Left = 1.5
+Right = 1.0
+Align = "C"
+Style = "u"
+Caps = true

@@ -123,6 +123,12 @@ func FormatFields() []Field {
 		{Key: "Align", Kind: "choice", Choices: []string{"L", "C", "R"}, Doc: "Left (the default), centred or right."},
 		{Key: "Prefix", Kind: "text", Doc: "Printed before the line's text."},
 		{Key: "Postfix", Kind: "text", Doc: "Printed after the line's text (\":\" after a comic's speaker)."},
+		{Key: "Caps", Kind: "bool", Doc: "Printed in capitals, whatever case the script has it in (a multi-camera script's action)."},
+		{Key: "Spacing", Kind: "number", Doc: "The space from one of its lines to the next, in lines: 1 single (0 too), 2 double (a sitcom's dialogue), 1.5. In the PDF, DOCX and ODT."},
+		{Key: "Join", Kind: "choice", Choices: []string{"", "after", "indent", "right"}, Doc: "On the line of the element before it (To): after its text, after Separator (NAME (softly), NAME: text); at its own Left on that line (indent); or at the line's right (right: a transition at the end of the action, a heading's time). Its next lines wrap at its own margins. Empty: a line of its own."},
+		{Key: "Separator", Kind: "text", Doc: "Between the two on the line with Join after (a space if empty; \": \" for NAME: text)."},
+		{Key: "To", Kind: "text", Doc: "The element Join continues (speaker, action, ...); empty: the one it follows in a script (a parenthetical and dialogue the cue, a transition the action, time the heading)."},
+		{Key: "Number", Kind: "text", Doc: "For scene: each heading's number printed before it as this pattern makes it (\"%s/\": 12/INT-…), the headings without one numbered in order; empty: in the margins."},
 	}
 }
 
@@ -146,6 +152,7 @@ func ElementKeys() []Field {
 		{Key: KeyLyrics.String(), Kind: "tables", Doc: "Lyrics: lines starting with ~."},
 		{Key: KeySection.String(), Kind: "tables", Doc: "Sections (# Act One): printed only with a visible rule."},
 		{Key: KeyAllCaps.String(), Kind: "tables", Doc: "Action written all in capitals."},
+		{Key: KeyTime.String(), Kind: "tables", Doc: "A scene heading's time of day (after its last dash), when the set has it: printed on the heading's line as its Join says (right: at the line's right)."},
 		{Key: KeyEmpty.String(), Kind: "tables", Doc: "Empty lines."},
 		{Key: KeyPrintNotes.String(), Kind: "tables", Doc: "Lines that are only a [[note]]: printed only with a visible rule."},
 		{Key: KeyNoteColors.String(), Kind: "tables", Doc: "A switch: scene headings and sections in the color their notes give ([[red]]); its Style is how."},

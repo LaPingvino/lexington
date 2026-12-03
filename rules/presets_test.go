@@ -100,3 +100,40 @@ func TestAVPreset(t *testing.T) {
 		t.Error("a hidden sidebyside is on")
 	}
 }
+
+// The layouts from Final Draft 7's templates (docs/formats.md) and the
+// continuité dialoguée.
+func TestTelevisionPresets(t *testing.T) {
+	get := func(key string) Set {
+		p, ok := GetPreset(key)
+		if !ok {
+			t.Fatalf("no %s", key)
+		}
+		return p.Elements
+	}
+	sitcom := get("sitcom")
+	if d := sitcom.Get("dialog"); d.Spacing != 2 || d.Left != 2.25 {
+		t.Errorf("sitcom dialog %+v", d)
+	}
+	if a := sitcom.Get("action"); !a.Caps {
+		t.Errorf("sitcom action %+v", a)
+	}
+	if s := sitcom.Get("scene"); s.Style != "u" {
+		t.Errorf("sitcom scene %+v", s)
+	}
+	// Based on the sitcom: its dialogue, its own action
+	anim := get("animation")
+	if anim.Get("dialog") != sitcom.Get("dialog") || anim.Get("action").Caps {
+		t.Errorf("animation %+v %+v", anim.Get("dialog"), anim.Get("action"))
+	}
+	if p, _ := GetPreset("uk-drama"); p.Page != "a4" || p.Elements.Get("speaker").Align == "C" {
+		t.Errorf("uk-drama %+v", p)
+	}
+	if tr := get("screenplay-uk").Get("trans"); tr.Align != "L" || tr.Left != Default.Get("action").Left {
+		t.Errorf("screenplay-uk trans %+v", tr)
+	}
+	c := get("continuite")
+	if c.Get("scene").Number != "%s/" || c.Get("paren").Join != JoinAfter || c.Get("dialog").Align != "C" || c.Get("speaker").Align != "C" {
+		t.Errorf("continuite %+v", c)
+	}
+}
