@@ -447,9 +447,11 @@ func TestPairedStarsAndNumbers(t *testing.T) {
 		ln(1, 1.0+2*step, at(0.9, "20"), at(1.5, "ADA SITS DOWN."), at(7.1, "20")),
 		ln(1, 1.0+4*step, at(3.5, "ADA")),
 		ln(1, 1.0+5*step, at(2.5, "Well. * sigh * Here we are.")),
+		ln(1, 1.0+7*step, at(1.5, "* They sit down, a bullet of a list.")),
 	}
 	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
-	if !strings.Contains(got, "#20#") || !strings.Contains(got, "dialog: Well. * sigh * Here we are.") {
+	if !strings.Contains(got, "#20#") || !strings.Contains(got, "dialog: Well. * sigh * Here we are.") ||
+		!strings.Contains(got, "action: * They sit down") {
 		t.Errorf("got:\n%s", got)
 	}
 }

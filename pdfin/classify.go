@@ -860,7 +860,9 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		// ("floor. * He slips"): one word of stars beside words is a mark,
 		// not text (two are a pair around words: "* sigh *"; "* * *"
 		// alone stays)
-		if marks, words := starWords(l); marks == 1 && words > 0 && !starred(l.text()) {
+		// (not a bullet, a star starting a paragraph: "* We see them")
+		bullet := revisionMark.MatchString(strings.Fields(l.text())[0]) && (i == 0 || l.Y-ls[i-1].Y > 0.25)
+		if marks, words := starWords(l); marks == 1 && words > 0 && !starred(l.text()) && !bullet {
 			l = withoutStars(l)
 			l.revised = true
 		}
@@ -1024,7 +1026,8 @@ func strayNumbers(ls []line) []line {
 			}
 			n := ls[j]
 			t := n.text()
-			heading := t == strings.ToUpper(t) && n.x() < 2.5 && !strings.HasSuffix(t, "#") &&
+			// (not a running header near the page's edge: "REVISED - 6/27/78")
+			heading := t == strings.ToUpper(t) && n.x() < 2.5 && n.Y > 1.25 && n.Y < 9.75 && !strings.HasSuffix(t, "#") &&
 				!strings.Contains(t, "CONTINUED") && !strings.Contains(t, "(MORE)") &&
 				!sceneNumber.MatchString(n.Runs[len(n.Runs)-1].Text) && !sceneNumber.MatchString(n.Runs[0].Text)
 			if heading {
