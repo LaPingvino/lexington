@@ -72,13 +72,14 @@ func splitRow(l line, x float64) (left, right []run, ok bool) {
 }
 
 // columnRow: the line is a row of two columns, the right one starting
-// past the page's middle well apart from the left. It returns where the
-// right column starts.
+// past the page's middle well apart from the left (whose lines may reach
+// a little past the middle, as Lexington prints dual dialogue). It
+// returns where the right column starts.
 func columnRow(l line, pg page) (float64, bool) {
 	margin, mid := pg.margin, pg.width/2
 	for k := 1; k < len(l.Runs); k++ {
 		a, b := l.Runs[k-1], l.Runs[k]
-		if b.X < mid-0.05 || a.End > mid+0.05 || b.X-a.End < 0.3 {
+		if b.X < mid-0.05 || a.End > mid+0.4 || b.X-a.End < 0.3 {
 			continue
 		}
 		left, right, ok := splitRow(l, b.X)
