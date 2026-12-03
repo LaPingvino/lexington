@@ -79,7 +79,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	var body []line
 	inked := false // a set named by its marked lines' colour
 	for i, p := range bodyPages {
-		for _, l := range cleanPage(p, running, marks, scene, width) {
+		for _, l := range joinSplitLines(cleanPage(p, running, marks, scene, width)) {
 			if l.revised {
 				if pageSets[i] == "" {
 					if s := revisionByInk(l, seq.Colors); s != "" {

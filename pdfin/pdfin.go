@@ -334,7 +334,6 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 		mirror(ls, width, true)
 	}
 	if len(ls) > 0 && isScan(p) { // a scan's text layer, an OCR's
-		ls = joinSplitLines(ls)
 		for k := range ls {
 			ls[k].scanned = true
 		}
@@ -347,7 +346,9 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 // plays a" and, a little lower, "minuet. Pat is"): a line just under or
 // over the one before it, far closer than the next line, going on where
 // it ends (or ending where it starts), each with words. A speck a little
-// off the line, or words far apart on it, stay apart.
+// off the line, or words far apart on it, stay apart. Only lines of a
+// scan's layer, once the page is clean: a page's furniture (a running
+// watermark, CONTINUED) is gone before it could be joined to a line.
 func joinSplitLines(ls []line) []line {
 	if len(ls) < 5 {
 		return ls
@@ -361,17 +362,47 @@ func joinSplitLines(ls []line) []line {
 	out := []line{ls[0]}
 	for _, l := range ls[1:] {
 		p := &out[len(out)-1]
-		if l.Y-p.Y < 0.35*step && (math.Abs(l.x()-p.end()) <= 0.3 || math.Abs(p.x()-l.end()) <= 0.3) &&
+		if l.scanned && p.scanned && l.Page == p.Page && l.Y-p.Y < 0.35*step && (math.Abs(l.x()-p.end()) <= 0.3 || math.Abs(p.x()-l.end()) <= 0.3) &&
 			letters(l.text()) >= 2 && letters(p.text()) >= 2 {
 			if len(l.text()) > len(p.text()) {
 				p.Y = l.Y // the height of the longer piece
 			}
-			p.Runs = mergeRuns(append(p.Runs, l.Runs...))
+			p.Runs = joinPieces(p.Runs, l.Runs)
 			continue
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// joinPieces are the runs of a line's two pieces as one line's: a scene
+// number the page's cleaning put at a heading's end ("#30#") stays at
+// the end of the whole heading, the same number printed at the other
+// piece's end ("… (DAY 3) 18") going.
+func joinPieces(a, b []run) []run {
+	var tag *run
+	var rest []run
+	for _, r := range append(append([]run(nil), a...), b...) {
+		if strings.HasPrefix(r.Text, "#") && strings.HasSuffix(r.Text, "#") && len(r.Text) > 2 && tag == nil {
+			r := r
+			tag = &r
+			continue
+		}
+		rest = append(rest, r)
+	}
+	rest = mergeRuns(rest)
+	if tag == nil || len(rest) == 0 {
+		return rest
+	}
+	last := &rest[len(rest)-1]
+	if num := strings.Trim(tag.Text, "#"); strings.HasSuffix(last.Text, " "+num) {
+		last.Text = strings.TrimSuffix(last.Text, " "+num)
+	} else if last.Text == num && len(rest) > 1 {
+		rest = rest[:len(rest)-1]
+		last = &rest[len(rest)-1]
+	}
+	tag.X, tag.End = last.End, last.End
+	return append(rest, *tag)
 }
 
 // mergeRuns are runs from left to right, those that overlap or nearly

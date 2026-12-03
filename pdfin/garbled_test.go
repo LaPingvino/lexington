@@ -241,12 +241,25 @@ func TestJoinSplitLines(t *testing.T) {
 		ln(1, 1.49, at(1.75, "lamp goes out.")), // a little higher
 		ln(1, 1.68, at(1.0, "Morning.")),
 	}
+	for i := range ls {
+		ls[i].scanned = true
+	}
 	var got []string
 	for _, l := range joinSplitLines(ls) {
 		got = append(got, l.text())
 	}
 	want := []string{"the kettle sings on the stove.", "Nobody comes", "to the door,", "x", "C ,", "and the lamp goes out.", "Morning."}
 	if !slices.Equal(got, want) {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A heading's pieces joined keep its scene number at the end, the number
+// printed again at the other piece's end going.
+func TestJoinPiecesNumber(t *testing.T) {
+	a := []run{at(1.5, "INT. HARBOUR"), {X: 2.7, End: 2.7, Text: "#30#"}}
+	b := []run{at(2.75, "OFFICE - NIGHT 30")}
+	if got := joinRuns(joinPieces(a, b)); got != "INT. HARBOUR OFFICE - NIGHT #30#" {
 		t.Errorf("got %q", got)
 	}
 }
