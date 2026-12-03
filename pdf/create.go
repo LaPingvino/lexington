@@ -477,10 +477,9 @@ func (t *Tree) Render() {
 		}
 		// text+block: every line of a block of a color in it (the
 		// heading's own, above)
-		c, blockText := lex.ColorFor(lex.ColorText, t.bar.block)
-		blockText = blockText && style == lex.ColorText && sch.Block && t.bar.block != ""
+		c, blockText := t.blockTextColor()
 		if blockText {
-			t.PDF.SetTextColor(int(c[0]), int(c[1]), int(c[2]))
+			t.PDF.SetTextColor(c[0], c[1], c[2])
 		}
 		spans := t.pr(row.Type, row.Contents)
 		if row.Type == lex.TypeScene && *block == "" {
@@ -758,9 +757,29 @@ func (t *Tree) shouldSkipElement(row lex.Line, block string) bool {
 	return t.Rules.Get(row.Type).Hide && block == ""
 }
 
+// blockTextColor is the colour every line of the current block prints
+// in, when colours print as text over the whole block (-colorstyle text
+// -colorscope block).
+func (t *Tree) blockTextColor() ([3]int, bool) {
+	if !t.Rules.ShowsColors() || t.bar.block == "" {
+		return [3]int{}, false
+	}
+	sch := t.Rules.ColorScheme()
+	if sch.Style != lex.ColorText || !sch.Block {
+		return [3]int{}, false
+	}
+	c, ok := lex.ColorFor(lex.ColorText, t.bar.block)
+	return [3]int{int(c[0]), int(c[1]), int(c[2])}, ok
+}
+
 func (t *Tree) flushDualDialogue() {
 	if len(t.DualBuffer) == 0 {
 		return
+	}
+	// dual dialogue in a coloured block takes the block's colour too
+	if c, ok := t.blockTextColor(); ok {
+		t.PDF.SetTextColor(c[0], c[1], c[2])
+		defer t.PDF.SetTextColor(0, 0, 0)
 	}
 
 	// Separate left and right column elements using generic utilities
