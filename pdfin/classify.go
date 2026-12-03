@@ -239,8 +239,10 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			next = &body[i+1]
 		} else if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 2.6*step {
 			after = &body[i+1]
-		} else if i+1 < len(body) && body[i+1].Page != l.Page && l.Y > bottom-1.0 && body[i+1].Y < top+0.5 {
-			// a name at a page's foot, its speech at the next one's top
+		} else if i+1 < len(body) && body[i+1].Page != l.Page && l.Y > bottom-1.0 && body[i+1].Y < top+0.5 &&
+			(parenStart(body[i+1].text()) || body[i+1].columns) {
+			// a name at a page's foot, its parenthetical (or its speech in
+			// two columns) at the next one's top
 			after = &body[i+1]
 		}
 		t, text := elementOf(l, next, after, margin, width, prevType, scene)
@@ -793,8 +795,9 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 			n.x()-margin < nameTo && (parenLine(n.text()) || parenStart(n.text())) ||
 			// a speech in two columns
 			n.columns ||
-			// a note at the margin, the speech under it
-			n.note)
+			// a note at the margin, the speech under it, under a name in
+			// bold (a word processor's)
+			n.note && l.bold())
 	}
 	switch {
 	case d < dialogueFrom && sceneWord.MatchString(text):
@@ -837,11 +840,12 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// centred
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next),
-		// or centred, a long one further left ("ZAMENHOF (voice-over)(con't)")
-		d >= dialogueFrom && centred(l, margin, right) && centredName(text) && speechUnder(next):
+		// or centred and bold, a long one further left ("ZAMENHOF
+		// (voice-over)(con't)")
+		d >= dialogueFrom && l.bold() && centred(l, margin, right) && centredName(text) && speechUnder(next):
 		// a name, with its speech on the next line
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case (cueAt(d, prev) || d >= dialogueFrom && centred(l, margin, right) && centredName(text)) &&
+	case (cueAt(d, prev) || d >= dialogueFrom && l.bold() && centred(l, margin, right) && centredName(text)) &&
 		cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 && speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(") || inSpeechEnd(after.text())):
 		// a name with a blank line before its speech, as some scripts set them
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
