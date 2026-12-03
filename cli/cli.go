@@ -190,7 +190,9 @@ type Options struct {
 	Lint         bool            // run the Fountain linter
 	// OCR is how a PDF's pages without a text layer are read: "auto" (or
 	// "") with OCR, tesseract if it is installed, else the built-in one;
-	// "off" not at all (a PDF of scans only is an error).
+	// "redo" so, and a scan's own text layer (a poor OCR's) read again
+	// with OCR in its place; "off" not at all (a PDF of scans only is an
+	// error).
 	OCR string
 	// Script is the script to read of a project with several (a Celtx
 	// project): its number from 1 or its title; "" the first.
@@ -575,7 +577,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.BundleForm, "form", "",
 		"The form of a bundle written: zip or folder (default: the bundle's own when rewritten, else zip, a .textbundle a folder).")
 	fs.StringVar(&st.o.OCR, "ocr", "auto", "A PDF's pages without a text layer (a scan): auto reads them with OCR "+
-		"(tesseract if it is installed, else the built-in one, English only); off leaves them out.")
+		"(tesseract if it is installed, else the built-in one, English only); redo reads a scan's own text layer again with OCR too "+
+		"(a poor OCR's, made with the scan: slow, a few seconds a page); off leaves them out.")
 	fs.StringVar(&st.o.From, "from", "", "Input file type: "+inputKeys()+" (default: as the input's name, else its content, says).")
 	fs.StringVar(&st.o.Script, "script", "",
 		"The document to read of a Celtx project with several (a screenplay and its stage play, a novel's text): "+
@@ -1518,15 +1521,16 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {
-		case "", "auto":
+		case "", "auto", "redo":
 			ocr, done := pdfOCR(o.SceneIn)
 			if ocr != nil {
 				defer done()
-				opts.OCR = &announcedOCR{OCR: ocr}
+				opts.OCR = &announcedOCR{OCR: ocr, redo: o.OCR == "redo"}
+				opts.OCRText = o.OCR == "redo"
 			}
 		case "off":
 		default:
-			return nil, nil, fmt.Errorf("-ocr %q: auto or off", o.OCR)
+			return nil, nil, fmt.Errorf("-ocr %q: auto, redo or off", o.OCR)
 		}
 		opts.Skipped = func(page int, err error) { log.Printf("Left out page %d: %v", page, err) }
 		s, sets, err := pdfin.ReadRevisions(bytes.NewReader(data), int64(len(data)), opts)
