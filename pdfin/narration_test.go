@@ -167,11 +167,31 @@ func TestOCRSceneWord(t *testing.T) {
 		"Scene %1 =~ int. night - A station": "INT. NIGHT - A STATION #91#",
 		"Scene 30 int. & ext. day":           "INT. & EXT. DAY #30#",
 		"Scene 12A - int. day - A room":      "INT. DAY - A ROOM #12A#",
+		"Scene 12B - int. day - A room":      "INT. DAY - A ROOM #12B#",
+		"Scene B - ext. day - A road":        "EXT. DAY - A ROAD #8#",
 		"Scene two of the play begins.":      "",
 		"Scene 3 was cut from the film.":     "",
 	} {
 		if got := ocrSceneWord(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A character's voice-over speaks for the narrator in her own scene only;
+// in the next, a quoted paragraph is the script's narrator's.
+func TestLastNarrator(t *testing.T) {
+	n := narration{speech: 1, first: "VOICE OVER"}
+	out := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. A ROOM #1#"},
+		{Type: lex.TypeSpeaker, Contents: "VOICE OVER - MARTA"},
+		{Type: lex.TypeDialog, Contents: "\"I counted them twice.\""},
+	}
+	if got := n.lastNarrator(out); got != "VOICE OVER - MARTA" {
+		t.Errorf("in her scene: %q", got)
+	}
+	out = append(out, lex.Line{Type: lex.TypeScene, Contents: "EXT. A ROAD #2#"})
+	if got := n.lastNarrator(out); got != "VOICE OVER" {
+		t.Errorf("in the next scene: %q", got)
 	}
 }

@@ -77,8 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   quotes with no name over them. Such a paragraph is the last voice-over's speech (VOICE OVER, VOICE OVER -
   NAME); one after a speech, a blank line between, goes on with it (a list, a quotation's next paragraph).
   A name with a parenthetical wrapped onto the next line, and a name at a page's foot with its speech on
-  the next page, are names. Found only where many names stand over their speech 1" in and quoted
-  paragraphs stand there without one.
+  the next page, are names. A character's voice-over (VOICE OVER - NAME) speaks for the narrator in its
+  own scene only; an unquoted paragraph there (a song's lyric in italics) is not the narrator's. Found
+  only where many names stand over their speech 1" in and quoted paragraphs stand there without one.
 
 ### Fixed
 - **PDF import: a column of names on the edge of the names' window.** Where nearly all of a script's
@@ -87,7 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   then too (the-newsroom-101, once its pages are put level).
 - **PDF import: an OCR'd heading numbered with a word.** Tesseract misreads an underlined "Scene 54 -"
   as "Scene. 54 -", "Scens 105", "Scene 58 ~", "Scene B2" or "Scene 30 int."; on an OCR line these are
-  headings, their number's misread digits put right (Amélie with `-ocr redo`: 113 scenes of 128 → 128).
+  headings, their number's misread digits put right, a scene's own letter kept (12B) (Amélie with
+  `-ocr redo`: 113 scenes of 128 → 128).
 - **PDF import: a scan's pages level with each other.** A typescript copied on both sides of the sheet
   stands further left on its even pages (Amélie, 0.4"); measured against one margin, one set of pages had
   its action where the other has its speech. A page laid crooked on the copier stands up to 0.3" off the

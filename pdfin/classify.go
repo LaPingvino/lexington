@@ -1798,8 +1798,9 @@ func ocrSceneWord(text string) string {
 	if strings.TrimSpace(m[3]) == "" && !intExt.MatchString(rest) {
 		return ""
 	}
+	// (a letter after a digit is the scene's own: 12B, 12A)
 	num := m[2]
-	if k := len(num) - 1; k > 0 && unicode.IsLetter(rune(num[k])) && !strings.ContainsRune("BOSl", rune(num[k])) {
+	if k := len(num) - 1; k > 0 && unicode.IsLetter(rune(num[k])) && unicode.IsDigit(rune(num[k-1])) {
 		num = ocrDigits.Replace(num[:k]) + num[k:]
 	} else {
 		num = ocrDigits.Replace(num)

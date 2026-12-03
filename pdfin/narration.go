@@ -109,10 +109,11 @@ func narrationOf(ls []line, margin, step float64) narration {
 	return n
 }
 
-// lastNarrator is the name of the last voice-over that spoke in out, else
-// the script's first.
+// lastNarrator is the name of the last voice-over that spoke in the
+// scene out ends in, else the script's first (a character's voice-over,
+// VOICE OVER - MARTA, is hers in her scene only).
 func (n narration) lastNarrator(out lex.Screenplay) string {
-	for k := len(out) - 1; k >= 0; k-- {
+	for k := len(out) - 1; k >= 0 && out[k].Type != lex.TypeScene; k-- {
 		if out[k].Type == lex.TypeSpeaker && narrator.MatchString(out[k].Contents) {
 			return strings.TrimSpace(cueBase(out[k].Contents))
 		}
@@ -149,8 +150,10 @@ func (n narration) paragraph(ls []line, i int, out lex.Screenplay, prev lex.Elem
 	if cueCaps(l.text()) && nameLike(l.text()) {
 		return "", false, false
 	}
+	// (in quotes: the narrator's; a song's lyric in italics, unquoted, is
+	// none of his)
 	text := l.text()
-	open := quoted(text) || l.Runs[0].Italic
+	open := quoted(text)
 	if who, blank := speechBefore(out); who != "" && blank && i > 0 && n.atSpeech(ls[i-1], margin) &&
 		(ls[i-1].Page != l.Page || l.Y-ls[i-1].Y <= 2.6*step) {
 		// after a speech, a blank line between (or the page's foot): the
