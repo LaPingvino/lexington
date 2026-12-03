@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"io"
 	"math"
+	"os"
 	"os/exec"
 	"regexp"
 	"sort"
@@ -170,6 +171,12 @@ func (t *Tesseract) HOCRAt(ctx context.Context, img image.Image, dpi float64) (s
 		args = append(args, "--dpi", strconv.Itoa(int(math.Round(dpi))))
 	}
 	cmd := exec.CommandContext(ctx, t.Path, append(args, "hocr")...)
+	// one thread: tesseract's OpenMP threads wait for each other spinning,
+	// and on a busy machine a page took a hundred seconds where one thread
+	// takes four (unless the caller says otherwise)
+	if _, set := os.LookupEnv("OMP_THREAD_LIMIT"); !set {
+		cmd.Env = append(os.Environ(), "OMP_THREAD_LIMIT=1")
+	}
 	cmd.Stdin = bytes.NewReader(data)
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errs

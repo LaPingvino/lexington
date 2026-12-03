@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: tesseract reads with one thread** (`OMP_THREAD_LIMIT=1`, unless it is set): its OpenMP
+  threads wait for each other spinning, and on a busy machine a scanned page took a hundred seconds
+  where one thread takes four.
 - **PDF import: a word processor's layout of names and parentheticals** (Hope Talks, Word on a Mac):
   a parenthetical under the name at the left margin, over more than one line or more than one of them
   ("(To Amos)(no caption)"); a short note there without brackets ("No caption.", read as its
