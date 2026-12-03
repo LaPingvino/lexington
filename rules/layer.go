@@ -215,7 +215,10 @@ func (c TOMLConf) Of(it Item) (TOMLConf, bool) {
 		return TOMLConf{RevisionOrders: map[string]RevisionOrder{it.Key: o.clone()}}, ok
 	case ItemCorrection:
 		k, ok := c.Corrections[it.Key]
-		return TOMLConf{Corrections: map[string]Correction{it.Key: k.clone()}}, ok
+		if !ok {
+			return TOMLConf{}, false
+		}
+		return TOMLConf{Corrections: map[string]Correction{it.Key: k.clone()}}, true
 	case ItemStandard:
 		return TOMLConf{Standard: c.Standard}, c.Standard != ""
 	case ItemExtension:

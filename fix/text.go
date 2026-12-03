@@ -38,13 +38,8 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 	res := TextResult{Correction: c}
 	_, end := fountain.EndBlocks(text)
 	body, tail := text[:end], text[end:]
-	rows := fountain.ParseLinesIn(lang, strings.NewReader(body))
+	rows := Rows(body, lang)
 	lines := strings.Split(body, "\n")
-	for k, r := range rows {
-		if l := r.Source - 1; l >= 0 && l < len(lines) {
-			rows[k].Contents = writersCase(lines[l], r)
-		}
-	}
 	matched, changes, err := Changes(rows, c, EnvOf(lang))
 	if err != nil {
 		return text, res, err
@@ -100,6 +95,23 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 		shift += n - (e.To - e.From)
 	}
 	return out + tail, res, nil
+}
+
+// Rows are the rows of a Fountain text's body (not its end blocks) as
+// CorrectText reads them, with lang: each with its Source line, its text
+// as the writer wrote it where the reading put it in capitals (a
+// heading, a transition, a centred line).
+func Rows(text string, lang rules.Language) lex.Screenplay {
+	_, end := fountain.EndBlocks(text)
+	body := text[:end]
+	rows := fountain.ParseLinesIn(lang, strings.NewReader(body))
+	lines := strings.Split(body, "\n")
+	for k, r := range rows {
+		if l := r.Source - 1; l >= 0 && l < len(lines) {
+			rows[k].Contents = writersCase(lines[l], r)
+		}
+	}
+	return rows
 }
 
 // rowLines are the lines of text rows [from, to) were read from: from
