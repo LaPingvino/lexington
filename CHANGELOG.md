@@ -12,6 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: a script's own columns.** Speeches, parentheticals and names were read by fixed
+  windows from the action's margin, so a script that sets them elsewhere lost all its dialogue to
+  action: the speech 0.5" in (Jurassic Park, Back to the Future), the names 1.3" in (The Simpsons),
+  the parentheticals deeper than the names (The Other Side of the Wind), the names in the speech's own
+  column (Once Upon a Time in America). Where the usual windows read fewer than three in ten of a
+  script's names over their speeches, its columns are learnt from those names and speeches, and read as
+  the usual ones. The four films read 757 to 1,040 lines of dialogue, where they read 88 or none, and
+  sixteen scans with a text layer gain theirs; scripts in the usual columns read as before.
 - **PDF import: a revision's star among the words is a mark.** Where a PDF placed it short of the right
   margin ("floor. * She opens the door"), it was left in the text; it is taken as the line's revision
   mark. Stars around words ("** INTERCUT **", "* sigh *") and a star starting a paragraph (a bullet)

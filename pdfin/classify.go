@@ -88,6 +88,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	}
 	margin := headingMargin(body, scene, actionMargin(body))
 	step := lineStep(body)
+	// a script whose own columns stand outside the usual windows: its
+	// lines moved to where they expect them
+	body = learnColumns(body, margin, step, scene).apply(body, margin)
 	lay := layoutOf(body, margin, step, scene)
 	edges := rightEdges(body, step)
 	bottom := 0.0 // how low the text goes on a full page
@@ -146,7 +149,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			afterCue := prevType == lex.TypeSpeaker ||
 				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker
 			cueGap := afterCue && l.Page == prev.Page && gap <= 2.6*step
-			if !cueGap && ((l.Page == prev.Page && gap > 1.5*step) || (l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
+			if !cueGap && ((l.Page == prev.Page && gap > 1.5*step) ||
+				(l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
 				out = append(out, lex.Line{Type: lex.TypeEmpty})
 				prevType = lex.TypeEmpty
 			}
@@ -237,7 +241,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		// a speech or paragraph wrapped over several lines is one element
 		if (t == lex.TypeDialog || t == lex.TypeAction || t == lex.TypeParen) && t == prevType && prev != nil &&
-			l.Y-prev.Y <= 1.5*step && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 && len(out) > 0 &&
+			l.Y-prev.Y <= 1.5*step && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 &&
+			len(out) > 0 &&
 			!(t == lex.TypeParen && strings.HasSuffix(out[len(out)-1].Contents, ")")) && !hardBreak(t, *prev, l) &&
 			!keptBreak(t, *prev, l, edges.of(prev.x()), out[len(out)-1].Contents) {
 			out[len(out)-1].Contents = joinWrapped(out[len(out)-1].Contents, text)
@@ -727,8 +732,9 @@ func nameLike(text string) bool {
 		name = m[1]
 	}
 	name = strings.TrimSpace(name)
-	return name != "" && name == strings.ToUpper(name) && hasLetter(name) && len([]rune(name)) <= 30 &&
-		len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) && !strings.ContainsAny(name[len(name)-1:], ",;:-") &&
+	return name != "" && name == strings.ToUpper(name) && hasLetter(name) &&
+		len([]rune(name)) <= 30 && len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) &&
+		!strings.ContainsAny(name[len(name)-1:], ",;:-") &&
 		!strings.HasSuffix(name, "—") && !strings.HasSuffix(name, "–")
 }
 
