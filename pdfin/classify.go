@@ -99,10 +99,18 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	}
 	margin := headingMargin(body, scene, actionMargin(body))
 	step := lineStep(body)
-	// a script whose own columns stand outside the usual windows: its
-	// lines moved to where they expect them
-	body = learnColumns(body, margin, step, scene).apply(body, margin)
-	lay := layoutOf(body, margin, step, scene)
+	// a screenplay printed as a book: its names and speech at the margin,
+	// its directions further in
+	bk := bookOf(body, margin, step)
+	var lay layout
+	if bk.on() {
+		body = bk.prepare(body, margin, step, width)
+	} else {
+		// a script whose own columns stand outside the usual windows: its
+		// lines moved to where they expect them
+		body = learnColumns(body, margin, step, scene).apply(body, margin)
+		lay = layoutOf(body, margin, step, scene)
+	}
 	edges := rightEdges(body, step)
 	// the step between two lines: a speech's own, where its lines are set
 	// further apart than the action's
@@ -227,7 +235,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			}
 		}
 		// dual dialogue: two names side by side
-		if j, dual := dualBlock(body, i, margin, width); dual != nil {
+		if j, dual := dualBlock(body, i, margin, width); dual != nil && !bk.on() {
 			for _, d := range body[i:j] {
 				revSet = cmp.Or(d.set, revSet)
 			}
@@ -255,6 +263,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
+		}
+		if bk.on() {
+			t, text = bk.element(l, prevType, len(out) > 0 && openParen(out[len(out)-1].Contents), margin)
 		}
 		// a parenthetical not closed yet goes on, at the margin too, where
 		// a layout puts it under the name ("(A BIT DISTRAUGHT AND PUT" /
@@ -1657,11 +1668,26 @@ func runningKey(l line) string {
 
 // runningLines are the running headers and footers: lines at the top or
 // bottom that come back on a third of the pages or more.
+//
+// On small pages (a book's, its text 8" high or less) only a page's first
+// and last line: the top and foot an 11" page's furniture is looked for
+// in are a book page's text ("Bobby" over his speech, high on a third of
+// the pages).
 func runningLines(pages [][]line) map[string]bool {
 	counts := map[string]int{}
+	bottom := 0.0
+	for _, p := range pages {
+		for _, l := range p {
+			bottom = math.Max(bottom, l.Y)
+		}
+	}
+	small := bottom > 0 && bottom < 8
 	for _, p := range pages {
 		seen := map[string]bool{}
-		for _, l := range p {
+		for i, l := range p {
+			if small && i > 0 && i < len(p)-1 {
+				continue
+			}
 			if k := runningKey(l); k != "" && !seen[k] {
 				seen[k] = true
 				counts[k]++

@@ -69,6 +69,9 @@ type line struct {
 	// a name in other case, set as the script's names are
 	// (boldCentredNames)
 	columns, note, cue bool
+	// shot: a shot's heading, foot: a note at a page's foot, in a book's
+	// layout (book)
+	shot, foot bool
 }
 
 func (l line) x() float64   { return l.Runs[0].X }

@@ -46,6 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whose words start with a full-size capital followed by smaller ones has those read back in lower case,
   so action and translations set in small caps keep their case. Parentheticals stay in capitals, as
   they are shown.
+- **PDF import: a screenplay printed as a book** (a published screenplay, Fitzgerald's Three Comrades as
+  a paperback has it): the names at the margin in the book's own type and case, with their
+  parenthetical on the line, the speech under them at the margin, the directions further in, the shots
+  in capitals there and numbered in the margin, transitions at the right, notes at a page's foot after
+  a star. The names come out in capitals (`The Doctor (very sadly)` is `THE DOCTOR` and `(very
+  sadly)`), a parenthetical at the directions' indent in a speech is its parenthetical, the shots are
+  scene headings with their numbers (`A GERMAN FLAG #1#`), the notes Fountain notes; a scan's left and
+  right pages are put level and its gutter's specks taken off. On small pages (a book's) only a page's
+  first and last line can be a running header.
 - **PDF import: revision marks other than stars.** A glyph a script sets in the right margin beside its
   changed lines (`+`, `#`, `•`, …) marks them revised as `*` does, where it stands at one place on three
   lines or more and is rarer in the text: once or twice it is a stray mark (a coloured line beside it
