@@ -97,6 +97,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	if len(body) == 0 {
 		return out, sets.used(out)
 	}
+	// a scan's pages level with each other
+	body = levelPages(body)
 	margin := headingMargin(body, scene, actionMargin(body))
 	step := lineStep(body)
 	// a screenplay printed as a book: its names and speech at the margin,
