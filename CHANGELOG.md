@@ -71,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
   as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where
   the other ends), a heading's scene number staying at its end.
+- **PDF import: a line in two colours gets its tags in one order** (`[[Blue]] [[Green]]`), not in the
+  order a map happened to give them: Hope Talks read back differently now and then.
 - **PDF import: tesseract reads with one thread** (`OMP_THREAD_LIMIT=1`, unless it is set): its OpenMP
   threads wait for each other spinning, and on a busy machine a scanned page took a hundred seconds
   where one thread takes four.

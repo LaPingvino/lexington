@@ -2,6 +2,8 @@ package pdfin
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -133,8 +135,11 @@ func colourScenes(out lex.Screenplay, body []line, owner []int) lex.Screenplay {
 		// the lines and words in another colour
 		for k := start; k < end; k++ {
 			for _, i := range lines[k] {
-				for ink, n := range body[i].inks() {
-					if ink != "" && ink != scene && n >= 3 {
+				// (in one order, so that a line in two colours reads the same
+				// every time)
+				inks := body[i].inks()
+				for _, ink := range slices.Sorted(maps.Keys(inks)) {
+					if ink != "" && ink != scene && inks[ink] >= 3 {
 						tag(k, ink)
 					}
 				}
