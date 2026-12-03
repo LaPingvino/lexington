@@ -30,7 +30,7 @@ func TestPropose(t *testing.T) {
 			Result: "<text> #<number>#", Element: "scene", Case: "upper"}},
 		{"3. EXT – MARKET SQUARE – DAY\n\nCROWDS.\n", "MARKET", rules.Correction{On: []string{"action"}, Pattern: "<number>. <int/ext> – <text>",
 			Result: "<int/ext> <text> #<number>#", Element: "scene", Case: "upper"}},
-		{"Rain.\n\nTHE GUARD(quietly)\nWho?\n", "GUARD", rules.Correction{On: []string{"speaker"}, Pattern: "<NAME>(<text>)", Split: "paren", Element: "speaker"}},
+		{"Rain.\n\nTHE GUARD(quietly)\nWho?\n", "GUARD", rules.Correction{On: []string{"speaker"}, Pattern: "<NAME>(<text>)", Split: "paren"}},
 		{"Pia waits.\n\n12.\n\nShe runs.\n", "12", rules.Correction{On: []string{"action"}, Pattern: "<number>.", Drop: true}},
 		{"Pia.\n\n> _CUT TO:_\n\nRain.\n", "CUT", rules.Correction{On: []string{"trans"}, Emphasis: "underline", RemoveEmphasis: "all"}},
 		{"The clock ticks\n\nslowly.\n", "clock", rules.Correction{On: []string{"action"}, Pattern: "<unfinished>", Join: "blank"}},

@@ -155,6 +155,9 @@ func Propose(row lex.Line, s lex.Screenplay) rules.Correction {
 	default:
 		c.Join = "hyphens"
 	}
+	if e, _ := rules.CorrectionElement(c.Element); e == row.Type {
+		c.Element = "" // what it is already
+	}
 	return c
 }
 
