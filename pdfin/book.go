@@ -531,7 +531,7 @@ func (b book) element(l line, prev lex.ElementType, open bool, margin float64) (
 	inSpeech := prev == lex.TypeSpeaker || prev == lex.TypeParen || prev == lex.TypeDialog
 	switch {
 	case l.foot:
-		return lex.TypeNote, text
+		return lex.TypeNote, "[[" + strings.ReplaceAll(text, "]]", "] ]") + "]]"
 	case l.cue:
 		name, paren, ok := bookName(text)
 		if !ok {
@@ -557,4 +557,26 @@ func (b book) element(l line, prev lex.ElementType, open bool, margin float64) (
 		return lex.TypeDialog, text
 	}
 	return lex.TypeAction, strings.TrimLeftFunc(text, unicode.IsSpace)
+}
+
+// bookBlanks puts a blank line before each element that starts a block of
+// its own (a name, a heading, a transition, a note, a paragraph of
+// action), where a book sets none: a name follows the speech before it
+// on the next line. Written as Fountain, the speech would go on into it.
+func bookBlanks(s lex.Screenplay) lex.Screenplay {
+	out := make(lex.Screenplay, 0, len(s)+len(s)/2)
+	for i, l := range s {
+		switch l.Type {
+		case lex.TypeSpeaker, lex.TypeScene, lex.TypeTrans, lex.TypeNote, lex.TypeAction, lex.TypeCenter:
+			if i > 0 {
+				switch s[i-1].Type {
+				case lex.TypeEmpty, lex.TypeNewPage, lex.TypeTitlePage:
+				default:
+					out = append(out, lex.Line{Type: lex.TypeEmpty})
+				}
+			}
+		}
+		out = append(out, l)
+	}
+	return out
 }

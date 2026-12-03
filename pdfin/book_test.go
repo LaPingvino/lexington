@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 // bookPages are pages of a screenplay printed as a book (invented lines):
@@ -89,7 +91,16 @@ func bookPages(scanned bool) [][]line {
 // numbers, nor the scan's specks.
 func TestBookLayout(t *testing.T) {
 	for _, scanned := range []bool{false, true} {
-		got := kinds(classify(bookPages(scanned), 3.8, scenePrefix, nil))
+		s := classify(bookPages(scanned), 3.8, scenePrefix, nil)
+		// (a blank line before each name, heading and paragraph, which the
+		// book sets none of: as Fountain, a speech would go on into them)
+		for i, l := range s {
+			if i > 0 && (l.Type == lex.TypeSpeaker || l.Type == lex.TypeScene || l.Type == lex.TypeAction) &&
+				s[i-1].Type != lex.TypeEmpty && s[i-1].Type != lex.TypeNewPage {
+				t.Errorf("scanned %v: no blank line before %s %q", scanned, l.Type, l.Contents)
+			}
+		}
+		got := kinds(s)
 		for _, want := range []string{
 			"scene: A STAIRCASE— #1#\naction: —early. A kettle on the stove, the window grey with rain.\n" +
 				"speaker: MARTA\nparen: (pouring)\ndialog: You are up before the birds again.\n" +
@@ -99,7 +110,7 @@ func TestBookLayout(t *testing.T) {
 				"speaker: THE NEIGHBOUR\nparen: (at the door)\ndialog: Is the harbour open today?\n" +
 				"speaker: JONAS\nparen: (laughing)\ndialog: Only for the brave.\ntrans: CUT TO:\n" +
 				"scene: THE HARBOUR WALL. MORNING #2#\n",
-			"speaker: JONAS\ndialog: I always do.\ntrans: DISSOLVE TO:\nnote: * The wall was rebuilt in a later draft.—Ed.\nscene: THE ATTIC— #7#",
+			"speaker: JONAS\ndialog: I always do.\ntrans: DISSOLVE TO:\nnote: [[* The wall was rebuilt in a later draft.—Ed.]]\nscene: THE ATTIC— #7#",
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("scanned %v: no\n%s\nin:\n%s", scanned, want, got)

@@ -372,6 +372,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	markRevised()
 	own(len(body))
 	out = colourScenes(dehyphenate(out), body, owner)
+	if bk.on() {
+		out = bookBlanks(out)
+	}
 	return out, sets.used(out)
 }
 
