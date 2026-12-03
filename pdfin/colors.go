@@ -15,14 +15,20 @@ import (
 // it as a tag ([[Blue]]: the nearest plain name, lex.ColorName, or the
 // colour itself when none is near), which the writer can rename to what
 // the colour means. A line, or words in it, in another colour than its
-// scene's gives its element that tag. Black (and what is as dark) gives
-// nothing. Coloured text with a revision's mark is a revision
-// (revisionByInk), not a colour.
+// scene's gives its element that tag. Black (and what is as dark, or
+// gray) gives nothing, nor does a colour most of the script is in (the
+// document's default), nor the many shades of an OCR layer. Coloured
+// text with a revision's mark is a revision (revisionByInk), not a
+// colour.
 
 // sceneShare is how much of a scene's coloured letters must be in one
 // colour for it to be the scene's (and that colour at least half of all
 // its letters).
 const sceneShare = 0.85
+
+// maxInks is how many colours (of 20 letters or more) a script may have
+// for them to be the writer's.
+const maxInks = 12
 
 // tagOf is the tag a colour (#rrggbb) is known by.
 func tagOf(ink string) string {
@@ -50,6 +56,29 @@ func colourScenes(out lex.Screenplay, body []line, owner []int) lex.Screenplay {
 		}
 	}
 	if !coloured {
+		return out
+	}
+	// the document's own inks: many shades (an OCR layer's text, each
+	// word in the colour of the scan under it) are no writer's colours;
+	// one ink for most of the text is the document's default, as black
+	// is
+	doc, all := map[string]int{}, 0
+	for i := range body {
+		for ink, n := range body[i].inks() {
+			doc[ink] += n
+			all += n
+		}
+	}
+	shades := 0
+	for ink, n := range doc {
+		if ink != "" && n >= 20 {
+			shades++
+		}
+		if ink != "" && float64(n) >= 0.6*float64(all) {
+			return out
+		}
+	}
+	if shades > maxInks {
 		return out
 	}
 	tagged := map[int]map[string]bool{} // the tags given to each element

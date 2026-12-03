@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name before the columns goes with the first side; the left column may start lines higher or stand
   centred in its half, and a blank line between rows of both columns is a new paragraph. A
   parenthetical across both columns in the middle goes to the first side, or to both with
-  `-parenmerge speaker` or `always`.
+  `-parenmerge speaker` or `always`. Two columns are read so only where the script has them, their
+  right column starting at one place in rows of more than one line: a justified line's wide gap or a
+  scan's gutter is none.
 - **PDF: a speech and its translation with the name once** (`-dualnames`, `DualNames` in
   lexington.toml): dual dialogue whose two sides have the same name prints the name once, centred over
   both columns, with the extensions both have; an extension or opening parenthetical only one side has
@@ -35,7 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text is in one colour gets it on its heading, as a note with the colour (`[[#0000ff]]`) after a note
   naming it as a tag (`[[Blue]]`, the nearest plain colour name, or the colour itself when none is
   near), which the writer can rename to what it means; a line or words in another colour tag their
-  element. Black gives nothing. Coloured text with a revision's mark is a revision: where its page's
+  element. Black and grays give nothing, nor does a colour most of the script is in (its default), nor
+  the many shades of an OCR layer's text. Coloured text with a revision's mark is a revision: where its page's
   header names no set, the colour names it (pink text marked in the margin is the Pink set). Hope
   Talks' scenes come in blue, green and dark red by storyline: 68 of its 74 headings get their colour.
 - **PDF import: small capitals are read in lower case.** A word processor's small caps (Word's: the
@@ -51,9 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a parenthetical under the name at the left margin, over more than one line or more than one of them
   ("(To Amos)(no caption)"); a short note there without brackets ("No caption.", read as its
   parenthetical); a short speech centred under its name, in capitals too ("JAMIE!!!"); a long name
-  centred further left ("ZAMENHOF (voice-over)(con't)"); "(con't)" taken as "(CONT'D)". A speech that
-  opens with its parenthetical inline ("(IN GERMAN) Imagine, sir") is speech, not a parenthetical.
-  Hope Talks reads 1,070 speeches where it read 737, with 3 names left without a speech (92 before).
+  centred further left ("ZAMENHOF (voice-over)(con't)"); "(con't)" taken as "(CONT'D)"; where a script
+  sets its names bold and centred, a name so set in other case ("Dr. Javal"); a name at a page's foot
+  with its speech on the next page. A speech that opens with its parenthetical inline ("(IN GERMAN)
+  Imagine, sir") is speech, not a parenthetical. Hope Talks reads 1,079 speeches where it read 737,
+  with 3 names left without a speech (92 before).
 - **PDF import: "(more)" in lower case** at the foot of a page, or an OCR layer's "(MORE )", is left
   out, as "(MORE)" is.
 - **PDF import: a scan's stray marks.** An OCR layer reads an apostrophe set a little above its line

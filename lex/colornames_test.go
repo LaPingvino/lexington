@@ -27,4 +27,7 @@ func TestColorName(t *testing.T) {
 	if Dark([3]uint8{0, 0, 255}) || Dark([3]uint8{148, 54, 52}) {
 		t.Errorf("a colour taken for dark")
 	}
+	if !Gray([3]uint8{128, 128, 128}) || !Gray([3]uint8{82, 82, 82}) || Gray([3]uint8{0, 128, 0}) {
+		t.Errorf("Gray wrong")
+	}
 }

@@ -20,10 +20,10 @@ Bizima steals the phone.
 
 BIZIMA
 (IN ESPERANTO)
-Saluton, kara avo de Dominik! Jes! Jes, mi venis kun li, ne preokupiĝu.
+Saluton, kara avo de Dominik! Jes! Jes, mi venis kun li, ne preokupiĝu. Mi zorgos pri li, jes. Ni vidos vin baldaŭ, kaj ni rakontos ĉion.
 
 BIZIMA ^
-Hello, Dominik’s grandpa! Yes! Yes, I came along, don’t worry.
+Hello, Dominik’s grandpa! Yes! Yes, I came along, don’t worry. I’ll take care of him, yes. We will see you soon, and we will tell you everything.
 
 Dominik takes the phone back.
 `

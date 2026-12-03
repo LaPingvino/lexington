@@ -23,6 +23,45 @@ import (
 // start (speechAt; 0 not known).
 type page struct {
 	margin, width, step, speech float64
+	// cols are where the script's right columns start (columnBins), by
+	// the twentieth of an inch; nil while they are being found
+	cols map[int]bool
+}
+
+// columnBins are where the rows of two columns start their right column
+// in the script: at a twentieth of an inch that holds at least four such
+// rows with another right above or below them (a speech of more than one
+// line in two columns), and a quarter of those. A script with speeches in
+// two columns has them start at one place throughout; a justified line's
+// wide gap, or the gutter an OCR layer leaves in a line here and there,
+// falls anywhere, a line at a time.
+func columnBins(ls []line, pg page) map[int]bool {
+	xs := make([]float64, len(ls))
+	for i, l := range ls {
+		if x, ok := columnRow(l, pg); ok {
+			xs[i] = x
+		}
+	}
+	paired := func(i, j int) bool {
+		return j >= 0 && j < len(ls) && xs[j] > 0 && ls[j].Page == ls[i].Page &&
+			math.Abs(ls[j].Y-ls[i].Y) <= 1.5*pg.step && math.Abs(xs[j]-xs[i]) < 0.1
+	}
+	counts := map[int]int{}
+	total := 0
+	for i, x := range xs {
+		if x > 0 && (paired(i, i-1) || paired(i, i+1)) {
+			counts[int(math.Round(x*20))]++
+			total++
+		}
+	}
+	bins := map[int]bool{}
+	for b, n := range counts {
+		// (a row a hair off counts with its neighbours)
+		if n += counts[b-1] + counts[b+1]; n >= 4 && 4*n >= total {
+			bins[b] = true
+		}
+	}
+	return bins
 }
 
 // letters counts the letters in s.
@@ -86,6 +125,13 @@ func columnRow(l line, pg page) (float64, bool) {
 		if !ok || len(left) == 0 || len(right) == 0 || letters(joinRuns(left)) < 2 || letters(joinRuns(right)) < 2 {
 			continue // (not a stray mark beside a line)
 		}
+		if lt, rt := joinRuns(left), joinRuns(right); openParen(lt) || parenLine(lt) || parenLine(rt) ||
+			pg.cols != nil && !pg.cols[int(math.Round(b.X*20))] {
+			// a parenthetical spread over its line ("(still   holding
+			// forth)"), or beside one ("(MORE)   (CONTINUED)"); a gap where
+			// the script has no column
+			continue
+		}
 		// the left column from the margin (or a little in, as Lexington
 		// prints dual dialogue's); or short, centred in it or standing at
 		// its right, and not a line of a speech spread wide, its gaps all
@@ -93,8 +139,8 @@ func columnRow(l line, pg page) (float64, bool) {
 		if left[0].X-margin < dialogueFrom {
 			return b.X, true
 		}
-		if pg.speech > 0 && math.Abs(left[0].X-pg.speech) < 0.06 {
-			continue // a speech's line, at the speech's indent
+		if pg.speech > 0 && math.Abs(left[0].X-pg.speech) < 0.15 {
+			continue // a speech's line, at the speech's indent (a scan's within a tenth)
 		}
 		edge := b.X - 0.3 // where the left column ends
 		if a.End < b.X-0.5 && math.Abs((left[0].X-margin)-(edge-a.End)) >= 0.3 {

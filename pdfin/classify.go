@@ -112,15 +112,21 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		return step
 	}
-	bottom := 0.0 // how low the text goes on a full page
+	bottom, top := 0.0, math.Inf(1) // how low the text goes on a full page, how high
 	for _, l := range body {
-		bottom = math.Max(bottom, l.Y)
+		bottom, top = math.Max(bottom, l.Y), math.Min(top, l.Y)
 	}
 	// the lines a speech in two columns starts at (translationBlock)
-	pg := page{margin, width, step, speechIndent(body, margin)}
+	pg := page{margin: margin, width: width, step: step, speech: speechIndent(body, margin)}
+	pg.cols = columnBins(body, pg)
 	for i := range body {
 		_, body[i].columns = columnStart(body, i, pg)
 		body[i].note = marginNote(body, i, margin, step)
+	}
+	if boldCentredNames(body, margin, width, step) {
+		for i := range body {
+			body[i].cue = cueCandidate(body, i, margin, width, step) && !cueCaps(body[i].text())
+		}
 	}
 
 	var prevType lex.ElementType
@@ -199,7 +205,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			}
 		}
 		// a speech in two columns under its name (a translation beside it)
-		if k := speechHead(out); k >= 0 && l.columns && prev != nil && l.Page == prev.Page && l.Y-prev.Y <= 2.6*step {
+		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
+			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
 			if j, sides, ok := translationBlock(body, i, pg, merge); ok {
 				for _, d := range body[i:j] {
 					revSet = cmp.Or(d.set, revSet)
@@ -231,6 +238,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 1.5*stepOf(l, body[i+1]) {
 			next = &body[i+1]
 		} else if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 2.6*step {
+			after = &body[i+1]
+		} else if i+1 < len(body) && body[i+1].Page != l.Page && l.Y > bottom-1.0 && body[i+1].Y < top+0.5 {
+			// a name at a page's foot, its speech at the next one's top
 			after = &body[i+1]
 		}
 		t, text := elementOf(l, next, after, margin, width, prevType, scene)
@@ -362,12 +372,44 @@ func openParen(text string) bool {
 func marginNote(ls []line, i int, margin, step float64) bool {
 	l := ls[i]
 	if l.x()-margin >= 0.3 || len(strings.Fields(l.text())) > 4 || l.upper() || strings.HasPrefix(l.text(), "(") ||
-		i+1 >= len(ls) {
+		len(l.Runs) > 1 || l.columns || i+1 >= len(ls) {
 		return false
 	}
 	n := ls[i+1]
 	d := n.x() - margin
-	return n.Page == l.Page && n.Y-l.Y > 1.5*step && n.Y-l.Y <= 2.6*step && d >= dialogueFrom && d < nameFrom
+	return n.Page == l.Page && n.Y-l.Y <= 2.6*step && d >= dialogueFrom && d < nameFrom
+}
+
+// cueCandidate: line i is set as names are in a word processor's layout,
+// bold and centred, short, with a speech (or its parenthetical, or two
+// columns) under it.
+func cueCandidate(ls []line, i int, margin, width, step float64) bool {
+	l := ls[i]
+	t := l.text()
+	if !l.bold() || !centred(l, margin, width-1.0) || len(strings.Fields(cueBase(t))) > 4 || inSpeechEnd(t) ||
+		letters(t) < 2 || parenStart(t) || i+1 >= len(ls) {
+		return false
+	}
+	n := ls[i+1]
+	d := n.x() - margin
+	return n.Page == l.Page && n.Y-l.Y <= 2.6*step &&
+		(d >= dialogueFrom && d < nameFrom || parenStart(n.text()) || n.columns || n.note)
+}
+
+// boldCentredNames: the script sets its names bold and centred (most of
+// the lines so set over a speech are names in capitals, and there are
+// many): a name so set in other case is one too ("Dr. Javal").
+func boldCentredNames(ls []line, margin, width, step float64) bool {
+	n, caps := 0, 0
+	for i := range ls {
+		if cueCandidate(ls, i, margin, width, step) {
+			n++
+			if cueCaps(ls[i].text()) {
+				caps++
+			}
+		}
+	}
+	return n >= 20 && caps*10 >= n*9
 }
 
 // upperParen is a line of type t in capitals where it is a
@@ -594,7 +636,12 @@ func pageOf(l *line) int {
 func blankAcrossPages(prev lex.ElementType, l line, margin float64) bool {
 	d := l.x() - margin
 	if prev == lex.TypeDialog || prev == lex.TypeParen || prev == lex.TypeSpeaker {
-		// a speech goes on, unless the new page starts something else
+		// a speech goes on, unless the new page starts something else (a
+		// name's parenthetical at the margin, where a layout sets it, is
+		// no other thing)
+		if prev == lex.TypeSpeaker && parenStart(l.text()) {
+			return false
+		}
 		return d < dialogueFrom-0.1 || (d >= nameFrom && d < nameTo)
 	}
 	return true
@@ -784,6 +831,10 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrComma.ReplaceAllString(text, "$1.")
 	case l.upper() && d > 2.5 && (transition.MatchString(text) || l.end() > right-0.4):
 		return lex.TypeTrans, text
+	case l.cue && !scene.MatchString(text):
+		// a name in other case where the script sets its names bold and
+		// centred
+		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next),
 		// or centred, a long one further left ("ZAMENHOF (voice-over)(con't)")
 		d >= dialogueFrom && centred(l, margin, right) && centredName(text) && speechUnder(next):

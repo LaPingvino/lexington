@@ -61,3 +61,23 @@ func TestColouredScenes(t *testing.T) {
 		t.Errorf("the marked line's set %q, sets %v; want Pink", revised, sets)
 	}
 }
+
+// A script all in one colour has it as its default, as black is; the
+// many shades of an OCR layer's text, and grays, are no colours.
+func TestDefaultAndNoiseInks(t *testing.T) {
+	blueOnly := colouredLine(90, 700, "0 0 1", "INT. HALL - DAY") +
+		colouredLine(90, 676, "0 0 1", "Ada waits by the door, looking out") +
+		colouredLine(90, 664, "0 0 1", "at the rain, which goes on and on.")
+	gray := colouredLine(90, 700, "", "INT. HALL - DAY") +
+		colouredLine(90, 676, "0.4 0.4 0.4", "Ada waits by the door, looking out") +
+		colouredLine(90, 664, "0.4 0.4 0.4", "at the rain, which goes on and on.")
+	shades := colouredLine(90, 700, "", "INT. HALL - DAY")
+	for k := 0; k < 14; k++ {
+		shades += colouredLine(90, 676-12*float64(k), fmt.Sprintf("0.%d 0.25 0.1", 30+3*k), "Ada waits by the door, looking out")
+	}
+	for name, content := range map[string]string{"one colour": blueOnly, "gray": gray, "shades": shades} {
+		if got := readStream(t, content, courierWidths); strings.Contains(got, "[[") {
+			t.Errorf("%s: colour notes in:\n%s", name, got)
+		}
+	}
+}

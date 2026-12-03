@@ -64,8 +64,10 @@ type line struct {
 	revised bool
 	set     string
 	// columns: a speech in two columns starts here (translationBlock);
-	// note: a short note at the margin over a speech (marginNote)
-	columns, note bool
+	// note: a short note at the margin over a speech (marginNote); cue:
+	// a name in other case, set as the script's names are
+	// (boldCentredNames)
+	columns, note, cue bool
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -99,13 +101,14 @@ func addInks(a, b map[string]int) map[string]int {
 }
 
 // inkOf is the colour a piece of text is printed in, as #rrggbb; ""
-// for black and colours so dark they read as black.
+// for black, colours so dark they read as black, and grays (a
+// printer's black in a lighter shade, an OCR layer's).
 func inkOf(t pdf.Text) string {
 	if !t.Colored {
 		return ""
 	}
 	c := [3]uint8{uint8(math.Round(t.Color[0] * 255)), uint8(math.Round(t.Color[1] * 255)), uint8(math.Round(t.Color[2] * 255))}
-	if lex.Dark(c) {
+	if lex.Dark(c) || lex.Gray(c) {
 		return ""
 	}
 	return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])

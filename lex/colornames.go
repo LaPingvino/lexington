@@ -46,6 +46,14 @@ func Dark(rgb [3]uint8) bool {
 	return lab[0] < 20 || lab[0] < 30 && math.Hypot(lab[1], lab[2]) < 10
 }
 
+// Gray tells whether rgb is a gray: a colour without hue, which in a
+// script is the ink's default shade (a gray printer's black), not a
+// colour of the writer's.
+func Gray(rgb [3]uint8) bool {
+	lab := labOf(rgb)
+	return math.Hypot(lab[1], lab[2]) < 8
+}
+
 // labOf is an sRGB colour in CIELAB (D65).
 func labOf(rgb [3]uint8) [3]float64 {
 	lin := func(c uint8) float64 {

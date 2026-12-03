@@ -77,6 +77,8 @@ func TestTranslationColumns(t *testing.T) {
 		ln(1, next(1), at(1.2, "venis kun li."), at(4.4, "Yes! I came along.")),
 		ln(1, next(1), at(4.4, "Yes.")),
 		ln(1, next(2), at(1.2, "Zorgu pri ŝi."), at(4.4, "Take care of her.")),
+		ln(1, next(1), at(1.2, "Ŝi estas sola."), at(4.4, "She is alone.")),
+		ln(1, next(1), at(1.2, "Ĝis, avo."), at(4.4, "Bye, grandpa.")),
 		ln(1, next(2), at(1.2, "Dominik takes the phone back.")),
 		ln(1, next(2), ctr("ADELE")),
 		ln(1, next(1), at(1.2, "(WHISPERS)")),
@@ -88,11 +90,11 @@ dualspeaker_open:
 speaker: BIZIMA
 paren: (IN ESPERANTO)
 dialog: Saluton, kara avo de Dominik! Jes! Jes, mi venis kun li.
-dialog: Zorgu pri ŝi.
+dialog: Zorgu pri ŝi. Ŝi estas sola. Ĝis, avo.
 dualspeaker_next:
 speaker: BIZIMA
 dialog: Hello, Dominik’s grandpa! Yes! I came along. Yes.
-dialog: Take care of her.
+dialog: Take care of her. She is alone. Bye, grandpa.
 dualspeaker_close:
 action: Dominik takes the phone back.
 dualspeaker_open:
@@ -127,6 +129,10 @@ func TestTranslationParenMerge(t *testing.T) {
 		ln(1, 1.0+4*step, at(1.2, "Estimataj sinjoroj."), at(4.4, "Esteemed gentlemen.")),
 		ln(1, 1.0+6*step, run{X: 2.5, End: 5.8, Text: "(TO IMAGES OF THE CROWD)"}),
 		ln(1, 1.0+8*step, at(1.2, "Mi salutas vin."), at(4.4, "I greet you.")),
+		ln(1, 1.0+9*step, at(1.2, "Ĝis."), at(4.4, "Bye.")),
+		ln(1, 1.0+10*step, at(1.2, "Dankon."), at(4.4, "Thanks.")),
+		ln(1, 1.0+11*step, at(1.2, "Ĝis revido."), at(4.4, "See you.")),
+		ln(1, 1.0+12*step, at(1.2, "Ĝis morgaŭ."), at(4.4, "Till tomorrow.")),
 	}
 	for _, c := range []struct {
 		merge lex.ParenMerge
@@ -144,11 +150,11 @@ func TestTranslationParenMerge(t *testing.T) {
 func TestJustifiedSpeechNoColumns(t *testing.T) {
 	l := ln(1, 1, run{X: 1.97, End: 3.07, Text: "infinitely"}, run{X: 3.45, End: 3.95, Text: "more"},
 		run{X: 4.32, End: 5.32, Text: "difficult"}, run{X: 5.70, End: 6.10, Text: "for"})
-	if _, ok := columnRow(l, page{1.18, 8.27, 0.19, 0}); ok {
+	if _, ok := columnRow(l, page{margin: 1.18, width: 8.27, step: 0.19}); ok {
 		t.Errorf("a justified line read as two columns")
 	}
 	l = ln(1, 1, run{X: 3.03, End: 4.28, Text: "John Catron"}, run{X: 4.66, End: 6.02, Text: "South; slave"})
-	if _, ok := columnRow(l, page{1.5, 8.5, 0.17, 3.03}); ok {
+	if _, ok := columnRow(l, page{margin: 1.5, width: 8.5, step: 0.17, speech: 3.03}); ok {
 		t.Errorf("a speech's line read as two columns")
 	}
 }
@@ -192,5 +198,68 @@ func TestSmallCapitals(t *testing.T) {
 	}
 	if got, want := b.String(), "Bizima Steals The phone NASA AB "; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// bold is a run in bold.
+func bold(r run) run { r.Bold = true; return r }
+
+// Where a script sets its names bold and centred, a name so set in other
+// case is a name too ("Dr. Javal"); a name at a page's foot has its
+// parenthetical (at the margin) and speech at the next page's top.
+func TestBoldCentredNames(t *testing.T) {
+	const step = 0.19
+	var pages [][]line
+	var page []line
+	pg, y := 1, 1.0
+	add := func(lines float64, r run) {
+		y += lines * step
+		page = append(page, ln(pg, y, r))
+	}
+	turn := func() { pages, page, pg, y = append(pages, page), nil, pg+1, 1.0 }
+	add(0, at(1.2, "INT. CONGRESS - DAY"))
+	for k := 0; k < 22; k++ {
+		if k%8 == 7 {
+			turn()
+		}
+		add(2, at(1.2, "They look at each other, and wait."))
+		add(2, bold(ctr([]string{"MARC", "LIDIA"}[k%2])))
+		add(1, at(2.0, "Saluton."))
+	}
+	add(2, at(1.2, "The doctor comes in."))
+	add(2, bold(ctr("Dr. Javal")))
+	add(1, at(2.0, "Ho, jes."))
+	add(2, at(1.2, "Dominik laughs at him."))
+	y = 9.8
+	add(0, bold(ctr("DOMINIK")))
+	turn()
+	add(0, at(1.2, "(Laughs)"))
+	add(2, at(2.0, "Yeah, almost like a pro."))
+	add(2, at(1.2, "They go."))
+	turn()
+	got := trimmed(kinds(classify(pages, 8.27, scenePrefix, nil)))
+	for _, w := range []string{"speaker: Dr. Javal\ndialog: Ho, jes.", "speaker: DOMINIK\nparen: (Laughs)\ndialog: Yeah, almost like a pro."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %q in:\n%s", w, got)
+		}
+	}
+}
+
+// Rows of two columns a line at a time here and there (a scan's gutter,
+// a wide gap) are no column of the script's; rows of a speech in two
+// columns, one under the other, are.
+func TestColumnBins(t *testing.T) {
+	pg := page{margin: 1.2, width: 8.27, step: 0.19}
+	var scattered, speech []line
+	for k := 0; k < 8; k++ {
+		y := 1.0 + float64(k)*4*0.19
+		scattered = append(scattered, ln(1, y, at(1.2, "Geordi puts his"), at(4.3, "tricorder away")))
+		speech = append(speech, ln(1, 1.0+float64(k)*0.19, at(1.2, "Saluton, amiko."), at(4.4, "Hello, friend.")))
+	}
+	if bins := columnBins(scattered, pg); len(bins) > 0 {
+		t.Errorf("scattered rows give columns %v", bins)
+	}
+	if bins := columnBins(speech, pg); !bins[88] {
+		t.Errorf("a speech's rows give columns %v, want 4.4\"", bins)
 	}
 }
