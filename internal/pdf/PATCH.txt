@@ -49,3 +49,9 @@ Page.Content reads a Type0 font's widths from its descendant's /W and
 /DW when its codes are its CIDs (Identity-H/V, two bytes; cidwidths.go):
 each glyph is placed by its width, and the check for a string shown
 over itself covers those fonts too.
+
+Page.Content gives each Text the colour it is filled with (Text.Color,
+Colored): g, rg, k, and cs with sc or scn (DeviceGray, DeviceRGB,
+DeviceCMYK, CalGray, CalRGB, ICCBased by its N; a pattern or another
+space is no colour), kept in the graphics state, so that q and Q and a
+form's drawing restore it. pdfin imports coloured text as colour.

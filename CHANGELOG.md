@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Counts: a speech and its translation are one speech.** Dual dialogue whose two sides have the same
   name counts once in the reports (speeches and words), and a side whose cue has `(SUBTITLE)` or
   `(TRANSLATION)` counts as none (`lex.OwnSpeech`, for other programs' counts and table reads).
+- **PDF import: coloured text is read as colour.** The PDF reader reads the colour text is filled
+  with (`rg`, `g`, `k`, and `cs` with `sc`/`scn`, as Word on a Mac writes it). Text in a colour without
+  a revision's mark in the margin is imported as that colour and nothing more: a scene whose coloured
+  text is in one colour gets it on its heading, as a note with the colour (`[[#0000ff]]`) after a note
+  naming it as a tag (`[[Blue]]`, the nearest plain colour name, or the colour itself when none is
+  near), which the writer can rename to what it means; a line or words in another colour tag their
+  element. Black gives nothing. Coloured text with a revision's mark is a revision: where its page's
+  header names no set, the colour names it (pink text marked in the margin is the Pink set). Hope
+  Talks' scenes come in blue, green and dark red by storyline: 68 of its 74 headings get their colour.
 - **PDF import: small capitals are read in lower case.** A word processor's small caps (Word's: the
   lower-case letters drawn as capitals about four fifths of the size) came out all in capitals; a font
   whose words start with a full-size capital followed by smaller ones has those read back in lower case,

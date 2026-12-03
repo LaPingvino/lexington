@@ -520,6 +520,10 @@ type Text struct {
 	Y        float64 // the Y coordinate, in points, increasing bottom to top
 	W        float64 // the width of the text, in points
 	S        string  // the actual UTF-8 text
+	// Color is the colour the text is filled with, as RGB from 0 to 1;
+	// Colored is false for black (the default) and a colour not known.
+	Color   [3]float64
+	Colored bool
 }
 
 // actualSpan is a marked-content span with an ActualText being read.
@@ -578,6 +582,70 @@ type gstate struct {
 	Tlm   matrix
 	Trm   matrix
 	CTM   matrix
+	// the fill colour as RGB, whether it is one other than black, and the
+	// fill colour space's components (cs: 0 one not read)
+	fill    [3]float64
+	colored bool
+	fillN   int
+}
+
+// setFill sets the fill colour from args, n components (1 gray, 3 RGB,
+// 4 CMYK; another number, or args not that many, is a colour not
+// known).
+func (g *gstate) setFill(args []Value, n int) {
+	g.colored = false
+	if len(args) != n {
+		return
+	}
+	c := make([]float64, n)
+	for i, a := range args {
+		c[i] = min(1, max(0, a.Float64()))
+	}
+	switch n {
+	case 1:
+		g.fill = [3]float64{c[0], c[0], c[0]}
+	case 3:
+		g.fill = [3]float64{c[0], c[1], c[2]}
+	case 4:
+		g.fill = [3]float64{(1 - c[0]) * (1 - c[3]), (1 - c[1]) * (1 - c[3]), (1 - c[2]) * (1 - c[3])}
+	default:
+		return
+	}
+	g.colored = g.fill != [3]float64{}
+}
+
+// colorComponents is how many components a colour space has that
+// setFill reads (DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, and
+// an ICCBased one by its N), by its name or as it is in res's
+// ColorSpace; 0 for others (Lab, Indexed, Separation, a pattern).
+func colorComponents(res, cs Value) int {
+	if cs.Kind() == Name {
+		switch cs.Name() {
+		case "DeviceGray", "G", "CalGray":
+			return 1
+		case "DeviceRGB", "RGB", "CalRGB":
+			return 3
+		case "DeviceCMYK", "CMYK":
+			return 4
+		}
+		cs = res.Key("ColorSpace").Key(cs.Name())
+	}
+	if cs.Kind() == Name {
+		return colorComponents(Value{}, cs)
+	}
+	if cs.Kind() == Array && cs.Len() > 0 {
+		switch cs.Index(0).Name() {
+		case "ICCBased":
+			if n := int(cs.Index(1).Key("N").Int64()); n == 1 || n == 3 || n == 4 {
+				return n
+			}
+		case "CalGray":
+			return 1
+		case "CalRGB":
+			return 3
+		}
+	}
+	return 0
 }
 
 // popArgs pops every value currently on the stack and returns them with the
@@ -868,8 +936,9 @@ func (p Page) Content() Content {
 	var enc TextEncoding = &nopEncoder{}
 
 	var g = gstate{
-		Th:  1,
-		CTM: ident,
+		Th:    1,
+		CTM:   ident,
+		fillN: 1,
 	}
 
 	var text []Text
@@ -957,7 +1026,7 @@ func (p Page) Content() Content {
 							w = w0 / 1000 * Trm[0][0]
 						}
 						first = false
-						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, string(ch)})
+						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, string(ch), g.fill, g.colored})
 					}
 				}
 				tx := (w0/1000*g.Tfs + g.Tc) * g.Th
@@ -984,7 +1053,7 @@ func (p Page) Content() Content {
 
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			if !dup {
-				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch)})
+				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch), g.fill, g.colored})
 			}
 
 			tx := w0/1000*g.Tfs + g.Tc
@@ -1057,12 +1126,27 @@ func (p Page) Content() Content {
 			//}
 
 		case "f": // fill
-		case "g": // setgray
 		case "l": // lineto
 		case "m": // moveto
 
+		// the fill colour, which text is drawn in
+		case "g": // setgray
+			g.setFill(args, 1)
+		case "rg":
+			g.setFill(args, 3)
+		case "k":
+			g.setFill(args, 4)
 		case "cs": // set colorspace non-stroking
-		case "scn": // set color non-stroking
+			if len(args) == 1 {
+				g.fillN = colorComponents(res, args[0])
+				g.fill, g.colored = [3]float64{}, false // its initial colour: black
+			}
+		case "sc", "scn": // set color non-stroking (a pattern's name: no colour)
+			if len(args) > 0 && args[len(args)-1].Kind() == Name {
+				g.colored = false
+			} else {
+				g.setFill(args, g.fillN)
+			}
 
 		case "re": // append rectangle to path
 			if len(args) != 4 {

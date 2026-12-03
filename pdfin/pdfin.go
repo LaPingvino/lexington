@@ -8,7 +8,10 @@
 // dropped, scene numbers in the margins kept, the title page recognised.
 // A revision's mark (*) in the right margin marks its element revised
 // (lex.Line.Revision): in the set its page's header names, else the
-// latest the title page lists (ReadRevisions), else Blue.
+// latest the title page lists (ReadRevisions), else the set its colour
+// names, else Blue. Text in a colour without a mark is that colour: a
+// scene's in a note on its heading with the colour's name as a tag
+// (colors.go).
 package pdfin
 
 import (
@@ -40,6 +43,9 @@ type run struct {
 	// small caps: lower-case letters drawn as smaller capitals), read
 	// back in lower case
 	SmallCaps bool
+	// Inks are its letters by the colour they are printed in (#rrggbb;
+	// "" black, or so dark it reads as black)
+	Inks map[string]int
 }
 
 // line is a printed line: its runs from left to right.
@@ -67,6 +73,43 @@ func (l line) end() float64 { return l.Runs[len(l.Runs)-1].End }
 func (l line) text() string { return joinRuns(l.Runs) }
 func (l line) upper() bool  { t := l.text(); return t == strings.ToUpper(t) && hasLetter(t) }
 func (l line) bold() bool   { return l.Runs[0].Bold }
+
+// inks are the line's letters by their colour (run.Inks).
+func (l line) inks() map[string]int {
+	var m map[string]int
+	for _, r := range l.Runs {
+		m = addInks(m, r.Inks)
+	}
+	return m
+}
+
+// addInks is the letters of a and b by colour, in a new map.
+func addInks(a, b map[string]int) map[string]int {
+	if len(b) == 0 {
+		return a
+	}
+	m := make(map[string]int, len(a)+len(b))
+	for k, v := range a {
+		m[k] += v
+	}
+	for k, v := range b {
+		m[k] += v
+	}
+	return m
+}
+
+// inkOf is the colour a piece of text is printed in, as #rrggbb; ""
+// for black and colours so dark they read as black.
+func inkOf(t pdf.Text) string {
+	if !t.Colored {
+		return ""
+	}
+	c := [3]uint8{uint8(math.Round(t.Color[0] * 255)), uint8(math.Round(t.Color[1] * 255)), uint8(math.Round(t.Color[2] * 255))}
+	if lex.Dark(c) {
+		return ""
+	}
+	return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
+}
 
 // smallCaps: the line has letters set in small capitals.
 func (l line) smallCaps() bool {
@@ -319,7 +362,8 @@ func lines(page int, p pdf.Page) []line {
 		s             string
 		bold, italic  bool
 		font          string
-		sc            bool // a small capital, read in lower case
+		sc            bool   // a small capital, read in lower case
+		ink           string // its colour (#rrggbb), "" black
 	}
 	var gs []glyph
 	for _, t := range p.Content().Text {
@@ -333,7 +377,7 @@ func lines(page int, p pdf.Page) []line {
 		}
 		gs = append(gs, glyph{x, y, size, w, t.S,
 			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
-			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false})
+			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false, inkOf(t)})
 	}
 	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
 		g := gs[i]
@@ -372,6 +416,12 @@ func lines(page int, p pdf.Page) []line {
 			}
 			r := &runs[len(runs)-1]
 			r.SmallCaps = r.SmallCaps || g.sc
+			if strings.IndexFunc(g.s, unicode.IsLetter) >= 0 {
+				if r.Inks == nil {
+					r.Inks = map[string]int{}
+				}
+				r.Inks[g.ink]++
+			}
 			// a run starts at its first glyph that is not a space: a line
 			// indented with spaces (Ghostscript's "(    NAME)Tj") stands
 			// where its text does, not where its spaces began (in a font
@@ -420,6 +470,7 @@ func lines(page int, p pdf.Page) []line {
 			if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
 				j := &joined[n-1]
 				j.SmallCaps = j.SmallCaps || r.SmallCaps
+				j.Inks = addInks(j.Inks, r.Inks)
 				j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
 				j.End = math.Max(j.End, r.End)
 				continue

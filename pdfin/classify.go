@@ -76,13 +76,22 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	fallback := cmp.Or(sets.latest(), seq.Name(1))
 	running := runningLines(bodyPages)
 	var body []line
+	inked := false // a set named by its marked lines' colour
 	for i, p := range bodyPages {
 		for _, l := range cleanPage(p, running, scene, width) {
 			if l.revised {
+				if pageSets[i] == "" {
+					if s := revisionByInk(l, seq.Colors); s != "" {
+						pageSets[i], inked = sets.add(lex.RevisionSet{Name: s}), true
+					}
+				}
 				l.set = cmp.Or(pageSets[i], fallback)
 			}
 			body = append(body, l)
 		}
+	}
+	if inked {
+		sets.ordered()
 	}
 	if len(body) == 0 {
 		return out, sets.used(out)
@@ -133,7 +142,16 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			}
 		}
 	}
+	// the element each line goes into, for its colour (colourScenes)
+	owner := make([]int, len(body))
+	assigned := 0
+	own := func(upTo int) {
+		for ; assigned < upTo; assigned++ {
+			owner[assigned] = len(out) - 1
+		}
+	}
 	for i := 0; i < len(body); i++ {
+		own(i)
 		markRevised()
 		l := body[i]
 		revFrom, revSet = len(out), l.set
@@ -188,6 +206,14 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 				}
 				head := slices.Clone(out[k:])
 				out = append(out[:k], translationDual(head, sides)...)
+				for a := range owner[:assigned] { // its open mark goes before the name
+					if owner[a] >= k {
+						owner[a]++
+					}
+				}
+				for ; assigned < j; assigned++ {
+					owner[assigned] = k + 1 // its name, whose speech a colour goes on
+				}
 				prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
 				continue
 			}
@@ -320,7 +346,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		prevType, prev = t, &body[i]
 	}
 	markRevised()
-	out = dehyphenate(out)
+	own(len(body))
+	out = colourScenes(dehyphenate(out), body, owner)
 	return out, sets.used(out)
 }
 
