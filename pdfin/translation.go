@@ -23,6 +23,9 @@ import (
 // start (speechAt; 0 not known).
 type page struct {
 	margin, width, step, speech float64
+	// dialog is where most of the script's speech lines start, not its
+	// parentheticals (dialogIndent; 0 not known)
+	dialog float64
 	// paren is where the script's parentheticals stand (parenIndent; 0
 	// not known: see parenAt)
 	paren float64
@@ -113,6 +116,26 @@ func (pg page) parenAt(x float64) bool {
 	}
 	d := x - pg.margin
 	return d >= parenFrom && d < nameFrom
+}
+
+// dialogIndent is where most of the script's speech lines start: lines
+// at a speech's indent, short of a parenthetical's, that are no
+// parenthetical's (speechIndent counts those too). Lines of two columns
+// stand where no speech's do and are left out.
+func dialogIndent(ls []line, margin float64) float64 {
+	counts := map[float64]int{}
+	for _, l := range ls {
+		if d := l.x() - margin; d >= dialogueFrom && d < parenFrom && !strings.HasPrefix(l.text(), "(") && !l.columns {
+			counts[math.Round(l.x()*20)/20]++
+		}
+	}
+	best, n := 0.0, 0
+	for x, c := range counts {
+		if c > n || c == n && x < best {
+			best, n = x, c
+		}
+	}
+	return best
 }
 
 // speechIndent is where most lines at a speech's indent start: the
@@ -446,7 +469,18 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 		return 0, false // (none, or one columnRow finds as it is)
 	}
 	left, right, _ := splitRow(l, colX)
-	if left[0].X-pg.margin < 0.2 {
+	// (two columns spread wider than a speech: the left one's words start
+	// left of a speech's lines; at the speech's indent, a stray mark
+	// before them or not, it is a speech's line with a wide gap, a
+	// typescript's or a text layer's)
+	words := left[0].X
+	for _, r := range left {
+		if letters(r.Text) > 0 {
+			words = r.X
+			break
+		}
+	}
+	if left[0].X-pg.margin < 0.2 || pg.dialog > 0 && words > pg.dialog-0.2 {
 		return 0, false
 	}
 	if rt := joinRuns(right); sceneNumber.MatchString(rt) || pageNumber.MatchString(rt) {

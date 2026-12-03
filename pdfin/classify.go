@@ -134,7 +134,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		bottom, top = math.Max(bottom, l.Y), math.Min(top, l.Y)
 	}
 	// the lines a speech in two columns starts at (translationBlock)
-	pg := page{margin: margin, width: width, step: step, speech: speechIndent(body, margin)}
+	pg := page{margin: margin, width: width, step: step, speech: speechIndent(body, margin), dialog: dialogIndent(body, margin)}
 	pg.cols = columnBins(body, pg)
 	for i := range body {
 		_, body[i].columns = columnStart(body, i, pg)

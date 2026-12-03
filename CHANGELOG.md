@@ -24,9 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under another, so a speech of a line or two each, the only pair in its script, came back as one
   speech of both languages. A row of two columns the script's columns aren't learnt from is read so
   where it shows it itself: right under a name standing over the gap between them (and the
-  parentheticals under it, no blank line between), its left column in from the action's margin, its
-  right one words, and every row of the speech parting at the same place; not a shot and its scene
-  number, two short lines of action or a name and a page number. A label over the right column, as
+  parentheticals under it, no blank line between), its left column in from the action's margin and its
+  words left of where the script's speeches start, its right one words, and every row of the speech
+  parting at the same place; not a shot and its scene number, two short lines of action, a name and a
+  page number, or a speech's line with a wide gap (Tintin's "You don't understand.   I've run out,"). A label over the right column, as
   far in as it stands, is the right side's parenthetical (before, it made the name action).
 - **PDF import: an opening parenthetical both sides have, printed once** (`-dualnames`, at the
   Parenthetical indent above both columns) came back on the first side only where the script has no

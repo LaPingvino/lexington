@@ -166,9 +166,11 @@ Dominik takes the phone back.
 // only as a short speech's: right under a name standing over the gap,
 // its left column in from the margin, its right one words. Not a shot
 // and its scene number, two short lines of action, a name and a page
-// number, nor a row with no name over it.
+// number, a row with no name over it, nor a speech's line with a wide
+// gap (at the speech's indent, a stray mark before it or not: Tintin's
+// "You don't understand.   I've run out," and Rocky IV's).
 func TestShortColumnsGuards(t *testing.T) {
-	pg := page{margin: 1.5, width: 8.5, step: 1.0 / 6, cols: map[int]bool{}}
+	pg := page{margin: 1.5, width: 8.5, step: 1.0 / 6, speech: 3.14, dialog: 2.54, cols: map[int]bool{}}
 	name := ln(1, 2.0, at(3.74, "BIZIMA"))
 	row := func(runs ...run) []line { return []line{name, ln(1, 2.0+pg.step, runs...)} }
 	if _, ok := columnStart(row(at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!")), 1, pg); !ok {
@@ -186,7 +188,9 @@ func TestShortColumnsGuards(t *testing.T) {
 			ln(1, 2.0+pg.step, at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!"))},
 		"a name over one column": {ln(1, 2.0, at(2.04, "BIZIMA")),
 			ln(1, 2.0+pg.step, at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!"))},
-		"a blank line under the name": {name, ln(1, 2.0+2*pg.step, at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!"))},
+		"a speech's line with a wide gap":   row(at(2.54, "You don't understand."), at(5.04, "I've run out,")),
+		"a speech's line with a stray mark": row(at(2.2, "•"), at(2.54, "What permission?"), at(5.04, "I just want to")),
+		"a blank line under the name":       {name, ln(1, 2.0+2*pg.step, at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!"))},
 	} {
 		if _, ok := columnStart(ls, len(ls)-1, pg); ok {
 			t.Errorf("%s read as two columns", what)
