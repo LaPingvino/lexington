@@ -422,7 +422,7 @@ var (
 	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?(-[0-9]+[A-Z]{0,3})?\.?$`) // 12, 12A, 4-A, P3, 46-47
 	marginNumber    = regexp.MustCompile(`^[A-Z]{0,3}[0-9]+[A-Z]{0,3}(-[0-9]+[A-Z]{0,3})?\.?$`)  // 12, VX8, AA39, 46-47
 	elementNumber   = regexp.MustCompile(`^[A-Z]{0,2}[0-9]{1,3}[A-Z]{0,3}$`)                     // 3, 3O, 12AB, S1
-	more            = regexp.MustCompile(`^\(MORE\)$`)
+	more            = regexp.MustCompile(`^\(\s*(MORE|more)\s*\)$`)
 	contdAlone      = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd)\)$`)
 	contd           = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd)\)\s*$`)
 	continued       = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)

@@ -155,3 +155,32 @@ action: Rain falls.`
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A speech's "(more)" at a page's foot in lower case goes, as "(MORE)"
+// does, and an OCR layer's "(MORE )".
+func TestLowerCaseMore(t *testing.T) {
+	const step = 1.0 / 6
+	pages := [][]line{{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits.")),
+		ln(1, 1.0+4*step, at(3.7, "ADA")),
+		ln(1, 1.0+5*step, at(2.5, "Is anyone there?")),
+		ln(1, 1.0+6*step, at(3.7, "(more)")),
+	}, {
+		ln(2, 1.0, at(3.7, "ADA (CONT'D)")),
+		ln(2, 1.0+step, at(2.5, "Hello?")),
+		ln(2, 1.0+2*step, at(3.7, "(MORE )")),
+	}, {
+		ln(3, 1.0, at(3.7, "ADA (CONT'D)")),
+		ln(3, 1.0+step, at(2.5, "Anyone?")),
+		ln(3, 1.0+3*step, at(1.5, "Nobody answers.")),
+	}}
+	want := `scene: INT. HALL - DAY
+action: Ada waits.
+speaker: ADA
+dialog: Is anyone there? Hello? Anyone?
+action: Nobody answers.`
+	if got := kinds(classify(pages, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

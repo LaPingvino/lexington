@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: "(more)" in lower case** at the foot of a page, or an OCR layer's "(MORE )", is left
+  out, as "(MORE)" is.
 - **PDF import: a scan's stray marks.** An OCR layer reads an apostrophe set a little above its line
   ("I m", "didn t") as "1", "I" or "1 1", and specks at the paper's edge as "0" or "l~~"; they were
   left in as page numbers, scene numbers or names, and split paragraphs. They are left out. A scene
