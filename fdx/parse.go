@@ -423,6 +423,30 @@ func typeSettings(es []FdxElementSettings) map[string]settings {
 	return out
 }
 
+// typeCaps reports whether a type's text is in capitals in the script:
+// the types Fountain needs so (a heading, a cue, a transition) in a file
+// with settings or of a type in capitals; with settings, another type
+// that the format has an element for has its capitals in the format;
+// one it has none for, and every type without settings, its type's.
+func typeCaps(set settings, typ string, styled bool) bool {
+	_, own := fountainTypes[typ]
+	formatted := own || set.carried
+	if formatted && capsTypes[typ] {
+		return set.allCaps || styled
+	}
+	return set.allCaps && (!formatted || !styled)
+}
+
+// runCaps reports whether a run in AllCaps is in capitals in the
+// script: not when its type is in capitals by its format's element.
+func runCaps(set settings, typ string, styled bool, styles []string) bool {
+	if !slices.Contains(styles, "AllCaps") {
+		return false
+	}
+	_, own := fountainTypes[typ]
+	return !((own || set.carried) && styled && set.allCaps)
+}
+
 // reader reads paragraphs with the file's settings.
 type reader struct {
 	types map[string]settings
@@ -681,7 +705,7 @@ func (r reader) runs(p FdxParagraph) []run {
 	if formatted || set.hidden {
 		set.style = nil
 	}
-	caps := set.allCaps && (!formatted || !r.styled) || formatted && capsTypes[p.Type] && (set.allCaps || r.styled)
+	caps := typeCaps(set, p.Type, r.styled)
 	var out []run
 	note := 0
 	addNotes := func(upto int) {
@@ -701,9 +725,10 @@ func (r reader) runs(p FdxParagraph) []run {
 			continue
 		}
 		if formatted && r.styled {
-			styles = slices.DeleteFunc(styles, func(s string) bool {
-				return slices.Contains(own2, s) || s == "AllCaps" && set.allCaps
-			})
+			styles = slices.DeleteFunc(styles, func(s string) bool { return slices.Contains(own2, s) })
+		}
+		if !runCaps(set, p.Type, r.styled, styles) {
+			styles = slices.DeleteFunc(styles, func(s string) bool { return s == "AllCaps" })
 		}
 		styles = append(styles, set.style...)
 		text := t.Content

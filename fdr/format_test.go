@@ -157,3 +157,63 @@ func TestTemplatesNearestPreset(t *testing.T) {
 		}
 	}
 }
+
+// Final Draft 7's template with underlined headings and transitions
+// (FDR_TEMPLATES): none of the underlining in the script's text, all of
+// it in its format.
+func TestTemplateUnderlinedElements(t *testing.T) {
+	dir := os.Getenv("FDR_TEMPLATES")
+	if dir == "" {
+		t.Skip("FDR_TEMPLATES not set")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "Arrested Development.fdt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Parse(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range s {
+		if (l.Type == lex.TypeTrans || l.Type == lex.TypeScene) && strings.Contains(l.Contents, "_") {
+			t.Errorf("%s %q: underscores", l.Type, l.Contents)
+		}
+	}
+	p, err := ParseFormat(bytes.NewReader(data), "Arrested Development.fdt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"scene", "trans", "center"} {
+		if f := p.Elements[k]; !strings.Contains(f.Style, "u") || !f.Caps {
+			t.Errorf("%s: %+v", k, f)
+		}
+	}
+}
+
+// A format's alignment goes into the paragraphs too: a transition at the
+// left (the British screenplay's) is a left-aligned paragraph, not Final
+// Draft's right-aligned one.
+func TestFormatAlignmentInParagraphs(t *testing.T) {
+	p, _ := rules.GetPreset("screenplay-uk")
+	f, err := Decode(writeFDR(t, p.Elements, formatScript))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, para := range f.Script.Paragraphs {
+		if para.Element == 7 && para.Align != 0 {
+			t.Errorf("the transition aligned %d", para.Align)
+		}
+	}
+	if f.Styles[7].Align != 0 {
+		t.Errorf("the transition's definition %+v", f.Styles[7])
+	}
+	d, err := Decode(writeFDR(t, rules.Default, formatScript))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, para := range d.Script.Paragraphs {
+		if para.Element == 7 && para.Align != 2 {
+			t.Errorf("the screenplay's transition aligned %d", para.Align)
+		}
+	}
+}

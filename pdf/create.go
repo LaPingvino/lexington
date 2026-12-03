@@ -465,7 +465,12 @@ func (t *Tree) Render() {
 		if c, ok := lex.ColorFor(lex.ColorText, row.Color); ok && style == lex.ColorText &&
 			(row.Type == lex.TypeScene || row.Type == lex.TypeSection) {
 			t.PDF.SetTextColor(int(c[0]), int(c[1]), int(c[2]))
-			spans := t.pr(row.Type, row.Contents)
+			var spans []span
+			if row.Continued != "" { // its time on its line (rules.Format.Join)
+				spans = t.prJoined(row)
+			} else {
+				spans = t.pr(row.Type, row.Contents)
+			}
 			if row.Type == lex.TypeScene {
 				t.measure.heading(spans)
 			}

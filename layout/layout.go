@@ -355,7 +355,7 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 		para := Paragraph{Type: t, Block: block, Key: key, Left: left, Right: right, Align: align,
 			Spans: emphasis(text, base), Column: column, SceneNumber: number, Spacing: f.LineSpacing(), Colors: cs}
 		for _, c := range row.Joined() {
-			cf := set.Get(string(c.Type))
+			cf := set.JoinFormat(string(c.Type))
 			ctext := strings.TrimSpace(cf.Prefix + c.Contents + cf.Postfix)
 			cbase := Span{Bold: strings.Contains(cf.Style, "b"), Italic: strings.Contains(cf.Style, "i"),
 				Underline: strings.Contains(cf.Style, "u")}

@@ -200,10 +200,17 @@ func escape(s string) string {
 // ElementSettings, in the order of their numbers.
 func (f *File) writeSettings(b *strings.Builder) {
 	ids := make([]int, 0, len(f.Styles))
+	general, hasGeneral := f.Styles[1]
 	for id := range f.Styles {
-		if _, ok := f.Elements[id]; ok {
-			ids = append(ids, id)
+		if _, ok := f.Elements[id]; !ok {
+			continue
 		}
+		if _, builtin := builtin[id]; !builtin && hasGeneral && f.Styles[id] == general {
+			// a type defined as General is (Lexington's writer makes New
+			// Act so): Final Draft's defaults for it, not General's look
+			continue
+		}
+		ids = append(ids, id)
 	}
 	sort.Ints(ids)
 	for _, id := range ids {

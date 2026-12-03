@@ -54,6 +54,20 @@ func (s Set) JoinsTo(key string) string {
 	return joinsTo[key]
 }
 
+// JoinFormat is the format of a row printed on another's line (Join):
+// its key's, with the margins of the element it joins (JoinsTo) when it
+// has none of its own (a time format that says only Join = "right").
+func (s Set) JoinFormat(key string) Format {
+	f := s.Get(key)
+	if f.Left == 0 && f.Right == 0 {
+		if to := s.JoinsTo(key); to != "" {
+			o := s.Get(to)
+			f.Left, f.Right = o.Left, o.Right
+		}
+	}
+	return f
+}
+
 // Arrange is a screenplay as the set prints it, for the writers that lay
 // a script out (PDF, DOCX, ODT, HTML, LaTeX): what the set's formats say
 // of the text rather than of where it stands. A format with Caps puts
@@ -164,7 +178,7 @@ func (s Set) Flat(sp lex.Screenplay) lex.Screenplay {
 	out := make(lex.Screenplay, len(sp))
 	for i, l := range sp {
 		for _, c := range l.Joined() {
-			f := s[string(c.Type)]
+			f := s.JoinFormat(string(c.Type))
 			sep := f.Separator
 			if sep == "" {
 				sep = " "

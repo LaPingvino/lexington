@@ -817,18 +817,17 @@ func (e *docEncoder) paraStyleRow(i int, p paraStyle) []int64 {
 	for k, v := range layout {
 		row[k] = v
 	}
-	align := int64(p.align)
+	row[paraElement] = p.element
+	if p.align != 0 || !e.main {
+		row[paraAlign] = int64(p.align)
+	}
 	if st, ok := e.f.Styles[id]; ok && e.main {
 		for k, v := range st.paraFields() {
 			row[k] = v
 		}
-		if p.element > 0 || p.align == 0 {
-			align = int64(st.Align)
+		if p.element > 0 || p.align == 0 { // the element's alignment, left too
+			row[paraAlign] = int64(st.Align)
 		}
-	}
-	row[paraElement] = p.element
-	if align != 0 || !e.main {
-		row[paraAlign] = align
 	}
 	return row
 }

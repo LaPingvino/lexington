@@ -27,9 +27,9 @@ type joinPiece struct {
 }
 
 // joinFormat is the format of a continued row: its type's (a heading's
-// time "time").
+// time "time"; rules.Set.JoinFormat).
 func (t *Tree) joinFormat(typ string) rules.Format {
-	return t.Rules.Get(typ)
+	return t.Rules.JoinFormat(typ)
 }
 
 // flatJoined is a joined row as one text in its own format (each
@@ -54,7 +54,22 @@ func (t *Tree) flat(row lex.Line) bool {
 	if a := strings.ToUpper(f.Align); a == "C" || a == "R" {
 		return true
 	}
-	return t.lineRTL(text) || needsBidi(text, t.lineRTL(text))
+	// text that is shaped or runs right to left (bidiPrint), the row's
+	// or one on its line: printed whole, as linePrint prints it
+	for _, s := range append([]string{text}, joinedTexts(row)...) {
+		if t.lineRTL(s) || needsBidi(s, t.lineRTL(s)) {
+			return true
+		}
+	}
+	return false
+}
+
+func joinedTexts(row lex.Line) []string {
+	var out []string
+	for _, c := range row.Joined() {
+		out = append(out, c.Contents)
+	}
+	return out
 }
 
 // joinedPieces lays a joined row out (see above): its pieces and how

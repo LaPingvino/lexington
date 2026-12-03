@@ -24,8 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ODT as one paragraph with a tab stop and a hanging indent; HTML and LaTeX after a space). `To`
   names the element it continues (a parenthetical and dialogue the cue, a transition the action
   by default). A new element, `time`, takes a scene heading's time of day (after its last dash)
-  onto the heading's line in its own style (`Join = "right"`: at the right). Dual dialogue keeps
-  its lines apart. No preset joins anything but `continuite`'s parenthetical, so every other
+  onto the heading's line in its own style (`Join = "right"`: at the right; without margins of
+  its own, the heading's). Dual dialogue keeps its lines apart, and a row with others on its line
+  is not broken over two pages (a long `NAME: speech` gets no (MORE)). No preset joins anything but `continuite`'s parenthetical, so every other
   preset prints as before (checked on the examples and test scripts, `inverse` among them).
 - **Television's layouts and the French continuité dialoguée as presets.** Final Draft 7's 102
   templates, read and grouped by what makes their pages differ (docs/formats.md), give `tv-drama`
