@@ -165,6 +165,9 @@ type Paragraph struct {
 	Column int
 	// SceneNumber of a scene heading (Fountain's #1A#).
 	SceneNumber string
+	// Spacing is the space from one of its lines to the next, in lines
+	// (rules.Format.Spacing): 1 single, 2 double.
+	Spacing float64
 	// Colors of the line, as #rrggbb (or ""), when the rules print
 	// colors (rules.Set.ShowsColors), in their style (ColorStyle).
 	Colors
@@ -229,7 +232,7 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 	if set == nil {
 		set = rules.Default
 	}
-	s = lex.Printable(s, set.Hides)
+	s = set.Arrange(lex.Printable(s, set.Hides))
 	var out []Paragraph
 	var ids []int // the color block of each paragraph (lex.ColorBlocks)
 	add := func(p Paragraph, id int) {
@@ -303,8 +306,11 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 			contents = lex.SectionText(contents)
 		}
 		text := strings.TrimSpace(f.Prefix + contents + f.Postfix)
-		if t == lex.TypeScene || t == lex.TypeSpeaker {
+		switch t {
+		case lex.TypeScene:
 			text = strings.ToUpper(text)
+		case lex.TypeSpeaker:
+			text = upperCue(text)
 		}
 		left, right := f.Left, f.Right
 		if column != 0 {
@@ -329,7 +335,7 @@ func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []P
 			id = 0
 		}
 		add(Paragraph{Type: t, Block: block, Key: key, Left: left, Right: right, Align: align,
-			Spans: emphasis(text, base), Column: column, SceneNumber: number, Colors: cs}, id)
+			Spans: emphasis(text, base), Column: column, SceneNumber: number, Spacing: f.LineSpacing(), Colors: cs}, id)
 	}
 	// a blank line at a block's edge, or a page's, shows no color
 	lex.TrimBlocks(ids, func(i int) bool { return out[i].Type != "" && strings.TrimSpace(out[i].Text()) != "" },
@@ -358,13 +364,27 @@ func Lay(s lex.Screenplay, set rules.Set) []Line {
 		indent := int(math.Round((p.Left - base) * CharsPerInch))
 		width := int(math.Round((PageWidth - p.Left - p.Right) * CharsPerInch))
 		number := p.SceneNumber
-		for _, spans := range wrap(p.Spans, width) {
+		gap := int(math.Round(p.Spacing)) - 1 // blank lines between its lines (Spacing)
+		for k, spans := range wrap(p.Spans, width) {
+			for g := 0; k > 0 && g < gap; g++ {
+				out = append(out, Line{Block: p.Block, Column: p.Column, Colors: p.Colors})
+			}
 			out = append(out, Line{Type: p.Type, Block: p.Block, Indent: indent, Width: width, Align: p.Align,
 				Spans: spans, Column: p.Column, SceneNumber: number, Colors: p.Colors})
 			number = ""
 		}
 	}
 	return out
+}
+
+// upperCue is a cue in capitals: its name, not what is in brackets after
+// it, which is as written ("MURIEL (off)", a parenthetical beside the
+// name: rules.Format.Beside).
+func upperCue(text string) string {
+	if i := strings.IndexByte(text, '('); i > 0 {
+		return strings.ToUpper(text[:i]) + text[i:]
+	}
+	return strings.ToUpper(text)
 }
 
 // emphasis reads Fountain's emphasis (lex.Emphasis) into spans on top

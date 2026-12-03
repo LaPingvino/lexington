@@ -123,6 +123,10 @@ func FormatFields() []Field {
 		{Key: "Align", Kind: "choice", Choices: []string{"L", "C", "R"}, Doc: "Left (the default), centred or right."},
 		{Key: "Prefix", Kind: "text", Doc: "Printed before the line's text."},
 		{Key: "Postfix", Kind: "text", Doc: "Printed after the line's text (\":\" after a comic's speaker)."},
+		{Key: "Caps", Kind: "bool", Doc: "Printed in capitals, whatever case the script has it in (a multi-camera script's action)."},
+		{Key: "Spacing", Kind: "number", Doc: "The space from one of its lines to the next, in lines: 1 single (0 too), 2 double (a sitcom's dialogue), 1.5. In the PDF, DOCX and ODT."},
+		{Key: "Beside", Kind: "bool", Doc: "For paren: a parenthetical right after the cue is printed on the cue's line, after the name (NAME (softly)), in its own style."},
+		{Key: "Number", Kind: "text", Doc: "For scene: each heading's number printed before it as this pattern makes it (\"%s/\": 12/INT-…), the headings without one numbered in order; empty: in the margins."},
 	}
 }
 

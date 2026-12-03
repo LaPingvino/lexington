@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"cmp"
 	"math"
 	"regexp"
 	"slices"
@@ -107,7 +108,7 @@ func (t *Tree) height(a, text string) int {
 	}
 	f, printed := t.format(a, text)
 	pageWidth, _ := t.PDF.GetPageSize()
-	n := t.lines(f, printed, pageWidth-f.Left-f.Right)
+	n := spacedHeight(t.lines(f, printed, pageWidth-f.Left-f.Right), f.LineSpacing())
 	if t.heights == nil {
 		t.heights = map[[2]string]int{}
 	}
@@ -341,7 +342,7 @@ func speechOf(rows lex.Screenplay, j int) string {
 		switch rows[k].Type {
 		case lex.TypeSpeaker:
 			if k < j {
-				return rows[k].Contents
+				return cmp.Or(rows[k].Cue, rows[k].Contents) // a parenthetical beside the name is the first part's
 			}
 		case lex.TypeDialog, lex.TypeParen:
 		default:

@@ -70,6 +70,10 @@ type Line struct {
 	// Act, Cast List, ...), for writers of that program's formats to write
 	// it back as that type; "" for none. Fountain has no place for it.
 	Element string
+	// Cue, on a speaker row a parenthetical was joined to (a format
+	// that prints it beside the name: rules.Set.Arrange), is the cue
+	// alone, for its CONT'D; "" for any other row.
+	Cue string
 }
 
 // IsDialogueElement returns true if the line is part of dialogue

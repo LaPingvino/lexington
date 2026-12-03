@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Formats say more of how an element looks.** Four new fields of a format's element (`-presets`,
+  `-describe`): `Caps` prints it in capitals whatever case the script has it in (a sitcom's
+  action); `Spacing` puts its lines further apart (`2` double-spaced dialogue, `1.5`), between its
+  lines and not after the last, in the PDF, DOCX and ODT; `Beside`, on `paren`, prints a
+  parenthetical that comes right after the cue on the cue's line, after the name, in its own style
+  (`PIERRE (baissant les yeux)`); `Number`, on `scene`, prints each heading's number before it as a
+  pattern makes it (`"%s/"`: `12/INT-CHAMBRE-JOUR`), numbering the headings without one in order.
+  The script stays as it is: these are the format's, applied as it prints (`rules.Set.Arrange`).
+
 ## [1.72.1] - 2026-12-03
 
 ### Fixed

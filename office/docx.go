@@ -258,6 +258,8 @@ func (d *doc) docxParagraph(b *strings.Builder, p layout.Paragraph, breakBefore 
 		switch {
 		case sz > 12: // a line as high as its type
 			fmt.Fprintf(b, `<w:spacing w:before="%d" w:line="%d" w:lineRule="atLeast"/>`, twips(spaceBefore*d.vscale), int(sz*20))
+		case p.Spacing > 1: // its lines further apart (rules.Format.Spacing)
+			fmt.Fprintf(b, `<w:spacing w:before="%d" w:line="%d" w:lineRule="auto"/>`, twips(spaceBefore*d.vscale), int(math.Round(240*p.Spacing)))
 		case spaceBefore > 0:
 			fmt.Fprintf(b, `<w:spacing w:before="%d"/>`, twips(spaceBefore*d.vscale))
 		}

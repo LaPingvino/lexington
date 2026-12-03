@@ -4,6 +4,7 @@ package rules
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -18,6 +19,34 @@ type Format struct {
 	Align   string
 	Prefix  string
 	Postfix string
+	// Caps prints the element in capitals, whatever case the script
+	// has it in (a multi-camera script's action): the format's, not the
+	// text's (Arrange).
+	Caps bool `toml:",omitempty"`
+	// Spacing is the space from one line of the element to the next, in
+	// lines: 0 or 1 single, 2 double (a sitcom's dialogue), 1.5. It is
+	// between the element's lines, not after its last: the blank line
+	// after a block is the script's. (PDF, DOCX and ODT.)
+	Spacing float64 `toml:",omitempty"`
+	// Beside, on paren, prints a parenthetical that comes right after
+	// the cue on the cue's line, after the name, in the parenthetical's
+	// style: NAME (softly), as the French continuité dialoguée has it
+	// (Arrange).
+	Beside bool `toml:",omitempty"`
+	// Number, on scene, prints a heading's number before it, in the
+	// heading's text, as this pattern makes it ("%s/": 12/INT-…); the
+	// headings without a number of their own are numbered in order.
+	// "" leaves the numbers to the margins (-scenenumbers). (Arrange.)
+	Number string `toml:",omitempty"`
+}
+
+// LineSpacing is how many lines one of the format's lines takes, its
+// Spacing (1 for 0 or less).
+func (f Format) LineSpacing() float64 {
+	if f.Spacing <= 0 {
+		return 1
+	}
+	return f.Spacing
 }
 
 type Set map[string]Format
@@ -251,6 +280,12 @@ func (s Set) validateFormat(key ConfigKey, f Format) error {
 
 	if f.Left < 0 || f.Right < 0 {
 		return fmt.Errorf("margins cannot be negative")
+	}
+	if f.Spacing < 0 || f.Spacing > 4 {
+		return fmt.Errorf("line spacing must be between 0 and 4, got %g", f.Spacing)
+	}
+	if f.Number != "" && strings.Count(f.Number, "%s") != 1 {
+		return fmt.Errorf("a scene number's pattern needs one %%s, got %q", f.Number)
 	}
 
 	validAligns := map[string]bool{"L": true, "R": true, "C": true, "": true}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"math"
 	"strings"
 
 	"github.com/LaPingvino/lexington/layout"
@@ -236,6 +237,9 @@ func (d *doc) odtContent() (string, string) {
 			if font != "" {
 				color += ` style:font-name="` + esc(font) + `" fo:font-family="` + esc(font) + `"`
 			}
+		}
+		if p.Spacing > 1 && !strings.Contains(props, "line-height") { // its lines further apart (rules.Format.Spacing)
+			props += fmt.Sprintf(` fo:line-height="%g%%"`, math.Round(100*p.Spacing))
 		}
 		if p.TitleField != nil && st != nil && p.Align != st.Align {
 			props += ` fo:text-align="` + odtAlign(p.Align) + `"`
