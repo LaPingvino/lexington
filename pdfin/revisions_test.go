@@ -150,3 +150,53 @@ func TestRevisionOrder(t *testing.T) {
 		}
 	}
 }
+
+// A script's own mark in the right margin ("+", "#") marks a revision as
+// a star does, where it stands at one place on three lines or more; once
+// or twice it is a stray mark, as is a letter there, and a scan's speck.
+func TestOtherMarginMarks(t *testing.T) {
+	const step = 1.0 / 6
+	page := func(n int, mark string, lines int) []line {
+		var ls []line
+		for i := range lines {
+			y := 1.0 + float64(4*i)*step
+			ls = append(ls, ln(n, y, at(1.5, "INT. HOUSE - DAY")), ln(n, y+2*step, at(1.5, "Anna sits."), at(7.78, mark)))
+		}
+		return ls
+	}
+	revised := func(pages ...[]line) (n int, text string) {
+		s, _ := classifyRevisions(pages, 8.5, scenePrefix, nil, lex.RevisionSequences[0], lex.ParenMergeNever)
+		for _, l := range s {
+			if l.Revision != "" {
+				n++
+			}
+			text += l.Contents + "\n"
+		}
+		return n, text
+	}
+	for _, mark := range []string{"+", "#", "•"} {
+		if n, text := revised(page(1, mark, 2), page(2, mark, 1)); n != 3 || strings.Contains(text, mark) {
+			t.Errorf("%q on three lines: %d revised\n%s", mark, n, text)
+		}
+		if n, text := revised(page(1, mark, 2)); n != 0 || !strings.Contains(text, mark) {
+			t.Errorf("%q on two lines: %d revised\n%s", mark, n, text)
+		}
+	}
+	for _, mark := range []string{"x", "7", "."} {
+		if n, _ := revised(page(1, mark, 3)); n != 0 {
+			t.Errorf("%q: %d revised", mark, n)
+		}
+	}
+	// (nor a glyph the text has more often: an OCR layer's "•" for dots)
+	dots := append(page(1, "•", 3), ln(1, 9.0, at(1.5, "Well•• I don•t know••")))
+	if n, _ := revised(dots); n != 0 {
+		t.Errorf("dots: %d revised", n)
+	}
+	scan := page(1, "+", 4)
+	for i := range scan {
+		scan[i].scanned = true
+	}
+	if n, _ := revised(scan); n != 0 {
+		t.Errorf("a scan's specks: %d revised", n)
+	}
+}

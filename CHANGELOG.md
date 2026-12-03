@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whose words start with a full-size capital followed by smaller ones has those read back in lower case,
   so action and translations set in small caps keep their case. Parentheticals stay in capitals, as
   they are shown.
+- **PDF import: revision marks other than stars.** A glyph a script sets in the right margin beside its
+  changed lines (`+`, `#`, `•`, …) marks them revised as `*` does, where it stands at one place on three
+  lines or more and is rarer in the text: once or twice it is a stray mark (a coloured line beside it
+  keeps its colour), as are letters, digits, punctuation and a scan's specks (on scanned pages only `*`
+  counts, as before).
 - **PDF import: `-ocr redo`** reads a scan's own text layer again with OCR, in its place: a poor OCR's
   layer, made with the scan, whose lines come in pieces at two heights and specks in the gutter (the
   Internet Archive's Three Comrades). `auto` still reads only the pages without a text layer.

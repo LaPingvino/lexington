@@ -75,10 +75,11 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	sets.ordered()
 	fallback := cmp.Or(sets.latest(), seq.Name(1))
 	running := runningLines(bodyPages)
+	marks := marginMarks(bodyPages, width)
 	var body []line
 	inked := false // a set named by its marked lines' colour
 	for i, p := range bodyPages {
-		for _, l := range cleanPage(p, running, scene, width) {
+		for _, l := range cleanPage(p, running, marks, scene, width) {
 			if l.revised {
 				if pageSets[i] == "" {
 					if s := revisionByInk(l, seq.Colors); s != "" {
@@ -1101,13 +1102,14 @@ func lineStep(ls []line) float64 {
 // CONTINUED; scene numbers in the margins go to the end of their heading.
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
-func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width float64) []line {
+func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *regexp.Regexp, width float64) []line {
 	ls = strayNumbers(strayMarks(ls, width))
 	var out []line
 	for i, l := range ls {
-		// a revision's mark in the right margin, apart from the text
-		if n := len(l.Runs); n >= 2 && revisionMark.MatchString(l.Runs[n-1].Text) &&
-			l.Runs[n-1].X > width-1.25 && (l.Runs[n-1].X-l.Runs[n-2].End > 0.15 || l.Runs[n-1].X > width-1.0) {
+		// a revision's mark in the right margin, apart from the text: stars,
+		// or the glyph the script sets there as its mark ("+", "#")
+		if n := len(l.Runs); n >= 2 && inMarkMargin(l, width) &&
+			(revisionMark.MatchString(l.Runs[n-1].Text) || marks.mark(l.Runs[n-1], l)) {
 			l.Runs, l.revised = l.Runs[:n-1], true
 		} else if last := l.Runs[n-1]; last.End > width-1.0 && trailingMark.MatchString(last.Text) {
 			// or run into it, where the text reaches the margin
@@ -1215,6 +1217,90 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		out = append(out, l)
 	}
 	return out
+}
+
+// inMarkMargin: a line's last run stands in the right margin, apart from
+// the text before it, where a revision's mark does.
+func inMarkMargin(l line, width float64) bool {
+	n := len(l.Runs)
+	if n < 2 {
+		return false
+	}
+	m := l.Runs[n-1]
+	return m.X > width-1.25 && (m.X-l.Runs[n-2].End > 0.15 || m.X > width-1.0)
+}
+
+// markGlyph is the glyph a mark t is made of ("+" of "+" or "++"): one
+// sign, once or a few times over; not a letter, a digit, nor what ends,
+// quotes or brackets text. "" for none.
+func markGlyph(t string) string {
+	rs := []rune(strings.TrimSpace(t))
+	if len(rs) == 0 || len(rs) > 3 {
+		return ""
+	}
+	for _, r := range rs[1:] {
+		if r != rs[0] {
+			return ""
+		}
+	}
+	r := rs[0]
+	if !unicode.IsPunct(r) && !unicode.IsSymbol(r) || strings.ContainsRune(".,:;!?-‐–—'\"‘’“”«»()[]{}/\\_`´", r) {
+		return ""
+	}
+	return string(r)
+}
+
+// markColumns are the glyphs other than stars a script sets in its right
+// margin as revision marks, each with where it stands (inches from the
+// page's left edge).
+type markColumns map[string]float64
+
+// mark: r, the last run of l, is one of the script's marks where it sets
+// them.
+func (m markColumns) mark(r run, l line) bool {
+	at, ok := m[markGlyph(r.Text)]
+	return ok && !l.scanned && !l.ocr && math.Abs(r.X-at) < 0.2
+}
+
+// marginMarks are the glyphs other than stars ("+", "#", "•") a script
+// sets in the right margin beside its lines as revision marks: one glyph,
+// apart from the text, at one place on three lines or more, and less
+// often in the text. A glyph there once or twice is a stray mark, not a
+// revision (a coloured line beside it stays a colour, not a revised
+// line). Not on scanned pages, whose specks stand there as often.
+func marginMarks(pages [][]line, width float64) markColumns {
+	type key struct {
+		glyph string
+		at    int // in tenths of an inch
+	}
+	count := map[key]int{}
+	var text strings.Builder // the rest: where else the glyphs stand
+	for _, p := range pages {
+		for _, l := range p {
+			runs := l.Runs
+			if !l.scanned && !l.ocr && inMarkMargin(l, width) {
+				last := l.Runs[len(l.Runs)-1]
+				if g := markGlyph(last.Text); g != "" && g != "*" {
+					count[key{g, int(math.Round(last.X * 10))}]++
+					runs = runs[:len(runs)-1]
+				}
+			}
+			text.WriteString(joinRuns(runs))
+		}
+	}
+	m := markColumns{}
+	best := map[string]int{}
+	rest := text.String()
+	for k, c := range count {
+		// a column a tenth either side
+		c += count[key{k.glyph, k.at - 1}] + count[key{k.glyph, k.at + 1}]
+		// (not a glyph the text has more often: an OCR layer's dots read
+		// as "•" after its words and among them)
+		if c >= 3 && c > best[k.glyph] && strings.Count(rest, k.glyph) < c {
+			m[k.glyph], best[k.glyph] = float64(k.at)/10, c
+		}
+	}
+	return m
 }
 
 // pageNumbers: a page number, or the same one twice on its line (a
