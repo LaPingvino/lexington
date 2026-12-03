@@ -93,6 +93,15 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	body = learnColumns(body, margin, step, scene).apply(body, margin)
 	lay := layoutOf(body, margin, step, scene)
 	edges := rightEdges(body, step)
+	// the step between two lines: a speech's own, where its lines are set
+	// further apart than the action's
+	sstep := speechStep(body, margin, step)
+	stepOf := func(a, b line) float64 {
+		if d := a.x() - margin; sstep > 0 && math.Abs(a.x()-b.x()) <= 0.05 && d >= dialogueFrom && d < parenFrom {
+			return sstep
+		}
+		return step
+	}
 	bottom := 0.0 // how low the text goes on a full page
 	for _, l := range body {
 		bottom = math.Max(bottom, l.Y)
@@ -149,7 +158,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			afterCue := prevType == lex.TypeSpeaker ||
 				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker
 			cueGap := afterCue && l.Page == prev.Page && gap <= 2.6*step
-			if !cueGap && ((l.Page == prev.Page && gap > 1.5*step) ||
+			if !cueGap && ((l.Page == prev.Page && gap > 1.5*stepOf(*prev, l)) ||
 				(l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
 				out = append(out, lex.Line{Type: lex.TypeEmpty})
 				prevType = lex.TypeEmpty
@@ -165,7 +174,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			continue
 		}
 		var next, after *line // the next line, and the next after one blank line
-		if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 1.5*step {
+		if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 1.5*stepOf(l, body[i+1]) {
 			next = &body[i+1]
 		} else if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 2.6*step {
 			after = &body[i+1]
@@ -241,7 +250,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		// a speech or paragraph wrapped over several lines is one element
 		if (t == lex.TypeDialog || t == lex.TypeAction || t == lex.TypeParen) && t == prevType && prev != nil &&
-			l.Y-prev.Y <= 1.5*step && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 &&
+			l.Y-prev.Y <= 1.5*stepOf(*prev, l) && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 &&
 			len(out) > 0 &&
 			!(t == lex.TypeParen && strings.HasSuffix(out[len(out)-1].Contents, ")")) && !hardBreak(t, *prev, l) &&
 			!keptBreak(t, *prev, l, edges.of(prev.x()), out[len(out)-1].Contents) {

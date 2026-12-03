@@ -237,6 +237,36 @@ func apart(l line) bool {
 	return false
 }
 
+// speechStep is the distance between a speech's lines where a script
+// sets them further apart than its action's (a sitcom's double-spaced
+// speech, the action single-spaced): the usual gap between two lines one
+// under the other at the speech's indent, when it is most of them and
+// more than one and a half of the script's step; 0 otherwise.
+func speechStep(ls []line, margin, step float64) float64 {
+	gaps := map[int]int{} // in hundredths of an inch
+	n := 0
+	for i := 1; i < len(ls); i++ {
+		a, b := ls[i-1], ls[i]
+		d := a.x() - margin
+		if a.Page != b.Page || math.Abs(a.x()-b.x()) > 0.05 || d < dialogueFrom || d >= parenFrom ||
+			b.Y-a.Y <= 0 || b.Y-a.Y > 3*step {
+			continue
+		}
+		gaps[int(math.Round((b.Y-a.Y)*100))]++
+		n++
+	}
+	best, c := 0, 0
+	for g := range gaps {
+		if k := gaps[g-1] + gaps[g] + gaps[g+1]; k > c || k == c && g < best {
+			best, c = g, k
+		}
+	}
+	if n < 20 || c*10 < n*6 || float64(best)/100 < 1.5*step {
+		return 0
+	}
+	return float64(best+1) / 100 // (a hundredth to spare: the gaps vary by that)
+}
+
 // parenStart: a line that is a parenthetical, or its first line: it
 // starts with "(" and has no speech after its ")" ("(BEAT) Who is" is a
 // line of speech).

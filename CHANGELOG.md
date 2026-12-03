@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: double-spaced speech** (a sitcom's, its action single-spaced) was read a line at a
+  time, every line after the first as action; a speech's lines join at its own spacing. With its own
+  columns learnt, The Simpsons' "Bart vs. Australia" reads 285 lines of dialogue, where it read none.
 - **PDF import: a script's own columns.** Speeches, parentheticals and names were read by fixed
   windows from the action's margin, so a script that sets them elsewhere lost all its dialogue to
   action: the speech 0.5" in (Jurassic Park, Back to the Future), the names 1.3" in (The Simpsons),
