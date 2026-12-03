@@ -43,6 +43,12 @@ func ConfFields() []Field {
 			"are named. wga, tan, finaldraft, double, ivory and bbc are known without being written; one of one's own named so takes its place."},
 		{Key: "RevisionColours", Kind: "table", Doc: "The paper and ink of colours of one's own, by name: Puce = \"#CC8899\" (the paper; " +
 			"the ink the paper, darker), or Mauve = { Paper = \"#E0B0FF\", Ink = \"#7A3D99\" }. A colour Lexington knows is shown so by default."},
+		{Key: "DualNames", Kind: "bool", Doc: "Print dual dialogue whose two sides have the same name (a speech and its translation, " +
+			"NAME and NAME ^) with the name once, centred over both columns, as -dualnames does: what differs between the sides goes above each column, " +
+			"an opening parenthetical both have prints once, and a side marked (SUBTITLE) or (TRANSLATION) prints without its name."},
+		{Key: "ParenMerge", Kind: "choice", Choices: []string{"never", "speaker", "always"}, Doc: "When a parenthetical both sides of dual dialogue " +
+			"have at the same place in the middle is one across both columns, when -parenmerge is not given: never (the default), speaker (only when both " +
+			"sides have the same name) or always. The PDF prints it once, centred, the columns level after it; a PDF read gives such a centred one to both sides."},
 		{Key: "Scenes", Kind: "table", Doc: "Legacy: scene words by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Matchups", Kind: "table", Doc: "Legacy: scene words by role, by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Directions", Kind: "table", Doc: "Legacy: the direction by language, from before [Languages]. Read into Languages, never written."},

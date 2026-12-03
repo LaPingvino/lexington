@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   centred in its half, and a blank line between rows of both columns is a new paragraph. A
   parenthetical across both columns in the middle goes to the first side, or to both with
   `-parenmerge speaker` or `always`.
+- **PDF: a speech and its translation with the name once** (`-dualnames`, `DualNames` in
+  lexington.toml): dual dialogue whose two sides have the same name prints the name once, centred over
+  both columns, with the extensions both have; an extension or opening parenthetical only one side has
+  goes above its column, one both have prints once under the name. A side whose cue has `(SUBTITLE)`
+  or `(TRANSLATION)` prints without its name. A PDF printed so reads back as it was.
+- **Dual dialogue: one parenthetical across both columns** (`-parenmerge never|speaker|always`,
+  `ParenMerge` in lexington.toml; never by default): a parenthetical both sides have at the same place
+  in the middle (the sides having as many paragraphs) prints once, centred, the columns going on level
+  after it; `speaker` only where both sides have the same name. Reading a PDF, such a centred
+  parenthetical goes to both sides with the same setting.
 - **Counts: a speech and its translation are one speech.** Dual dialogue whose two sides have the same
   name counts once in the reports (speeches and words), and a side whose cue has `(SUBTITLE)` or
   `(TRANSLATION)` counts as none (`lex.OwnSpeech`, for other programs' counts and table reads).

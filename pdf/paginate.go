@@ -236,8 +236,10 @@ func (t *Tree) breaks(chars []string, width float64, core bool) []int {
 // prints, and the row it ends at.
 func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 	sc := t.sc()
-	col, height := 0, [2]int{}
+	col := 0
+	var cols [2][]lex.Line
 	side := rows[i].Contents == sideRow
+	end := -1
 	j := i + 1
 	for ; j < len(rows) && rows[j].Type != lex.TypeDualClose; j++ {
 		r := rows[j]
@@ -246,22 +248,35 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 			col = 1
 			continue
 		case lex.TypeNewPage, lex.TypeDualOpen:
-			return max(height[0], height[1]), j - 1
+			end = j - 1
 		}
-		if side { // a shot and its sound (sidebyside.go)
-			f, text, w := t.sideCell(r)
-			height[col] += t.lines(f, text, w)
-			continue
+		if end >= 0 {
+			break
 		}
-		key := r.Type
-		switch key {
-		case lex.TypeSpeaker, lex.TypeDialog, lex.TypeParen:
-			key = "dual" + key
-		}
-		f := t.Rules.Get(key)
-		height[col] += t.lines(f, r.Contents, 2.5*sc-(f.Left-1.0*sc))
+		cols[col] = append(cols[col], r)
 	}
-	return max(height[0], height[1]), j
+	if end < 0 {
+		end = j
+	}
+	height := func(_ int, rows []lex.Line) int {
+		n := 0
+		for _, r := range rows {
+			if side { // a shot and its sound (sidebyside.go)
+				f, text, w := t.sideCell(r)
+				n += t.lines(f, text, w)
+				continue
+			}
+			f := t.Rules.Get(dualKey(r.Type))
+			n += t.lines(f, r.Contents, 2.5*sc-(f.Left-1.0*sc))
+		}
+		return n
+	}
+	if !side {
+		if p := t.planDual(cols); !p.plain() {
+			return t.planHeight(p, height), end
+		}
+	}
+	return max(height(0, cols[0]), height(1, cols[1])), end
 }
 
 // A breakAt is a place where the page may break: before row (lines
