@@ -30,7 +30,7 @@ const (
 
 // classify turns the pages' lines into a screenplay.
 func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
-	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0])
+	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0], lex.ParenMergeNever)
 	return s
 }
 
@@ -38,11 +38,12 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 // the revision sets: the title page's list, the pages' headers (taken out
 // of the text), and the set of each line with a mark (its page's header's,
 // else the latest set; when the PDF names none, the first after White in
-// the order seq).
+// the order seq). merge is when a parenthetical centred across a speech's
+// two columns goes to both sides (translationBlock).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
 func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence) (lex.Screenplay, []lex.RevisionSet) {
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
 	var out lex.Screenplay
 	sets := revisionSets{seq: seq}
 	start := 0
@@ -106,6 +107,12 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	for _, l := range body {
 		bottom = math.Max(bottom, l.Y)
 	}
+	// the lines a speech in two columns starts at (translationBlock)
+	pg := page{margin, width, step, speechIndent(body, margin)}
+	for i := range body {
+		_, body[i].columns = columnStart(body, i, pg)
+		body[i].note = marginNote(body, i, margin, step)
+	}
 
 	var prevType lex.ElementType
 	var prev *line
@@ -156,7 +163,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			// one) is not the speech's end: elementOf read the name as a cue
 			// for the speech after it
 			afterCue := prevType == lex.TypeSpeaker ||
-				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker
+				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker ||
+				// (or under more than one parenthetical)
+				prevType == lex.TypeParen && speechHead(out) >= 0
 			cueGap := afterCue && l.Page == prev.Page && gap <= 2.6*step
 			// nor a blank line before a parenthetical between two lines of a
 			// speech at its indent ("And..." / "(DREAMY)" / "Astrid.")
@@ -169,6 +178,18 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 				(l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
 				out = append(out, lex.Line{Type: lex.TypeEmpty})
 				prevType = lex.TypeEmpty
+			}
+		}
+		// a speech in two columns under its name (a translation beside it)
+		if k := speechHead(out); k >= 0 && l.columns && prev != nil && l.Page == prev.Page && l.Y-prev.Y <= 2.6*step {
+			if j, sides, ok := translationBlock(body, i, pg, merge); ok {
+				for _, d := range body[i:j] {
+					revSet = cmp.Or(d.set, revSet)
+				}
+				head := slices.Clone(out[k:])
+				out = append(out[:k], translationDual(head, sides)...)
+				prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
+				continue
 			}
 		}
 		// dual dialogue: two names side by side
@@ -189,12 +210,36 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		t, text := elementOf(l, next, after, margin, width, prevType, scene)
 		// a parenthetical closed on its line: the line after it, deep as it
 		// stands (a speech 1.3" in), is speech, not its second line
-		if t == lex.TypeParen && prevType == lex.TypeParen && !strings.HasPrefix(text, "(") && len(out) > 0 &&
+		if t == lex.TypeParen && prevType == lex.TypeParen && !parenStart(text) && len(out) > 0 &&
 			strings.HasSuffix(out[len(out)-1].Contents, ")") {
 			t = lex.TypeDialog
 		}
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
+		}
+		// a parenthetical not closed yet goes on, at the margin too, where
+		// a layout puts it under the name ("(A BIT DISTRAUGHT AND PUT" /
+		// "DOWN, HE KEEPS TRYING)")
+		// (or a second parenthetical under it: "(To AMOS, who is still
+		// collecting her things)" / "(no caption)")
+		if t == lex.TypeAction && prevType == lex.TypeParen && prev != nil && l.Page == prev.Page &&
+			math.Abs(l.x()-prev.x()) < 0.05 && len(out) > 0 &&
+			(l.Y-prev.Y <= 1.5*step && openParen(out[len(out)-1].Contents) ||
+				l.Y-prev.Y <= 2.6*step && parenStart(text) && speechHead(out) >= 0) {
+			t = lex.TypeParen
+		}
+		// a short note at the margin right under a name, its speech under
+		// it at the speech's indent, where a layout sets parentheticals
+		// at the margin: the name's parenthetical, without its brackets
+		// ("FUHRMANN" / "No caption." / "(In German) Take off...")
+		if t == lex.TypeAction && prevType == lex.TypeSpeaker && prev != nil && l.Page == prev.Page &&
+			l.Y-prev.Y <= 1.5*step && l.note {
+			t, text = lex.TypeParen, "("+text+")"
+		}
+		// a parenthetical in small capitals is read in capitals, as it is
+		// shown ("(SMILES)"); so is one that opens a speech inline
+		if l.smallCaps() {
+			text = upperParen(t, text)
 		}
 		// a name with its extension on its line: JONAS (V.O.), as OCR
 		// misreads it too: JONAS (V.0O.)
@@ -277,6 +322,40 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	markRevised()
 	out = dehyphenate(out)
 	return out, sets.used(out)
+}
+
+// openParen: text has a parenthesis not closed yet.
+func openParen(text string) bool {
+	return strings.Count(text, "(") > strings.Count(text, ")")
+}
+
+// marginNote: line i is a short line at the margin, not in capitals,
+// with a line at the speech's indent under it after a blank line
+// ("No caption."): under a name, its parenthetical.
+func marginNote(ls []line, i int, margin, step float64) bool {
+	l := ls[i]
+	if l.x()-margin >= 0.3 || len(strings.Fields(l.text())) > 4 || l.upper() || strings.HasPrefix(l.text(), "(") ||
+		i+1 >= len(ls) {
+		return false
+	}
+	n := ls[i+1]
+	d := n.x() - margin
+	return n.Page == l.Page && n.Y-l.Y > 1.5*step && n.Y-l.Y <= 2.6*step && d >= dialogueFrom && d < nameFrom
+}
+
+// upperParen is a line of type t in capitals where it is a
+// parenthetical: the whole of a parenthetical's, the opening one of a
+// line of speech ("(IN GERMAN) Imagine"). The rest is as it is.
+func upperParen(t lex.ElementType, text string) string {
+	switch {
+	case t == lex.TypeParen:
+		return strings.ToUpper(text)
+	case t == lex.TypeDialog && strings.HasPrefix(text, "("):
+		if k := strings.Index(text, ")"); k > 0 {
+			return strings.ToUpper(text[:k]) + text[k:]
+		}
+	}
+	return text
 }
 
 // hardBreak: a line of action much shorter than the one after it, which
@@ -630,17 +709,24 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 	// speech's indent
 	speechUnder := func(n *line) bool {
 		return n != nil && (n.x()-margin >= dialogueFrom && n.x()-margin < nameFrom ||
-			// a short speech centred under its name
-			n.x()-margin >= dialogueFrom && centred(*n, margin, right) && (!n.upper() || parenLine(n.text())) ||
-			// a parenthetical under the name, wherever it stands
-			n.x()-margin < nameTo && parenLine(n.text()))
+			// a short speech centred under its name (in capitals, as a
+			// sentence: "JAMIE!!!")
+			n.x()-margin >= dialogueFrom && centred(*n, margin, right) &&
+				(!n.upper() || parenLine(n.text()) || inSpeechEnd(n.text())) ||
+			// a parenthetical under the name, wherever it stands, on one
+			// line or more ("(A BIT DISTRAUGHT AND" at the margin)
+			n.x()-margin < nameTo && (parenLine(n.text()) || parenStart(n.text())) ||
+			// a speech in two columns
+			n.columns ||
+			// a note at the margin, the speech under it
+			n.note)
 	}
 	switch {
 	case d < dialogueFrom && sceneWord.MatchString(text):
 		// "Scene 12 - int. kitchen, day -": the number kept as the scene's
 		m := sceneWord.FindStringSubmatch(text)
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
-	case prev == lex.TypeSpeaker && d < nameTo && parenLine(text),
+	case prev == lex.TypeSpeaker && d < nameTo && (parenLine(text) || parenStart(text)),
 		// or in the speech, as deep as the names ("(DREAMY)")
 		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not
@@ -671,11 +757,13 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrComma.ReplaceAllString(text, "$1.")
 	case l.upper() && d > 2.5 && (transition.MatchString(text) || l.end() > right-0.4):
 		return lex.TypeTrans, text
-	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next):
+	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next),
+		// or centred, a long one further left ("ZAMENHOF (voice-over)(con't)")
+		d >= dialogueFrom && centred(l, margin, right) && centredName(text) && speechUnder(next):
 		// a name, with its speech on the next line
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case cueAt(d, prev) && cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 &&
-		speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(")):
+	case (cueAt(d, prev) || d >= dialogueFrom && centred(l, margin, right) && centredName(text)) &&
+		cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 && speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(") || inSpeechEnd(after.text())):
 		// a name with a blank line before its speech, as some scripts set them
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case !inSpeech && d >= dialogueFrom && d < nameTo && nameLike(text) && next != nil &&
@@ -685,13 +773,15 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// a name at its speech's indent (a typescript's), glued to its
 		// parenthetical or not
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case strings.HasPrefix(text, "(") && d >= dialogueFrom && d < nameFrom && (inSpeech || prev == ""):
+	case parenStart(text) && d >= dialogueFrom && d < nameFrom && (inSpeech || prev == ""):
+		// (not "(IN GERMAN) Imagine, sir": speech that opens with its
+		// parenthetical inline)
 		return lex.TypeParen, text
 	case prev == lex.TypeParen && d >= parenFrom && d < nameFrom && inSpeech:
 		return lex.TypeParen, text // a parenthetical's second line
 	case d >= dialogueFrom && d < nameFrom && inSpeech:
 		return lex.TypeDialog, text
-	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && !l.upper():
+	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && (!l.upper() || inSpeechEnd(text)):
 		return lex.TypeDialog, text // a short speech centred under its name
 	case d > 0.5 && centred(l, margin, right):
 		return lex.TypeCenter, text
@@ -700,6 +790,10 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 }
 
 var (
+	// honorific is a title before a name in capitals: "Dr. JAVAL"
+	honorific = regexp.MustCompile(`^(Dr|Mr|Mrs|Ms|St)\. `)
+	// trailingParen is a parenthetical a line ends with
+	trailingParen = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
 	// sceneWord is a heading numbered with a word: "Scene 12 - int. day -"
 	sceneWord = regexp.MustCompile(`^(?i)(scene|sc\.)\s*(\d+[A-Za-z]?)\s*[-–—:.]\s*(\S.*)$`)
 	// gluedCue is a name with its parenthetical: "THE WOMAN(very calmly)"
@@ -714,11 +808,33 @@ func cueCaps(text string) bool {
 	if parenthetical(text) { // in capitals: "(DREAMY)"
 		return false
 	}
-	name := text
-	if m := gluedCue.FindStringSubmatch(text); m != nil {
-		name = m[1]
-	}
+	name := cueBase(text)
 	return name == strings.ToUpper(name) && hasLetter(name)
+}
+
+// centredName: a centred line that is a name in capitals, with letters
+// (not a garbled font's signs).
+func centredName(text string) bool {
+	n := 0
+	for _, r := range cueBase(text) {
+		if unicode.IsLetter(r) {
+			n++
+		}
+	}
+	return n >= 2 && nameLike(text) && cueCaps(text)
+}
+
+// cueBase is a name without the parentheticals on its line, one or more:
+// "ZAMENHOF (voice-over)(con't)" is ZAMENHOF.
+func cueBase(text string) string {
+	text = honorific.ReplaceAllString(text, "")
+	for {
+		k := trailingParen.FindStringIndex(text)
+		if k == nil || k[0] == 0 {
+			return text
+		}
+		text = text[:k[0]]
+	}
 }
 
 // parenthetical: a line that starts as a parenthetical does, not a
@@ -762,9 +878,11 @@ func startsDash(text string) bool {
 	return r == '-' || r == '—' || r == '–'
 }
 
-// parenLine: a whole line in parentheses.
+// parenLine: a whole line in parentheses, or in more than one pair
+// ("(To Amos)(no caption)").
 func parenLine(text string) bool {
-	return strings.HasPrefix(text, "(") && strings.HasSuffix(text, ")") && strings.Count(text, "(") == 1
+	return strings.HasPrefix(text, "(") && strings.HasSuffix(text, ")") &&
+		(strings.Count(text, "(") == 1 || parenStart(text))
 }
 
 // upperStart: the text's first n words are in capitals.
@@ -783,11 +901,7 @@ func upperStart(text string, n int) bool {
 
 // nameLike: a name in capitals, short, before a parenthetical or not.
 func nameLike(text string) bool {
-	name := text
-	if m := gluedCue.FindStringSubmatch(text); m != nil {
-		name = m[1]
-	}
-	name = strings.TrimSpace(name)
+	name := strings.TrimSpace(cueBase(text))
 	return !parenthetical(text) && name != "" && name == strings.ToUpper(name) && hasLetter(name) &&
 		len([]rune(name)) <= 30 && len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) &&
 		!strings.ContainsAny(name[len(name)-1:], ",;:-") &&

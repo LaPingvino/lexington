@@ -36,6 +36,10 @@ type run struct {
 	Bold   bool
 	Italic bool
 	Size   float64 // the font size in points (OCR: the words' height), 0 if not known
+	// SmallCaps: letters of it were small capitals (a word processor's
+	// small caps: lower-case letters drawn as smaller capitals), read
+	// back in lower case
+	SmallCaps bool
 }
 
 // line is a printed line: its runs from left to right.
@@ -53,6 +57,9 @@ type line struct {
 	// revision set it is in
 	revised bool
 	set     string
+	// columns: a speech in two columns starts here (translationBlock);
+	// note: a short note at the margin over a speech (marginNote)
+	columns, note bool
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -60,6 +67,16 @@ func (l line) end() float64 { return l.Runs[len(l.Runs)-1].End }
 func (l line) text() string { return joinRuns(l.Runs) }
 func (l line) upper() bool  { t := l.text(); return t == strings.ToUpper(t) && hasLetter(t) }
 func (l line) bold() bool   { return l.Runs[0].Bold }
+
+// smallCaps: the line has letters set in small capitals.
+func (l line) smallCaps() bool {
+	for _, r := range l.Runs {
+		if r.SmallCaps {
+			return true
+		}
+	}
+	return false
+}
 func joinRuns(rs []run) string {
 	var p []string
 	for _, r := range rs {
@@ -175,7 +192,7 @@ func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, 
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq)
+	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	return s, sets, nil
 }
 
@@ -302,6 +319,7 @@ func lines(page int, p pdf.Page) []line {
 		s             string
 		bold, italic  bool
 		font          string
+		sc            bool // a small capital, read in lower case
 	}
 	var gs []glyph
 	for _, t := range p.Content().Text {
@@ -315,8 +333,14 @@ func lines(page int, p pdf.Page) []line {
 		}
 		gs = append(gs, glyph{x, y, size, w, t.S,
 			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
-			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font})
+			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false})
 	}
+	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
+		g := gs[i]
+		return g.x, g.y, g.size, g.s, g.font
+	}, func(i int, full float64) {
+		gs[i].s, gs[i].size, gs[i].sc = strings.ToLower(gs[i].s), full, true
+	})
 	// rows: glyphs on (nearly) the same baseline, in the order printed
 	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })
 	var out []line
@@ -347,6 +371,7 @@ func lines(page int, p pdf.Page) []line {
 				est = g.x
 			}
 			r := &runs[len(runs)-1]
+			r.SmallCaps = r.SmallCaps || g.sc
 			// a run starts at its first glyph that is not a space: a line
 			// indented with spaces (Ghostscript's "(    NAME)Tj") stands
 			// where its text does, not where its spaces began (in a font
@@ -394,6 +419,7 @@ func lines(page int, p pdf.Page) []line {
 		for _, r := range runs {
 			if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
 				j := &joined[n-1]
+				j.SmallCaps = j.SmallCaps || r.SmallCaps
 				j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
 				j.End = math.Max(j.End, r.End)
 				continue
@@ -423,11 +449,12 @@ var (
 	marginNumber    = regexp.MustCompile(`^[A-Z]{0,3}[0-9]+[A-Z]{0,3}(-[0-9]+[A-Z]{0,3})?\.?$`)  // 12, VX8, AA39, 46-47
 	elementNumber   = regexp.MustCompile(`^[A-Z]{0,2}[0-9]{1,3}[A-Z]{0,3}$`)                     // 3, 3O, 12AB, S1
 	more            = regexp.MustCompile(`^\(\s*(MORE|more)\s*\)$`)
-	contdAlone      = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd)\)$`)
-	contd           = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd)\)\s*$`)
-	continued       = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)
-	revisionMark    = regexp.MustCompile(`^\*+$`)
-	trailingMark    = regexp.MustCompile(` +\*+$`)
+	// (and "(con't)", as some scripts misspell it)
+	contdAlone   = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd|(?i:con['’]t))\)$`)
+	contd        = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd|(?i:con['’]t))\)\s*$`)
+	continued    = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)
+	revisionMark = regexp.MustCompile(`^\*+$`)
+	trailingMark = regexp.MustCompile(` +\*+$`)
 	// a comma for the full stop: as OCR often reads it
 	scenePrefix = regexp.MustCompile(`^(INT|EXT|EST|INT\.?/EXT|EXT\.?/INT|I/E)[ .,]`)
 	ocrComma    = regexp.MustCompile(`^(INT|EXT|EST|I/E),`)

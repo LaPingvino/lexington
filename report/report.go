@@ -121,7 +121,10 @@ func Make(s lex.Screenplay, o Options) Report {
 	// notes since its heading, or its own lines); inSyn: the line before
 	// was a synopsis
 	own, inSyn := false, false
-	for _, l := range s {
+	// a same-name pair of dual dialogue is one speech, a translation's cue
+	// none (lex.OwnSpeech)
+	speech := lex.OwnSpeech(s)
+	for i, l := range s {
 		switch l.Type {
 		case lex.TypeTitlePage:
 			inTitle = true
@@ -152,7 +155,7 @@ func Make(s lex.Screenplay, o Options) Report {
 			own, inSyn = true, false
 		case lex.TypeSpeaker:
 			name := o.alias(CueName(l.Contents))
-			if name == "" {
+			if name == "" || !speech[i] {
 				speaker = nil
 				continue
 			}

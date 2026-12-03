@@ -1,0 +1,274 @@
+package pdfin
+
+import (
+	"math"
+	"strings"
+	"unicode"
+
+	"github.com/LaPingvino/lexington/lex"
+)
+
+// A speech in two columns under one name: one name centred over two
+// columns side by side, the speech on the left and (as Hope Talks prints
+// its translations) the same speech in another language on the right.
+// It is read as dual dialogue with the name on both sides (NAME, then
+// NAME ^): what the name has under it before the columns (its
+// parenthetical, "(IN ESPERANTO)") goes with the first side. A
+// parenthetical centred across both columns between their rows goes to
+// the first side, or to both as the merge setting says (lex.ParenMerge;
+// the two sides are the same character's).
+
+// page is what the columns are found by: the action's margin, the
+// page's width, the step between lines, and where the script's speeches
+// start (speechAt; 0 not known).
+type page struct {
+	margin, width, step, speech float64
+}
+
+// letters counts the letters in s.
+func letters(s string) int {
+	n := 0
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// speechIndent is where most lines at a speech's indent start: the
+// script's speech column.
+func speechIndent(ls []line, margin float64) float64 {
+	counts := map[float64]int{}
+	for _, l := range ls {
+		if d := l.x() - margin; d >= dialogueFrom && d < nameFrom {
+			counts[math.Round(l.x()*20)/20]++
+		}
+	}
+	best, n := 0.0, 0
+	for x, c := range counts {
+		if c > n || c == n && x < best {
+			best, n = x, c
+		}
+	}
+	return best
+}
+
+// splitRow splits a line's runs at a column that starts at x: the runs
+// that end before it and those that start at it. ok is false when a run
+// stands across it.
+func splitRow(l line, x float64) (left, right []run, ok bool) {
+	for _, r := range l.Runs {
+		switch {
+		case r.X >= x-0.1:
+			right = append(right, r)
+		case r.End <= x-0.2:
+			left = append(left, r)
+		default:
+			return nil, nil, false
+		}
+	}
+	return left, right, true
+}
+
+// columnRow: the line is a row of two columns, the right one starting
+// past the page's middle well apart from the left. It returns where the
+// right column starts.
+func columnRow(l line, pg page) (float64, bool) {
+	margin, mid := pg.margin, pg.width/2
+	for k := 1; k < len(l.Runs); k++ {
+		a, b := l.Runs[k-1], l.Runs[k]
+		if b.X < mid-0.05 || a.End > mid+0.05 || b.X-a.End < 0.3 {
+			continue
+		}
+		left, right, ok := splitRow(l, b.X)
+		if !ok || len(left) == 0 || len(right) == 0 || letters(joinRuns(left)) < 2 || letters(joinRuns(right)) < 2 {
+			continue // (not a stray mark beside a line)
+		}
+		// the left column from the margin (or a little in, as Lexington
+		// prints dual dialogue's); or short, centred in it or standing at
+		// its right, and not a line of a speech spread wide, its gaps all
+		// alike (justified, or set with word spacing)
+		if left[0].X-margin < dialogueFrom {
+			return b.X, true
+		}
+		if pg.speech > 0 && math.Abs(left[0].X-pg.speech) < 0.06 {
+			continue // a speech's line, at the speech's indent
+		}
+		edge := b.X - 0.3 // where the left column ends
+		if a.End < b.X-0.5 && math.Abs((left[0].X-margin)-(edge-a.End)) >= 0.3 {
+			continue
+		}
+		spread := false
+		for m := 1; m < len(left); m++ {
+			if left[m].X-left[m-1].End >= 0.6*(b.X-a.End) {
+				spread = true
+			}
+		}
+		if !spread {
+			return b.X, true
+		}
+	}
+	return 0, false
+}
+
+// spanningParen: line i starts a parenthetical across both columns
+// (the right one at colX), centred or from the margin, on one line or
+// more, with a row of both columns after it. It returns where it ends
+// and the parenthetical.
+func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool) {
+	step := pg.step
+	l := ls[i]
+	if !parenStart(l.text()) || l.x() >= colX || l.end() <= colX {
+		return i, lex.Line{}, false
+	}
+	text := l.text()
+	j := i + 1
+	for ; !strings.HasSuffix(text, ")") && j < len(ls) && ls[j].Page == l.Page && ls[j].Y-ls[j-1].Y <= 1.5*step &&
+		ls[j].x() < colX; j++ {
+		text = joinWrapped(text, ls[j].text())
+	}
+	if !strings.HasSuffix(text, ")") || j >= len(ls) || ls[j].Page != l.Page || ls[j].Y-ls[j-1].Y > 2.6*step {
+		return i, lex.Line{}, false
+	}
+	if _, ok := columnStart(ls, j, pg); !ok {
+		return i, lex.Line{}, false
+	}
+	return j, lex.Line{Type: lex.TypeParen, Contents: text}, true
+}
+
+// translationBlock reads the columns from line i on (the name and what
+// is under it already read): the rows of two columns, and the rows of
+// one column between them, with their paragraphs. It returns where the
+// block ends and each side's lines (dialogue and parentheticals), or
+// ok false when line i (or the one after it, a left column that starts
+// a line higher) is no row of two columns.
+func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]lex.Screenplay, bool) {
+	margin, step := pg.margin, pg.step
+	var sides [2]lex.Screenplay
+	colX, found := columnStart(ls, i, pg)
+	if !found {
+		return i, sides, false
+	}
+	var lastY [2]float64 // where each side's text was last, -1 none
+	lastY[0], lastY[1] = -1, -1
+	add := func(c int, rs []run, y float64) {
+		text := joinRuns(rs)
+		s := &sides[c]
+		n := len(*s)
+		open := n > 0 && (*s)[n-1].Type == lex.TypeParen && !strings.Contains((*s)[n-1].Contents, ")")
+		switch {
+		case n > 0 && lastY[c] >= 0 && y-lastY[c] <= 1.5*step && ((*s)[n-1].Type == lex.TypeDialog || open):
+			(*s)[n-1].Contents = joinWrapped((*s)[n-1].Contents, text)
+		case parenStart(text):
+			*s = append(*s, lex.Line{Type: lex.TypeParen, Contents: text})
+		default:
+			*s = append(*s, lex.Line{Type: lex.TypeDialog, Contents: text})
+		}
+		lastY[c] = y
+	}
+	j := i
+	for ; j < len(ls); j++ {
+		l := ls[j]
+		if j > i && l.Page != ls[j-1].Page {
+			break
+		}
+		near := j == i || l.Y-ls[j-1].Y <= 1.5*step
+		if j > i && !near && l.Y-ls[j-1].Y > 2.6*step {
+			break
+		}
+		left, right, ok := splitRow(l, colX)
+		if !ok {
+			// a parenthetical across both columns, with rows after it
+			if end, p, span := spanningParen(ls, j, colX, pg); span {
+				sides[0] = append(sides[0], p)
+				if merge.Merges(true) {
+					sides[1] = append(sides[1], p)
+				}
+				lastY[0], lastY[1] = -1, -1
+				j = end - 1
+				continue
+			}
+			break
+		}
+		both := len(left) > 0 && len(right) > 0
+		// after a blank line, only a row of both columns goes on (a new
+		// paragraph of the speech); a row of one column goes on a row
+		// right above it
+		if !near && !both {
+			break
+		}
+		if len(left) > 0 {
+			if !both && left[0].X-margin >= nameFrom-0.05 {
+				break // a name, or what stands in the middle
+			}
+			add(0, left, l.Y)
+		}
+		if len(right) > 0 {
+			add(1, right, l.Y)
+		}
+	}
+	if len(sides[0]) == 0 || len(sides[1]) == 0 {
+		return i, sides, false
+	}
+	return j, sides, true
+}
+
+// speechHead is where the speech out ends with starts: its name, with
+// only parentheticals (and blank lines) after it; -1 if out does not end
+// with a name.
+func speechHead(out lex.Screenplay) int {
+	for k := len(out) - 1; k >= 0; k-- {
+		switch out[k].Type {
+		case lex.TypeSpeaker:
+			return k
+		case lex.TypeParen, lex.TypeEmpty:
+		default:
+			return -1
+		}
+	}
+	return -1
+}
+
+// translationDual is the dual dialogue of a name with its parentheticals
+// (head, from speechHead) and the two sides of its columns.
+func translationDual(head lex.Screenplay, sides [2]lex.Screenplay) lex.Screenplay {
+	out := lex.Screenplay{{Type: lex.TypeDualOpen}}
+	for _, h := range head {
+		if h.Type != lex.TypeEmpty {
+			out = append(out, h)
+		}
+	}
+	out = append(out, sides[0]...)
+	out = append(out, lex.Line{Type: lex.TypeDualNext}, lex.Line{Type: lex.TypeSpeaker, Contents: head[0].Contents})
+	out = append(out, sides[1]...)
+	return append(out, lex.Line{Type: lex.TypeDualClose})
+}
+
+// leftFirst is how many lines the left column may start above the
+// right one (a speech that is longer in its own language).
+const leftFirst = 4
+
+// columnStart: line i starts two columns: it is a row of both, or the
+// left column's first line, the right one starting a few lines lower
+// (leftFirst) without a gap. It returns where the right column starts.
+func columnStart(ls []line, i int, pg page) (float64, bool) {
+	margin, step := pg.margin, pg.step
+	for k := i; k < len(ls) && k <= i+leftFirst; k++ {
+		if k > i && (ls[k].Page != ls[i].Page || ls[k].Y-ls[k-1].Y > 1.5*step) {
+			return 0, false
+		}
+		colX, ok := columnRow(ls[k], pg)
+		if !ok {
+			continue
+		}
+		for _, a := range ls[i:k] { // the left column's alone above it
+			if left, right, ok := splitRow(a, colX); !ok || len(right) > 0 || len(left) == 0 ||
+				left[0].X-margin >= nameFrom-0.05 {
+				return 0, false
+			}
+		}
+		return colX, true
+	}
+	return 0, false
+}

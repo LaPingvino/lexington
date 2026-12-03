@@ -269,11 +269,18 @@ func speechStep(ls []line, margin, step float64) float64 {
 
 // parenStart: a line that is a parenthetical, or its first line: it
 // starts with "(" and has no speech after its ")" ("(BEAT) Who is" is a
-// line of speech).
+// line of speech), or after the pairs of them it has ("(To Amos)(no
+// caption)").
 func parenStart(t string) bool {
 	if !strings.HasPrefix(t, "(") {
 		return false
 	}
-	_, after, _ := strings.Cut(t, ")")
-	return strings.TrimSpace(after) == ""
+	for strings.HasPrefix(t, "(") {
+		_, after, closed := strings.Cut(t, ")")
+		if !closed {
+			return true
+		}
+		t = strings.TrimSpace(after)
+	}
+	return t == ""
 }

@@ -77,6 +77,11 @@ type Options struct {
 	// (Lexington's settings: Language("ru").Extensions), English's too:
 	// what OCR misreads on a cue's line is put right to the nearest.
 	Extensions []string
+	// ParenMerge is when a parenthetical centred across a speech's two
+	// columns (a speech and its translation side by side) goes to both
+	// sides of the dual dialogue it is read as: "" or never, the first
+	// side only.
+	ParenMerge lex.ParenMerge
 }
 
 // Tesseract is the tesseract program as OCR, for -l Language ("eng"

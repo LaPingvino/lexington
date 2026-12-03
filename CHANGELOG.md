@@ -8,10 +8,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **PDF import: a speech and its translation side by side.** One name centred over two columns (the
+  speech on the left, the same speech in another language on the right, as Hope Talks prints its
+  Esperanto with the English beside it) is read as dual dialogue with the name on both sides:
+  `BIZIMA` + `(IN ESPERANTO)` + the speech, then `BIZIMA ^` + the translation. What stands under the
+  name before the columns goes with the first side; the left column may start lines higher or stand
+  centred in its half, and a blank line between rows of both columns is a new paragraph. A
+  parenthetical across both columns in the middle goes to the first side, or to both with
+  `-parenmerge speaker` or `always`.
+- **Counts: a speech and its translation are one speech.** Dual dialogue whose two sides have the same
+  name counts once in the reports (speeches and words), and a side whose cue has `(SUBTITLE)` or
+  `(TRANSLATION)` counts as none (`lex.OwnSpeech`, for other programs' counts and table reads).
+- **PDF import: small capitals are read in lower case.** A word processor's small caps (Word's: the
+  lower-case letters drawn as capitals about four fifths of the size) came out all in capitals; a font
+  whose words start with a full-size capital followed by smaller ones has those read back in lower case,
+  so action and translations set in small caps keep their case. Parentheticals stay in capitals, as
+  they are shown.
 - **PDF import: AES-256 encryption** (`/V 5`, revisions 5 and 6, as Acrobat X and later write it) is
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: a word processor's layout of names and parentheticals** (Hope Talks, Word on a Mac):
+  a parenthetical under the name at the left margin, over more than one line or more than one of them
+  ("(To Amos)(no caption)"); a short note there without brackets ("No caption.", read as its
+  parenthetical); a short speech centred under its name, in capitals too ("JAMIE!!!"); a long name
+  centred further left ("ZAMENHOF (voice-over)(con't)"); "(con't)" taken as "(CONT'D)". A speech that
+  opens with its parenthetical inline ("(IN GERMAN) Imagine, sir") is speech, not a parenthetical.
+  Hope Talks reads 1,070 speeches where it read 737, with 3 names left without a speech (92 before).
 - **PDF import: "(more)" in lower case** at the foot of a page, or an OCR layer's "(MORE )", is left
   out, as "(MORE)" is.
 - **PDF import: a scan's stray marks.** An OCR layer reads an apostrophe set a little above its line
