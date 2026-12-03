@@ -399,8 +399,13 @@ const leftFirst = 4
 
 // columnStart: line i starts two columns: it is a row of both, or the
 // left column's first line, the right one starting a few lines lower
-// (leftFirst) without a gap. It returns where the right column starts.
+// (leftFirst) without a gap; or a short speech's two columns right
+// under its name (shortColumns). It returns where the right column
+// starts.
 func columnStart(ls []line, i int, pg page) (float64, bool) {
+	if colX, ok := shortColumns(ls, i, pg); ok {
+		return colX, true
+	}
 	margin, step := pg.margin, pg.step
 	for k := i; k < len(ls) && k <= i+leftFirst; k++ {
 		if k > i && (ls[k].Page != ls[i].Page || ls[k].Y-ls[k-1].Y > 1.5*step) {
@@ -419,4 +424,58 @@ func columnStart(ls []line, i int, pg page) (float64, bool) {
 		return colX, true
 	}
 	return 0, false
+}
+
+// shortColumns: line i is the first row of a speech in two columns too
+// short for the script's columns to be learnt from (columnBins counts
+// rows of more than one line, four of them): a speech and its
+// translation of a line or two each. With nothing to compare the row
+// with, it has to show it itself: it stands right under a name (and the
+// parentheticals under it, no blank line between), the name standing
+// over the gap between the columns rather than over one of them; its
+// left column is in from the action's margin (not two short lines of
+// action) and its right one is words (not a scene's or a page's number);
+// and every row of the block parts at the same place. It returns where
+// the right column starts.
+func shortColumns(ls []line, i int, pg page) (float64, bool) {
+	loose := pg
+	loose.cols = nil
+	l := ls[i]
+	colX, ok := columnRow(l, loose)
+	if !ok || pg.cols != nil && pg.cols[int(math.Round(colX*20))] {
+		return 0, false // (none, or one columnRow finds as it is)
+	}
+	left, right, _ := splitRow(l, colX)
+	if left[0].X-pg.margin < 0.2 {
+		return 0, false
+	}
+	if rt := joinRuns(right); sceneNumber.MatchString(rt) || pageNumber.MatchString(rt) {
+		return 0, false
+	}
+	// the name above it, over the gap
+	k := i - 1
+	for ; k >= 0 && k >= i-6; k-- {
+		if ls[k].Page != l.Page || ls[k+1].Y-ls[k].Y > 1.5*pg.step {
+			return 0, false
+		}
+		t := ls[k].text()
+		if !strings.HasPrefix(t, "(") && !strings.HasSuffix(t, ")") {
+			break // (not a parenthetical's line)
+		}
+	}
+	if k < 0 || k < i-6 || ls[k].Page != l.Page || ls[k+1].Y-ls[k].Y > 1.5*pg.step {
+		return 0, false
+	}
+	name := ls[k]
+	if d := name.x() - pg.margin; !name.upper() || letters(name.text()) < 2 || d < nameFrom || d >= nameTo ||
+		name.x() <= left[0].X || name.x() >= colX || sceneNumber.MatchString(name.Runs[0].Text) {
+		return 0, false
+	}
+	// its rows, to the blank line after them
+	for j := i + 1; j < len(ls) && ls[j].Page == l.Page && ls[j].Y-ls[j-1].Y <= 1.5*pg.step; j++ {
+		if _, _, ok := splitRow(ls[j], colX); !ok {
+			return 0, false
+		}
+	}
+	return colX, true
 }

@@ -140,6 +140,15 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		_, body[i].columns = columnStart(body, i, pg)
 		body[i].note = marginNote(body, i, margin, step)
 	}
+	// a parenthetical right over the columns (each line of it): its
+	// column's label, over the right one as far in as it stands
+	for i := len(body) - 2; i >= 0; i-- {
+		l, n := body[i], body[i+1]
+		if t := l.text(); (parenStart(t) || strings.HasSuffix(t, ")")) && (n.columns || n.label) &&
+			n.Page == l.Page && n.Y-l.Y <= 1.5*step {
+			body[i].label = true
+		}
+	}
 	pg.paren = parenIndent(body, margin)
 	if boldCentredNames(body, margin, width, step) {
 		for i := range body {
@@ -877,8 +886,8 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 			// a parenthetical under the name, wherever it stands, on one
 			// line or more ("(A BIT DISTRAUGHT AND" at the margin)
 			n.x()-margin < nameTo && (parenLine(n.text()) || parenStart(n.text())) ||
-			// a speech in two columns
-			n.columns ||
+			// a speech in two columns, or a label over them
+			n.columns || n.label ||
 			// a note at the margin, the speech under it, under a name in
 			// bold (a word processor's)
 			n.note && l.bold())
@@ -890,7 +899,7 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
 	case d < dialogueFrom && l.ocr && ocrSceneWord(text) != "":
 		return lex.TypeScene, ocrSceneWord(text)
-	case prev == lex.TypeSpeaker && d < nameTo && (parenLine(text) || parenStart(text)),
+	case prev == lex.TypeSpeaker && (d < nameTo || l.label) && (parenLine(text) || parenStart(text)),
 		// or in the speech, as deep as the names ("(DREAMY)")
 		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not

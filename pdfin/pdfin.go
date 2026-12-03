@@ -69,6 +69,9 @@ type line struct {
 	// a name in other case, set as the script's names are
 	// (boldCentredNames)
 	columns, note, cue bool
+	// label: a parenthetical's line right over a speech's two columns
+	// (a column's label, over the right one as deep as it stands)
+	label bool
 	// shot: a shot's heading, foot: a note at a page's foot, in a book's
 	// layout (book)
 	shot, foot bool
