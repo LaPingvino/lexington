@@ -1,0 +1,8 @@
+Name = "Split NAME: speech"
+Description = """A name in capitals, a colon and the speech on one line (BOB: Hello.), as radio scripts and \
+transcripts print them: the name a cue, the speech under it."""
+On = ["action"]
+Pattern = "<NAME>: <text>"
+Split = "colon"
+Element = "speaker"
+Inverts = "dialog"

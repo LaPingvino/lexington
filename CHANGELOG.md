@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Corrections: structure-aware batch editing, `-fix`.** A correction is an explicit rule that sets an
+  imported script right: what lines it matches (their elements, a pattern in plain words with parts such as
+  `<number>`, `<NAME>`, `<text>`, or a regular expression; an emphasis) and what it does to them, a small set
+  of actions that combine in a fixed order (rewrite from the parts, remove emphasis, collapse spaces, split a
+  parenthetical or a `NAME:` speech onto its own line, change case, set the element, put a cue above, join
+  lines, paragraphs across a page break or words broken by hyphens; or drop). Presets for the common cases
+  (`-corrections`: split glued cues, parentheticals off the cue's line, `NAME: speech`, join across blank
+  lines, hyphens, spaces, remove emphasis or underlining, page numbers, (MORE)/(CONT'D), headings in
+  capitals); one's own in the settings file (`[Corrections.name]`) or a file (`-fixes`); a script's own in
+  its `/* Fix-Up */` block (`-fix script`; Accolade's old one-line rules read too). A Fountain script written
+  as Fountain keeps every line they do not change byte for byte, and can be its own output; other formats
+  are corrected as rows. `-dryrun` reports per correction what it matches and changes, with a diff, and
+  writes nothing, over many inputs too. A correction can name the same-line format it undoes (`Inverts`).
+  Underlining that is a format's (a Final Draft template's headings) is said to be the format's. Package
+  `fix`: `Apply`, `CorrectText`, `Propose`, `Learn` (a correction from one line edited by hand);
+  `fountain.Splice` writes changed rows into a text, leaving the rest. docs/corrections.md.
+
 ## [1.73.0] - 2026-12-03
 
 ### Added

@@ -1,0 +1,5 @@
+Name = "Drop page numbers"
+Description = "A line that is only a number (12, 12., (12)), as a PDF's page numbers come: taken out."
+On = ["action", "center", "trans"]
+Regexp = '^\(?\d+[A-Za-z]?\.?\)?$'
+Drop = true

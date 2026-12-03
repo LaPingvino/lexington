@@ -1,0 +1,4 @@
+Name = "Scene headings in capitals"
+Description = "Every scene heading written in capitals."
+On = ["scene"]
+Case = "upper"

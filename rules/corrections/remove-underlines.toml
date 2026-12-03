@@ -1,0 +1,5 @@
+Name = "Remove underlining"
+Description = """Underlining taken off every line that has it, the rest of its emphasis kept: a Final Draft \
+template's underlined headings and transitions, read in as text."""
+Emphasis = "underline"
+RemoveEmphasis = "underline"

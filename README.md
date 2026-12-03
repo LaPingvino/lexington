@@ -176,6 +176,67 @@ its input. In Go: `fountain.Strip(text, scenes, fountain.StripOptions{…})`,
 Accolade's blocks are, `fountain.EndBlocks` (Accolade finds them with it
 too).
 
+### Corrections: sed for scripts, -fix
+
+A script read from a PDF, a scan or another program comes with its own
+habits: `Scene 6 - int. day -` headings, names glued to their
+parentheticals, sentences cut by a page break, a template's underlining,
+page numbers. A **correction** sets one of them right everywhere at once.
+It is a rule, not a guess, and it works on elements, not raw lines:
+
+- what it **matches**: the elements (`On = ["action"]`), what the text is
+  like in plain words with parts (`Pattern = "Scene <number> - <text>"`;
+  `<number>`, `<int/ext>`, `<CAPITALS>`, `<NAME>`, `<Name>`, `<unfinished>`,
+  `<spaces>`, `<text>`) or a `Regexp`, and an `Emphasis` (underline, bold,
+  italic, any);
+- what it **does**, in this order: `Result` rewrites the text from the
+  parts (`"<text> #<number>#"`), `RemoveEmphasis`, `Spaces = "collapse"`,
+  `Split` (a parenthetical at its end, or what follows a colon, onto a
+  line of its own), `Case` (upper, lower, title), `Element` (a cue takes
+  the lines under it as its speech), `Cue` (a cue put above it), `Join`
+  (the lines of a paragraph; the next paragraph across a blank line where
+  it goes on in small letters; words broken by hyphens) — or only `Drop`.
+
+```bash
+lexington -corrections                       # the presets and your own, in plain words
+lexington -fix split-glued-cues,join-blank -i import.fountain -o import.fountain
+lexington -fix remove-underlines -i old.fdr -o new.fountain
+lexington -fixes mine.toml -dryrun -i 'scans/*.fountain'   # what would change, as a diff
+lexington -fix script -i film.fountain -o film.pdf          # the script's own Fix-Up block
+```
+
+`-fix` takes a comma list, applied in that order: the presets, your own
+from the settings file (`[Corrections.name]`, one of a preset's name taking
+its place), and `script`, the corrections a Fountain script keeps in its
+`/* Fix-Up */` block (`[Corrections.1]`, `[Corrections.2]`…; Accolade's Fix Lines keeps them there, to apply again
+after a re-import). `-fixes file.toml` is a file of them (`[Corrections.name]`
+tables or `[[Correction]]`s): all of it in its order, or with `-fix` the ones
+named. A Fountain script written as Fountain keeps every line the
+corrections do not change byte for byte (and may be its own output, as
+`sed -i`); any other format is corrected as rows, its elements' own types
+and revisions kept. `-dryrun` writes nothing: per correction how many lines
+it matches and changes, then a diff (by line for Fountain, by element
+`type: text` for the rest); with many inputs it needs no `-o`.
+
+```toml
+[Corrections.scene-numbers]
+Name = "Numbered scenes"
+Pattern = "Scene <number> - <text>"
+Result = "<text> #<number>#"
+Case = "upper"
+Element = "scene"
+```
+
+Underlining a Final Draft template gives its headings and transitions is
+the format's, not the text's (`fdx.FormatOf`): no correction changes it,
+and Lexington says so; take another format with `-e`. A correction that
+undoes a same-line format (`Inverts = "paren"`: a parenthetical printed on
+the cue's line) is found for a format with `rules.CorrectionsInverting`.
+The presets and every field: [docs/corrections.md](docs/corrections.md).
+In Go: `rules.Correction`, `fix.Apply` (rows), `fix.CorrectText` (Fountain
+text, untouched lines kept), `fix.Propose` and `fix.Learn` (a correction
+from one line, or from one line changed by hand).
+
 ## Configuration
 
 Lexington supports extensive customization through TOML configuration files. You can control margins, fonts, alignment, and styling for all screenplay elements.

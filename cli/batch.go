@@ -193,6 +193,9 @@ func RunBatch(ctx context.Context, o Options) (*Summary, error) {
 	if len(inputs) == 0 {
 		inputs = []string{o.Input}
 	}
+	if o.DryRun {
+		return dryRunBatch(ctx, o, inputs)
+	}
 	pattern := hasEscape(o.Output)
 	switch {
 	case o.Output == "" || o.Output == "-":
@@ -539,4 +542,46 @@ func matchParts(pat, segs []string) bool {
 	}
 	ok, _ := path.Match(pat[0], segs[0])
 	return ok && matchParts(pat[1:], segs[1:])
+}
+
+// dryRunBatch is -dryrun over many inputs: each one's report of what its
+// corrections would change, nothing written (no -o needed).
+func dryRunBatch(ctx context.Context, o Options, inputs []string) (*Summary, error) {
+	if !fixing(o) {
+		return nil, errors.New("-dryrun is for -fix and -fixes")
+	}
+	sum := &Summary{}
+	conf := confOf(o)
+	var items []batchItem
+	for _, in := range inputs {
+		if in == "" || in == "-" {
+			return nil, errors.New("standard input (-) cannot be one of many inputs")
+		}
+		found, err := collect(in, o.recursive, "")
+		if err != nil {
+			sum.Failed = append(sum.Failed, BatchResult{Input: in, Err: err})
+		}
+		items = append(items, found...)
+	}
+	for _, it := range dedupItems(items) {
+		res := BatchResult{Input: it.path, Output: "nothing written (-dryrun)"}
+		if !readable(o, conf, it.path) {
+			sum.Unknown = append(sum.Unknown, res)
+			continue
+		}
+		fo := o
+		fo.inputs = nil
+		fo.Input, fo.Output = it.path, "-"
+		if err := ctx.Err(); err != nil {
+			res.Err = err
+		} else {
+			res.Err = Convert(ctx, fo)
+		}
+		if res.Err != nil {
+			sum.Failed = append(sum.Failed, res)
+			continue
+		}
+		sum.Converted = append(sum.Converted, res)
+	}
+	return sum, nil
 }

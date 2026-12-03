@@ -200,7 +200,7 @@ func (c *carried) presets(o Options) []rules.Preset {
 // transforms tells whether o changes the script, so that a bundle's text
 // is written anew (as Fountain), not copied as it is.
 func transforms(o Options) bool {
-	return o.Strip != "" || o.KeepLoose || o.Loose || len(o.Tags) > 0 || o.Character != "" || o.Number != "" ||
+	return o.Strip != "" || o.KeepLoose || o.Loose || len(o.Tags) > 0 || o.Character != "" || o.Number != "" || fixing(o) ||
 		(o.From != "" && o.From != internal.FormatFountain) ||
 		(o.SceneOut != "" && o.SceneOut != o.SceneIn)
 }
@@ -228,6 +228,10 @@ func convertToBundle(ctx context.Context, o Options, src *bundle.Bundle) error {
 		probe.Output = "x.fountain"
 		detectFormats(&probe, confOf(o))
 		o.From = probe.From
+	}
+	if o.DryRun { // the corrections' report only: nothing goes in the bundle
+		o.sink = &bytes.Buffer{}
+		return convert(ctx, o)
 	}
 	base, err := outputBase(o.Output, src)
 	if err != nil {

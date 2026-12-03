@@ -1,0 +1,5 @@
+Name = "Drop (MORE) and (CONT'D)"
+Description = "The (MORE) and (CONT'D) a page break printed, on lines of their own: taken out."
+On = ["paren", "action", "dialog", "center"]
+Regexp = '''^\((?i:more|cont[’'.]?d\.?|continued)\)$'''
+Drop = true

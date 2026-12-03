@@ -353,6 +353,16 @@ type Options struct {
 	// format file; "" not written.
 	SaveFormat string
 
+	// Fix names the corrections to apply to the script, as a comma list
+	// (rules.Correction: the presets, the settings file's own, "script"
+	// for the Fountain script's own Fix-Up block), in that order; Fixes
+	// is a file of corrections, all of them applied when Fix is "" (else
+	// Fix names them among the others). DryRun writes nothing: it reports
+	// what each would change, as a diff (cli/fix.go).
+	Fix, Fixes string
+	DryRun     bool
+
+	fixOut     io.Writer      // where -dryrun reports (nil: standard output)
 	imported   *rules.Preset  // the format a Final Draft input brings, when no -e names one (cli/imported.go)
 	in         []byte         // the input's text, read from a bundle (nil: Input's)
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
@@ -534,7 +544,7 @@ func progName() string {
 type flagState struct {
 	o                                        Options
 	dump, help, presets, titlePages, version bool
-	scripts                                  bool
+	scripts, corrections                     bool
 	revisions, revisionOrders                bool
 	status                                   string // -status-file: read before (statusFileOf)
 }
@@ -611,6 +621,13 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.To, "to", "",
 		"Output file type. Choose from "+formatKeys(false)+", or external formats requiring other programs: "+
 			formatKeys(true)+".")
+	fs.StringVar(&st.o.Fix, "fix", "", "Corrections to apply to the script, as a comma list, in that order: the presets and your own in the settings file "+
+		"(-corrections lists them), or script for the corrections a Fountain script keeps in its Fix-Up block. Each matches lines by their element, "+
+		"a pattern or an emphasis, and says what to make of them; a Fountain script written as Fountain keeps every line they do not change.")
+	fs.StringVar(&st.o.Fixes, "fixes", "", "A file of corrections ([Corrections.name] tables as in the settings file, or [[Correction]]s): all of them applied, "+
+		"in its order, or with -fix the ones it names.")
+	fs.BoolVar(&st.o.DryRun, "dryrun", false, "With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff.")
+	fs.BoolVar(&st.corrections, "corrections", false, "List the corrections for -fix (the presets and your own), each in plain words.")
 	fs.BoolVar(&st.o.Lint, "lint", false, "Run the Fountain linter on the input file")
 	fs.BoolVar(&st.o.Loose, "loose", false,
 		"Read Fountain as Lexington before 1.19 did: a scene word starts a heading anywhere, capitals after action are a name, any line ending in \" TO:\" is a transition, a line of spaces ends a speech.")
@@ -758,6 +775,8 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 			}
 			fmt.Printf("%-12s %s\n%-12s %s …\n\n", k, cmp.Or(conf.RevisionOrderName(k), k), "", strings.Join(names, ", "))
 		}
+	case st.corrections:
+		listCorrections(rules.GetConf(o.ConfigFile))
 	case st.scripts:
 		if err := listScripts(o.Input); err != nil {
 			return o, false, err
@@ -780,6 +799,9 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
+	if o.DryRun && !fixing(o) {
+		return errors.New("-dryrun is for -fix and -fixes")
+	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
 	}
@@ -837,17 +859,45 @@ func convert(ctx context.Context, o Options) error {
 			log.Printf("Closing the input: %v", cerr)
 		}
 	}()
+	fixText := "" // the Fountain input's text, for its own corrections
+	if fixing(o) && o.KeepLoose {
+		return errors.New("-fix and -keeploose: correct the script first, then keep its loose reading")
+	}
 	if o.Strip != "" {
 		stripped, err := stripInput(o, conf, in)
 		if err != nil {
 			return err
 		}
+		if fixing(o) && fixAsText(o) {
+			fixed, done, err := fixFountain(o, conf, stripped)
+			if err != nil || done {
+				return err
+			}
+			stripped = fixed
+		}
 		if o.KeepLoose || o.To == internal.FormatFountain {
 			return writeFountain(o, conf, stripped)
 		}
-		in = strings.NewReader(stripped)
+		in, fixText = strings.NewReader(stripped), stripped
 	} else if o.KeepLoose {
 		return keepLoose(o, conf, in)
+	} else if fixing(o) && o.From == internal.FormatFountain {
+		data, err := io.ReadAll(in)
+		if err != nil {
+			return err
+		}
+		fixText = string(data)
+		if fixAsText(o) {
+			fixed, done, err := fixFountain(o, conf, fixText)
+			if err != nil || done {
+				return err
+			}
+			if o.To == internal.FormatFountain {
+				return writeFixed(o, fixed)
+			}
+			fixText = fixed
+		}
+		in = strings.NewReader(fixText)
 	}
 	if o.RevisionOrder == "" {
 		o.RevisionOrder = conf.RevisionOrder
@@ -859,6 +909,13 @@ func convert(ctx context.Context, o Options) error {
 	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
 		return err
+	}
+	if fixing(o) && !(o.From == internal.FormatFountain && fixAsText(o)) {
+		fixed, done, err := fixRows(o, conf, screenplay, fixText)
+		if err != nil || done {
+			return err
+		}
+		screenplay = fixed
 	}
 	if len(sets) == 0 {
 		sets = usedSets(screenplay, seq)

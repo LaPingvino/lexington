@@ -85,6 +85,13 @@ func (c TOMLConf) With(layer TOMLConf) TOMLConf {
 	out.DualNames = c.DualNames || layer.DualNames
 	out.ParenMerge = cmpOr(layer.ParenMerge, c.ParenMerge)
 	out.SideParen = c.SideParen || layer.SideParen
+	out.Corrections = maps.Clone(c.Corrections)
+	if len(layer.Corrections) > 0 && out.Corrections == nil {
+		out.Corrections = map[string]Correction{}
+	}
+	for k, v := range layer.Corrections { // a correction whole, as a set
+		out.Corrections[k] = v.clone()
+	}
 	if len(layer.Extensions) > 0 {
 		out.Extensions = maps.Clone(c.Extensions)
 		if out.Extensions == nil {
@@ -149,11 +156,12 @@ const (
 	ItemTitlePage     = "titlepage"
 	ItemRevisionOrder = "revisionorder"
 	ItemStandard      = "standard"
+	ItemCorrection    = "correction"
 )
 
 // Item is one named thing in a configuration: a language (Language), an
-// element set, an extension, a title page template, a revision order, or
-// the Standard.
+// element set, an extension, a title page template, a revision order, a
+// correction, or the Standard.
 type Item struct {
 	Kind string // one of Item...: ItemLanguage, ItemElements and so on
 	Key  string // the language, set, extension or template ("" for the standard)
@@ -177,6 +185,9 @@ func (c TOMLConf) Items() []Item {
 	}
 	for _, o := range slices.Sorted(maps.Keys(c.RevisionOrders)) {
 		out = append(out, Item{ItemRevisionOrder, o})
+	}
+	for _, k := range slices.Sorted(maps.Keys(c.Corrections)) {
+		out = append(out, Item{ItemCorrection, k})
 	}
 	if c.Standard != "" {
 		out = append(out, Item{ItemStandard, ""})
@@ -203,6 +214,12 @@ func (c TOMLConf) Of(it Item) (TOMLConf, bool) {
 	case ItemRevisionOrder:
 		o, ok := c.RevisionOrders[it.Key]
 		return TOMLConf{RevisionOrders: map[string]RevisionOrder{it.Key: o.clone()}}, ok
+	case ItemCorrection:
+		k, ok := c.Corrections[it.Key]
+		if !ok {
+			return TOMLConf{}, false
+		}
+		return TOMLConf{Corrections: map[string]Correction{it.Key: k.clone()}}, true
 	case ItemStandard:
 		return TOMLConf{Standard: c.Standard}, c.Standard != ""
 	case ItemExtension:
@@ -243,6 +260,10 @@ func Renamed(item TOMLConf, it Item, to string) (TOMLConf, error) {
 	case ItemRevisionOrder:
 		if o, ok := item.RevisionOrders[it.Key]; ok {
 			out.RevisionOrders = map[string]RevisionOrder{to: o.clone()}
+		}
+	case ItemCorrection:
+		if k, ok := item.Corrections[it.Key]; ok {
+			out.Corrections = map[string]Correction{to: k.clone()}
 		}
 	default:
 		return TOMLConf{}, fmt.Errorf("the %s has no name to change", it.Kind)

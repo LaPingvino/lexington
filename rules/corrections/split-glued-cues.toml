@@ -1,0 +1,7 @@
+Name = "Split glued cues"
+Description = """A name in capitals with a parenthetical glued to it (THE WOMAN(very calmly)), as a PDF's \
+lines often come: the name a cue, the parenthetical on its own line, the lines under it the speech."""
+On = ["speaker", "action"]
+Pattern = "<NAME>(<text>)"
+Split = "paren"
+Element = "speaker"
