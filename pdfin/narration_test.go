@@ -195,3 +195,29 @@ func TestLastNarrator(t *testing.T) {
 		t.Errorf("in the next scene: %q", got)
 	}
 }
+
+// A list's items with the dash glued to the word, after a line that is
+// none, keep their lines; a heading's piece starting with a glued dash
+// after an item with a spaced one goes on its line.
+func TestGluedListItems(t *testing.T) {
+	const step = 1.0 / 6
+	var page []line
+	y := 1.0
+	add := func(x float64, text string) { page = append(page, ln(1, y, at(x, text))); y += step }
+	add(1.5, "INT. A STUDIO - NIGHT")
+	y += step
+	for range 3 {
+		add(1.5, "Somebody crosses the studio floor to the big board on the far wall")
+		add(1.5, "and stops there, and looks up at it for a long time, and then turns")
+		add(1.5, "away.")
+		y += step
+	}
+	y += step
+	add(1.5, "The board reads, in order:")
+	add(1.5, "-A piece of toast.")
+	add(1.5, "-Two men in hats.")
+	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	if !strings.Contains(got, "action: The board reads, in order:\naction: -A piece of toast.\naction: -Two men in hats.") {
+		t.Errorf("the items joined:\n%s", got)
+	}
+}

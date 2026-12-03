@@ -89,3 +89,29 @@ func TestLevelDrift(t *testing.T) {
 		}
 	}
 }
+
+// A scan's title page, its lines centred, stays where it is when the
+// pages after it are put level.
+func TestLevelKeepsTitlePage(t *testing.T) {
+	var ls []line
+	for _, x := range []float64{3.5, 3.0, 3.7, 3.2, 3.6, 2.9, 3.4, 3.3, 3.1} {
+		w := 2 * (4.25 - x)
+		ls = append(ls, line{Page: 1, Y: 1 + float64(len(ls))/3, Runs: []run{{X: x, End: x + w, Text: "A TITLE"}}, scanned: true})
+	}
+	for p := 2; p <= 9; p++ {
+		y := 1.0
+		for range 10 {
+			x := 1.5
+			if p >= 6 {
+				x = 1.7
+			}
+			ls = append(ls, line{Page: p, Y: y, Runs: []run{at(x, "A line of action, long enough.")}, scanned: true})
+			y += 1.0 / 6
+		}
+	}
+	for _, l := range levelPages(ls) {
+		if l.Page == 1 && l.Runs[0].X+l.Runs[0].End != 8.5 {
+			t.Fatalf("the title page moved: %.2f", l.x())
+		}
+	}
+}

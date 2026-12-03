@@ -567,8 +567,14 @@ func keptBreak(t lex.ElementType, prev, l line, right float64, before string) bo
 	}
 	if m := listMarker(l.text()); m != "" {
 		// (an item after an item: "1945." at the start of a wrapped line
-		// is none)
-		return listMarker(before) == m
+		// is none; a glued item after a line that is none is measured as
+		// any line is)
+		if listMarker(before) == m {
+			return true
+		}
+		if !strings.HasSuffix(m, "x") {
+			return false
+		}
 	}
 	text := l.text()
 	if r, _ := utf8.DecodeRuneInString(text); unicode.IsLower(r) || strings.HasSuffix(prev.text(), "-") {
@@ -599,8 +605,9 @@ func listMarker(text string) string {
 		return head
 	}
 	// a dash glued to the item's first word, a capital: "-Polishing the brass"
+	// (a kind of its own: an item only after one so glued)
 	if r, n := utf8.DecodeRuneInString(head); (r == '-' || r == '•') && unicode.IsUpper(firstRune(head[n:])) {
-		return string(r)
+		return string(r) + "x"
 	}
 	if n := strings.TrimRight(head, ".)"); n != head && len(head)-len(n) == 1 && n != "" && len(n) <= 3 &&
 		strings.Trim(n, "0123456789") == "" {

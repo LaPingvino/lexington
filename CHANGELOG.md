@@ -94,10 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stands further left on its even pages (Amélie, 0.4"); measured against one margin, one set of pages had
   its action where the other has its speech. A page laid crooked on the copier stands up to 0.3" off the
   rest. The two sides are put level by the shift that lays one side's indents over the other's, then each
-  page that fits all the pages' indents far better moved so.
+  page that fits all the pages' indents far better moved so; a page of centred lines (a title page) stays.
 - **PDF import: a blank line between a speech and the action under it** where the script sets none: as
   Fountain, the speech went on into the action. A list's items with the dash glued to the word
-  ("-Polishing the brass") keep their lines.
+  ("-Polishing the brass") keep their lines, measured as any line is after a line that is no item.
 - **PDF import: a scan's line printed at two heights is one line.** A skewed or curved scan's text layer
   prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
   as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where

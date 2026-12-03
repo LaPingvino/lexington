@@ -1,6 +1,9 @@
 package pdfin
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // A scan's pages do not all stand where the others do: a book's left and
 // right pages, a typescript copied on both sides of the sheet (Amélie's
@@ -84,6 +87,9 @@ func levelSides(ls []line) []line {
 	// better so (the first pages, copied before the sheets were turned,
 	// stand alike)
 	for _, idx := range pages {
+		if centredPage(ls, idx) {
+			continue
+		}
 		if own := indentsOf(ls, idx); own.overlap(h, by) <= own.overlap(h, 0) {
 			continue
 		}
@@ -126,7 +132,7 @@ func levelDrift(ls []line) []line {
 	}
 	h := indentsOf(ls, all)
 	for _, idx := range pages {
-		if len(idx) < 8 {
+		if len(idx) < 8 || centredPage(ls, idx) {
 			continue
 		}
 		own := indentsOf(ls, idx)
@@ -154,4 +160,25 @@ func levelDrift(ls []line) []line {
 		}
 	}
 	return ls
+}
+
+// centredPage: most of a page's lines are centred on one middle, starting
+// at many indents (a title page): its lines stand where they are, not at
+// a script's indents, and moved they are centred no more.
+func centredPage(ls []line, idx []int) bool {
+	var mids []float64
+	for _, i := range idx {
+		mids = append(mids, (ls[i].x()+ls[i].end())/2)
+	}
+	sort.Float64s(mids)
+	mid := mids[len(mids)/2]
+	n := 0
+	xs := map[int]bool{}
+	for _, i := range idx {
+		if math.Abs((ls[i].x()+ls[i].end())/2-mid) < 0.2 {
+			n++
+			xs[int(math.Round(ls[i].x()*10))] = true
+		}
+	}
+	return n*2 > len(idx) && len(xs) >= 3
 }
