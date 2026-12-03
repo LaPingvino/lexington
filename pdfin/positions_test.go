@@ -404,6 +404,26 @@ action: Rain falls.`
 	}
 }
 
+// A revision's star placed among the words, short of the margin, is a
+// mark; stars around words ("** INTERCUT **") stay.
+func TestStarsAmongWords(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada climbs to the second"), at(4.0, "*")),
+		ln(1, 1.0+3*step, at(1.5, "floor. * She opens the door")),
+		ln(1, 1.0+4*step, at(1.5, "and looks out at the yard,")),
+		ln(1, 1.0+5*step, at(1.5, "where the rain falls.")),
+		ln(1, 1.0+7*step, at(1.5, "** INTERCUT **")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada climbs to the second floor. She opens the door and looks out at the yard, where the rain falls.
+action: ** INTERCUT **`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // A page's number drawn twice on its line ("3. 3.") is a page number.
 func TestDoubledPageNumber(t *testing.T) {
 	const step = 1.0 / 6

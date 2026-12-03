@@ -853,6 +853,13 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), last)
 			l.revised = true
 		}
+		// or among the words, where a PDF placed it short of the margin
+		// ("floor. * He slips"): a word of stars beside words is a mark,
+		// not text ("* * *" alone stays)
+		if marks, words := starWords(l); marks > 0 && words > 0 && !starred(l.text()) {
+			l = withoutStars(l)
+			l.revised = true
+		}
 		t := l.text()
 		if running[runningKey(l)] {
 			continue
@@ -947,6 +954,45 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 func pageNumbers(t string) bool {
 	f := strings.Fields(t)
 	return pageNumber.MatchString(t) || len(f) == 2 && f[0] == f[1] && pageNumber.MatchString(f[0])
+}
+
+// starWords counts a line's words that are only stars, and the others.
+func starWords(l line) (marks, words int) {
+	for _, r := range l.Runs {
+		for _, f := range strings.Fields(r.Text) {
+			if revisionMark.MatchString(f) {
+				marks++
+			} else {
+				words++
+			}
+		}
+	}
+	return marks, words
+}
+
+// starred: words between stars ("** INTERCUT **"), a decoration.
+func starred(t string) bool {
+	f := strings.Fields(t)
+	return len(f) >= 3 && revisionMark.MatchString(f[0]) && revisionMark.MatchString(f[len(f)-1])
+}
+
+// withoutStars is the line without its words that are only stars.
+func withoutStars(l line) line {
+	var runs []run
+	for _, r := range l.Runs {
+		var keep []string
+		for _, f := range strings.Fields(r.Text) {
+			if !revisionMark.MatchString(f) {
+				keep = append(keep, f)
+			}
+		}
+		if len(keep) > 0 {
+			r.Text = strings.Join(keep, " ")
+			runs = append(runs, r)
+		}
+	}
+	l.Runs = runs
+	return l
 }
 
 // strayNumbers folds a scene number that an OCR layer set a little above
