@@ -354,3 +354,65 @@ func TestNumberedHeadingsKeepMargin(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// A character whose name is a number ("22"), over a speech.
+func TestNumberCue(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
+		ln(1, 1.0+4*step, at(3.7, "22")),
+		ln(1, 1.0+5*step, at(2.5, "Is anyone there?")),
+		ln(1, 1.0+7*step, at(3.7, "22 (O.S.)")),
+		ln(1, 1.0+8*step, at(2.5, "HELLO?")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: 22
+dialog: Is anyone there?
+speaker: 22 (O.S.)
+dialog: HELLO?`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// An animated show's element numbers in the right margin ("RICK   3A")
+// are not a second name beside the first, nor text; an OCR layer's
+// scene numbers set a little above or below their heading are its
+// numbers.
+func TestMarginNumbers(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door."), at(7.0, "3")),
+		ln(1, 1.0+4*step, at(3.5, "ADA"), at(7.0, "3A")),
+		ln(1, 1.0+5*step, at(2.5, "Is anyone there?")),
+		ln(1, 1.0+7*step-0.05, at(0.8, "4")),
+		ln(1, 1.0+7*step, at(1.5, "THE YARD")),
+		ln(1, 1.0+7*step+0.06, at(7.2, "4")),
+		ln(1, 1.0+9*step, at(1.5, "Rain falls.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Ada waits by the door.
+speaker: ADA
+dialog: Is anyone there?
+scene: THE YARD #4#
+action: Rain falls.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A page's number drawn twice on its line ("3. 3.") is a page number.
+func TestDoubledPageNumber(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 0.4, at(6.5, "3. 3.")),
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
+	}
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != "scene: INT. HALL - DAY\naction: Ada waits by the door." {
+		t.Errorf("got:\n%s", got)
+	}
+}

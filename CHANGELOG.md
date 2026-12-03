@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: numbers read as what they are.** A character whose name is a number ("22") is a name
+  over its speech; an animated show's element numbers in the right margin ("RICK   3A") are left out,
+  not read as a second name of dual dialogue; an OCR layer's scene numbers set a little above or below
+  their heading go with it; a page number drawn twice on its line ("3. 3.") is left out.
 - **PDF import: scripts that are mostly talk keep their dialogue.** The action's margin was the leftmost
   indent with a seventh of the lines; in a talky script (eight of 369 in the collection, Sorkin's and
   Apatow's among them) the action is less than that, the dialogue's indent was taken for the margin, and

@@ -636,7 +636,7 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrComma.ReplaceAllString(text, "$1.")
 	case l.upper() && d > 2.5 && (transition.MatchString(text) || l.end() > right-0.4):
 		return lex.TypeTrans, text
-	case cueAt(d, prev) && cueCaps(text) && !inSpeechEnd(text) && speechUnder(next):
+	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next):
 		// a name, with its speech on the next line
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case cueAt(d, prev) && cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 &&
@@ -682,6 +682,15 @@ func cueCaps(text string) bool {
 	}
 	return name == strings.ToUpper(name) && hasLetter(name)
 }
+
+// numberCue: a name that is a number ("22", "22 (V.O.)", as a character
+// may be called), with a speech at the speech's indent under it (the
+// caller's speechUnder): no page or scene number has one there.
+func numberCue(text string, next *line) bool {
+	return next != nil && numberName.MatchString(text)
+}
+
+var numberName = regexp.MustCompile(`^[0-9]{1,3}( \([^()]+\))?$`)
 
 // startsDash: the text starts with a dash (a shot's words going on).
 func startsDash(text string) bool {
@@ -831,6 +840,7 @@ func lineStep(ls []line) float64 {
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
 func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width float64) []line {
+	ls = strayNumbers(ls)
 	var out []line
 	for i, l := range ls {
 		// a revision's mark in the right margin, apart from the text
@@ -881,7 +891,7 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			cont = continued.MatchString(strings.Join(f, " "))
 		}
 		switch {
-		case (top || bottom) && pageNumber.MatchString(t):
+		case (top || bottom) && pageNumbers(t):
 			continue
 		case more.MatchString(t), cont:
 			continue
@@ -920,8 +930,61 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(joinRuns(l.Runs[:n-1])) {
 			num := strings.TrimSuffix(l.Runs[n-1].Text, ".")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), run{X: l.Runs[n-2].End, End: l.Runs[n-2].End, Text: "#" + num + "#"})
+		} else if n >= 2 && elementNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > 0.75*width &&
+			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(joinRuns(l.Runs[:n-1])) {
+			// an element's number in the right margin, beside a name or a
+			// line of action (an animated show's "RICK      3O"): not text,
+			// not a second name beside the first
+			l.Runs = l.Runs[:n-1]
 		}
 		out = append(out, l)
+	}
+	return out
+}
+
+// pageNumbers: a page number, or the same one twice on its line (a
+// page's number drawn twice, a little apart: "3. 3.").
+func pageNumbers(t string) bool {
+	f := strings.Fields(t)
+	return pageNumber.MatchString(t) || len(f) == 2 && f[0] == f[1] && pageNumber.MatchString(f[0])
+}
+
+// strayNumbers folds a scene number that an OCR layer set a little above
+// or below its line (not on its row: "1" / "ROCKY'S CORNER" / "1") into
+// that line, as the numbers of a heading in capitals, or leaves it out.
+func strayNumbers(ls []line) []line {
+	lone := func(l line) bool { return len(l.Runs) == 1 && sceneNumber.MatchString(l.Runs[0].Text) }
+	var out []line
+	drop := map[int]bool{}
+	for i, l := range ls {
+		if !lone(l) {
+			continue
+		}
+		for _, j := range []int{i - 1, i + 1, i - 2, i + 2} {
+			if j < 0 || j >= len(ls) || lone(ls[j]) || math.Abs(ls[j].Y-l.Y) >= 0.12 || ls[j].Page != l.Page {
+				continue
+			}
+			drop[i] = true
+			t := ls[j].text()
+			if t == strings.ToUpper(t) && hasLetter(t) && !strings.HasSuffix(t, "#") &&
+				!sceneNumber.MatchString(ls[j].Runs[len(ls[j].Runs)-1].Text) && !sceneNumber.MatchString(ls[j].Runs[0].Text) {
+				num := strings.TrimSuffix(l.Runs[0].Text, ".")
+				n := ls[j]
+				last := n.Runs[len(n.Runs)-1]
+				n.Runs = append(append([]run(nil), n.Runs...), run{X: last.End, End: last.End, Text: "#" + num + "#"})
+				n.numbered = true
+				ls[j] = n
+			}
+			break
+		}
+	}
+	if len(drop) == 0 {
+		return ls
+	}
+	for i, l := range ls {
+		if !drop[i] {
+			out = append(out, l)
+		}
 	}
 	return out
 }
