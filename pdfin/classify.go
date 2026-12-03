@@ -857,9 +857,10 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			l.revised = true
 		}
 		// or among the words, where a PDF placed it short of the margin
-		// ("floor. * He slips"): a word of stars beside words is a mark,
-		// not text ("* * *" alone stays)
-		if marks, words := starWords(l); marks > 0 && words > 0 && !starred(l.text()) {
+		// ("floor. * He slips"): one word of stars beside words is a mark,
+		// not text (two are a pair around words: "* sigh *"; "* * *"
+		// alone stays)
+		if marks, words := starWords(l); marks == 1 && words > 0 && !starred(l.text()) {
 			l = withoutStars(l)
 			l.revised = true
 		}
@@ -941,7 +942,10 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			num := strings.TrimSuffix(l.Runs[n-1].Text, ".")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), run{X: l.Runs[n-2].End, End: l.Runs[n-2].End, Text: "#" + num + "#"})
 		} else if n >= 2 && elementNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > 0.75*width &&
-			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(joinRuns(l.Runs[:n-1])) {
+			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(joinRuns(l.Runs[:n-1])) &&
+			strings.Fields(l.Runs[0].Text)[0] != l.Runs[n-1].Text {
+			// (not a numbered shot's number, the same on the left: "20 TINA
+			// rises. 20")
 			// an element's number in the right margin, beside a name or a
 			// line of action (an animated show's "RICK      3O"): not text,
 			// not a second name beside the first

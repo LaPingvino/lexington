@@ -436,3 +436,20 @@ func TestDoubledPageNumber(t *testing.T) {
 		t.Errorf("got:\n%s", got)
 	}
 }
+
+// Two stars around words in a speech ("* sigh *") are the writer's, and
+// a numbered shot's number on the right, the same as on the left, is not
+// an element number.
+func TestPairedStarsAndNumbers(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(0.9, "20"), at(1.5, "ADA SITS DOWN."), at(7.1, "20")),
+		ln(1, 1.0+4*step, at(3.5, "ADA")),
+		ln(1, 1.0+5*step, at(2.5, "Well. * sigh * Here we are.")),
+	}
+	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	if !strings.Contains(got, "#20#") || !strings.Contains(got, "dialog: Well. * sigh * Here we are.") {
+		t.Errorf("got:\n%s", got)
+	}
+}
