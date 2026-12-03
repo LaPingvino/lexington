@@ -881,6 +881,8 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// "Scene 12 - int. kitchen, day -": the number kept as the scene's
 		m := sceneWord.FindStringSubmatch(text)
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
+	case d < dialogueFrom && l.ocr && ocrSceneWord(text) != "":
+		return lex.TypeScene, ocrSceneWord(text)
 	case prev == lex.TypeSpeaker && d < nameTo && (parenLine(text) || parenStart(text)),
 		// or in the speech, as deep as the names ("(DREAMY)")
 		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
@@ -956,6 +958,14 @@ var (
 	trailingParen = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
 	// sceneWord is a heading numbered with a word: "Scene 12 - int. day -"
 	sceneWord = regexp.MustCompile(`^(?i)(scene|sc\.)\s*(\d+[A-Za-z]?)\s*[-–—:.]\s*(\S.*)$`)
+	// ocrScene is such a heading as OCR misreads it where it is underlined:
+	// "Scene. 54 -", "Scens 105 -", "Scene 58 ~ int.", "Scene B2 -", "Scene
+	// 30 int."
+	ocrScene = regexp.MustCompile(`^(?i)(scene|scens|sc[eé]ne)\.?\s*([0-9BOSl%]{1,3}[A-Za-z]?)(\s*[-–—:.~=]+\s*|\s+)(\S.*)$`)
+	// intExt: words that start with INT or EXT
+	intExt = regexp.MustCompile(`^(?i)(int|ext)\b`)
+	// ocrDigits are the letters OCR reads a number's digits as
+	ocrDigits = strings.NewReplacer("B", "8", "O", "0", "S", "5", "l", "1", "%", "9")
 	// gluedCue is a name with its parenthetical: "THE WOMAN(very calmly)"
 	gluedCue = regexp.MustCompile(`^([^()]*\S)\s*\(([^()]+)\)$`)
 	// extension is a parenthetical that goes with the name: (V.O.)
@@ -1774,4 +1784,28 @@ func runningLines(pages [][]line) map[string]bool {
 func firstRune(s string) rune {
 	r, _ := utf8.DecodeRuneInString(s)
 	return r
+}
+
+// ocrSceneWord is an OCR line's heading numbered with a word, as
+// sceneWord reads one ("" for none): its number's misread digits put
+// right; without a dash, its words start with INT or EXT.
+func ocrSceneWord(text string) string {
+	m := ocrScene.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	rest := strings.Trim(m[4], " -–—:~=")
+	if strings.TrimSpace(m[3]) == "" && !intExt.MatchString(rest) {
+		return ""
+	}
+	num := m[2]
+	if k := len(num) - 1; k > 0 && unicode.IsLetter(rune(num[k])) && !strings.ContainsRune("BOSl", rune(num[k])) {
+		num = ocrDigits.Replace(num[:k]) + num[k:]
+	} else {
+		num = ocrDigits.Replace(num)
+	}
+	if num[0] < '0' || num[0] > '9' {
+		return ""
+	}
+	return strings.ToUpper(rest) + " #" + num + "#"
 }

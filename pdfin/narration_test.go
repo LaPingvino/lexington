@@ -154,3 +154,24 @@ func TestNoNarration(t *testing.T) {
 		t.Errorf("a screenplay read as narrated: %+v", n)
 	}
 }
+
+// OCR misreads an underlined heading numbered with a word: the number's
+// letters for digits, a dot after the word, a tilde for the dash; a line
+// of speech or action that starts with "Scene" is no heading.
+func TestOCRSceneWord(t *testing.T) {
+	for in, want := range map[string]string{
+		"Scene. 54 - ext. day - The harbour": "EXT. DAY - THE HARBOUR #54#",
+		"Scens 105 - int. day - The attic":   "INT. DAY - THE ATTIC #105#",
+		"Scene 58 ~ int. day - The beach":    "INT. DAY - THE BEACH #58#",
+		"Scene B2 - ext. evening - A garden": "EXT. EVENING - A GARDEN #82#",
+		"Scene %1 =~ int. night - A station": "INT. NIGHT - A STATION #91#",
+		"Scene 30 int. & ext. day":           "INT. & EXT. DAY #30#",
+		"Scene 12A - int. day - A room":      "INT. DAY - A ROOM #12A#",
+		"Scene two of the play begins.":      "",
+		"Scene 3 was cut from the film.":     "",
+	} {
+		if got := ocrSceneWord(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

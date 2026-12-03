@@ -81,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   paragraphs stand there without one.
 
 ### Fixed
+- **PDF import: an OCR'd heading numbered with a word.** Tesseract misreads an underlined "Scene 54 -"
+  as "Scene. 54 -", "Scens 105", "Scene 58 ~", "Scene B2" or "Scene 30 int."; on an OCR line these are
+  headings, their number's misread digits put right (Amélie with `-ocr redo`: 113 scenes of 128 → 128).
 - **PDF import: a scan's pages level with each other.** A typescript copied on both sides of the sheet
   stands further left on its even pages; measured against one margin, one set of pages had its action
   where the other has its speech. Each page of a scan moves its margin to the one most pages have.
