@@ -607,8 +607,9 @@ func (c TOMLConf) CorrectionKeys() []string {
 // --- a script's own ---
 
 // ScriptCorrections reads the corrections a script keeps in its Fix-Up
-// block (what is inside it): TOML ([Corrections.key] tables, or
-// [[Correction]]s in order), or the one-line rules Accolade kept before
+// block (what is inside it): TOML ([Corrections.key] tables in order,
+// as ScriptCorrectionsBlock writes them, or [[Correction]]s), or the
+// one-line rules Accolade kept before
 // (ParseLegacyCorrection). They come in the order they are written, to
 // be applied so; keys "1", "2"… for those without one.
 func ScriptCorrections(block string) ([]string, []Correction, error) {
@@ -644,14 +645,15 @@ func isTOMLBlock(block string) bool {
 }
 
 // ScriptCorrectionsBlock is what a script's Fix-Up block holds for cs,
-// in their order: TOML, one [[Correction]] each.
+// in their order: TOML, a [Corrections.1], [Corrections.2]… table each
+// (no [[…]], which a Fountain reader takes for a note).
 func ScriptCorrectionsBlock(cs []Correction) (string, error) {
 	var b strings.Builder
 	for i, c := range cs {
 		if i > 0 {
 			b.WriteString("\n")
 		}
-		b.WriteString("[[Correction]]\n")
+		fmt.Fprintf(&b, "[Corrections.%d]\n", i+1)
 		var one strings.Builder
 		if err := toml.NewEncoder(&one).Encode(c); err != nil {
 			return "", err

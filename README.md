@@ -208,7 +208,7 @@ lexington -fix script -i film.fountain -o film.pdf          # the script's own F
 `-fix` takes a comma list, applied in that order: the presets, your own
 from the settings file (`[Corrections.name]`, one of a preset's name taking
 its place), and `script`, the corrections a Fountain script keeps in its
-`/* Fix-Up */` block (Accolade's Fix Lines keeps them there, to apply again
+`/* Fix-Up */` block (`[Corrections.1]`, `[Corrections.2]`…; Accolade's Fix Lines keeps them there, to apply again
 after a re-import). `-fixes file.toml` is a file of them (`[Corrections.name]`
 tables or `[[Correction]]`s): all of it in its order, or with `-fix` the ones
 named. A Fountain script written as Fountain keeps every line the

@@ -5,7 +5,7 @@ matches and what it does to them (README, "Corrections: sed for scripts, -fix").
 are applied with `-fix name[,name]` and `-fixes file.toml`, one after the
 other; `-dryrun` says what each would change and writes nothing. One's own go in
 the settings file as `[Corrections.name]` tables, a script's own in its
-`/* Fix-Up */` block as `[[Correction]]`s.
+`/* Fix-Up */` block as `[Corrections.1]`, `[Corrections.2]`… in their order.
 
 This page is made from Lexington itself (UPDATE_DOCS=1 go test ./rules -run TestCorrectionsDoc).
 

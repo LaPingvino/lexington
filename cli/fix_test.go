@@ -173,3 +173,26 @@ func TestFixDryRunBatch(t *testing.T) {
 		}
 	}
 }
+
+// -fix into a bundle corrects the text that goes in; -dryrun writes no
+// bundle; -dryrun alone is said to be for corrections.
+func TestFixBundle(t *testing.T) {
+	p := writeTemp(t, "kite.fountain", fixScript)
+	out := filepath.Join(filepath.Dir(p), "kite.textbundle")
+	if _, err := fixRun(t, "-fix", "split-glued-cues", "-dryrun", "-i", p, "-o", out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("a dry run wrote the bundle")
+	}
+	if _, err := fixRun(t, "-fix", "split-glued-cues", "-i", p, "-o", out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "text.fountain"))
+	if err != nil || !strings.Contains(string(data), "THE GUARD\n(quietly)\n") {
+		t.Errorf("%v\n%s", err, data)
+	}
+	if _, err := fixRun(t, "-dryrun", "-i", p, "-o", filepath.Join(t.TempDir(), "x.fountain")); err == nil {
+		t.Error("-dryrun without -fix")
+	}
+}

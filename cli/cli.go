@@ -795,6 +795,9 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
+	if o.DryRun && !fixing(o) {
+		return errors.New("-dryrun is for -fix and -fixes")
+	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
 	}

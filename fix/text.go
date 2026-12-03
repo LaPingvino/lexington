@@ -35,6 +35,10 @@ type TextResult struct {
 // take dual dialogue apart is left out, as Fountain marks the second
 // speaker on its line (^).
 func CorrectText(text string, lang rules.Language, c rules.Correction) (string, TextResult, error) {
+	if strings.Contains(text, "\r\n") { // a Windows text: its line ends kept
+		out, res, err := CorrectText(strings.ReplaceAll(text, "\r\n", "\n"), lang, c)
+		return strings.ReplaceAll(out, "\n", "\r\n"), res, err
+	}
 	res := TextResult{Correction: c}
 	_, end := fountain.EndBlocks(text)
 	body, tail := text[:end], text[end:]

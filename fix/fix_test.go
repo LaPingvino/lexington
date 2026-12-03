@@ -363,3 +363,26 @@ func TestInverts(t *testing.T) {
 func rowsOf(text string) lex.Screenplay { return fountain.ParseLinesIn(en, strings.NewReader(text)) }
 
 var _ = rowsOf
+
+// A Windows text keeps its line ends, the changed lines' too.
+func TestCRLF(t *testing.T) {
+	text := "Rain.\r\n\r\nTHE GUARD(quietly)\r\nWho goes there?\r\n"
+	got, n := fix1(t, text, preset(t, "split-glued-cues"))
+	if want := "Rain.\r\n\r\nTHE GUARD\r\n(quietly)\r\nWho goes there?\r\n"; got != want || n != 1 {
+		t.Errorf("%d %q", n, got)
+	}
+}
+
+// The script's own are written as tables, which no Fountain reader
+// takes for a note ([[…]]), and read back in their order.
+func TestScriptBlockNoNotes(t *testing.T) {
+	cs := []rules.Correction{preset(t, "drop-page-numbers"), preset(t, "split-glued-cues"), preset(t, "join-blank")}
+	b, err := rules.ScriptCorrectionsBlock(cs)
+	if err != nil || strings.Contains(b, "[[") || !strings.HasPrefix(b, "[Corrections.1]\n") {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	keys, back, err := rules.ScriptCorrections(b)
+	if err != nil || len(back) != 3 || keys[2] != "3" || back[1].Split != "paren" || back[2].Join != "blank" {
+		t.Errorf("%v %v %+v", err, keys, back)
+	}
+}
