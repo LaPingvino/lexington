@@ -33,9 +33,12 @@ DOMINIK
 (laughing)
 Grandpa!
 `
-	// the opener over the left column only, and over both (printed once)
-	for _, right := range []string{"", "\n(IN ESPERANTO)"} {
-		src := fmt.Sprintf(tmpl, right)
+	// the opener over the left column only, and over both (printed once);
+	// over both in a script with no other parenthetical to show where its
+	// parentheticals stand
+	alone := strings.Replace(tmpl, "\nDOMINIK\n(laughing)\n", "\nDOMINIK\n", 1)
+	for _, c := range []struct{ tmpl, right string }{{tmpl, ""}, {tmpl, "\n(IN ESPERANTO)"}, {alone, "\n(IN ESPERANTO)"}} {
+		src := fmt.Sprintf(c.tmpl, c.right)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "translation.pdf")
 		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {

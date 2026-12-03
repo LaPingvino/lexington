@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only where many names stand over their speech 1" in and quoted paragraphs stand there without one.
 
 ### Fixed
+- **PDF import: an opening parenthetical both sides have, printed once** (`-dualnames`, at the
+  Parenthetical indent above both columns) came back on the first side only where the script has no
+  other parenthetical to show where its parentheticals stand. It goes to both sides there too when it
+  stands as deep as a parenthetical does and well in from the left column's own.
 - **PDF import: a column of names on the edge of the names' window.** Where nearly all of a script's
   names stand in one column within a tenth of an inch of 1.8" in (a typescript's), a scan's jitter took
   some of them just out of the window, and they were read as action; the script's own columns are learnt

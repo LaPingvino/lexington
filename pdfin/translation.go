@@ -24,7 +24,7 @@ import (
 type page struct {
 	margin, width, step, speech float64
 	// paren is where the script's parentheticals stand (parenIndent; 0
-	// not known)
+	// not known: see parenAt)
 	paren float64
 	// cols are where the script's right columns start (columnBins), by
 	// the twentieth of an inch; nil while they are being found
@@ -99,6 +99,20 @@ func parenIndent(ls []line, margin float64) float64 {
 		}
 	}
 	return best
+}
+
+// parenAt: a parenthetical starting at x stands where the script's
+// parentheticals do, not where a column's own label would: at the indent
+// parenIndent found, or, in a script with no parenthetical of its own
+// outside two columns (a short one: a speech and its translation under a
+// name printed once), as deep as a parenthetical stands, past a speech's
+// indent (parenFrom) and short of a name's.
+func (pg page) parenAt(x float64) bool {
+	if pg.paren > 0 {
+		return math.Abs(x-pg.paren) < 0.1
+	}
+	d := x - pg.margin
+	return d >= parenFrom && d < nameFrom
 }
 
 // speechIndent is where most lines at a speech's indent start: the
@@ -198,7 +212,7 @@ func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool
 	// across the columns' gap (centred, as Hope Talks prints it), or at
 	// the script's own parentheticals' indent (as Lexington prints a
 	// merged one, -parenmerge), not where the left column's are
-	across := l.end() > colX || pg.paren > 0 && math.Abs(l.x()-pg.paren) < 0.1
+	across := l.end() > colX || pg.parenAt(l.x())
 	if !parenStart(l.text()) || l.x() >= colX || !across {
 		return i, lex.Line{}, false
 	}
@@ -339,7 +353,10 @@ func openerSide(ls []line, cols [2]float64, pg page) int {
 	side := onLeft
 	for _, l := range ls {
 		switch {
-		case l.x() < colX && l.end() > colX, pg.paren > 0 && math.Abs(l.x()-pg.paren) < 0.1:
+		case l.x() < colX && l.end() > colX,
+			// (where the script's parentheticals stand unknown: well in from
+			// the left column's own)
+			pg.parenAt(l.x()) && (pg.paren > 0 || l.x()-leftX > 0.6 && l.x() < colX-0.1):
 			return onBoth
 		case l.x() >= colX-0.1:
 			side = onRight
