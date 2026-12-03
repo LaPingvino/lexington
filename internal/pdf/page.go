@@ -153,7 +153,7 @@ func (p Page) Fonts() []string {
 
 // Font returns the font with the given name associated with the page.
 func (p Page) Font(name string) Font {
-	return Font{p.Resources().Key("Font").Key(name), nil}
+	return p.Resources().Key("Font").Key(name).font()
 }
 
 // fontCache returns the page's fonts keyed by name, parsing each font only
@@ -174,6 +174,7 @@ func (p Page) fontCache() map[string]*Font {
 type Font struct {
 	V   Value
 	enc TextEncoding
+	c   *fontCache // shared by every copy of a font from the same object (fonts.go)
 }
 
 // BaseFont returns the font's name (BaseFont property).
@@ -205,6 +206,13 @@ func (f Font) Widths() []float64 {
 // Width returns the width of the given code point: a standard font's
 // own when the font lists none.
 func (f Font) Width(code int) float64 {
+	if f.c != nil {
+		return f.c.width(f, code)
+	}
+	return f.width(code)
+}
+
+func (f Font) width(code int) float64 {
 	if f.V.Key("Widths").Len() == 0 {
 		switch f.V.Key("Subtype").Name() {
 		case "Type1", "TrueType", "MMType1":
@@ -226,6 +234,9 @@ func (f Font) Width(code int) float64 {
 // with a value receiver the assignment to f.enc would be discarded with the
 // copy, defeating the caching entirely.
 func (f *Font) Encoder() TextEncoding {
+	if f.enc == nil && f.c != nil {
+		f.enc = f.c.encoder(*f)
+	}
 	if f.enc == nil { // caching the Encoder so we don't have to continually parse charmap
 		f.enc = f.getEncoder()
 	}
@@ -1232,7 +1243,7 @@ func (p Page) Content() Content {
 				panic("bad TL")
 			}
 			f := args[0].Name()
-			g.Tf = Font{res.Key("Font").Key(f), nil}
+			g.Tf = res.Key("Font").Key(f).font()
 			enc = g.Tf.Encoder()
 			if enc == nil {
 				if DebugOn {

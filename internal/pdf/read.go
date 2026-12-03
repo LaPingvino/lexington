@@ -72,6 +72,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"sync"
 )
 
 // DebugOn is responsible for logging messages into stdout. If problems arise during reading, set it true.
@@ -86,6 +87,11 @@ type Reader struct {
 	trailerptr objptr
 	key        []byte
 	useAES     bool
+	// fonts are the fonts read so far, by their object: a font's
+	// encoding and widths parsed once, not at every Tf and every glyph
+	// (fonts.go)
+	fontsMu sync.Mutex
+	fonts   map[objptr]*fontCache
 }
 
 type xref struct {
