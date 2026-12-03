@@ -85,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PDF import: a column of names on the edge of the names' window.** Where nearly all of a script's
   names stand in one column within a tenth of an inch of 1.8" in (a typescript's), a scan's jitter took
   some of them just out of the window, and they were read as action; the script's own columns are learnt
-  then too (the-newsroom-101, once its pages are put level).
+  then too (the-newsroom-101, its pages put level: 872 speeches, against 844 before and 735 without this).
 - **PDF import: an OCR'd heading numbered with a word.** Tesseract misreads an underlined "Scene 54 -"
   as "Scene. 54 -", "Scens 105", "Scene 58 ~", "Scene B2" or "Scene 30 int."; on an OCR line these are
   headings, their number's misread digits put right, a scene's own letter kept (12B) (Amélie with
@@ -95,6 +95,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its action where the other has its speech. A page laid crooked on the copier stands up to 0.3" off the
   rest. The two sides are put level by the shift that lays one side's indents over the other's, then each
   page that fits all the pages' indents far better moved so; a page of centred lines (a title page) stays.
+  On the 194 scans with a text layer, dialogue lines went from 122,663 to 128,602; speeches in jfk
+  300 → 790, quiz-show 614 → 1342, nixon 562 → 1368, touch-of-evil 445 → 891, the-sopranos-101 169 → 610,
+  the-office-101 0 → 330. The born-digital set is unchanged.
 - **PDF import: a blank line between a speech and the action under it** where the script sets none: as
   Fountain, the speech went on into the action. A list's items with the dash glued to the word
   ("-Polishing the brass") keep their lines, measured as any line is after a line that is no item.
