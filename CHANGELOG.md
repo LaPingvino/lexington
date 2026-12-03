@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stage direction in italics on the name's line, `MURIEL (off)`; French headings written so
   (`INT-…-JOUR`, numbered `12/` or not) are read as headings, with APRÈS-MIDI and AUBE as times.
   A preset can be Based on another one among Lexington's own, as a format file of one's own could.
+- **A Final Draft script keeps its look as its format, not as markup.** An .fdr, .fdt or .fdx
+  whose element definitions underline, embolden or capitalise a whole element type (underlined
+  transitions and headings, capitals for action, a sitcom's double-spaced dialogue) no longer
+  wraps every such line in `_…_` or `**…**`: the script stays plain Fountain, only what differs
+  from its element's own look stays in the text, and the definitions become a format of one's
+  own, "From CSI.fdr" (`fdr.ParseFormat`, `fdx.ParseFormat`, `fdx.FormatOf`: margins, alignment,
+  font, size, bold, italics, underlining, capitals, line spacing; an act's centred heading as the
+  centre element), with the preset nearest to it (`rules.NearestPreset`, `Preset.Nearest`).
+  Without `-e` the script prints by it; `-saveformat FILE` writes it as a format file to keep
+  (`-formats`). Back the other way, `-to fdr` and `-to fdx` write a format's look into the element
+  definitions (`FDRWriter.Elements`, `FDXWriter.Elements`, `fdx.SettingsOf`); the screenplay's
+  format writes Final Draft's own as before. The reader reads Final Draft 7's element definitions
+  (`fdr.File.Styles`, docs/fdr-format.md). Changed: an act break read from FDX or .fdr is written as
+  typed with its look in the format (`> act two <`, not `> _**ACT TWO**_ <`), and gets `===` only
+  when its type starts a new page.
 
 ## [1.72.1] - 2026-12-03
 

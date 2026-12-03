@@ -346,6 +346,12 @@ type Options struct {
 	// and (CONT'D).
 	More, Contd string
 
+	// SaveFormat is where -saveformat writes the format a Final Draft
+	// input brings (its element definitions: importedFormat), as a
+	// format file; "" not written.
+	SaveFormat string
+
+	imported   *rules.Preset  // the format a Final Draft input brings, when no -e names one (cli/imported.go)
 	in         []byte         // the input's text, read from a bundle (nil: Input's)
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
 	src        *bundle.Bundle // the bundle the input was read from
@@ -552,6 +558,9 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.Elements, "e", "",
 		"Element settings to use: a preset (see -presets) or a set from the settings file "+
 			"(default: an .accolade's own format, else default).")
+	fs.StringVar(&st.o.SaveFormat, "saveformat", "",
+		"Write the format a Final Draft input (.fdr, .fdt, .fdx) brings, its element definitions, to this file "+
+			"(name.toml, for a -formats folder). Without -e such an input prints by that format.")
 	fs.StringVar(&st.o.Page, "page", "",
 		"Paper size for pdf, docx and odt: letter, a4 or a5 (default: the preset's suggestion, else letter).")
 	fs.StringVar(&st.o.Header, "header", "",
@@ -798,6 +807,12 @@ func convert(ctx context.Context, o Options) error {
 	}
 	if err := celtxDefaults(&o); err != nil {
 		return err
+	}
+	if err := importedFormat(&o); err != nil {
+		return err
+	}
+	if o.imported != nil {
+		conf = confOf(o)
 	}
 	setDefaults(&o)
 	if _, ok := conf.Elements[o.Elements]; !ok && o.carried != nil && o.carried.chosen {
@@ -1572,6 +1587,9 @@ func confOf(o Options) rules.TOMLConf {
 			conf.Elements[p.Key] = p.Elements
 		}
 	}
+	if p := o.imported; p != nil {
+		conf.Elements[p.Key] = p.Elements
+	}
 	if c := o.carried; c != nil {
 		conf = conf.With(c.conf)
 		for _, p := range c.presets(o) {
@@ -1621,14 +1639,14 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		return &fountain.FountainWriter{SceneConfig: conf.Scenes(o.SceneOut), Language: &lang}, nil
 	case internal.FormatFDX:
 		return &fdx.FDXWriter{TemplatePath: o.TemplatePath, Revisions: o.Revisions, Lock: o.Lock,
-			Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode}, nil
+			Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode, Elements: elements}, nil
 	case internal.FormatHTML:
 		return &html.HTMLWriter{Elements: elements, Page: pageFor(o), RTL: rtlFor(conf, o), TitlePage: o.tpl,
 			TitlePictures: o.TitlePictures}, nil
 	case internal.FormatLaTeX:
 		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, TitlePage: o.tpl}, nil
 	case formatFDR:
-		return &fdr.FDRWriter{Revisions: o.Revisions}, nil
+		return &fdr.FDRWriter{Revisions: o.Revisions, Elements: elements}, nil
 	case "osf":
 		return &osf.OSFWriter{Version: o.OSFVersion, Mode: o.Mode}, nil
 	case "fadein":

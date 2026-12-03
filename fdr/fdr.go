@@ -48,6 +48,7 @@ import (
 
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // magic is how a .fdr or .fdt file starts.
@@ -78,6 +79,22 @@ func Parse(r io.Reader) (lex.Screenplay, error) {
 	return fdx.ParseWithError(bytes.NewReader(f.FDX()))
 }
 
+// ParseFormat reads a Final Draft 5–7 file's look, its element
+// definitions, as a format of one's own (fdx.FormatOf,
+// rules.ImportedFormat: "From CSI.fdr", with the nearest preset), which
+// Parse leaves out of the script's text.
+func ParseFormat(r io.Reader, source string) (rules.Preset, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return rules.Preset{}, err
+	}
+	f, err := Decode(data)
+	if err != nil {
+		return rules.Preset{}, err
+	}
+	return fdx.ParseFormat(bytes.NewReader(f.FDX()), source)
+}
+
 // ParseLockedPages reads a Final Draft 5–7 file's locked pages (nil for
 // none), as fdx.ParseLockedPages reads an FDX's.
 func ParseLockedPages(r io.Reader) (*lex.PageLock, error) {
@@ -99,6 +116,10 @@ type File struct {
 	// Elements are the element types' names by their number (the
 	// paragraph styles' Element).
 	Elements map[int]string
+	// Styles are the element types' definitions by their number: their
+	// font, indents, spacing, alignment, bold, italics, underlining and
+	// capitals (the eLEM table's; docs/fdr-format.md).
+	Styles map[int]ElementStyle
 	// Revisions are the revision sets (a run's Revision is one's Number).
 	Revisions []RevisionSet
 	// Locked are the locked pages: where each starts in the script's
@@ -194,7 +215,7 @@ func Decode(data []byte) (*File, error) {
 		all = append(all, d.allText()...)
 	}
 	cp, guessed := codepageOf(raw[0], all)
-	f := &File{Elements: elements(data, cp), Encoding: cp.String(), EncodingGuessed: guessed}
+	f := &File{Elements: elements(data, cp), Styles: elementStyles(data, cp), Encoding: cp.String(), EncodingGuessed: guessed}
 	f.Script = raw[0].doc(cp)
 	if len(raw) > 1 {
 		f.TitlePage = raw[1].doc(cp)

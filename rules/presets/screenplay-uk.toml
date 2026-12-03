@@ -10,3 +10,10 @@ Left = 1.5
 Right = 1.0
 Align = "L"
 Caps = true
+
+[Elements.center]
+Left = 1.5
+Right = 1.0
+Align = "C"
+Style = "u"
+Caps = true

@@ -13,6 +13,7 @@ import (
 
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/rules"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -36,19 +37,29 @@ type FDRWriter struct {
 	// Revisions are the script's revision sets, as fdx.FDXWriter takes
 	// them: a run's set is written as Final Draft 7's revision level.
 	Revisions *lex.Revisions
+	// Elements is the script's format: its elements' look (indents,
+	// alignment, bold, italics, underlining, capitals, spacing; not the
+	// font) is written into the element definitions, as fdx.SettingsOf
+	// has it. nil, or the screenplay's: Final Draft 7's blank
+	// screenplay's.
+	Elements rules.Set
 }
 
 // Write writes the screenplay as an .fdr.
 func (w *FDRWriter) Write(out io.Writer, screenplay lex.Screenplay) error {
 	var buf bytes.Buffer
-	if err := (&fdx.FDXWriter{Revisions: w.Revisions}).Write(&buf, screenplay); err != nil {
+	if err := (&fdx.FDXWriter{Revisions: w.Revisions, Elements: w.Elements}).Write(&buf, screenplay); err != nil {
 		return err
 	}
 	var doc fdx.FdxFile
 	if err := xml.Unmarshal(buf.Bytes(), &doc); err != nil {
 		return fmt.Errorf("the FDX made for the .fdr: %w", err)
 	}
-	_, err := out.Write(FromFDX(&doc).Encode())
+	f := FromFDX(&doc)
+	if fdx.SettingsOf(w.Elements) != nil {
+		f.styled(doc.ElementSettings)
+	}
+	_, err := out.Write(f.Encode())
 	return err
 }
 
@@ -468,15 +479,20 @@ func (f *File) elementEntries() []byte {
 	var out []byte
 	builtins := splitEntries(elementEntries)
 	for id := 1; id <= f.elementCount(); id++ {
+		var entry []byte
 		if id <= len(builtins) {
-			out = append(out, blockOf(builtins[id-1])...)
-			continue
+			entry = builtins[id-1]
+		} else {
+			name := f.Elements[id]
+			if name == "" {
+				name = "General " + strconv.Itoa(id)
+			}
+			entry = customElement(builtins[0], name, id)
 		}
-		name := f.Elements[id]
-		if name == "" {
-			name = "General " + strconv.Itoa(id)
+		if st, ok := f.Styles[id]; ok {
+			entry = patched(entry, st)
 		}
-		out = append(out, blockOf(customElement(builtins[0], name, id))...)
+		out = append(out, blockOf(entry)...)
 	}
 	return out
 }
@@ -649,7 +665,11 @@ func (e *docEncoder) lay(d *Doc) {
 			e.paraRuns = append(e.paraRuns, [2]int64{int64(len(e.text)), int64(ps)})
 			e.paraRefs[ps]++
 		}
-		caps := e.main && capsElements[p.Element]
+		st := e.f.Styles[p.Element] // its element's look, which its runs have too
+		if !e.main {
+			st = ElementStyle{}
+		}
+		caps := e.main && (capsElements[p.Element] || st.Caps)
 		addRun := func(c charStyle, text []byte) {
 			cs := e.charStyleOf(c)
 			n := len(e.charRuns)
@@ -689,8 +709,8 @@ func (e *docEncoder) lay(d *Doc) {
 			case r.Object != nil && strings.TrimSpace(r.Object.Text) != "":
 				anchor(strings.TrimSpace(r.Object.Text))
 			case r.Object == nil && r.Text != "":
-				addRun(charStyle{element: element, bold: r.Bold, italic: r.Italic, underline: r.Underline,
-					allCaps: r.AllCaps || caps, revision: r.Revision}, win(r.Text))
+				addRun(charStyle{element: element, bold: r.Bold || st.Bold, italic: r.Italic || st.Italic,
+					underline: r.Underline || st.Underline, allCaps: r.AllCaps || caps, revision: r.Revision}, win(r.Text))
 			}
 		}
 		if len(e.text) == start {
@@ -759,6 +779,9 @@ func (e *docEncoder) charStyleRow(i int, c charStyle) []int64 {
 		row[0] = 1
 	}
 	row[charElement] = c.element
+	if st, ok := e.f.Styles[int(c.element)]; ok && e.main && c.element > 0 && c.object == 0 { // an element's own style
+		c.bold, c.italic, c.underline, c.allCaps = st.Bold, st.Italic, st.Underline, st.Caps
+	}
 	if c.object != 0 {
 		row[1], row[3], row[4], row[7], row[34] = 1, 0, 0, 0x102004, 0x404DC7
 		row[37], row[charObject] = int64(27+2*i), c.object
@@ -794,9 +817,18 @@ func (e *docEncoder) paraStyleRow(i int, p paraStyle) []int64 {
 	for k, v := range layout {
 		row[k] = v
 	}
+	align := int64(p.align)
+	if st, ok := e.f.Styles[id]; ok && e.main {
+		for k, v := range st.paraFields() {
+			row[k] = v
+		}
+		if p.element > 0 || p.align == 0 {
+			align = int64(st.Align)
+		}
+	}
 	row[paraElement] = p.element
-	if p.align != 0 || !e.main {
-		row[paraAlign] = int64(p.align)
+	if align != 0 || !e.main {
+		row[paraAlign] = align
 	}
 	return row
 }
@@ -1015,4 +1047,26 @@ func unhex(s string) []byte {
 		panic(err)
 	}
 	return b
+}
+
+// styled gives the file the element styles of FDX's element settings:
+// of its element types, and of the types the settings have that the
+// script does not use (an act's heading), which it then has too.
+func (f *File) styled(es []fdx.FdxElementSettings) {
+	f.Styles = map[int]ElementStyle{}
+	numbers := map[string]int{}
+	for k, v := range f.Elements {
+		numbers[v] = k
+	}
+	for _, e := range es {
+		n, ok := numbers[e.Type]
+		if !ok {
+			if e.ParagraphSpec.Alignment != "Center" {
+				continue // only an act's heading is added
+			}
+			n = len(f.Elements) + 1
+			f.Elements[n], numbers[e.Type] = e.Type, n
+		}
+		f.Styles[n] = styleOf(e)
+	}
 }

@@ -31,6 +31,9 @@ type Preset struct {
 	Elements    Set
 	// Page is the paper size it suggests for documents ("a5"), or "".
 	Page string
+	// Nearest, for a format made from a file (ImportedFormat), is the
+	// key of the preset nearest to it; "" for the others.
+	Nearest string
 }
 
 // ScreenplayPreset is the key of the default, the screenplay.

@@ -11,6 +11,7 @@ import (
 	"text/template"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/writer"
 )
 
@@ -37,6 +38,11 @@ type FDXWriter struct {
 	// LastPage is the last page's number, for a Highland header's %pp
 	// ("": left out); Final Draft has no label for it.
 	LastPage string
+	// Elements is the script's format: its elements' look is written as
+	// Final Draft's element settings (SettingsOf), and a centred line's
+	// as its text's style. nil, or the screenplay's (rules.Default):
+	// Final Draft's own settings.
+	Elements rules.Set
 	// Mode is whether the boneyard is written, as script notes
 	// (writer.Mode.Boneyard): not clean (CleanDrops); Accolade's end
 	// blocks only full. Final Draft has a place for all else.
@@ -515,6 +521,9 @@ func buildTitlePage(screenplay lex.Screenplay) (*FdxTitlePage, int) {
 // It implements the writer.Writer interface.
 func (f *FDXWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	doc := buildRevised(screenplay, f.Revisions, f.Lock, f.Tags, f.LineTags, f.Scenes, f.Mode)
+	if es := SettingsOf(f.Elements); es != nil { // the format's look, as Final Draft's element settings
+		doc.ElementSettings = es
+	}
 	header, footer := lex.PageTexts(lex.Printable(screenplay, nil))
 	doc.HeaderAndFooter = headerAndFooter(header, footer, f.LastPage)
 

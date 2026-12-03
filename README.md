@@ -318,7 +318,9 @@ double-spaced dialogue, action in capitals), the animated half-hour (`animation`
 serial (`daytime`), the British screenplay (`screenplay-uk`), British continuing drama
 (`uk-drama`) and double-spaced serials (`uk-serial`); and the French continuité dialoguée
 (`continuite`: the name and speech centred, a stage direction beside the name). Which templates
-each comes from: [docs/formats.md](docs/formats.md). They work without a configuration file:
+each comes from: [docs/formats.md](docs/formats.md). A Final Draft script (.fdr, .fdt, .fdx) brings
+its own format, its element definitions: it prints by it unless `-e` names another, and
+`-saveformat from-mine.toml` keeps it for a `-formats` folder. They work without a configuration file:
 
 ```bash
 lexington -presets

@@ -134,7 +134,9 @@ func TestDualDialogueWrappers(t *testing.T) {
 
 // Final Draft 13's types: hidden ones (its outline, summaries, notes) as
 // Fountain's hidden elements; act breaks centred, a new act on a new
-// page, with their type's bold and underlining; a scene's summary (Final
+// page, their type's bold, underlining and capitals the format's centre
+// element's (FormatOf), not in the text, as typed; another type
+// (Sequence) with its type's look in its text; a scene's summary (Final
 // Draft's SceneProperties) as its synopsis.
 func TestFD13Types(t *testing.T) {
 	settings := caps + `
@@ -158,7 +160,7 @@ func TestFD13Types(t *testing.T) {
 	check(t, body(t, settings, content),
 		"section=# Act one", "section=## The kitchen", "synopse=Anna cooks.", "note=[[Too long?]]",
 		"scene=INT. KITCHEN - DAY #1#", "synopse=The fire starts.", "action=Smoke.",
-		"center=_**END OF ACT ONE**_", "newpage=", "center=_**ACT TWO**_", "action=_**THE CHASE**_")
+		"center=end of act one", "newpage=", "center=act two", "action=_**THE CHASE**_")
 	// nothing hidden is printed
 	doc := `<FinalDraft Version="6"><Content>` + content + `</Content>` + settings + `</FinalDraft>`
 	s, _ := ParseWithError(strings.NewReader(doc))
