@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.73.0] - 2026-12-03
+
 ### Added
 - **PDF import: a narrated typescript** (Amélie's English script): the names in capitals at the speech's
   indent with a parenthetical on the name's line (as a French continuité dialoguée sets it), the action at
