@@ -18,7 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own scene only; an unquoted paragraph there (a song's lyric in italics) is not the narrator's. Found
   only where many names stand over their speech 1" in and quoted paragraphs stand there without one.
 
+### Changed
+- **PDF import: one note per colour.** A coloured scene's heading gets one note that is both its
+  colour and its tag: the plain name when colour notes know it (`[[Blue]]`), otherwise the colour
+  itself (`[[#943634]]`). Before, it got both a name and the code (`[[Dark Red]] [[#943634]]`).
+
 ### Fixed
+- **PDF import: a long script read in seconds again.** Every glyph re-read its font's widths
+  from the file, and every font change re-read its character map, so Hope Talks took over a minute
+  (and the web version froze). Each font is now read once per document: 6 seconds, same result.
 - **PDF import: a short speech and its translation printed with the name once** (`-dualnames`) read
   back as dual dialogue. Two columns were read only where the script has four rows of them or more, one
   under another, so a speech of a line or two each, the only pair in its script, came back as one

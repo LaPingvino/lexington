@@ -3,6 +3,7 @@ package pdfin
 import (
 	"bytes"
 	"fmt"
+	"github.com/LaPingvino/lexington/lex"
 	"strings"
 	"testing"
 )
@@ -39,7 +40,7 @@ func TestColouredScenes(t *testing.T) {
 	}
 	got := kinds(s)
 	for _, w := range []string{
-		"scene: INT. HALL - DAY [[Blue]] [[#0000ff]]",
+		"scene: INT. HALL - DAY [[Blue]]",
 		"in the garden. [[Green]]",
 		"scene: EXT. GARDEN - DAY\n",
 		"action: A new line, in the pink pages. Pink too.",
@@ -48,7 +49,7 @@ func TestColouredScenes(t *testing.T) {
 			t.Errorf("no %q in:\n%s", w, got)
 		}
 	}
-	if strings.Contains(got, "[[Pink]]") || strings.Count(got, "[[Blue]]") != 1 {
+	if strings.Contains(got, "[[Pink]]") || strings.Count(got, "[[Blue]]") != 1 || strings.Contains(got, "[[#0000ff]]") {
 		t.Errorf("tags where there should be none:\n%s", got)
 	}
 	revised := ""
@@ -78,6 +79,23 @@ func TestDefaultAndNoiseInks(t *testing.T) {
 	for name, content := range map[string]string{"one colour": blueOnly, "gray": gray, "shades": shades} {
 		if got := readStream(t, content, courierWidths); strings.Contains(got, "[[") {
 			t.Errorf("%s: colour notes in:\n%s", name, got)
+		}
+	}
+}
+
+// TestOneNotePerColour: a colour gives one note, both its colour and its
+// tag: the plain name when a colour note knows it, else the colour itself
+// (Joop: a name and a code was one too many).
+func TestOneNotePerColour(t *testing.T) {
+	for ink, want := range map[string]string{
+		"#0000ff": "Blue",    // a name colour notes know
+		"#943634": "#943634", // "Dark Red": no colour note knows it
+	} {
+		if got := tagOf(ink); got != want {
+			t.Errorf("tagOf(%s) = %q, want %q", ink, got, want)
+		}
+		if _, ok := lex.ColorRGB(tagOf(ink)); !ok {
+			t.Errorf("tagOf(%s) = %q is no colour", ink, tagOf(ink))
 		}
 	}
 }

@@ -12,11 +12,11 @@ import (
 // Coloured text. Text printed in a colour without a revision's mark in
 // the margin is a colour the writer gave it, imported as that colour and
 // nothing more. A scene whose coloured text is all (or nearly all) in
-// one colour, which is most of its text, gets it as its colour: a note
-// with the colour (#rrggbb) on its heading, and before it a note naming
-// it as a tag ([[Blue]]: the nearest plain name, lex.ColorName, or the
-// colour itself when none is near), which the writer can rename to what
-// the colour means. A line, or words in it, in another colour than its
+// one colour, which is most of its text, gets it as its colour: one
+// note on its heading, which is both its colour and a tag: the nearest
+// plain name when a colour note knows it ([[Blue]], lex.ColorName and
+// lex.ColorRGB), else the colour itself ([[#943634]]). The writer can
+// rename the tag to what the colour means. A line, or words in it, in another colour than its
 // scene's gives its element that tag. Black (and what is as dark, or
 // gray) gives nothing, nor does a colour most of the script is in (the
 // document's default), nor the many shades of an OCR layer. Coloured
@@ -39,6 +39,9 @@ func tagOf(ink string) string {
 		return ink
 	}
 	name, _ := lex.ColorName(c)
+	if _, ok := lex.ColorRGB(name); !ok {
+		return ink // a name no colour note knows ("Dark Red"): the colour itself
+	}
 	return name
 }
 
@@ -126,11 +129,7 @@ func colourScenes(out lex.Screenplay, body []line, owner []int) lex.Screenplay {
 			}
 		}
 		if heading && scene != "" {
-			t := tagOf(scene)
-			out[start].Contents += " [[" + t + "]]"
-			if t != scene { // the colour itself, last: the one a note gives
-				out[start].Contents += " [[" + scene + "]]"
-			}
+			out[start].Contents += " [[" + tagOf(scene) + "]]"
 		}
 		// the lines and words in another colour
 		for k := start; k < end; k++ {
