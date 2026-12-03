@@ -1,0 +1,62 @@
+Name = "UK serial (double-spaced)"
+Description = """
+The layout of British serials written double-spaced throughout (Final \
+Draft's templates for such soaps): everything in one column on the \
+right of an A4 page, from 4.15" to 0.9" from its edge, in Helvetica \
+(Arial); scene headings bold, underlined and in capitals, action and \
+names in capitals, the name above the speech."""
+Base = "uk-drama"
+Page = "a4"
+
+[Elements.scene]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Style = "bu"
+Caps = true
+Spacing = 2.0
+
+[Elements.action]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Caps = true
+Spacing = 2.0
+
+[Elements.allcaps]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Spacing = 2.0
+
+[Elements.speaker]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Caps = true
+
+[Elements.paren]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Spacing = 2.0
+
+[Elements.dialog]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Spacing = 2.0
+
+[Elements.trans]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Caps = true
+Spacing = 2.0
+
+[Elements.center]
+Left = 4.15
+Right = 0.9
+Font = "Helvetica"
+Align = "C"
+Caps = true

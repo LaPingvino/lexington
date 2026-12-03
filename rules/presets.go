@@ -15,7 +15,8 @@ import (
 )
 
 // Presets are ready-made element sets for kinds of scripts other than
-// the screenplay (see docs/presets.md). Each is a TOML file in presets/
+// the screenplay (-presets; docs/formats.md for the ones from Final
+// Draft 7's templates). Each is a TOML file in presets/
 // with a name, a description and the elements that differ from Default;
 // the others are Default's.
 //
@@ -74,12 +75,37 @@ func loadPresets() []Preset {
 	if err != nil {
 		panic(err)
 	}
+	parsed := map[string]presetFile{}
+	var keys []string
 	for _, f := range files {
 		var p presetFile
 		if _, err := toml.DecodeFS(presetFiles, path.Join("presets", f.Name()), &p); err != nil {
 			panic(fmt.Sprintf("preset %s: %v", f.Name(), err))
 		}
-		list = append(list, p.preset(strings.TrimSuffix(f.Name(), ".toml"), func(string) (Preset, bool) { return Preset{}, false }))
+		key := strings.TrimSuffix(f.Name(), ".toml")
+		parsed[key] = p
+		keys = append(keys, key)
+	}
+	// a preset Based on another (the animated half-hour on the sitcom)
+	// starts from that one's elements
+	built := map[string]Preset{}
+	var build func(key string, depth int) Preset
+	build = func(key string, depth int) Preset {
+		if p, ok := built[key]; ok {
+			return p
+		}
+		f := parsed[key]
+		np := f.preset(key, func(base string) (Preset, bool) {
+			if _, ok := parsed[base]; !ok || base == key || depth > len(parsed) {
+				return Preset{}, false
+			}
+			return build(base, depth+1), true
+		})
+		built[key] = np
+		return np
+	}
+	for _, key := range keys {
+		list = append(list, build(key, 0))
 	}
 	sort.SliceStable(list[1:], func(i, j int) bool { return list[1+i].Name < list[1+j].Name })
 	return list

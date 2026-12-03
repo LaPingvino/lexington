@@ -16,6 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`PIERRE (baissant les yeux)`); `Number`, on `scene`, prints each heading's number before it as a
   pattern makes it (`"%s/"`: `12/INT-CHAMBRE-JOUR`), numbering the headings without one in order.
   The script stays as it is: these are the format's, applied as it prints (`rules.Set.Arrange`).
+- **Television's layouts and the French continuité dialoguée as presets.** Final Draft 7's 102
+  templates, read and grouped by what makes their pages differ (docs/formats.md), give `tv-drama`
+  (acts on new pages, their headings centred and underlined), `sitcom` (dialogue double-spaced
+  from 2.25", action in capitals, headings underlined), `animation` (the sitcom's dialogue, action
+  as written, bold headings), `daytime` (a narrow column, parentheticals at the margin in
+  capitals), `screenplay-uk` (transitions at the left margin, A4), `uk-drama` (one column from 3"
+  in Times, the name above the speech, action in capitals) and `uk-serial` (all of it
+  double-spaced on the right of the page). `continuite` follows Franck Haro's *Écrire un scénario
+  pour le cinéma*: `12/INT-CHAMBRE DE JEAN-JOUR` underlined, the name and the speech centred, a
+  stage direction in italics beside the name, `MURIEL (off)`; French headings written so
+  (`INT-…-JOUR`, numbered `12/` or not) are read as headings, with APRÈS-MIDI and AUBE as times.
+  A preset can be Based on another one among Lexington's own, as a format file of one's own could.
 
 ## [1.72.1] - 2026-12-03
 

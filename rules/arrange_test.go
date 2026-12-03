@@ -19,6 +19,8 @@ func TestArrange(t *testing.T) {
 		{Type: lex.TypeAction, Contents: "Jean entre. [[a note]]"},
 		{Type: lex.TypeScene, Contents: "INT-CHAMBRE JEAN-SOIR #25#"},
 		{Type: lex.TypeScene, Contents: "EXT-RUE-NUIT"},
+		{Type: lex.TypeScene, Contents: "30/EXT-RUE-AUBE"},
+		{Type: lex.TypeScene, Contents: "EXT-RUE-SOIR"},
 		{Type: lex.TypeSpeaker, Contents: "PIERRE"},
 		{Type: lex.TypeParen, Contents: "(baissant les yeux)", Revision: "Blue"},
 		{Type: lex.TypeDialog, Contents: "Oui."},
@@ -26,7 +28,7 @@ func TestArrange(t *testing.T) {
 		{Type: lex.TypeDialog, Contents: "Un accident."},
 	}
 	out := set.Arrange(in)
-	want := []string{"1/INT-CHAMBRE DE JEAN-JOUR", "JEAN ENTRE. [[a note]]", "25/INT-CHAMBRE JEAN-SOIR", "26/EXT-RUE-NUIT",
+	want := []string{"1/INT-CHAMBRE DE JEAN-JOUR", "JEAN ENTRE. [[a note]]", "25/INT-CHAMBRE JEAN-SOIR", "26/EXT-RUE-NUIT", "30/EXT-RUE-AUBE", "31/EXT-RUE-SOIR",
 		"PIERRE *(baissant les yeux)*", "Oui.", "(plus bas)", "Un accident."}
 	if len(out) != len(want) {
 		t.Fatalf("%d rows: %+v", len(out), out)
@@ -36,8 +38,8 @@ func TestArrange(t *testing.T) {
 			t.Errorf("row %d: %q, want %q", i, out[i].Contents, w)
 		}
 	}
-	if out[4].Cue != "PIERRE" || out[4].Revision != "Blue" {
-		t.Errorf("joined cue %+v", out[4])
+	if out[6].Cue != "PIERRE" || out[6].Revision != "Blue" {
+		t.Errorf("joined cue %+v", out[6])
 	}
 	if in[0].Contents != "INT-CHAMBRE DE JEAN-JOUR" {
 		t.Error("the script changed")

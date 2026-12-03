@@ -1,0 +1,50 @@
+Name = "Daytime serial"
+Description = """
+The American daytime serial (Final Draft's soap opera templates): a \
+narrow column from 1.25" with a wide right margin; scene headings and \
+transitions underlined in capitals, action in capitals; the name at \
+2.75"; parentheticals at the left margin in capitals, on their own \
+line; dialogue double-spaced."""
+
+[Elements.scene]
+Left = 1.25
+Right = 2.75
+Style = "u"
+Caps = true
+
+[Elements.action]
+Left = 1.25
+Right = 2.75
+Caps = true
+
+[Elements.allcaps]
+Left = 1.25
+Right = 2.75
+
+[Elements.speaker]
+Left = 2.75
+Right = 3.0
+Caps = true
+
+[Elements.paren]
+Left = 1.25
+Right = 3.0
+Caps = true
+
+[Elements.dialog]
+Left = 1.5
+Right = 3.0
+Spacing = 2.0
+
+[Elements.trans]
+Left = 1.25
+Right = 2.75
+Style = "u"
+Caps = true
+
+[Elements.center]
+Left = 1.25
+Right = 2.75
+Align = "C"
+Style = "u"
+Caps = true

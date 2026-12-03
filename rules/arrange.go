@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -92,6 +93,14 @@ func (s Set) numbered(heading string, count int) (string, int) {
 		return heading, count
 	}
 	count++
+	before, after, _ := strings.Cut(pattern, "%s")
+	written := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(before) + `([0-9]+[A-Z]?)` + regexp.QuoteMeta(after))
+	if m := written.FindStringSubmatch(heading); m != nil { // numbered so in the script already
+		if n, err := strconv.Atoi(strings.TrimRight(m[1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ")); err == nil {
+			count = n
+		}
+		return heading, count
+	}
 	_, number := lex.SceneNumber(heading)
 	if number != "" {
 		if i := strings.LastIndex(heading, "#"+number+"#"); i >= 0 {

@@ -1,0 +1,35 @@
+Name = "Animated half-hour"
+Description = """
+The half-hour animated comedy of Final Draft's templates for such \
+shows: the sitcom's double-spaced dialogue under the name at 3.5", but \
+the action as written (not in capitals) and scene headings and \
+transitions in bold."""
+Base = "sitcom"
+
+[Elements.scene]
+Left = 1.25
+Right = 1.25
+Style = "b"
+Caps = true
+
+[Elements.action]
+Left = 1.25
+Right = 1.25
+
+[Elements.allcaps]
+Left = 1.25
+Right = 1.25
+
+[Elements.trans]
+Left = 5.5
+Right = 1.25
+Align = "R"
+Style = "b"
+Caps = true
+
+[Elements.center]
+Left = 1.25
+Right = 1.25
+Align = "C"
+Style = "bu"
+Caps = true
