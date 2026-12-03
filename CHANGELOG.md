@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **PDF: a styled transition right-aligned as one line.** An underlined, bold or italic transition
+  (`> _FADE IN:_`, as Final Draft templates have it) broke after its first word, the rest at the left
+  margin: gofpdf's Write wraps a line that fills the room exactly, a cell margin short on each side.
+  Styled centred and right-aligned lines are now laid out as plain ones are: one line ending (or
+  centred) where a plain one does, and when too long, wrapped where the pagination counts the breaks,
+  each line aligned. A styled centred line (a `_**TITLE**_` on the title page too) was also a cell
+  margin right of a plain one. The parser keeps no space after a forced transition's `>`, styled or not.
+
 ## [1.71.1] - 2026-12-02
 
 ### Changed

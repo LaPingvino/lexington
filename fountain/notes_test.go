@@ -42,6 +42,9 @@ func TestParseNotes(t *testing.T) {
 		{"CUT TO: [[later]]\n", lex.Line{Type: lex.TypeTrans, Contents: "CUT TO: [[later]]"}},
 		{">THE END< [[x]]\n", lex.Line{Type: lex.TypeCenter, Contents: "THE END [[x]]"}},
 		{"> fade out. [[x]]\n", lex.Line{Type: lex.TypeTrans, Contents: "FADE OUT. [[x]]"}},
+		// styled, with or without the space after the >: the space is not kept
+		{"> _FADE IN:_\n", lex.Line{Type: lex.TypeTrans, Contents: "_FADE IN:_"}},
+		{">_FADE IN:_\n", lex.Line{Type: lex.TypeTrans, Contents: "_FADE IN:_"}},
 		{"Action [[todo: fix]] first.\n", lex.Line{Type: lex.TypeAction, Contents: "Action [[todo: fix]] first."}},
 		{"Unterminated [[note\n\nINT. HOUSE - DAY\n", lex.Line{Type: lex.TypeAction, Contents: "Unterminated [[note"}},
 	} {

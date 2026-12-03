@@ -126,6 +126,12 @@ func (t *Tree) lines(f rules.Format, text string, width float64) int {
 // of its lines starts at, as lines counts them.
 func (t *Tree) wrap(f rules.Format, text string, width float64) (string, []int) {
 	fontName, spans := t.Fonts.spans(f.Font, strings.TrimRight(text, "\r\n"))
+	return t.wrapSpans(f, fontName, spans, width, !needsBidi(text, t.lineRTL(text)))
+}
+
+// wrapSpans is wrap for text taken into its spans already in its font;
+// core as breaks takes it (a line MultiCell, or Write, prints).
+func (t *Tree) wrapSpans(f rules.Format, fontName string, spans []lex.Span, width float64, core bool) (string, []int) {
 	var b strings.Builder
 	for _, s := range spans {
 		b.WriteString(s.Text)
@@ -151,7 +157,7 @@ func (t *Tree) wrap(f rules.Format, text string, width float64) (string, []int) 
 	}
 	// a line printed piece by piece is measured by its cells, one that
 	// MultiCell prints as gofpdf measures it
-	core := fontName == "Helvetica" || fontName == "Times" || !needsBidi(text, t.lineRTL(text))
+	core = core || fontName == "Helvetica" || fontName == "Times"
 	starts := t.breaks(chars, width, core)
 	for k, i := range starts {
 		starts[k] = offsets[i]
