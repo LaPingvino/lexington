@@ -2,6 +2,7 @@ package fdr
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/xml"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/fountain"
@@ -393,4 +395,74 @@ func TestWriteKeepsElements(t *testing.T) {
 			t.Errorf("%s is %q, want %q", e, seen[e], text)
 		}
 	}
+}
+
+// TestWriteRevisionSets: the script's own revision sets are written in
+// the rVIS table (their names, marks and colours, the blank screenplay's
+// after them to four), the tables after it still chained, and read back
+// (-demo DIR writes the file to DIR/demo-revisions.fdr).
+func TestWriteRevisionSets(t *testing.T) {
+	when := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	revs := &lex.Revisions{Sets: []lex.RevisionSet{{Name: "Blue", Date: when}, {Name: "Pink", Mark: "#"}}}
+	s := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. HALL - DAY"},
+		{Type: lex.TypeAction, Contents: "Dust.", Revision: "Blue"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "More dust.", Revision: "Pink"},
+	}
+	var out bytes.Buffer
+	if err := (&FDRWriter{Revisions: revs}).Write(&out, s); err != nil {
+		t.Fatal(err)
+	}
+	data := out.Bytes()
+	if *demoDir != "" { // for Final Draft 7 to show: two named sets
+		if err := os.WriteFile(filepath.Join(*demoDir, "demo-revisions.fdr"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if bad := consistency(data); bad != "" {
+		t.Error(bad)
+	}
+	if at := tagged(data, "rVIS"); at < 0 || shownSet(data[at:]) != 2 {
+		t.Errorf("the set shown is not Pink's, the latest: %d", shownSet(data[at:]))
+	}
+	for _, tag := range []string{"rVIS", "sNTE", "aCTR"} {
+		if at := tagged(data, tag); at < 0 || string(data[at:at+4]) != tag {
+			t.Errorf("no %s in the chain", tag)
+		}
+	}
+	f, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, r := range f.Revisions {
+		names = append(names, fmt.Sprintf("%d %s %s %04X", r.Number, r.Name, r.Mark, r.Color))
+	}
+	want := []string{
+		// the strong colour of the sets' paper (FDX's PageColor, C6C6EDEDFEFE
+		// and FDFDCCCCD4D4)
+		"1 Blue Rev. " + when.Format(lex.DefaultDateLayout) + " * [0000 B248 FFFF]",
+		"2 Pink # [FFFF 0000 29CB]", "3 Third Revision * [0000 FFFF 0000]", "4 Fourth Revision * [FFFF FFFF 0000]",
+	}
+	if strings.Join(names, "\n") != strings.Join(want, "\n") {
+		t.Errorf("sets\n%s\nwant\n%s", strings.Join(names, "\n"), strings.Join(want, "\n"))
+	}
+	back, err := Parse(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, l := range back {
+		got[l.Contents] = l.Revision
+	}
+	if got["Dust."] != "Blue" || got["More dust."] != "Pink" {
+		t.Errorf("the lines' revisions read back as %v", got)
+	}
+}
+
+// shownSet is the set an rVIS table (from its tag) says Final Draft shows.
+func shownSet(rvis []byte) int {
+	n := int(binary.BigEndian.Uint32(rvis[4:8]))
+	return int(binary.BigEndian.Uint16(rvis[8+n-rvisTrailer+8:]))
 }

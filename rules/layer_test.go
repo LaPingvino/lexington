@@ -1,7 +1,9 @@
 package rules
 
 import (
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -163,5 +165,40 @@ func TestTitlePageItem(t *testing.T) {
 	}
 	if len(back.TitlePages) != 1 || !Same(part, back) {
 		t.Fatalf("part:\n%s", text)
+	}
+}
+
+// TestWithKeepsEveryField: every setting a layer gives reaches the
+// result of With (DualNames and ParenMerge were once dropped). Each
+// field is set in the layer alone, with reflection, so a new field is
+// covered without editing this test; Legacy fields are read-only.
+func TestWithKeepsEveryField(t *testing.T) {
+	typ := reflect.TypeOf(TOMLConf{})
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if !f.IsExported() || strings.HasPrefix(f.Name, "Legacy") {
+			continue
+		}
+		var layer TOMLConf
+		v := reflect.ValueOf(&layer).Elem().Field(i)
+		switch v.Kind() {
+		case reflect.Bool:
+			v.SetBool(true)
+		case reflect.String:
+			v.SetString(map[string]string{"ParenMerge": "always", "RevisionOrder": "tan"}[f.Name])
+			if v.String() == "" {
+				v.SetString("en")
+			}
+		case reflect.Map:
+			v.Set(reflect.MakeMap(v.Type()))
+			v.SetMapIndex(reflect.ValueOf("x"), reflect.New(v.Type().Elem()).Elem())
+		default:
+			t.Errorf("%s: kind %s not covered by this test", f.Name, v.Kind())
+			continue
+		}
+		got := TOMLConf{}.With(layer)
+		if reflect.ValueOf(got).Field(i).IsZero() {
+			t.Errorf("With drops %s", f.Name)
+		}
 	}
 }

@@ -942,30 +942,87 @@ func fontStyle(base string, s lex.Span) string {
 }
 
 // writeSpans writes styled text from the current position, wrapping at
-// the margins; centred or right-aligned when it fits on one line.
+// the margins. Centred or right-aligned text is laid out as MultiCell
+// lays out plain text (alignedSpans): one line when it fits, each line
+// aligned when it wraps.
 func (t Tree) writeSpans(format rules.Format, fontName string, spans []lex.Span) {
 	pdf := t.PDF
 	if a := strings.ToUpper(format.Align); a == "C" || a == "R" {
-		width := 0.0
-		for _, s := range spans {
-			pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
-			width += pdf.GetStringWidth(s.Text)
-		}
-		left, _, right, _ := pdf.GetMargins()
-		pageWidth, _ := pdf.GetPageSize()
-		if room := pageWidth - left - right; width <= room {
-			x := left + room - width
-			if a == "C" {
-				x = left + (room-width)/2
-			}
-			pdf.SetX(x)
-		}
+		t.alignedSpans(format, fontName, spans, a)
+		pdf.SetFont(fontName, format.Style, format.Size)
+		return
 	}
 	for _, s := range spans {
 		pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
 		pdf.Write(t.lineH(), s.Text)
 	}
 	pdf.SetFont(fontName, format.Style, format.Size)
+}
+
+// alignedSpans writes styled text centred (a "C") or right-aligned
+// between the margins, wrapped where MultiCell would wrap the plain text
+// (wrapSpans, as the pagination counts it) and each line placed where
+// MultiCell would place it, its runs printed side by side. (Write cannot
+// do this: it wraps a line that fills the room to the right margin
+// exactly, being a cell margin short on each side, so "FADE IN:"
+// underlined broke after "FADE".) The position is left after the last
+// line's text, on that line, as Write leaves it.
+func (t Tree) alignedSpans(format rules.Format, fontName string, spans []lex.Span, align string) {
+	pdf := t.PDF
+	left, _, right, _ := pdf.GetMargins()
+	pageWidth, _ := pdf.GetPageSize()
+	room := pageWidth - left - right
+	clean := make([]lex.Span, len(spans))
+	for i, s := range spans {
+		s.Text = strings.ReplaceAll(s.Text, "\r", "")
+		clean[i] = s
+	}
+	text, starts := t.wrapSpans(format, fontName, clean, room, true)
+	cm := pdf.GetCellMargin()
+	pdf.SetCellMargin(0)
+	defer pdf.SetCellMargin(cm)
+	y := pdf.GetY()
+	for k, a := range starts {
+		b := len(text)
+		if k+1 < len(starts) {
+			b = starts[k+1]
+		}
+		// the space (or new line) a line breaks at is not printed
+		b = a + len(strings.TrimRight(text[a:b], " \n"))
+		line := spansIn(clean, a, b)
+		width := 0.0
+		for _, s := range line {
+			pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
+			width += pdf.GetStringWidth(s.Text)
+		}
+		x := left + room - cm - width
+		if align == "C" {
+			x = left + (room-width)/2
+		}
+		if k > 0 { // the next line (on the page the last one went to)
+			y = pdf.GetY() + t.lineH()
+		}
+		pdf.SetXY(x, y)
+		for _, s := range line {
+			pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
+			pdf.CellFormat(pdf.GetStringWidth(s.Text), t.lineH(), s.Text, "", 0, "L", false, 0, "")
+		}
+	}
+}
+
+// spansIn are the parts of spans in bytes a to b of their text joined.
+func spansIn(spans []lex.Span, a, b int) []lex.Span {
+	var in []lex.Span
+	at := 0
+	for _, s := range spans {
+		n := len(s.Text)
+		if from, to := max(a, at), min(b, at+n); from < to {
+			s.Text = s.Text[from-at : to-at]
+			in = append(in, s)
+		}
+		at += n
+	}
+	return in
 }
 
 // renderDualDialogueLine renders a single line of dual dialogue and returns the height consumed

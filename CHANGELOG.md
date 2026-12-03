@@ -8,6 +8,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **PDF import: a narrated typescript** (Amélie's English script): the names in capitals at the speech's
+  indent with a parenthetical on the name's line (as a French continuité dialoguée sets it), the action at
+  the margin, the shots described in brackets there, and the narrator's paragraphs at the speech's indent in
+  quotes with no name over them. Such a paragraph is the last voice-over's speech (VOICE OVER, VOICE OVER -
+  NAME); one after a speech, a blank line between, goes on with it (a list, a quotation's next paragraph).
+  A name with a parenthetical wrapped onto the next line, and a name at a page's foot with its speech on
+  the next page, are names. A character's voice-over (VOICE OVER - NAME) speaks for the narrator in its
+  own scene only; an unquoted paragraph there (a song's lyric in italics) is not the narrator's. Found
+  only where many names stand over their speech 1" in and quoted paragraphs stand there without one.
+
+### Fixed
+- **PDF import: a column of names on the edge of the names' window.** Where nearly all of a script's
+  names stand in one column within a tenth of an inch of 1.8" in (a typescript's), a scan's jitter took
+  some of them just out of the window, and they were read as action; the script's own columns are learnt
+  then too (the-newsroom-101, its pages put level: 872 speeches, against 844 before and 735 without this).
+- **PDF import: an OCR'd heading numbered with a word.** Tesseract misreads an underlined "Scene 54 -"
+  as "Scene. 54 -", "Scens 105", "Scene 58 ~", "Scene B2" or "Scene 30 int."; on an OCR line these are
+  headings, their number's misread digits put right, a scene's own letter kept (12B) (Amélie with
+  `-ocr redo`: 113 scenes of 128 → 128).
+- **PDF import: a scan's pages level with each other.** A typescript copied on both sides of the sheet
+  stands further left on its even pages (Amélie, 0.4"); measured against one margin, one set of pages had
+  its action where the other has its speech. A page laid crooked on the copier stands up to 0.3" off the
+  rest. The two sides are put level by the shift that lays one side's indents over the other's, then each
+  page that fits all the pages' indents far better moved so; a page of centred lines (a title page) stays.
+  On the 194 scans with a text layer, dialogue lines went from 122,663 to 128,602; speeches in jfk
+  300 → 790, quiz-show 614 → 1342, nixon 562 → 1368, touch-of-evil 445 → 891, the-sopranos-101 169 → 610,
+  the-office-101 0 → 330. The born-digital set is unchanged.
+- **PDF import: a blank line between a speech and the action under it** where the script sets none: as
+  Fountain, the speech went on into the action. A list's items with the dash glued to the word
+  ("-Polishing the brass") keep their lines, measured as any line is after a line that is no item.
+
+## [1.72.1] - 2026-12-03
+
+### Fixed
+- **`DualNames` and `ParenMerge` in lexington.toml took no effect.** Layering the settings (your
+  lexington.toml over the defaults, a program's settings over yours) dropped them, so only the
+  `-dualnames` and `-parenmerge` flags worked. A test now sets every setting in a layer and checks
+  that it comes through, so a new setting can't be dropped the same way.
+
+## [1.72.0] - 2026-12-03
+
+### Added
 - **PDF import: a speech and its translation side by side.** One name centred over two columns (the
   speech on the left, the same speech in another language on the right, as Hope Talks prints its
   Esperanto with the English beside it) is read as dual dialogue with the name on both sides:
@@ -71,36 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Internet Archive's Three Comrades). `auto` still reads only the pages without a text layer.
 - **PDF import: AES-256 encryption** (`/V 5`, revisions 5 and 6, as Acrobat X and later write it) is
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
-- **PDF import: a narrated typescript** (Amélie's English script): the names in capitals at the speech's
-  indent with a parenthetical on the name's line (as a French continuité dialoguée sets it), the action at
-  the margin, the shots described in brackets there, and the narrator's paragraphs at the speech's indent in
-  quotes with no name over them. Such a paragraph is the last voice-over's speech (VOICE OVER, VOICE OVER -
-  NAME); one after a speech, a blank line between, goes on with it (a list, a quotation's next paragraph).
-  A name with a parenthetical wrapped onto the next line, and a name at a page's foot with its speech on
-  the next page, are names. A character's voice-over (VOICE OVER - NAME) speaks for the narrator in its
-  own scene only; an unquoted paragraph there (a song's lyric in italics) is not the narrator's. Found
-  only where many names stand over their speech 1" in and quoted paragraphs stand there without one.
 
 ### Fixed
-- **PDF import: a column of names on the edge of the names' window.** Where nearly all of a script's
-  names stand in one column within a tenth of an inch of 1.8" in (a typescript's), a scan's jitter took
-  some of them just out of the window, and they were read as action; the script's own columns are learnt
-  then too (the-newsroom-101, its pages put level: 872 speeches, against 844 before and 735 without this).
-- **PDF import: an OCR'd heading numbered with a word.** Tesseract misreads an underlined "Scene 54 -"
-  as "Scene. 54 -", "Scens 105", "Scene 58 ~", "Scene B2" or "Scene 30 int."; on an OCR line these are
-  headings, their number's misread digits put right, a scene's own letter kept (12B) (Amélie with
-  `-ocr redo`: 113 scenes of 128 → 128).
-- **PDF import: a scan's pages level with each other.** A typescript copied on both sides of the sheet
-  stands further left on its even pages (Amélie, 0.4"); measured against one margin, one set of pages had
-  its action where the other has its speech. A page laid crooked on the copier stands up to 0.3" off the
-  rest. The two sides are put level by the shift that lays one side's indents over the other's, then each
-  page that fits all the pages' indents far better moved so; a page of centred lines (a title page) stays.
-  On the 194 scans with a text layer, dialogue lines went from 122,663 to 128,602; speeches in jfk
-  300 → 790, quiz-show 614 → 1342, nixon 562 → 1368, touch-of-evil 445 → 891, the-sopranos-101 169 → 610,
-  the-office-101 0 → 330. The born-digital set is unchanged.
-- **PDF import: a blank line between a speech and the action under it** where the script sets none: as
-  Fountain, the speech went on into the action. A list's items with the dash glued to the word
-  ("-Polishing the brass") keep their lines, measured as any line is after a line that is no item.
 - **PDF import: a scan's line printed at two heights is one line.** A skewed or curved scan's text layer
   prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
   as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where
@@ -184,6 +198,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With text where it stands, two layouts read right: a parenthetical's last line indented as far as the
   names, and names in capitals 1.75–1.8" in from the action's margin (as found to a tenth of an inch;
   not a parenthetical's words in capitals going on there).
+- **PDF: a styled transition right-aligned as one line.** An underlined, bold or italic transition
+  (`> _FADE IN:_`, as Final Draft templates have it) broke after its first word, the rest at the left
+  margin: gofpdf's Write wraps a line that fills the room exactly, a cell margin short on each side.
+  Styled centred and right-aligned lines are now laid out as plain ones are: one line ending (or
+  centred) where a plain one does, and when too long, wrapped where the pagination counts the breaks,
+  each line aligned. A styled centred line (a `_**TITLE**_` on the title page too) was also a cell
+  margin right of a plain one. The parser keeps no space after a forced transition's `>`, styled or not.
+
+## [1.71.1] - 2026-12-02
+
+### Changed
+- **Final Draft 5–7: a script's own revision sets written.** The .fdr's revision table (rVIS) holds the
+  script's sets, as `-revisions` gives them (their names as Final Draft names them, "Blue Rev. 12/03/26",
+  their marks, their paper's tint made strong as the colour Final Draft shows their text in), the blank template's "Third Revision", ... after
+  them up to its four, and the set shown (Final Draft 7 shows one at a time) the latest the script is in; before,
+  it was always the template's four. The reader reads a set's colour and its
+  mark whole.
 
 ## [1.71.0] - 2026-12-02
 
