@@ -367,12 +367,13 @@ func openParen(text string) bool {
 }
 
 // marginNote: line i is a short line at the margin, not in capitals,
-// with a line at the speech's indent under it after a blank line
-// ("No caption."): under a name, its parenthetical.
+// words and not a stray mark, with a line at the speech's indent right
+// under it or after a blank line ("No caption."): under a name, its
+// parenthetical.
 func marginNote(ls []line, i int, margin, step float64) bool {
 	l := ls[i]
 	if l.x()-margin >= 0.3 || len(strings.Fields(l.text())) > 4 || l.upper() || strings.HasPrefix(l.text(), "(") ||
-		len(l.Runs) > 1 || l.columns || i+1 >= len(ls) {
+		len(l.Runs) > 1 || l.columns || letters(l.text()) < 4 || i+1 >= len(ls) {
 		return false
 	}
 	n := ls[i+1]
