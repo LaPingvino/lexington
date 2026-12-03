@@ -16,8 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   centred in its half, and a blank line between rows of both columns is a new paragraph. A
   parenthetical across both columns in the middle goes to the first side, or to both with
   `-parenmerge speaker` or `always`. Two columns are read so only where the script has them, their
-  right column starting at one place in rows of more than one line: a justified line's wide gap or a
-  scan's gutter is none.
+  right column starting at one place in rows of more than one line, and not in a scanned page's text
+  layer: a justified line's wide gap or an OCR layer's gutter is none.
 - **PDF: a speech and its translation with the name once** (`-dualnames`, `DualNames` in
   lexington.toml): dual dialogue whose two sides have the same name prints the name once, centred over
   both columns, with the extensions both have; an extension or opening parenthetical only one side has
