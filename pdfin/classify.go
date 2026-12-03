@@ -16,17 +16,21 @@ import (
 // The indents of the screenplay's elements, in inches from the action's
 // margin, with some room on both sides: Final Draft, Highland, Fade In
 // and Lexington put dialogue at 1", parentheticals at 1.5-1.6", names at
-// 2-2.2".
+// 2-2.2". A name in capitals over its speech counts from cueFrom: the
+// margin is found to a tenth of an inch, and a typescript's names stand
+// 1.8" in, or less on a page printed smaller (its parentheticals as deep
+// stay parentheticals: they start with "(").
 const (
 	dialogueFrom = 0.6
 	parenFrom    = 1.3
 	nameFrom     = 1.8
+	cueFrom      = nameFrom - 0.05
 	nameTo       = 3.2
 )
 
 // classify turns the pages' lines into a screenplay.
 func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
-	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0])
+	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0], lex.ParenMergeNever)
 	return s
 }
 
@@ -34,11 +38,12 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 // the revision sets: the title page's list, the pages' headers (taken out
 // of the text), and the set of each line with a mark (its page's header's,
 // else the latest set; when the PDF names none, the first after White in
-// the order seq).
+// the order seq). merge is when a parenthetical centred across a speech's
+// two columns goes to both sides (translationBlock).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
 func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence) (lex.Screenplay, []lex.RevisionSet) {
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
 	var out lex.Screenplay
 	sets := revisionSets{seq: seq}
 	start := 0
@@ -70,25 +75,68 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	sets.ordered()
 	fallback := cmp.Or(sets.latest(), seq.Name(1))
 	running := runningLines(bodyPages)
+	marks := marginMarks(bodyPages, width)
 	var body []line
+	inked := false // a set named by its marked lines' colour
 	for i, p := range bodyPages {
-		for _, l := range cleanPage(p, running, scene, width) {
+		for _, l := range joinSplitLines(cleanPage(p, running, marks, scene, width)) {
 			if l.revised {
+				if pageSets[i] == "" {
+					if s := revisionByInk(l, seq.Colors); s != "" {
+						pageSets[i], inked = sets.add(lex.RevisionSet{Name: s}), true
+					}
+				}
 				l.set = cmp.Or(pageSets[i], fallback)
 			}
 			body = append(body, l)
 		}
 	}
+	if inked {
+		sets.ordered()
+	}
 	if len(body) == 0 {
 		return out, sets.used(out)
 	}
-	margin := actionMargin(body)
+	margin := headingMargin(body, scene, actionMargin(body))
 	step := lineStep(body)
-	lay := layoutOf(body, margin, step, scene)
+	// a screenplay printed as a book: its names and speech at the margin,
+	// its directions further in
+	bk := bookOf(body, margin, step)
+	var lay layout
+	if bk.on() {
+		body = bk.prepare(body, margin, step, width)
+	} else {
+		// a script whose own columns stand outside the usual windows: its
+		// lines moved to where they expect them
+		body = learnColumns(body, margin, step, scene).apply(body, margin)
+		lay = layoutOf(body, margin, step, scene)
+	}
 	edges := rightEdges(body, step)
-	bottom := 0.0 // how low the text goes on a full page
+	// the step between two lines: a speech's own, where its lines are set
+	// further apart than the action's
+	sstep := speechStep(body, margin, step)
+	stepOf := func(a, b line) float64 {
+		if d := a.x() - margin; sstep > 0 && math.Abs(a.x()-b.x()) <= 0.05 && d >= dialogueFrom && d < parenFrom {
+			return sstep
+		}
+		return step
+	}
+	bottom, top := 0.0, math.Inf(1) // how low the text goes on a full page, how high
 	for _, l := range body {
-		bottom = math.Max(bottom, l.Y)
+		bottom, top = math.Max(bottom, l.Y), math.Min(top, l.Y)
+	}
+	// the lines a speech in two columns starts at (translationBlock)
+	pg := page{margin: margin, width: width, step: step, speech: speechIndent(body, margin)}
+	pg.cols = columnBins(body, pg)
+	for i := range body {
+		_, body[i].columns = columnStart(body, i, pg)
+		body[i].note = marginNote(body, i, margin, step)
+	}
+	pg.paren = parenIndent(body, margin)
+	if boldCentredNames(body, margin, width, step) {
+		for i := range body {
+			body[i].cue = cueCandidate(body, i, margin, width, step) && !cueCaps(body[i].text())
+		}
 	}
 
 	var prevType lex.ElementType
@@ -110,7 +158,16 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			}
 		}
 	}
+	// the element each line goes into, for its colour (colourScenes)
+	owner := make([]int, len(body))
+	assigned := 0
+	own := func(upTo int) {
+		for ; assigned < upTo; assigned++ {
+			owner[assigned] = len(out) - 1
+		}
+	}
 	for i := 0; i < len(body); i++ {
+		own(i)
 		markRevised()
 		l := body[i]
 		revFrom, revSet = len(out), l.set
@@ -140,15 +197,61 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			// one) is not the speech's end: elementOf read the name as a cue
 			// for the speech after it
 			afterCue := prevType == lex.TypeSpeaker ||
-				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker
+				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker ||
+				// (or under more than one parenthetical)
+				prevType == lex.TypeParen && speechHead(out) >= 0
 			cueGap := afterCue && l.Page == prev.Page && gap <= 2.6*step
-			if !cueGap && ((l.Page == prev.Page && gap > 1.5*step) || (l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
+			// nor a blank line before a parenthetical between two lines of a
+			// speech at its indent ("And..." / "(DREAMY)" / "Astrid.")
+			if d := l.x() - margin; prevType == lex.TypeDialog && l.Page == prev.Page && gap <= 2.6*step &&
+				parenLine(l.text()) && d >= dialogueFrom && d < nameTo && i+1 < len(body) &&
+				body[i+1].Page == l.Page && math.Abs(body[i+1].x()-prev.x()) < 0.05 && body[i+1].Y-l.Y <= 1.5*step {
+				cueGap = true
+			}
+			if !cueGap && ((l.Page == prev.Page && gap > 1.5*stepOf(*prev, l)) ||
+				(l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
 				out = append(out, lex.Line{Type: lex.TypeEmpty})
 				prevType = lex.TypeEmpty
 			}
 		}
+		// a speech in two columns under its name (a translation beside it)
+		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
+			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
+			if j, sides, cols, ok := translationBlock(body, i, pg, merge); ok {
+				for _, d := range body[i:j] {
+					revSet = cmp.Or(d.set, revSet)
+				}
+				head := slices.Clone(out[k:])
+				// each parenthetical under the name on the side it sits
+				// over, by its printed lines
+				place := make([]int, len(head))
+				for e := range head {
+					if head[e].Type != lex.TypeParen {
+						continue
+					}
+					var src []line
+					for a := 0; a < i; a++ {
+						if owner[a] == k+e {
+							src = append(src, body[a])
+						}
+					}
+					place[e] = openerSide(src, cols, pg)
+				}
+				out = append(out[:k], translationDual(head, sides, place)...)
+				for a := range owner[:assigned] { // its open mark goes before the name
+					if owner[a] >= k {
+						owner[a]++
+					}
+				}
+				for ; assigned < j; assigned++ {
+					owner[assigned] = k + 1 // its name, whose speech a colour goes on
+				}
+				prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
+				continue
+			}
+		}
 		// dual dialogue: two names side by side
-		if j, dual := dualBlock(body, i, margin, width); dual != nil {
+		if j, dual := dualBlock(body, i, margin, width); dual != nil && !bk.on() {
 			for _, d := range body[i:j] {
 				revSet = cmp.Or(d.set, revSet)
 			}
@@ -157,14 +260,52 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			continue
 		}
 		var next, after *line // the next line, and the next after one blank line
-		if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 1.5*step {
+		if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 1.5*stepOf(l, body[i+1]) {
 			next = &body[i+1]
 		} else if i+1 < len(body) && body[i+1].Page == l.Page && body[i+1].Y-l.Y <= 2.6*step {
 			after = &body[i+1]
+		} else if i+1 < len(body) && body[i+1].Page != l.Page && l.Y > bottom-1.0 && body[i+1].Y < top+0.5 &&
+			(parenStart(body[i+1].text()) || body[i+1].columns) {
+			// a name at a page's foot, its parenthetical (or its speech in
+			// two columns) at the next one's top
+			after = &body[i+1]
 		}
 		t, text := elementOf(l, next, after, margin, width, prevType, scene)
+		// a parenthetical closed on its line: the line after it, deep as it
+		// stands (a speech 1.3" in), is speech, not its second line
+		if t == lex.TypeParen && prevType == lex.TypeParen && !parenStart(text) && len(out) > 0 &&
+			strings.HasSuffix(out[len(out)-1].Contents, ")") {
+			t = lex.TypeDialog
+		}
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
+		}
+		if bk.on() {
+			t, text = bk.element(l, prevType, len(out) > 0 && openParen(out[len(out)-1].Contents), margin)
+		}
+		// a parenthetical not closed yet goes on, at the margin too, where
+		// a layout puts it under the name ("(A BIT DISTRAUGHT AND PUT" /
+		// "DOWN, HE KEEPS TRYING)")
+		// (or a second parenthetical under it: "(To AMOS, who is still
+		// collecting her things)" / "(no caption)")
+		if t == lex.TypeAction && prevType == lex.TypeParen && prev != nil && l.Page == prev.Page &&
+			math.Abs(l.x()-prev.x()) < 0.05 && len(out) > 0 &&
+			(l.Y-prev.Y <= 1.5*step && openParen(out[len(out)-1].Contents) ||
+				l.Y-prev.Y <= 2.6*step && parenStart(text) && speechHead(out) >= 0) {
+			t = lex.TypeParen
+		}
+		// a short note at the margin right under a name, its speech under
+		// it at the speech's indent, where a layout sets parentheticals
+		// at the margin: the name's parenthetical, without its brackets
+		// ("FUHRMANN" / "No caption." / "(In German) Take off...")
+		if t == lex.TypeAction && prevType == lex.TypeSpeaker && prev != nil && l.Page == prev.Page &&
+			l.Y-prev.Y <= 1.5*step && l.note {
+			t, text = lex.TypeParen, "("+text+")"
+		}
+		// a parenthetical in small capitals is read in capitals, as it is
+		// shown ("(SMILES)"); so is one that opens a speech inline
+		if l.smallCaps() {
+			text = upperParen(t, text)
 		}
 		// a name with its extension on its line: JONAS (V.O.), as OCR
 		// misreads it too: JONAS (V.0O.)
@@ -233,7 +374,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		// a speech or paragraph wrapped over several lines is one element
 		if (t == lex.TypeDialog || t == lex.TypeAction || t == lex.TypeParen) && t == prevType && prev != nil &&
-			l.Y-prev.Y <= 1.5*step && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 && len(out) > 0 &&
+			l.Y-prev.Y <= 1.5*stepOf(*prev, l) && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 &&
+			len(out) > 0 &&
 			!(t == lex.TypeParen && strings.HasSuffix(out[len(out)-1].Contents, ")")) && !hardBreak(t, *prev, l) &&
 			!keptBreak(t, *prev, l, edges.of(prev.x()), out[len(out)-1].Contents) {
 			out[len(out)-1].Contents = joinWrapped(out[len(out)-1].Contents, text)
@@ -244,8 +386,79 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		prevType, prev = t, &body[i]
 	}
 	markRevised()
-	out = dehyphenate(out)
+	own(len(body))
+	out = colourScenes(dehyphenate(out), body, owner)
+	if bk.on() {
+		out = bookBlanks(out)
+	}
 	return out, sets.used(out)
+}
+
+// openParen: text has a parenthesis not closed yet.
+func openParen(text string) bool {
+	return strings.Count(text, "(") > strings.Count(text, ")")
+}
+
+// marginNote: line i is a short line at the margin, not in capitals,
+// words and not a stray mark, with a line at the speech's indent right
+// under it or after a blank line ("No caption."): under a name, its
+// parenthetical.
+func marginNote(ls []line, i int, margin, step float64) bool {
+	l := ls[i]
+	if l.x()-margin >= 0.3 || len(strings.Fields(l.text())) > 4 || l.upper() || strings.HasPrefix(l.text(), "(") ||
+		len(l.Runs) > 1 || l.columns || letters(l.text()) < 4 || i+1 >= len(ls) {
+		return false
+	}
+	n := ls[i+1]
+	d := n.x() - margin
+	return n.Page == l.Page && n.Y-l.Y <= 2.6*step && d >= dialogueFrom && d < nameFrom
+}
+
+// cueCandidate: line i is set as names are in a word processor's layout,
+// bold and centred, short, with a speech (or its parenthetical, or two
+// columns) under it.
+func cueCandidate(ls []line, i int, margin, width, step float64) bool {
+	l := ls[i]
+	t := l.text()
+	if !l.bold() || !centred(l, margin, width-1.0) || len(strings.Fields(cueBase(t))) > 4 || inSpeechEnd(t) ||
+		letters(t) < 2 || parenStart(t) || i+1 >= len(ls) {
+		return false
+	}
+	n := ls[i+1]
+	d := n.x() - margin
+	return n.Page == l.Page && n.Y-l.Y <= 2.6*step &&
+		(d >= dialogueFrom && d < nameFrom || parenStart(n.text()) || n.columns || n.note)
+}
+
+// boldCentredNames: the script sets its names bold and centred (most of
+// the lines so set over a speech are names in capitals, and there are
+// many): a name so set in other case is one too ("Dr. Javal").
+func boldCentredNames(ls []line, margin, width, step float64) bool {
+	n, caps := 0, 0
+	for i := range ls {
+		if cueCandidate(ls, i, margin, width, step) {
+			n++
+			if cueCaps(ls[i].text()) {
+				caps++
+			}
+		}
+	}
+	return n >= 20 && caps*10 >= n*9
+}
+
+// upperParen is a line of type t in capitals where it is a
+// parenthetical: the whole of a parenthetical's, the opening one of a
+// line of speech ("(IN GERMAN) Imagine"). The rest is as it is.
+func upperParen(t lex.ElementType, text string) string {
+	switch {
+	case t == lex.TypeParen:
+		return strings.ToUpper(text)
+	case t == lex.TypeDialog && strings.HasPrefix(text, "("):
+		if k := strings.Index(text, ")"); k > 0 {
+			return strings.ToUpper(text[:k]) + text[k:]
+		}
+	}
+	return text
 }
 
 // hardBreak: a line of action much shorter than the one after it, which
@@ -457,7 +670,12 @@ func pageOf(l *line) int {
 func blankAcrossPages(prev lex.ElementType, l line, margin float64) bool {
 	d := l.x() - margin
 	if prev == lex.TypeDialog || prev == lex.TypeParen || prev == lex.TypeSpeaker {
-		// a speech goes on, unless the new page starts something else
+		// a speech goes on, unless the new page starts something else (a
+		// name's parenthetical at the margin, where a layout sets it, is
+		// no other thing)
+		if prev == lex.TypeSpeaker && parenStart(l.text()) {
+			return false
+		}
 		return d < dialogueFrom-0.1 || (d >= nameFrom && d < nameTo)
 	}
 	return true
@@ -572,6 +790,14 @@ func (lay layout) element(l line, next *line, prev lex.ElementType, margin float
 	return t, text
 }
 
+// cueAt: a line d in from the margin stands where a name can, after a
+// line of type prev: from nameFrom, or a little short of it (cueFrom)
+// unless it goes on from a parenthetical, whose words in capitals stand
+// there too ("(with a nod to" / " THE DOOR)").
+func cueAt(d float64, prev lex.ElementType) bool {
+	return d < nameTo && (d >= nameFrom || d >= cueFrom && prev != lex.TypeParen)
+}
+
 // cueName is a name at the margin without the colon a stage play's
 // names have ("EDWARD:").
 func cueName(text string) string {
@@ -591,18 +817,39 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 	// speech's indent
 	speechUnder := func(n *line) bool {
 		return n != nil && (n.x()-margin >= dialogueFrom && n.x()-margin < nameFrom ||
-			// a short speech centred under its name
-			n.x()-margin >= dialogueFrom && centred(*n, margin, right) && (!n.upper() || parenLine(n.text())) ||
-			// a parenthetical under the name, wherever it stands
-			n.x()-margin < nameTo && parenLine(n.text()))
+			// a short speech centred under its name (in capitals, as a
+			// sentence: "JAMIE!!!")
+			n.x()-margin >= dialogueFrom && centred(*n, margin, right) &&
+				(!n.upper() || parenLine(n.text()) || inSpeechEnd(n.text())) ||
+			// a parenthetical under the name, wherever it stands, on one
+			// line or more ("(A BIT DISTRAUGHT AND" at the margin)
+			n.x()-margin < nameTo && (parenLine(n.text()) || parenStart(n.text())) ||
+			// a speech in two columns
+			n.columns ||
+			// a note at the margin, the speech under it, under a name in
+			// bold (a word processor's)
+			n.note && l.bold())
 	}
 	switch {
 	case d < dialogueFrom && sceneWord.MatchString(text):
 		// "Scene 12 - int. kitchen, day -": the number kept as the scene's
 		m := sceneWord.FindStringSubmatch(text)
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
-	case prev == lex.TypeSpeaker && d < nameTo && parenLine(text):
+	case prev == lex.TypeSpeaker && d < nameTo && (parenLine(text) || parenStart(text)),
+		// or in the speech, as deep as the names ("(DREAMY)")
+		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not
+	case d < 0.3 && marginCue(text) && (speechUnder(next) || next == nil && speechUnder(after)),
+		d < 0.3 && nameLike(text) && !scene.MatchString(text) && parenUnder(cmp.Or(next, after), margin):
+		// a name at the margin, which its extension says it is ("HICCUP
+		// (CONT'D)"), over its speech or parenthetical; or any name over a
+		// parenthetical ("STOICK" / "(RELIEVED)")
+		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
+	case prev == lex.TypeParen && d >= nameFrom && d < nameTo && !strings.Contains(text, "(") &&
+		strings.HasSuffix(text, ")"):
+		// a parenthetical's last line as far in as the names, its first
+		// line deep, as typescripts set them: "(turning to the" / " window)"
+		return lex.TypeParen, text
 	case endMark.MatchString(text):
 		// the script's last line, numbered as a scene's or not
 		return lex.TypeCenter, endMark.FindStringSubmatch(text)[1]
@@ -619,11 +866,18 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrComma.ReplaceAllString(text, "$1.")
 	case l.upper() && d > 2.5 && (transition.MatchString(text) || l.end() > right-0.4):
 		return lex.TypeTrans, text
-	case d >= nameFrom && d < nameTo && cueCaps(text) && !inSpeechEnd(text) && speechUnder(next):
+	case l.cue && !scene.MatchString(text):
+		// a name in other case where the script sets its names bold and
+		// centred
+		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
+	case cueAt(d, prev) && (cueCaps(text) || numberCue(text, next)) && !inSpeechEnd(text) && speechUnder(next),
+		// or centred and bold, a long one further left ("ZAMENHOF
+		// (voice-over)(con't)")
+		d >= dialogueFrom && l.bold() && centred(l, margin, right) && centredName(text) && speechUnder(next):
 		// a name, with its speech on the next line
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case d >= nameFrom && d < nameTo && cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 &&
-		speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(")):
+	case (cueAt(d, prev) || d >= dialogueFrom && l.bold() && centred(l, margin, right) && centredName(text)) &&
+		cueCaps(text) && !inSpeechEnd(text) && len([]rune(text)) <= 40 && speechUnder(after) && (!after.upper() || strings.HasPrefix(after.text(), "(") || inSpeechEnd(after.text())):
 		// a name with a blank line before its speech, as some scripts set them
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case !inSpeech && d >= dialogueFrom && d < nameTo && nameLike(text) && next != nil &&
@@ -633,13 +887,15 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// a name at its speech's indent (a typescript's), glued to its
 		// parenthetical or not
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case strings.HasPrefix(text, "(") && d >= dialogueFrom && d < nameFrom && (inSpeech || prev == ""):
+	case parenStart(text) && d >= dialogueFrom && d < nameFrom && (inSpeech || prev == ""):
+		// (not "(IN GERMAN) Imagine, sir": speech that opens with its
+		// parenthetical inline)
 		return lex.TypeParen, text
 	case prev == lex.TypeParen && d >= parenFrom && d < nameFrom && inSpeech:
 		return lex.TypeParen, text // a parenthetical's second line
 	case d >= dialogueFrom && d < nameFrom && inSpeech:
 		return lex.TypeDialog, text
-	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && !l.upper():
+	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && (!l.upper() || inSpeechEnd(text)):
 		return lex.TypeDialog, text // a short speech centred under its name
 	case d > 0.5 && centred(l, margin, right):
 		return lex.TypeCenter, text
@@ -648,6 +904,10 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 }
 
 var (
+	// honorific is a title before a name in capitals: "Dr. JAVAL"
+	honorific = regexp.MustCompile(`^(Dr|Mr|Mrs|Ms|St)\. `)
+	// trailingParen is a parenthetical a line ends with
+	trailingParen = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
 	// sceneWord is a heading numbered with a word: "Scene 12 - int. day -"
 	sceneWord = regexp.MustCompile(`^(?i)(scene|sc\.)\s*(\d+[A-Za-z]?)\s*[-–—:.]\s*(\S.*)$`)
 	// gluedCue is a name with its parenthetical: "THE WOMAN(very calmly)"
@@ -659,12 +919,72 @@ var (
 // cueCaps: a name in capitals, its parenthetical on its line in any case
 // ("MIRA (on phone)").
 func cueCaps(text string) bool {
-	name := text
-	if m := gluedCue.FindStringSubmatch(text); m != nil {
-		name = m[1]
+	if parenthetical(text) { // in capitals: "(DREAMY)"
+		return false
 	}
+	name := cueBase(text)
 	return name == strings.ToUpper(name) && hasLetter(name)
 }
+
+// centredName: a centred line that is a name in capitals, with letters
+// (not a garbled font's signs).
+func centredName(text string) bool {
+	n := 0
+	for _, r := range cueBase(text) {
+		if unicode.IsLetter(r) {
+			n++
+		}
+	}
+	return n >= 2 && nameLike(text) && cueCaps(text)
+}
+
+// cueBase is a name without the parentheticals on its line, one or more:
+// "ZAMENHOF (voice-over)(con't)" is ZAMENHOF.
+func cueBase(text string) string {
+	text = honorific.ReplaceAllString(text, "")
+	for {
+		k := trailingParen.FindStringIndex(text)
+		if k == nil || k[0] == 0 {
+			return text
+		}
+		text = text[:k[0]]
+	}
+}
+
+// parenthetical: a line that starts as a parenthetical does, not a
+// name's extension alone ("(CONT'D)", "(V.O.)", where a name's line
+// went on or its name was lost).
+func parenthetical(text string) bool {
+	if !strings.HasPrefix(text, "(") {
+		return false
+	}
+	inner, _, _ := strings.Cut(strings.TrimPrefix(text, "("), ")")
+	return !extension.MatchString(strings.TrimSpace(inner))
+}
+
+// parenUnder: n is a parenthetical, as deep as a speech or deeper.
+func parenUnder(n *line, margin float64) bool {
+	return n != nil && parenLine(n.text()) && n.x()-margin >= dialogueFrom
+}
+
+// marginCue: a name in capitals with its extension, (CONT'D), (V.O.) or
+// (O.S.), which no heading or line of action has.
+func marginCue(text string) bool {
+	m := gluedCue.FindStringSubmatch(text)
+	return m != nil && nameLike(text) && extension.MatchString(m[2])
+}
+
+// numberCue: a name that is a number ("22", "22 (V.O.)", as a character
+// may be called), with a speech at the speech's indent under it (the
+// caller's speechUnder): no page or scene number has one there.
+// (Not one of ones and noughts: an OCR layer reads a revision's bar as
+// "1", "11".)
+func numberCue(text string, next *line) bool {
+	m := numberName.FindStringSubmatch(text)
+	return next != nil && m != nil && strings.ContainsAny(m[1], "23456789")
+}
+
+var numberName = regexp.MustCompile(`^([0-9]{1,3})( \([^()]+\))?$`)
 
 // startsDash: the text starts with a dash (a shot's words going on).
 func startsDash(text string) bool {
@@ -672,9 +992,11 @@ func startsDash(text string) bool {
 	return r == '-' || r == '—' || r == '–'
 }
 
-// parenLine: a whole line in parentheses.
+// parenLine: a whole line in parentheses, or in more than one pair
+// ("(To Amos)(no caption)").
 func parenLine(text string) bool {
-	return strings.HasPrefix(text, "(") && strings.HasSuffix(text, ")") && strings.Count(text, "(") == 1
+	return strings.HasPrefix(text, "(") && strings.HasSuffix(text, ")") &&
+		(strings.Count(text, "(") == 1 || parenStart(text))
 }
 
 // upperStart: the text's first n words are in capitals.
@@ -693,13 +1015,10 @@ func upperStart(text string, n int) bool {
 
 // nameLike: a name in capitals, short, before a parenthetical or not.
 func nameLike(text string) bool {
-	name := text
-	if m := gluedCue.FindStringSubmatch(text); m != nil {
-		name = m[1]
-	}
-	name = strings.TrimSpace(name)
-	return name != "" && name == strings.ToUpper(name) && hasLetter(name) && len([]rune(name)) <= 30 &&
-		len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) && !strings.ContainsAny(name[len(name)-1:], ",;:-") &&
+	name := strings.TrimSpace(cueBase(text))
+	return !parenthetical(text) && name != "" && name == strings.ToUpper(name) && hasLetter(name) &&
+		len([]rune(name)) <= 30 && len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) &&
+		!strings.ContainsAny(name[len(name)-1:], ",;:-") &&
 		!strings.HasSuffix(name, "—") && !strings.HasSuffix(name, "–")
 }
 
@@ -710,6 +1029,49 @@ func inSpeechEnd(text string) bool {
 
 func centred(l line, left, right float64) bool {
 	return math.Abs((l.x()-left)-(right-l.end())) < 0.3
+}
+
+// headingMargin is the action's margin where the scene headings say it is
+// further left than margin (the leftmost indent with a seventh of the
+// lines): in a script mostly talk, the action is less than that, and the
+// dialogue's indent was taken for the margin, every speech read as action.
+// Headings stand at the action's margin; where most of them stand, with
+// lines enough there, is the margin.
+func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
+	heads := map[float64]int{}
+	n := 0
+	for _, l := range ls {
+		if scene.MatchString(l.text()) {
+			x := l.x()
+			if l.wordsAt > 0 {
+				x = l.wordsAt
+			}
+			heads[math.Round(x*10)/10]++
+			n++
+		}
+	}
+	best, c := 0.0, 0
+	for x, k := range heads {
+		if k > c || k == c && x < best {
+			best, c = x, k
+		}
+	}
+	if n < 5 || c*2 < n || best > margin-0.3 {
+		return margin
+	}
+	// and action there: lines in lower case, not headings (a typescript's
+	// scene numbers before its headings and shots stand left of the action)
+	at := 0
+	for _, l := range ls {
+		if t := l.text(); math.Abs(math.Round(l.x()*10)/10-best) < 0.05 && !scene.MatchString(t) &&
+			strings.ToUpper(t) != t {
+			at++
+		}
+	}
+	if at < max(5, len(ls)/40) {
+		return margin
+	}
+	return best
 }
 
 // actionMargin is the leftmost indent that many lines have: the action's.
@@ -770,17 +1132,29 @@ func lineStep(ls []line) float64 {
 // CONTINUED; scene numbers in the margins go to the end of their heading.
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
-func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width float64) []line {
+func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *regexp.Regexp, width float64) []line {
+	ls = strayNumbers(strayMarks(ls, width))
 	var out []line
 	for i, l := range ls {
-		// a revision's mark in the right margin, apart from the text
-		if n := len(l.Runs); n >= 2 && revisionMark.MatchString(l.Runs[n-1].Text) &&
-			l.Runs[n-1].X > width-1.25 && (l.Runs[n-1].X-l.Runs[n-2].End > 0.15 || l.Runs[n-1].X > width-1.0) {
+		// a revision's mark in the right margin, apart from the text: stars,
+		// or the glyph the script sets there as its mark ("+", "#")
+		if n := len(l.Runs); n >= 2 && inMarkMargin(l, width) &&
+			(revisionMark.MatchString(l.Runs[n-1].Text) || marks.mark(l.Runs[n-1], l)) {
 			l.Runs, l.revised = l.Runs[:n-1], true
 		} else if last := l.Runs[n-1]; last.End > width-1.0 && trailingMark.MatchString(last.Text) {
 			// or run into it, where the text reaches the margin
 			last.Text = trailingMark.ReplaceAllString(last.Text, "")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), last)
+			l.revised = true
+		}
+		// or among the words, where a PDF placed it short of the margin
+		// ("floor. * He slips"): one word of stars beside words is a mark,
+		// not text (two are a pair around words: "* sigh *"; "* * *"
+		// alone stays)
+		// (not a bullet, a star starting a paragraph: "* We see them")
+		bullet := revisionMark.MatchString(strings.Fields(l.text())[0]) && (i == 0 || l.Y-ls[i-1].Y > 0.25)
+		if marks, words := starWords(l); marks == 1 && words > 0 && !starred(l.text()) && !bullet {
+			l = withoutStars(l)
 			l.revised = true
 		}
 		t := l.text()
@@ -793,6 +1167,10 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		}
 		top := i < 2 && l.Y < 0.9
 		bottom := i >= len(ls)-2 && l.Y > 10.0
+		// a page number a little lower (or higher), not at the margin: in
+		// the right corner or the middle, where scene numbers do not stand
+		top = top || i < 3 && (l.Y < 1.25 && l.x() > 0.4*width || l.Y < 1.5 && l.x() > 0.75*width)
+		bottom = bottom || i >= len(ls)-3 && l.Y > 9.75 && l.x() > 0.4*width
 		// CONTINUED between its scene's numbers: 56 CONTINUED: (2) 56
 		core := l.Runs
 		if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
@@ -806,8 +1184,18 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			ct = m[2]
 		}
 		cont := continued.MatchString(ct)
+		// or its scene numbers in the same run: "56 CONTINUED: (2) 56"
+		if f := strings.Fields(ct); !cont && len(f) >= 2 {
+			if marginNumber.MatchString(f[0]) {
+				f = f[1:]
+			}
+			if len(f) >= 2 && marginNumber.MatchString(f[len(f)-1]) {
+				f = f[:len(f)-1]
+			}
+			cont = continued.MatchString(strings.Join(f, " "))
+		}
 		switch {
-		case (top || bottom) && pageNumber.MatchString(t):
+		case (top || bottom) && pageNumbers(t):
 			continue
 		case more.MatchString(t), cont:
 			continue
@@ -815,6 +1203,12 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 		// a scene number before a heading's words in one run: 12. INT. HOUSE
 		if m := numberedHeading.FindStringSubmatch(l.Runs[0].Text); m != nil && scene.MatchString(m[2]) {
 			first := l.Runs[0]
+			// (where its words stand in the run, by its characters' width:
+			// a typescript's "9    INT. KITCHEN", the heading at the
+			// action's margin, its number left of it; for headingMargin)
+			if n := len([]rune(first.Text)); n > 0 {
+				l.wordsAt = first.X + (first.End-first.X)/float64(n)*float64(len([]rune(first.Text))-len([]rune(m[2])))
+			}
 			l.Runs = append([]run{{X: first.X, End: first.X, Text: m[1]}, {X: first.X, End: first.End, Text: m[2]}}, l.Runs[1:]...)
 		}
 		// a scene number left (and right) of a heading
@@ -840,8 +1234,258 @@ func cleanPage(ls []line, running map[string]bool, scene *regexp.Regexp, width f
 			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(joinRuns(l.Runs[:n-1])) {
 			num := strings.TrimSuffix(l.Runs[n-1].Text, ".")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), run{X: l.Runs[n-2].End, End: l.Runs[n-2].End, Text: "#" + num + "#"})
+		} else if n >= 2 && elementNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > 0.75*width &&
+			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(joinRuns(l.Runs[:n-1])) &&
+			strings.Fields(l.Runs[0].Text)[0] != l.Runs[n-1].Text {
+			// (not a numbered shot's number, the same on the left: "20 TINA
+			// rises. 20")
+			// an element's number in the right margin, beside a name or a
+			// line of action (an animated show's "RICK      3O"): not text,
+			// not a second name beside the first
+			l.Runs = l.Runs[:n-1]
 		}
 		out = append(out, l)
+	}
+	return out
+}
+
+// inMarkMargin: a line's last run stands in the right margin, apart from
+// the text before it, where a revision's mark does.
+func inMarkMargin(l line, width float64) bool {
+	n := len(l.Runs)
+	if n < 2 {
+		return false
+	}
+	m := l.Runs[n-1]
+	return m.X > width-1.25 && (m.X-l.Runs[n-2].End > 0.15 || m.X > width-1.0)
+}
+
+// markGlyph is the glyph a mark t is made of ("+" of "+" or "++"): one
+// sign, once or a few times over; not a letter, a digit, nor what ends,
+// quotes or brackets text. "" for none.
+func markGlyph(t string) string {
+	rs := []rune(strings.TrimSpace(t))
+	if len(rs) == 0 || len(rs) > 3 {
+		return ""
+	}
+	for _, r := range rs[1:] {
+		if r != rs[0] {
+			return ""
+		}
+	}
+	r := rs[0]
+	if !unicode.IsPunct(r) && !unicode.IsSymbol(r) || strings.ContainsRune(".,:;!?-‐–—'\"‘’“”«»()[]{}/\\_`´", r) {
+		return ""
+	}
+	return string(r)
+}
+
+// markColumns are the glyphs other than stars a script sets in its right
+// margin as revision marks, each with where it stands (inches from the
+// page's left edge).
+type markColumns map[string]float64
+
+// mark: r, the last run of l, is one of the script's marks where it sets
+// them.
+func (m markColumns) mark(r run, l line) bool {
+	at, ok := m[markGlyph(r.Text)]
+	return ok && !l.scanned && !l.ocr && math.Abs(r.X-at) < 0.2
+}
+
+// marginMarks are the glyphs other than stars ("+", "#", "•") a script
+// sets in the right margin beside its lines as revision marks: one glyph,
+// apart from the text, at one place on three lines or more, and less
+// often in the text. A glyph there once or twice is a stray mark, not a
+// revision (a coloured line beside it stays a colour, not a revised
+// line). Not on scanned pages, whose specks stand there as often.
+func marginMarks(pages [][]line, width float64) markColumns {
+	type key struct {
+		glyph string
+		at    int // in tenths of an inch
+	}
+	count := map[key]int{}
+	var text strings.Builder // the rest: where else the glyphs stand
+	for _, p := range pages {
+		for _, l := range p {
+			runs := l.Runs
+			if !l.scanned && !l.ocr && inMarkMargin(l, width) {
+				last := l.Runs[len(l.Runs)-1]
+				if g := markGlyph(last.Text); g != "" && g != "*" {
+					count[key{g, int(math.Round(last.X * 10))}]++
+					runs = runs[:len(runs)-1]
+				}
+			}
+			text.WriteString(joinRuns(runs))
+		}
+	}
+	m := markColumns{}
+	best := map[string]int{}
+	rest := text.String()
+	for k, c := range count {
+		// a column a tenth either side
+		c += count[key{k.glyph, k.at - 1}] + count[key{k.glyph, k.at + 1}]
+		// (not a glyph the text has more often: an OCR layer's dots read
+		// as "•" after its words and among them)
+		if c >= 3 && c > best[k.glyph] && strings.Count(rest, k.glyph) < c {
+			m[k.glyph], best[k.glyph] = float64(k.at)/10, c
+		}
+	}
+	return m
+}
+
+// pageNumbers: a page number, or the same one twice on its line (a
+// page's number drawn twice, a little apart: "3. 3.").
+func pageNumbers(t string) bool {
+	f := strings.Fields(t)
+	return pageNumber.MatchString(t) || len(f) == 2 && f[0] == f[1] && pageNumber.MatchString(f[0])
+}
+
+// starWords counts a line's words that are only stars, and the others.
+func starWords(l line) (marks, words int) {
+	for _, r := range l.Runs {
+		for _, f := range strings.Fields(r.Text) {
+			if revisionMark.MatchString(f) {
+				marks++
+			} else {
+				words++
+			}
+		}
+	}
+	return marks, words
+}
+
+// starred: words between stars ("** INTERCUT **"), a decoration.
+func starred(t string) bool {
+	f := strings.Fields(t)
+	return len(f) >= 3 && revisionMark.MatchString(f[0]) && revisionMark.MatchString(f[len(f)-1])
+}
+
+// withoutStars is the line without its words that are only stars.
+func withoutStars(l line) line {
+	var runs []run
+	for _, r := range l.Runs {
+		var keep []string
+		for _, f := range strings.Fields(r.Text) {
+			if !revisionMark.MatchString(f) {
+				keep = append(keep, f)
+			}
+		}
+		if len(keep) > 0 {
+			r.Text = strings.Join(keep, " ")
+			runs = append(runs, r)
+		}
+	}
+	l.Runs = runs
+	return l
+}
+
+// strayMarks leaves out what a scan's text layer read as a number or a
+// letter where no text is: an apostrophe set a little above its line,
+// read as "1", "I" or "1 1" over the words of "I m" or "didn t" (closer
+// to them than any line's step, within their span); a mark at the
+// paper's edge, half an inch from it or less, with no letter or digit
+// but these ("0", "l~~", "1,").
+func strayMarks(ls []line, width float64) []line {
+	mark := func(t string) bool {
+		t = strings.ReplaceAll(t, " ", "")
+		return t != "" && len([]rune(t)) <= 3 && strings.Trim(t, "01Il|") == ""
+	}
+	over := func(l line, j int) bool {
+		if j < 0 || j >= len(ls) {
+			return false
+		}
+		n := ls[j]
+		return n.Page == l.Page && math.Abs(n.Y-l.Y) < 0.08 && l.x() >= n.x() && l.end() <= n.end()+0.05 &&
+			len([]rune(n.text())) > 6 && hasLetter(n.text())
+	}
+	var out []line
+	for i, l := range ls {
+		t := strings.TrimSpace(l.text())
+		if mark(t) && (over(l, i-1) || over(l, i+1)) {
+			continue
+		}
+		// (not a heading's number in its row: "14 OMITTED" / "14")
+		if junk := strings.Trim(t, "01Il|,.~'`-_ "); (junk == "" || !strings.ContainsFunc(junk, isAlnum)) &&
+			len([]rune(t)) <= 3 && (l.end() < 0.5 || l.x() > width-0.5) && !besideHeading(ls, i) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// isAlnum: a letter or a digit.
+func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// besideHeading: a line in capitals stands in line i's row (its scene
+// number's).
+func besideHeading(ls []line, i int) bool {
+	for _, j := range []int{i - 2, i - 1, i + 1, i + 2} {
+		if j >= 0 && j < len(ls) && ls[j].Page == ls[i].Page && math.Abs(ls[j].Y-ls[i].Y) < 0.12 && ls[j].upper() {
+			return true
+		}
+	}
+	return false
+}
+
+// strayNumbers folds a scene number that an OCR layer set a little above
+// or below its line (not on its row: "1" / "ROCKY'S CORNER" / "1") into
+// that line: a heading in capitals at the margin takes it as its number
+// (and its twin on the other side goes); beside anything else (a name,
+// CONTINUED) it stays as it was read.
+func strayNumbers(ls []line) []line {
+	lone := func(l line) bool { return len(l.Runs) == 1 && sceneNumber.MatchString(l.Runs[0].Text) }
+	var out []line
+	drop := map[int]bool{}
+	for i, l := range ls {
+		if !lone(l) {
+			continue
+		}
+		near := func(j int) bool {
+			return j >= 0 && j < len(ls) && j != i && ls[j].Page == l.Page && math.Abs(ls[j].Y-l.Y) < 0.12
+		}
+		for _, j := range []int{i - 1, i + 1, i - 2, i + 2} {
+			if !near(j) || lone(ls[j]) || !hasLetter(ls[j].text()) {
+				continue
+			}
+			n := ls[j]
+			t := n.text()
+			// its twin in the heading's own row, the heading in capitals:
+			// "3 ROCKY'S CORNER" / "3" (it goes; the line is numbered, a
+			// heading, unless it is "11 CONTINUED:")
+			if num := strings.TrimSuffix(l.Runs[0].Text, "."); len(n.Runs) >= 2 && t == strings.ToUpper(t) &&
+				n.Y > 1.25 && n.Y < 9.75 && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 {
+				if !strings.Contains(t, "CONT") {
+					n.numbered = true
+					ls[j] = n
+				}
+				drop[i] = true
+				break
+			}
+			// (not a running header near the page's edge: "REVISED - 6/27/78")
+			heading := t == strings.ToUpper(t) && n.x() < 2.5 && n.Y > 1.25 && n.Y < 9.75 && !strings.HasSuffix(t, "#") &&
+				!strings.Contains(t, "CONTINUED") && !strings.Contains(t, "(MORE)") &&
+				!sceneNumber.MatchString(n.Runs[len(n.Runs)-1].Text) && !sceneNumber.MatchString(n.Runs[0].Text)
+			if heading {
+				num := strings.TrimSuffix(l.Runs[0].Text, ".")
+				last := n.Runs[len(n.Runs)-1]
+				n.Runs = append(append([]run(nil), n.Runs...), run{X: last.End, End: last.End, Text: "#" + num + "#"})
+				n.numbered = true
+				ls[j] = n
+				drop[i] = true
+			} else if strings.HasSuffix(t, "#") && n.numbered {
+				drop[i] = true // its other number
+			}
+			break
+		}
+	}
+	if len(drop) == 0 {
+		return ls
+	}
+	for i, l := range ls {
+		if !drop[i] {
+			out = append(out, l)
+		}
 	}
 	return out
 }
@@ -855,7 +1499,9 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 	name := func(t string) bool { return t == strings.ToUpper(t) && hasLetter(t) && !inSpeechEnd(t) }
 	// (not a heading and its scene number: "#78A#")
 	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) ||
-		strings.HasPrefix(l.Runs[1].Text, "#") {
+		strings.HasPrefix(l.Runs[1].Text, "#") ||
+		// (nor a heading and its number at the right: "169-B")
+		sceneNumber.MatchString(l.Runs[0].Text) || sceneNumber.MatchString(l.Runs[1].Text) {
 		return 0, nil
 	}
 	var cols [2][]string
@@ -1023,7 +1669,10 @@ func hasCredit(ls []line, width float64) bool {
 // runningKey is a line near the top or bottom of the page without its
 // numbers, to find running headers and footers ("BLUE DRAFT 4.28.11 3.").
 func runningKey(l line) string {
-	if l.Y > 1.0 && l.Y < 10.0 {
+	// (a long line a little lower or higher too: "Title - Shooting
+	// Script - date", not a name with its (CONT'D) on every other page)
+	near := (l.Y < 1.25 || l.Y > 9.75) && len(l.text()) >= 24 && !strings.Contains(strings.ToUpper(l.text()), "CONT")
+	if l.Y > 1.0 && l.Y < 10.0 && !near {
 		return ""
 	}
 	k := strings.Map(func(r rune) rune {
@@ -1040,11 +1689,26 @@ func runningKey(l line) string {
 
 // runningLines are the running headers and footers: lines at the top or
 // bottom that come back on a third of the pages or more.
+//
+// On small pages (a book's, its text 8" high or less) only a page's first
+// and last line: the top and foot an 11" page's furniture is looked for
+// in are a book page's text ("Bobby" over his speech, high on a third of
+// the pages).
 func runningLines(pages [][]line) map[string]bool {
 	counts := map[string]int{}
+	bottom := 0.0
+	for _, p := range pages {
+		for _, l := range p {
+			bottom = math.Max(bottom, l.Y)
+		}
+	}
+	small := bottom > 0 && bottom < 8
 	for _, p := range pages {
 		seen := map[string]bool{}
-		for _, l := range p {
+		for i, l := range p {
+			if small && i > 0 && i < len(p)-1 {
+				continue
+			}
 			if k := runningKey(l); k != "" && !seen[k] {
 				seen[k] = true
 				counts[k]++

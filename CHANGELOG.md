@@ -7,7 +7,155 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **PDF import: a speech and its translation side by side.** One name centred over two columns (the
+  speech on the left, the same speech in another language on the right, as Hope Talks prints its
+  Esperanto with the English beside it) is read as dual dialogue with the name on both sides:
+  `BIZIMA` + `(IN ESPERANTO)` + the speech, then `BIZIMA ^` + `(IN ESPERANTO)` + the translation. A
+  parenthetical under the name goes on the side it sits over: on both when it spans both columns
+  (centred, as Hope Talks prints "(IN ESPERANTO)", or at the Parenthetical indent, as `-dualnames`
+  prints one both sides have), on one side when it stands over that column (at the margin, however
+  long); one that opens a speech inline stays with its column; the left column may start lines higher or stand
+  centred in its half, and a blank line between rows of both columns is a new paragraph. A
+  parenthetical across both columns in the middle goes to the first side, or to both with
+  `-parenmerge speaker` or `always`. Two columns are read so only where the script has them, their
+  right column starting at one place in rows of more than one line, and not in a scanned page's text
+  layer: a justified line's wide gap or an OCR layer's gutter is none.
+- **PDF: a speech and its translation with the name once** (`-dualnames`, `DualNames` in
+  lexington.toml): dual dialogue whose two sides have the same name prints the name once, where a speech's
+  name stands (the format's Character rule, so a format of one's own is kept), with the extensions
+  both have; an extension or opening parenthetical only one side has
+  goes above its column, one both have prints once under the name at the
+  Parenthetical indent. A side whose cue has `(SUBTITLE)`
+  or `(TRANSLATION)` prints without its name. A PDF printed so reads back as it was.
+- **Dual dialogue: one parenthetical across both columns** (`-parenmerge never|speaker|always`,
+  `ParenMerge` in lexington.toml; never by default): a parenthetical both sides have at the same place
+  in the middle (the sides having as many paragraphs) prints once at the Parenthetical indent, the
+  columns going on level after it; `speaker` only where both sides have the same name. Reading a PDF,
+  such a parenthetical across both columns goes to both sides with the same setting. A name over two
+  columns is read so where a speech's name stands, or centred (as Hope Talks prints it).
+- **Counts: a speech and its translation are one speech.** Dual dialogue whose two sides have the same
+  name counts once in the reports (speeches and words), and a side whose cue has `(SUBTITLE)` or
+  `(TRANSLATION)` counts as none (`lex.OwnSpeech`, for other programs' counts and table reads).
+- **PDF import: coloured text is read as colour.** The PDF reader reads the colour text is filled
+  with (`rg`, `g`, `k`, and `cs` with `sc`/`scn`, as Word on a Mac writes it). Text in a colour without
+  a revision's mark in the margin is imported as that colour and nothing more: a scene whose coloured
+  text is in one colour gets it on its heading, as a note with the colour (`[[#0000ff]]`) after a note
+  naming it as a tag (`[[Blue]]`, the nearest plain colour name, or the colour itself when none is
+  near), which the writer can rename to what it means; a line or words in another colour tag their
+  element. Black and grays give nothing, nor does a colour most of the script is in (its default), nor
+  the many shades of an OCR layer's text. Coloured text with a revision's mark is a revision: where its page's
+  header names no set, the colour names it (pink text marked in the margin is the Pink set). Hope
+  Talks' scenes come in blue, green and dark red by storyline: 68 of its 74 headings get their colour.
+- **PDF import: small capitals are read in lower case.** A word processor's small caps (Word's: the
+  lower-case letters drawn as capitals about four fifths of the size) came out all in capitals; a font
+  whose words start with a full-size capital followed by smaller ones has those read back in lower case,
+  so action and translations set in small caps keep their case. Parentheticals stay in capitals, as
+  they are shown.
+- **PDF import: a screenplay printed as a book** (a published screenplay, Fitzgerald's Three Comrades as
+  a paperback has it): the names at the margin in the book's own type and case, with their
+  parenthetical on the line, the speech under them at the margin, the directions further in, the shots
+  in capitals there and numbered in the margin, transitions at the right, notes at a page's foot after
+  a star. The names come out in capitals (`The Doctor (very sadly)` is `THE DOCTOR` and `(very
+  sadly)`), a parenthetical at the directions' indent in a speech is its parenthetical, the shots are
+  scene headings with their numbers (`A GERMAN FLAG #1#`), the notes Fountain notes; a scan's left and
+  right pages are put level and its gutter's specks taken off. On small pages (a book's) only a page's
+  first and last line can be a running header.
+- **PDF import: revision marks other than stars.** A glyph a script sets in the right margin beside its
+  changed lines (`+`, `#`, `•`, …) marks them revised as `*` does, where it stands at one place on three
+  lines or more and is rarer in the text: once or twice it is a stray mark (a coloured line beside it
+  keeps its colour), as are letters, digits, punctuation and a scan's specks (on scanned pages only `*`
+  counts, as before).
+- **PDF import: `-ocr redo`** reads a scan's own text layer again with OCR, in its place: a poor OCR's
+  layer, made with the scan, whose lines come in pieces at two heights and specks in the gutter (the
+  Internet Archive's Three Comrades). `auto` still reads only the pages without a text layer.
+- **PDF import: AES-256 encryption** (`/V 5`, revisions 5 and 6, as Acrobat X and later write it) is
+  read when the PDF opens without a password; it was refused as "256-bit encryption key".
+
 ### Fixed
+- **PDF import: a scan's line printed at two heights is one line.** A skewed or curved scan's text layer
+  prints the words of a line on two baselines a few hundredths of an inch apart, and the line was read
+  as two; the pieces are joined (on a scanned page, once its furniture is gone, where one goes on where
+  the other ends), a heading's scene number staying at its end.
+- **PDF import: a heading and its scene number at the right are no dual dialogue** ("INT. PASSAGE NEAR AIR
+  LOCK" … "169-B", "REVISED - ALIEN" … "13-A" in alien's scan were read as two names side by side).
+- **PDF import: a line in two colours gets its tags in one order** (`[[Blue]] [[Green]]`), not in the
+  order a map happened to give them: Hope Talks read back differently now and then.
+- **PDF import: tesseract reads with one thread** (`OMP_THREAD_LIMIT=1`, unless it is set): its OpenMP
+  threads wait for each other spinning, and on a busy machine a scanned page took a hundred seconds
+  where one thread takes four.
+- **PDF import: a word processor's layout of names and parentheticals** (Hope Talks, Word on a Mac):
+  a parenthetical under the name at the left margin, over more than one line or more than one of them
+  ("(To Amos)(no caption)"); a short note there without brackets ("No caption.", read as its
+  parenthetical); a short speech centred under its name, in capitals too ("JAMIE!!!"); a long name
+  centred further left ("ZAMENHOF (voice-over)(con't)"); "(con't)" taken as "(CONT'D)"; where a script
+  sets its names bold and centred, a name so set in other case ("Dr. Javal"); a name at a page's foot
+  with its speech on the next page. A speech that opens with its parenthetical inline ("(IN GERMAN)
+  Imagine, sir") is speech, not a parenthetical. Hope Talks reads 1,079 speeches where it read 737,
+  with 3 names left without a speech (92 before).
+- **PDF import: "(more)" in lower case** at the foot of a page, or an OCR layer's "(MORE )", is left
+  out, as "(MORE)" is.
+- **PDF import: a scan's stray marks.** An OCR layer reads an apostrophe set a little above its line
+  ("I m", "didn t") as "1", "I" or "1 1", and specks at the paper's edge as "0" or "l~~"; they were
+  left in as page numbers, scene numbers or names, and split paragraphs. They are left out. A scene
+  number whose twin stands in its heading's row ("3 ROCKY'S CORNER" / "3") numbers the heading.
+  Page-number lines left in the 193 scans of the collection fell from 8,158 to 3,831.
+- **PDF import: names and parentheticals where a layout puts them.** A parenthetical in capitals as
+  deep as the names ("(DREAMY)") was read as a name; it is a parenthetical, after a blank line in the
+  speech too. A name at the margin with its extension ("HICCUP (CONT'D)"), or over a parenthetical, is
+  a name. The line after a parenthetical closed on its line is speech, also where the speech stands as
+  deep as parentheticals usually do (1.3" in, as in Chernobyl).
+- **PDF import: double-spaced speech** (a sitcom's, its action single-spaced) was read a line at a
+  time, every line after the first as action; a speech's lines join at its own spacing. With its own
+  columns learnt, The Simpsons' "Bart vs. Australia" reads 285 lines of dialogue, where it read none.
+- **PDF import: a script's own columns.** Speeches, parentheticals and names were read by fixed
+  windows from the action's margin, so a script that sets them elsewhere lost all its dialogue to
+  action: the speech 0.5" in (Jurassic Park, Back to the Future), the names 1.3" in (The Simpsons),
+  the parentheticals deeper than the names (The Other Side of the Wind), the names in the speech's own
+  column (Once Upon a Time in America). Where the usual windows read fewer than three in ten of a
+  script's names over their speeches, its columns are learnt from those names and speeches, and read as
+  the usual ones. The four films read 757 to 1,040 lines of dialogue, where they read 88 or none, and
+  sixteen scans with a text layer gain theirs; scripts in the usual columns read as before.
+- **PDF import: a revision's star among the words is a mark.** Where a PDF placed it short of the right
+  margin ("floor. * She opens the door"), it was left in the text; it is taken as the line's revision
+  mark. Stars around words ("** INTERCUT **", "* sigh *") and a star starting a paragraph (a bullet)
+  stay.
+- **PDF import: numbers read as what they are.** A character whose name is a number ("22") is a name
+  over its speech; an animated show's element numbers in the right margin ("RICK   3A") are left out,
+  not read as a second name of dual dialogue; an OCR layer's scene numbers set a little above or below
+  their heading go with it; a page number drawn twice on its line ("3. 3.") is left out.
+- **PDF import: scripts that are mostly talk keep their dialogue.** The action's margin was the leftmost
+  indent with a seventh of the lines; in a talky script (eight of 369 in the collection, Sorkin's and
+  Apatow's among them) the action is less than that, the dialogue's indent was taken for the margin, and
+  every speech was read as action. Where the scene headings stand further left, with lines enough there,
+  that is the margin.
+- **PDF import: page numbers, running headers and CONTINUED left out where they stood a little further
+  in.** A page number at up to 1.25" from the top or bottom (1.5" in the far corner), not at the margin;
+  a running header of 24 characters or more within 1.25" of the edge; and "56 CONTINUED: (2) 56" with its
+  scene numbers in the same run (letter-prefixed too: "AA39"). Silence of the Lambs, Prometheus, Saving
+  Private Ryan and The Godfather kept a page number on every page.
+- **PDF import: CID fonts' widths are read.** A Type0 font with Identity codes (Final Draft's
+  CourierFinalDraft saved as CID TrueType, for one) had every glyph of a string placed where it began:
+  lines indented with spaces stood at the margin and text drawn twice was read twice. Their widths come
+  from the font's /W now. Malcolm & Marie read with no dialogue; it reads 653 lines of it.
+- **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
+  the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
+- **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193
+  scans with a text layer), faults in where the reader placed text took whole scripts' dialogue for action
+  and their names for scene headings, put words out of order, or read lines twice:
+  - a standard font (Courier, Helvetica, Times) that lists no widths had every glyph of a string placed
+    where the string began, so a line indented with spaces (Ghostscript's and old Windows drivers'
+    typescripts) stood at the margin; the reader now knows those fonts' widths, and a line starts at its
+    first glyph that is not a space;
+  - word spacing (`Tw`), which some PDF makers justify or indent with, was ignored ("IN: FADE");
+  - text shown twice over itself (a word processor's bold, a page drawn twice) was read twice ("(MORE)
+    (MORE)", every line of a script doubled); it is read once;
+  - a page turned upside down (`/Rotate 180`, as some scans are, with their OCR text) is read the way it
+    is shown, not back to front.
+
+  With text where it stands, two layouts read right: a parenthetical's last line indented as far as the
+  names, and names in capitals 1.75–1.8" in from the action's margin (as found to a tenth of an inch;
+  not a parenthetical's words in capitals going on there).
 - **PDF: a styled transition right-aligned as one line.** An underlined, bold or italic transition
   (`> _FADE IN:_`, as Final Draft templates have it) broke after its first word, the rest at the left
   margin: gofpdf's Write wraps a line that fills the room exactly, a cell margin short on each side.

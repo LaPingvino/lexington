@@ -190,7 +190,9 @@ type Options struct {
 	Lint         bool            // run the Fountain linter
 	// OCR is how a PDF's pages without a text layer are read: "auto" (or
 	// "") with OCR, tesseract if it is installed, else the built-in one;
-	// "off" not at all (a PDF of scans only is an error).
+	// "redo" so, and a scan's own text layer (a poor OCR's) read again
+	// with OCR in its place; "off" not at all (a PDF of scans only is an
+	// error).
 	OCR string
 	// Script is the script to read of a project with several (a Celtx
 	// project): its number from 1 or its title; "" the first.
@@ -270,6 +272,16 @@ type Options struct {
 	// Continueds prints the scenes' CONTINUEDs in the PDF (a lock's own
 	// setting wins).
 	Continueds bool
+	// DualNames prints dual dialogue whose sides have the same name (a
+	// speech and its translation) with the name once, where a speech's
+	// name stands (pdf.PDFWriter.DualNames); the settings file's DualNames switches
+	// it on too.
+	DualNames bool
+	// ParenMerge is when a parenthetical both sides of dual dialogue have
+	// at the same place is one across both columns: in the PDF, printed
+	// once; read from a PDF, given to both sides (lex.ParenMerge: never,
+	// speaker, always); "" the settings file's ParenMerge, else never.
+	ParenMerge string
 	// Breakdown is the script's breakdown categories and elements, and
 	// LineTags the words tagged as them by the rows' Source line
 	// (fountain.ParseLines): the FDX's <TagData> and TagNumbers.
@@ -565,7 +577,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.BundleForm, "form", "",
 		"The form of a bundle written: zip or folder (default: the bundle's own when rewritten, else zip, a .textbundle a folder).")
 	fs.StringVar(&st.o.OCR, "ocr", "auto", "A PDF's pages without a text layer (a scan): auto reads them with OCR "+
-		"(tesseract if it is installed, else the built-in one, English only); off leaves them out.")
+		"(tesseract if it is installed, else the built-in one, English only); redo reads a scan's own text layer again with OCR too "+
+		"(a poor OCR's, made with the scan: slow, a few seconds a page); off leaves them out.")
 	fs.StringVar(&st.o.From, "from", "", "Input file type: "+inputKeys()+" (default: as the input's name, else its content, says).")
 	fs.StringVar(&st.o.Script, "script", "",
 		"The document to read of a Celtx project with several (a screenplay and its stage play, a novel's text): "+
@@ -622,6 +635,12 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Write the lock of the script's pages as the PDF prints them (with -lock: locked again, A-pages kept), instead of the script.")
 	fs.BoolVar(&st.o.Continueds, "continueds", false,
 		"Print the scenes' CONTINUEDs in the PDF: (CONTINUED) at the foot of a page a scene goes on from, CONTINUED: at the top of the next.")
+	fs.BoolVar(&st.o.DualNames, "dualnames", false,
+		"In the PDF, print dual dialogue whose two sides have the same name (a speech and its translation, NAME and NAME ^) with the name once, where a speech's name stands; "+
+			"what differs goes above each column, an opening parenthetical both have prints once, and a side marked (SUBTITLE) or (TRANSLATION) prints without its name.")
+	fs.StringVar(&st.o.ParenMerge, "parenmerge", "",
+		"When a parenthetical both sides of dual dialogue have at the same place in the middle is one across both columns: never (the default), speaker (only when both sides have the same name) or always. "+
+			"The PDF prints it once, at the parenthetical's indent; a PDF read gives such a one, across both columns, to both sides.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
@@ -1017,7 +1036,7 @@ func makeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay, ro re
 			}
 			elements = elements.WithPagination(p)
 		}
-		ro.PDF = pdfPrinting(o, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), MergeOmitted: o.MergeOmitted,
+		ro.PDF = pdfPrinting(o, conf, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), MergeOmitted: o.MergeOmitted,
 			RTL: rtlFor(conf, o), Language: fontLanguage(o)})
 	}
 	if ro.Scenes == nil {
@@ -1072,14 +1091,16 @@ func lockWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 		}
 		elements = elements.WithPagination(p)
 	}
-	return pdfPrinting(o, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Lock: o.Lock, Continueds: o.Continueds,
+	return pdfPrinting(o, conf, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Lock: o.Lock, Continueds: o.Continueds,
 		Revisions: o.Revisions, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o)}), nil
 }
 
 // pdfPrinting is a PDF writer with o's settings that every PDF of o's is
 // laid out by: where scene numbers print, what a broken speech gets.
-func pdfPrinting(o Options, w *pdf.PDFWriter) *pdf.PDFWriter {
+func pdfPrinting(o Options, conf rules.TOMLConf, w *pdf.PDFWriter) *pdf.PDFWriter {
 	w.SceneNumbers, w.More, w.Contd = o.SceneNumbers, o.More, o.Contd
+	w.DualNames = o.DualNames || conf.DualNames
+	w.ParenMerge, _ = lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)) // a wrong one is said where the script is read
 	return w
 }
 
@@ -1492,18 +1513,24 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions,
 			RevisionOrder: cmpOr(o.RevisionOrder, conf.RevisionOrder)}
 		opts.RevisionOrders, _ = conf.RevisionSequences() // a wrong one is said where it is chosen
+		merge, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge))
+		if err != nil {
+			return nil, nil, err
+		}
+		opts.ParenMerge = merge
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {
-		case "", "auto":
+		case "", "auto", "redo":
 			ocr, done := pdfOCR(o.SceneIn)
 			if ocr != nil {
 				defer done()
-				opts.OCR = &announcedOCR{OCR: ocr}
+				opts.OCR = &announcedOCR{OCR: ocr, redo: o.OCR == "redo"}
+				opts.OCRText = o.OCR == "redo"
 			}
 		case "off":
 		default:
-			return nil, nil, fmt.Errorf("-ocr %q: auto or off", o.OCR)
+			return nil, nil, fmt.Errorf("-ocr %q: auto, redo or off", o.OCR)
 		}
 		opts.Skipped = func(page int, err error) { log.Printf("Left out page %d: %v", page, err) }
 		s, sets, err := pdfin.ReadRevisions(bytes.NewReader(data), int64(len(data)), opts)
@@ -1580,7 +1607,10 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		if o.Output == "-" && o.Resume == nil {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
-		return pdfPrinting(o, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o),
+		if _, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)); err != nil {
+			return nil, err
+		}
+		return pdfPrinting(o, conf, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o),
 			Revisions: o.Revisions, Lock: o.Lock, Continueds: o.Continueds, MergeOmitted: o.MergeOmitted,
 			RTL: rtlFor(conf, o), Language: fontLanguage(o), Record: o.Record, Resume: o.Resume,
 			Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}), nil

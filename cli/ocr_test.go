@@ -49,6 +49,20 @@ func TestScannedPDFReadWithOCR(t *testing.T) {
 		t.Errorf("the extension a parenthetical:\n%s", got)
 	}
 
+	// -ocr redo reads such a page the same (and a scan's own text layer
+	// again, which this one has none of)
+	logs.Reset()
+	if code := Main(context.Background(), []string{"-ocr=redo", "-i", src, "-to", "lex", "-o", out, "-f"}); code != 0 ||
+		!strings.Contains(logs.String(), "reading the scanned pages with OCR…") {
+		t.Errorf("-ocr=redo: exit %d: %s", code, logs.String())
+	} else if again, _ := os.ReadFile(out); !bytes.Equal(again, got) {
+		t.Errorf("-ocr=redo read otherwise:\n%s", again)
+	}
+	if code := Main(context.Background(), []string{"-ocr=again", "-i", src, "-to", "lex", "-o", out, "-f"}); code == 0 ||
+		!strings.Contains(logs.String(), "auto, redo or off") {
+		t.Errorf("-ocr=again: exit %d: %s", code, logs.String())
+	}
+
 	logs.Reset()
 	if code := Main(context.Background(), []string{"-ocr=off", "-i", src, "-to", "lex", "-o", out}); code == 0 ||
 		!strings.Contains(logs.String(), "a scanned document needs OCR") || strings.Contains(logs.String(), "reading with OCR") {

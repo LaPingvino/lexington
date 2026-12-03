@@ -20,3 +20,38 @@ Page.Content leaves out the text of marked content whose ActualText is
 empty (/Span <</ActualText ()>> BDC … EMC): Lexington prints a vowel
 mark placed by the font's GPOS so, shown but not read, with the mark
 read where it stands in the text printed invisibly.
+
+Page.Content widens a simple font's space (code 32) by the word
+spacing (Tw), as the spec says: a line justified or indented with it
+stood where its spaces began, its words out of order.
+
+Font.Width gives a standard font's widths (Courier, Helvetica and Arial,
+Times) when its dictionary lists none (stdwidths.go, from gofpdf's
+metrics): without them every glyph of a string was placed where the
+string began.
+
+Page.Content reads a string shown again over itself (the same font and
+text within a point of where it was shown before on the page: a word
+processor's bold, a page drawn twice) once.
+
+Page.Rotate: the page's /Rotate (its own or inherited), for pdfin to
+read a page shown upside down the way it is shown.
+
+NewReaderEncrypted takes any header "%PDF-1.0" to "%PDF-1.7" or
+"%PDF-2.0", whatever follows it: Acrobat PDFWriter for the Mac wrote
+"%PDF-1.2 \r", which was refused.
+
+AES-256 encryption (/V 5, /R 5 and 6) is read (aes256.go): the file key
+unwrapped from /UE with algorithm 2.B's hash of the user password, and
+used as each object's key (cryptKey passes a 32-byte AES key through).
+
+Page.Content reads a Type0 font's widths from its descendant's /W and
+/DW when its codes are its CIDs (Identity-H/V, two bytes; cidwidths.go):
+each glyph is placed by its width, and the check for a string shown
+over itself covers those fonts too.
+
+Page.Content gives each Text the colour it is filled with (Text.Color,
+Colored): g, rg, k, and cs with sc or scn (DeviceGray, DeviceRGB,
+DeviceCMYK, CalGray, CalRGB, ICCBased by its N; a pattern or another
+space is no colour), kept in the graphics state, so that q and Q and a
+form's drawing restore it. pdfin imports coloured text as colour.

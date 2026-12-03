@@ -43,6 +43,15 @@ type TOMLConf struct {
 	// RevisionColours are the paper and ink of colours of one's own, by
 	// name: Puce = "#CC8899", or { Paper = "#…", Ink = "#…" }.
 	RevisionColours map[string]RevisionColour `toml:"RevisionColours,omitempty"`
+	// DualNames prints dual dialogue whose sides have the same name (a
+	// speech and its translation) with the name once in the PDF, as
+	// -dualnames does.
+	DualNames bool `toml:"DualNames,omitempty"`
+	// ParenMerge is when a parenthetical both sides of dual dialogue have
+	// at the same place is one across both columns (lex.ParenMerge:
+	// never, speaker, always), as -parenmerge says when it is not given;
+	// "" never.
+	ParenMerge string `toml:"ParenMerge,omitempty"`
 	// The tables of configuration files from before Languages: by
 	// language its scene words, its matchup and its direction. Reading a
 	// file moves them into Languages (normalized); they are never

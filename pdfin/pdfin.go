@@ -8,7 +8,10 @@
 // dropped, scene numbers in the margins kept, the title page recognised.
 // A revision's mark (*) in the right margin marks its element revised
 // (lex.Line.Revision): in the set its page's header names, else the
-// latest the title page lists (ReadRevisions), else Blue.
+// latest the title page lists (ReadRevisions), else the set its colour
+// names, else Blue. Text in a colour without a mark is that colour: a
+// scene's in a note on its heading with the colour's name as a tag
+// (colors.go).
 package pdfin
 
 import (
@@ -36,6 +39,13 @@ type run struct {
 	Bold   bool
 	Italic bool
 	Size   float64 // the font size in points (OCR: the words' height), 0 if not known
+	// SmallCaps: letters of it were small capitals (a word processor's
+	// small caps: lower-case letters drawn as smaller capitals), read
+	// back in lower case
+	SmallCaps bool
+	// Inks are its letters by the colour they are printed in (#rrggbb;
+	// "" black, or so dark it reads as black)
+	Inks map[string]int
 }
 
 // line is a printed line: its runs from left to right.
@@ -47,11 +57,21 @@ type line struct {
 	// scene heading, INT. or not
 	numbered bool
 	numberAt float64 // where a scene number before the heading stood
+	wordsAt  float64 // where a heading's words stand, its number in the same run
 	ocr      bool    // read by OCR, with its misreadings
+	scanned  bool    // a scanned page's text layer (an OCR's)
 	// revised: a revision's mark (*) stood in the right margin; set: the
 	// revision set it is in
 	revised bool
 	set     string
+	// columns: a speech in two columns starts here (translationBlock);
+	// note: a short note at the margin over a speech (marginNote); cue:
+	// a name in other case, set as the script's names are
+	// (boldCentredNames)
+	columns, note, cue bool
+	// shot: a shot's heading, foot: a note at a page's foot, in a book's
+	// layout (book)
+	shot, foot bool
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -59,6 +79,54 @@ func (l line) end() float64 { return l.Runs[len(l.Runs)-1].End }
 func (l line) text() string { return joinRuns(l.Runs) }
 func (l line) upper() bool  { t := l.text(); return t == strings.ToUpper(t) && hasLetter(t) }
 func (l line) bold() bool   { return l.Runs[0].Bold }
+
+// inks are the line's letters by their colour (run.Inks).
+func (l line) inks() map[string]int {
+	var m map[string]int
+	for _, r := range l.Runs {
+		m = addInks(m, r.Inks)
+	}
+	return m
+}
+
+// addInks is the letters of a and b by colour, in a new map.
+func addInks(a, b map[string]int) map[string]int {
+	if len(b) == 0 {
+		return a
+	}
+	m := make(map[string]int, len(a)+len(b))
+	for k, v := range a {
+		m[k] += v
+	}
+	for k, v := range b {
+		m[k] += v
+	}
+	return m
+}
+
+// inkOf is the colour a piece of text is printed in, as #rrggbb; ""
+// for black, colours so dark they read as black, and grays (a
+// printer's black in a lighter shade, an OCR layer's).
+func inkOf(t pdf.Text) string {
+	if !t.Colored {
+		return ""
+	}
+	c := [3]uint8{uint8(math.Round(t.Color[0] * 255)), uint8(math.Round(t.Color[1] * 255)), uint8(math.Round(t.Color[2] * 255))}
+	if lex.Dark(c) || lex.Gray(c) {
+		return ""
+	}
+	return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
+}
+
+// smallCaps: the line has letters set in small capitals.
+func (l line) smallCaps() bool {
+	for _, r := range l.Runs {
+		if r.SmallCaps {
+			return true
+		}
+	}
+	return false
+}
 func joinRuns(rs []run) string {
 	var p []string
 	for _, r := range rs {
@@ -174,7 +242,7 @@ func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, 
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq)
+	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	return s, sets, nil
 }
 
@@ -265,7 +333,96 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 	if rtlPage(ls) {
 		mirror(ls, width, true)
 	}
+	if len(ls) > 0 && isScan(p) { // a scan's text layer, an OCR's
+		for k := range ls {
+			ls[k].scanned = true
+		}
+	}
 	return ls, nil
+}
+
+// joinSplitLines joins the pieces of a line a scan's text layer prints at
+// two heights (the page skewed or curved under the camera: "small radio
+// plays a" and, a little lower, "minuet. Pat is"): a line just under or
+// over the one before it, far closer than the next line, going on where
+// it ends (or ending where it starts), each with words. A speck a little
+// off the line, or words far apart on it, stay apart. Only lines of a
+// scan's layer, once the page is clean: a page's furniture (a running
+// watermark, CONTINUED) is gone before it could be joined to a line.
+func joinSplitLines(ls []line) []line {
+	if len(ls) < 5 {
+		return ls
+	}
+	gaps := make([]float64, 0, len(ls)-1)
+	for i := 1; i < len(ls); i++ {
+		gaps = append(gaps, ls[i].Y-ls[i-1].Y)
+	}
+	sort.Float64s(gaps)
+	step := gaps[len(gaps)/2] // a line's
+	out := []line{ls[0]}
+	for _, l := range ls[1:] {
+		p := &out[len(out)-1]
+		if l.scanned && p.scanned && l.Page == p.Page && l.Y-p.Y < 0.35*step && (math.Abs(l.x()-p.end()) <= 0.3 || math.Abs(p.x()-l.end()) <= 0.3) &&
+			letters(l.text()) >= 2 && letters(p.text()) >= 2 {
+			if len(l.text()) > len(p.text()) {
+				p.Y = l.Y // the height of the longer piece
+			}
+			p.Runs = joinPieces(p.Runs, l.Runs)
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// joinPieces are the runs of a line's two pieces as one line's: a scene
+// number the page's cleaning put at a heading's end ("#30#") stays at
+// the end of the whole heading, the same number printed at the other
+// piece's end ("… (DAY 3) 18") going.
+func joinPieces(a, b []run) []run {
+	var tag *run
+	var rest []run
+	for _, r := range append(append([]run(nil), a...), b...) {
+		if strings.HasPrefix(r.Text, "#") && strings.HasSuffix(r.Text, "#") && len(r.Text) > 2 && tag == nil {
+			r := r
+			tag = &r
+			continue
+		}
+		rest = append(rest, r)
+	}
+	rest = mergeRuns(rest)
+	if tag == nil || len(rest) == 0 {
+		return rest
+	}
+	last := &rest[len(rest)-1]
+	if num := strings.Trim(tag.Text, "#"); strings.HasSuffix(last.Text, " "+num) {
+		last.Text = strings.TrimSuffix(last.Text, " "+num)
+	} else if last.Text == num && len(rest) > 1 {
+		rest = rest[:len(rest)-1]
+		last = &rest[len(rest)-1]
+	}
+	tag.X, tag.End = last.End, last.End
+	return append(rest, *tag)
+}
+
+// mergeRuns are runs from left to right, those that overlap or nearly
+// touch made one (words of an OCR text layer, each placed on its own,
+// estimated too wide).
+func mergeRuns(runs []run) []run {
+	sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
+	var joined []run
+	for _, r := range runs {
+		if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
+			j := &joined[n-1]
+			j.SmallCaps = j.SmallCaps || r.SmallCaps
+			j.Inks = addInks(j.Inks, r.Inks)
+			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
+			j.End = math.Max(j.End, r.End)
+			continue
+		}
+		joined = append(joined, r)
+	}
+	return joined
 }
 
 // ocrPage is a page's lines as OCR reads its scan.
@@ -288,15 +445,21 @@ func ocrPage(ctx context.Context, i int, p pdf.Page, width float64, ocr OCR) ([]
 
 // lines are a page's text lines, top to bottom.
 func lines(page int, p pdf.Page) []line {
-	height := 11.0
+	height, width := 11.0, 8.5
 	if box := p.V.Key("MediaBox"); box.Len() == 4 {
-		height = box.Index(3).Float64() / 72
+		height, width = box.Index(3).Float64()/72, box.Index(2).Float64()/72
 	}
+	// a page shown upside down (/Rotate 180, as some scans are, their OCR
+	// text upside down with them): read as it is shown, its glyphs turned
+	// the right way up, else every line's words came out back to front
+	turned := p.Rotate() == 180
 	type glyph struct {
 		x, y, size, w float64 // w: the glyph's width, 0 if the PDF does not say
 		s             string
 		bold, italic  bool
 		font          string
+		sc            bool   // a small capital, read in lower case
+		ink           string // its colour (#rrggbb), "" black
 	}
 	var gs []glyph
 	for _, t := range p.Content().Text {
@@ -304,10 +467,20 @@ func lines(page int, p pdf.Page) []line {
 			continue
 		}
 		font := strings.ToLower(t.Font)
-		gs = append(gs, glyph{t.X / 72, height - t.Y/72, t.FontSize, t.W / 72, t.S,
+		x, y, size, w := t.X/72, height-t.Y/72, t.FontSize, t.W/72
+		if turned {
+			x, y, size, w = width-x, height-y, math.Abs(size), math.Abs(w)
+		}
+		gs = append(gs, glyph{x, y, size, w, t.S,
 			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
-			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font})
+			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false, inkOf(t)})
 	}
+	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
+		g := gs[i]
+		return g.x, g.y, g.size, g.s, g.font
+	}, func(i int, full float64) {
+		gs[i].s, gs[i].size, gs[i].sc = strings.ToLower(gs[i].s), full, true
+	})
 	// rows: glyphs on (nearly) the same baseline, in the order printed
 	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })
 	var out []line
@@ -338,6 +511,24 @@ func lines(page int, p pdf.Page) []line {
 				est = g.x
 			}
 			r := &runs[len(runs)-1]
+			r.SmallCaps = r.SmallCaps || g.sc
+			if strings.IndexFunc(g.s, unicode.IsLetter) >= 0 {
+				if r.Inks == nil {
+					r.Inks = map[string]int{}
+				}
+				r.Inks[g.ink]++
+			}
+			// a run starts at its first glyph that is not a space: a line
+			// indented with spaces (Ghostscript's "(    NAME)Tj") stands
+			// where its text does, not where its spaces began (in a font
+			// whose widths are unknown, its glyphs all drawn from one
+			// position: where the estimate has got to)
+			if strings.TrimSpace(r.Text) == "" && strings.TrimSpace(g.s) != "" {
+				r.X, r.Text = g.x, ""
+				if math.Abs(g.x-last) < 0.02 {
+					r.X = math.Max(est, g.x)
+				}
+			}
 			// a glyph after the run's estimated end with a gap is a space
 			// the PDF left out
 			if g.x > est+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {
@@ -367,20 +558,7 @@ func lines(page int, p pdf.Page) []line {
 			last = g.x
 			r.End = est
 		}
-		sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
-		// runs that overlap or nearly touch are one (words of an OCR text
-		// layer, each placed on its own, estimated too wide)
-		var joined []run
-		for _, r := range runs {
-			if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
-				j := &joined[n-1]
-				j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
-				j.End = math.Max(j.End, r.End)
-				continue
-			}
-			joined = append(joined, r)
-		}
-		runs = joined
+		runs = mergeRuns(runs)
 		var clean []run
 		for _, r := range runs {
 			r.Text = strings.Join(strings.Fields(r.Text), " ")
@@ -400,12 +578,15 @@ var (
 	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?(-\d+[A-Z]?)?\.?\)?$`)                    // 12, 12A., 70A-71.
 	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.?) +(.+)$`)                      // 12. INT., 104A EXT.
 	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?(-[0-9]+[A-Z]{0,3})?\.?$`) // 12, 12A, 4-A, P3, 46-47
-	more            = regexp.MustCompile(`^\(MORE\)$`)
-	contdAlone      = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd)\)$`)
-	contd           = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd)\)\s*$`)
-	continued       = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)
-	revisionMark    = regexp.MustCompile(`^\*+$`)
-	trailingMark    = regexp.MustCompile(` +\*+$`)
+	marginNumber    = regexp.MustCompile(`^[A-Z]{0,3}[0-9]+[A-Z]{0,3}(-[0-9]+[A-Z]{0,3})?\.?$`)  // 12, VX8, AA39, 46-47
+	elementNumber   = regexp.MustCompile(`^[A-Z]{0,2}[0-9]{1,3}[A-Z]{0,3}$`)                     // 3, 3O, 12AB, S1
+	more            = regexp.MustCompile(`^\(\s*(MORE|more)\s*\)$`)
+	// (and "(con't)", as some scripts misspell it)
+	contdAlone   = regexp.MustCompile(`^\((CONT'D|CONT’D|CONTINUED|cont'd|(?i:con['’]t))\)$`)
+	contd        = regexp.MustCompile(`\s*\((CONT'D|CONT’D|CONTINUED|cont'd|(?i:con['’]t))\)\s*$`)
+	continued    = regexp.MustCompile(`^\(?CONTINUED[:)]?\)?$|^CONTINUED:? ?(\(\d+\))?$`)
+	revisionMark = regexp.MustCompile(`^\*+$`)
+	trailingMark = regexp.MustCompile(` +\*+$`)
 	// a comma for the full stop: as OCR often reads it
 	scenePrefix = regexp.MustCompile(`^(INT|EXT|EST|INT\.?/EXT|EXT\.?/INT|I/E)[ .,]`)
 	ocrComma    = regexp.MustCompile(`^(INT|EXT|EST|I/E),`)

@@ -206,3 +206,39 @@ func TestSceneOwnSynopsis(t *testing.T) {
 		t.Errorf("synopses %q, want %q", got, want)
 	}
 }
+
+// A speech and its translation side by side (dual dialogue with the same
+// name on both sides) are one speech; a cue marked as a translation
+// (SUBTITLE, TRANSLATION) is none; two speakers side by side are two.
+func TestTranslationSpeeches(t *testing.T) {
+	src := `INT. HALL - DAY
+
+MARIE
+(IN ESPERANTO)
+Saluton, kara amiko.
+
+MARIE ^
+Hello, dear friend.
+
+PAUL
+Bonan tagon.
+
+PAUL ^ (SUBTITLE)
+Good day.
+
+ANNA
+Hi.
+
+TOM ^
+Hello.
+`
+	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))
+	got := map[string][2]int{}
+	for _, c := range Make(s, Options{}).Characters {
+		got[c.Name] = [2]int{c.Speeches, c.Words}
+	}
+	want := map[string][2]int{"MARIE": {1, 3}, "PAUL": {1, 2}, "ANNA": {1, 1}, "TOM": {1, 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("speeches and words %v, want %v", got, want)
+	}
+}

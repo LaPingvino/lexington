@@ -39,6 +39,16 @@ type PDFWriter struct {
 	Lock *lex.PageLock
 	// Continueds prints the scenes' CONTINUEDs (pages.go).
 	Continueds bool
+	// DualNames prints dual dialogue whose two sides have the same name
+	// (a speech and its translation) with the name once, where a
+	// speech's name stands, what differs above each column, an opening
+	// parenthetical both have once; a side marked as a translation
+	// (SUBTITLE, TRANSLATION) without its name (dualnames.go).
+	DualNames bool
+	// ParenMerge is when a parenthetical both sides of dual dialogue have
+	// at the same place in the middle prints once across both columns
+	// (lex.ParenMerge; "" never).
+	ParenMerge lex.ParenMerge
 	// MergeOmitted prints a run of OMITTED headings as one, "12-14
 	// OMITTED 12-14" (lex.MergeOmittedRuns): in the PDF and in its pages,
 	// lock and measures alike.
@@ -130,6 +140,8 @@ type Tree struct {
 	lock       *lex.PageLock
 	found      []bool // the lock's pages found in the text
 	continueds bool
+	dualNames  bool           // PDFWriter.DualNames
+	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
 	// numberSides is where scene numbers print (PDFWriter.SceneNumbers);
 	// moreText and contdText what a broken speech gets (PDFWriter.More,
 	// Contd)
@@ -819,8 +831,7 @@ func (t *Tree) flushDualDialogue() {
 		pageWidth, _ := t.PDF.GetPageSize()
 		leftColStart, rightColStart = pageWidth-leftColStart-leftColWidth, pageWidth-rightColStart-rightColWidth
 	}
-	column := func(elements []lex.Line, start, width float64) float64 {
-		y := startY
+	column := func(elements []lex.Line, start, width, y float64) float64 {
 		for _, line := range elements {
 			var format rules.Format
 			switch line.Type {
@@ -843,8 +854,29 @@ func (t *Tree) flushDualDialogue() {
 		}
 		return y
 	}
-	leftCurrentY := column(leftElements, leftColStart, leftColWidth)
-	rightCurrentY := column(rightElements, rightColStart, rightColWidth)
+	if plan := t.planDual([2][]lex.Line{leftElements, rightElements}); !plan.plain() {
+		// the name once, where a speech's name stands (dualnames.go)
+		y := startY
+		if plan.name != "" {
+			y += t.printShared(lex.TypeSpeaker, plan.name, y)
+		}
+		for _, c := range plan.common {
+			y += t.printShared(lex.TypeParen, c, y)
+		}
+		y = max(column(plan.labels[0], leftColStart, leftColWidth, y), column(plan.labels[1], rightColStart, rightColWidth, y))
+		for k, seg := range plan.segs {
+			y = max(column(seg[0], leftColStart, leftColWidth, y), column(seg[1], rightColStart, rightColWidth, y))
+			if k < len(plan.merged) {
+				y += t.printShared(lex.TypeParen, plan.merged[k], y)
+			}
+		}
+		t.PDF.SetY(y)
+		t.PDF.SetLeftMargin(origLeftMargin)
+		t.PDF.SetRightMargin(origRightMargin)
+		return
+	}
+	leftCurrentY := column(leftElements, leftColStart, leftColWidth, startY)
+	rightCurrentY := column(rightElements, rightColStart, rightColWidth, startY)
 
 	// Set final position to the maximum of both columns
 	finalY := leftCurrentY
@@ -1138,6 +1170,8 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		rtl:          p.RTL,
 		lock:         p.Lock,
 		continueds:   continueds,
+		dualNames:    p.DualNames,
+		parenMerge:   p.ParenMerge,
 		paper:        strings.ToLower(size),
 		PDF:          pdf,
 		Rules:        elements,
