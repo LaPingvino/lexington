@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.72.1] - 2026-12-03
+
+### Fixed
+- **`DualNames` and `ParenMerge` in lexington.toml took no effect.** Layering the settings (your
+  lexington.toml over the defaults, a program's settings over yours) dropped them, so only the
+  `-dualnames` and `-parenmerge` flags worked. A test now sets every setting in a layer and checks
+  that it comes through, so a new setting can't be dropped the same way.
+
 ## [1.72.0] - 2026-12-03
 
 ### Added

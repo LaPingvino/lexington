@@ -81,6 +81,9 @@ func (c TOMLConf) With(layer TOMLConf) TOMLConf {
 		out.RevisionColours = map[string]RevisionColour{}
 	}
 	maps.Copy(out.RevisionColours, layer.RevisionColours)
+	// a layer can switch DualNames on, not off: a bool has no "not given"
+	out.DualNames = c.DualNames || layer.DualNames
+	out.ParenMerge = cmpOr(layer.ParenMerge, c.ParenMerge)
 	if len(layer.Extensions) > 0 {
 		out.Extensions = maps.Clone(c.Extensions)
 		if out.Extensions == nil {
