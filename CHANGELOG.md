@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PDF import: CID fonts' widths are read.** A Type0 font with Identity codes (Final Draft's
   CourierFinalDraft saved as CID TrueType, for one) had every glyph of a string placed where it began:
   lines indented with spaces stood at the margin and text drawn twice was read twice. Their widths come
-  from the font's /W now. Malcolm & Marie read with no dialogue; it reads 651 lines of it.
+  from the font's /W now. Malcolm & Marie read with no dialogue; it reads 653 lines of it.
 - **PDF import: a header with a space before its line end** (`%PDF-1.2 \r`, as Acrobat PDFWriter for
   the Mac wrote it) is a PDF's: four scripts of the collection were refused as "not a PDF file".
 - **PDF import: text read where it is printed.** Measured on 369 born-digital screenplay PDFs (and 193
