@@ -144,7 +144,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	// column's label, over the right one as far in as it stands
 	for i := len(body) - 2; i >= 0; i-- {
 		l, n := body[i], body[i+1]
-		if t := l.text(); (parenStart(t) || strings.HasSuffix(t, ")")) && (n.columns || n.label) &&
+		if t := l.text(); (parenStart(t) || parenPiece(t)) && (n.columns || n.label) &&
 			n.Page == l.Page && n.Y-l.Y <= 1.5*step {
 			body[i].label = true
 		}

@@ -120,12 +120,11 @@ func (pg page) parenAt(x float64) bool {
 
 // dialogIndent is where most of the script's speech lines start: lines
 // at a speech's indent, short of a parenthetical's, that are no
-// parenthetical's (speechIndent counts those too). Lines of two columns
-// stand where no speech's do and are left out.
+// parenthetical's (speechIndent counts those too).
 func dialogIndent(ls []line, margin float64) float64 {
 	counts := map[float64]int{}
 	for _, l := range ls {
-		if d := l.x() - margin; d >= dialogueFrom && d < parenFrom && !strings.HasPrefix(l.text(), "(") && !l.columns {
+		if d := l.x() - margin; d >= dialogueFrom && d < parenFrom && !strings.HasPrefix(l.text(), "(") {
 			counts[math.Round(l.x()*20)/20]++
 		}
 	}
@@ -449,6 +448,14 @@ func columnStart(ls []line, i int, pg page) (float64, bool) {
 	return 0, false
 }
 
+// parenPiece: a line of a parenthetical: its first ("(IN ESPERANTO",
+// one opening and closing more on the line, "(A)   (B)") or one it goes
+// on on, with no parenthesis opened ("not letting him have it)"); not a
+// name with its extension ("BIZIMA (V.O.)").
+func parenPiece(t string) bool {
+	return strings.HasPrefix(t, "(") || strings.HasSuffix(t, ")") && !strings.Contains(t, "(")
+}
+
 // shortColumns: line i is the first row of a speech in two columns too
 // short for the script's columns to be learnt from (columnBins counts
 // rows of more than one line, four of them): a speech and its
@@ -493,7 +500,7 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 			return 0, false
 		}
 		t := ls[k].text()
-		if !strings.HasPrefix(t, "(") && !strings.HasSuffix(t, ")") {
+		if !parenPiece(t) {
 			break // (not a parenthetical's line)
 		}
 	}

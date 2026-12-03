@@ -115,14 +115,14 @@ func TestShortTranslationRoundTrip(t *testing.T) {
 
 Bizima steals the phone.
 
-BIZIMA%s
-%s
+BIZIMA%[6]s%[1]s
+%[2]s
 
-BIZIMA ^%s
-%s
+BIZIMA%[6]s ^%[3]s
+%[4]s
 
 Dominik takes the phone back.
-%s`
+%[5]s`
 	const (
 		eo1  = "Saluton, avo!"
 		en1  = "Hello, grandpa!"
@@ -133,20 +133,23 @@ Dominik takes the phone back.
 	for _, c := range []struct {
 		name                string
 		left, eo, right, en string
-		tail                string
+		tail, ext           string
 	}{
-		{"one line, opener on both, no other parenthetical", "\n(IN ESPERANTO)", eo1, "\n(IN ESPERANTO)", en1, ""},
-		{"one line, opener on both", "\n(IN ESPERANTO)", eo1, "\n(IN ESPERANTO)", en1, more},
+		{"one line, opener on both, no other parenthetical", "\n(IN ESPERANTO)", eo1, "\n(IN ESPERANTO)", en1, "", ""},
+		{"one line, opener on both", "\n(IN ESPERANTO)", eo1, "\n(IN ESPERANTO)", en1, more, ""},
 		// (a script of lines a blank line apart but this pair's would have
 		// the blank line's step for its lines')
-		{"one line, no opener", "", eo1, "", en1, "\nHe looks at the phone for a long while, then gives it back to her, and she goes on talking to the old man.\n"},
-		{"one line, opener on the left", "\n(IN ESPERANTO)", eo1, "", en1, ""},
-		{"one line, opener on the right", "", eo1, "\n(IN ENGLISH)", en1, ""},
-		{"two lines, opener on the left", "\n(IN ESPERANTO)", eo2, "", en2, ""},
-		{"two lines, opener on the right", "", eo2, "\n(IN ENGLISH)", en2, more},
-		{"two lines, opener on both, no other parenthetical", "\n(IN ESPERANTO)", eo2, "\n(IN ESPERANTO)", en2, ""},
+		{"one line, no opener", "", eo1, "", en1, "\nHe looks at the phone for a long while, then gives it back to her, and she goes on talking to the old man.\n", ""},
+		{"one line, opener on the left", "\n(IN ESPERANTO)", eo1, "", en1, "", ""},
+		{"one line, opener on the right", "", eo1, "\n(IN ENGLISH)", en1, "", ""},
+		{"two lines, opener on the left", "\n(IN ESPERANTO)", eo2, "", en2, "", ""},
+		{"two lines, opener on the right", "", eo2, "\n(IN ENGLISH)", en2, more, ""},
+		{"two lines, opener on both, no other parenthetical", "\n(IN ESPERANTO)", eo2, "\n(IN ESPERANTO)", en2, "", ""},
+		// (the name printed once with the extension both have)
+		{"one line, an extension", "", eo1, "", en1, more, " (V.O.)"},
+		{"one line, an extension, opener on both", "\n(IN ESPERANTO)", eo1, "\n(IN ESPERANTO)", en1, "", " (V.O.)"},
 	} {
-		src := fmt.Sprintf(tmpl, c.left, c.eo, c.right, c.en, c.tail)
+		src := fmt.Sprintf(tmpl, c.left, c.eo, c.right, c.en, c.tail, c.ext)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "short.pdf")
 		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
