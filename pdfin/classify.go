@@ -158,6 +158,13 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			afterCue := prevType == lex.TypeSpeaker ||
 				prevType == lex.TypeParen && len(out) >= 2 && out[len(out)-2].Type == lex.TypeSpeaker
 			cueGap := afterCue && l.Page == prev.Page && gap <= 2.6*step
+			// nor a blank line before a parenthetical between two lines of a
+			// speech at its indent ("And..." / "(DREAMY)" / "Astrid.")
+			if d := l.x() - margin; prevType == lex.TypeDialog && l.Page == prev.Page && gap <= 2.6*step &&
+				parenLine(l.text()) && d >= dialogueFrom && d < nameTo && i+1 < len(body) &&
+				body[i+1].Page == l.Page && math.Abs(body[i+1].x()-prev.x()) < 0.05 && body[i+1].Y-l.Y <= 1.5*step {
+				cueGap = true
+			}
 			if !cueGap && ((l.Page == prev.Page && gap > 1.5*stepOf(*prev, l)) ||
 				(l.Page != prev.Page && blankAcrossPages(prevType, l, margin))) {
 				out = append(out, lex.Line{Type: lex.TypeEmpty})
@@ -180,6 +187,12 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			after = &body[i+1]
 		}
 		t, text := elementOf(l, next, after, margin, width, prevType, scene)
+		// a parenthetical closed on its line: the line after it, deep as it
+		// stands (a speech 1.3" in), is speech, not its second line
+		if t == lex.TypeParen && prevType == lex.TypeParen && !strings.HasPrefix(text, "(") && len(out) > 0 &&
+			strings.HasSuffix(out[len(out)-1].Contents, ")") {
+			t = lex.TypeDialog
+		}
 		if lay.flush {
 			t, text = lay.element(l, next, prevType, margin, scene, t, text)
 		}
@@ -627,8 +640,16 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// "Scene 12 - int. kitchen, day -": the number kept as the scene's
 		m := sceneWord.FindStringSubmatch(text)
 		return lex.TypeScene, strings.ToUpper(strings.Trim(m[3], " -–—:")) + " #" + m[2] + "#"
-	case prev == lex.TypeSpeaker && d < nameTo && parenLine(text):
+	case prev == lex.TypeSpeaker && d < nameTo && parenLine(text),
+		// or in the speech, as deep as the names ("(DREAMY)")
+		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not
+	case d < 0.3 && marginCue(text) && (speechUnder(next) || next == nil && speechUnder(after)),
+		d < 0.3 && nameLike(text) && !scene.MatchString(text) && parenUnder(cmp.Or(next, after), margin):
+		// a name at the margin, which its extension says it is ("HICCUP
+		// (CONT'D)"), over its speech or parenthetical; or any name over a
+		// parenthetical ("STOICK" / "(RELIEVED)")
+		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
 	case prev == lex.TypeParen && d >= nameFrom && d < nameTo && !strings.Contains(text, "(") &&
 		strings.HasSuffix(text, ")"):
 		// a parenthetical's last line as far in as the names, its first
@@ -690,11 +711,37 @@ var (
 // cueCaps: a name in capitals, its parenthetical on its line in any case
 // ("MIRA (on phone)").
 func cueCaps(text string) bool {
+	if parenthetical(text) { // in capitals: "(DREAMY)"
+		return false
+	}
 	name := text
 	if m := gluedCue.FindStringSubmatch(text); m != nil {
 		name = m[1]
 	}
 	return name == strings.ToUpper(name) && hasLetter(name)
+}
+
+// parenthetical: a line that starts as a parenthetical does, not a
+// name's extension alone ("(CONT'D)", "(V.O.)", where a name's line
+// went on or its name was lost).
+func parenthetical(text string) bool {
+	if !strings.HasPrefix(text, "(") {
+		return false
+	}
+	inner, _, _ := strings.Cut(strings.TrimPrefix(text, "("), ")")
+	return !extension.MatchString(strings.TrimSpace(inner))
+}
+
+// parenUnder: n is a parenthetical, as deep as a speech or deeper.
+func parenUnder(n *line, margin float64) bool {
+	return n != nil && parenLine(n.text()) && n.x()-margin >= dialogueFrom
+}
+
+// marginCue: a name in capitals with its extension, (CONT'D), (V.O.) or
+// (O.S.), which no heading or line of action has.
+func marginCue(text string) bool {
+	m := gluedCue.FindStringSubmatch(text)
+	return m != nil && nameLike(text) && extension.MatchString(m[2])
 }
 
 // numberCue: a name that is a number ("22", "22 (V.O.)", as a character
@@ -741,7 +788,7 @@ func nameLike(text string) bool {
 		name = m[1]
 	}
 	name = strings.TrimSpace(name)
-	return name != "" && name == strings.ToUpper(name) && hasLetter(name) &&
+	return !parenthetical(text) && name != "" && name == strings.ToUpper(name) && hasLetter(name) &&
 		len([]rune(name)) <= 30 && len(strings.Fields(name)) <= 4 && !inSpeechEnd(name) &&
 		!strings.ContainsAny(name[len(name)-1:], ",;:-") &&
 		!strings.HasSuffix(name, "—") && !strings.HasSuffix(name, "–")

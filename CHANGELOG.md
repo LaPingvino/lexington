@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read when the PDF opens without a password; it was refused as "256-bit encryption key".
 
 ### Fixed
+- **PDF import: names and parentheticals where a layout puts them.** A parenthetical in capitals as
+  deep as the names ("(DREAMY)") was read as a name; it is a parenthetical, after a blank line in the
+  speech too. A name at the margin with its extension ("HICCUP (CONT'D)"), or over a parenthetical, is
+  a name. The line after a parenthetical closed on its line is speech, also where the speech stands as
+  deep as parentheticals usually do (1.3" in, as in Chernobyl).
 - **PDF import: double-spaced speech** (a sitcom's, its action single-spaced) was read a line at a
   time, every line after the first as action; a speech's lines join at its own spacing. With its own
   columns learnt, The Simpsons' "Bart vs. Australia" reads 285 lines of dialogue, where it read none.

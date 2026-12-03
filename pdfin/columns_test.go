@@ -64,3 +64,68 @@ func TestUsualColumnsStay(t *testing.T) {
 		t.Errorf("moves %v, want none", c.moves)
 	}
 }
+
+// A name at the margin that its extension says is one ("HICCUP
+// (CONT'D)"), or over a parenthetical, and a parenthetical in capitals
+// as deep as the names, a blank line before it or not: a name and a
+// parenthetical, not action and a name.
+func TestMarginCueAndCapitalParenthetical(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(3.5, "HICCUP")),
+		ln(1, 1.0+3*step, at(2.5, "And...")),
+		ln(1, 1.0+4*step, at(3.5, "(DREAMY)")),
+		ln(1, 1.0+5*step, at(2.5, "Astrid.")),
+		ln(1, 1.0+7*step, at(3.5, "(SIGHS)")),
+		ln(1, 1.0+8*step, at(2.5, "Again.")),
+		ln(1, 1.0+10*step, at(1.5, "She walks past.")),
+		ln(1, 1.0+12*step, at(1.5, "HICCUP (CONT'D)")),
+		ln(1, 1.0+14*step, at(3.5, "(PLEADING)")),
+		ln(1, 1.0+15*step, at(2.5, "Let me out.")),
+		ln(1, 1.0+17*step, at(1.5, "STOICK")),
+		ln(1, 1.0+19*step, at(3.5, "(RELIEVED)")),
+		ln(1, 1.0+20*step, at(2.5, "Good.")),
+	}
+	want := `scene: INT. HALL - DAY
+speaker: HICCUP
+dialog: And...
+paren: (DREAMY)
+dialog: Astrid.
+paren: (SIGHS)
+dialog: Again.
+action: She walks past.
+speaker: HICCUP
+paren: (PLEADING)
+dialog: Let me out.
+speaker: STOICK
+paren: (RELIEVED)
+dialog: Good.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A speech 1.3" in, as deep as the usual parentheticals: the line after
+// a parenthetical closed on its line is speech, not the parenthetical's
+// second line.
+func TestSpeechAfterClosedParenthetical(t *testing.T) {
+	const step = 1.0 / 6
+	page := []line{
+		ln(1, 1.0, at(1.2, "INT. HALL - DAY")),
+		ln(1, 1.0+2*step, at(1.2, "Legasov waits by the door, looking at the floor.")),
+		ln(1, 1.0+4*step, at(3.7, "LEGASOV")),
+		ln(1, 1.0+5*step, at(2.5, "A just world is a sane world.")),
+		ln(1, 1.0+6*step, at(3.1, "( beat )")),
+		ln(1, 1.0+7*step, at(2.5, "Madness.")),
+	}
+	want := `scene: INT. HALL - DAY
+action: Legasov waits by the door, looking at the floor.
+speaker: LEGASOV
+dialog: A just world is a sane world.
+paren: ( beat )
+dialog: Madness.`
+	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
