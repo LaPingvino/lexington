@@ -342,8 +342,9 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 // joinSplitLines joins the pieces of a line a scan's text layer prints at
 // two heights (the page skewed or curved under the camera: "small radio
 // plays a" and, a little lower, "minuet. Pat is"): a line just under or
-// over the one before it, far closer than the next line, beside it and
-// not under it.
+// over the one before it, far closer than the next line, going on where
+// it ends (or ending where it starts), each with words. A speck a little
+// off the line, or words far apart on it, stay apart.
 func joinSplitLines(ls []line) []line {
 	if len(ls) < 5 {
 		return ls
@@ -357,7 +358,8 @@ func joinSplitLines(ls []line) []line {
 	out := []line{ls[0]}
 	for _, l := range ls[1:] {
 		p := &out[len(out)-1]
-		if l.Y-p.Y < 0.35*step && (l.x() >= p.end()-0.15 || l.end() <= p.x()+0.15) {
+		if l.Y-p.Y < 0.35*step && (math.Abs(l.x()-p.end()) <= 0.3 || math.Abs(p.x()-l.end()) <= 0.3) &&
+			letters(l.text()) >= 2 && letters(p.text()) >= 2 {
 			if len(l.text()) > len(p.text()) {
 				p.Y = l.Y // the height of the longer piece
 			}

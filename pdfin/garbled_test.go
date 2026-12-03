@@ -235,7 +235,8 @@ func TestJoinSplitLines(t *testing.T) {
 		ln(1, 1.04, at(2.95, "the stove.")), // a little lower, beside it
 		ln(1, 1.17, at(1.0, "Nobody comes")),
 		ln(1, 1.34, at(1.0, "to the door,")),
-		ln(1, 1.36, at(1.2, "x")), // under the line's words: not a piece
+		ln(1, 1.36, at(1.2, "x")),   // under the line's words: not a piece
+		ln(1, 1.37, at(0.2, "C ,")), // a speck far left of it: not either
 		ln(1, 1.51, at(1.0, "and the")),
 		ln(1, 1.49, at(1.75, "lamp goes out.")), // a little higher
 		ln(1, 1.68, at(1.0, "Morning.")),
@@ -244,7 +245,7 @@ func TestJoinSplitLines(t *testing.T) {
 	for _, l := range joinSplitLines(ls) {
 		got = append(got, l.text())
 	}
-	want := []string{"the kettle sings on the stove.", "Nobody comes", "to the door,", "x", "and the lamp goes out.", "Morning."}
+	want := []string{"the kettle sings on the stove.", "Nobody comes", "to the door,", "x", "C ,", "and the lamp goes out.", "Morning."}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
