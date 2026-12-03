@@ -1,0 +1,6 @@
+Name = "Join across blank lines"
+Description = """A paragraph that stops mid-sentence and goes on after a blank line, as a PDF's page breaks \
+leave them: joined into one."""
+On = ["action"]
+Pattern = "<unfinished>"
+Join = "blank"

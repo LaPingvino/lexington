@@ -1,0 +1,4 @@
+Name = "Remove emphasis"
+Description = "Bold, italics and underlining taken off every line that has them."
+Emphasis = "any"
+RemoveEmphasis = "all"

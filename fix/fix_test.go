@@ -1,0 +1,365 @@
+package fix
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/LaPingvino/lexington/fountain"
+	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/rules"
+)
+
+var en = rules.DefaultConf().Language("en")
+
+// fix1 is text with the correction applied, and how many places it changed.
+func fix1(t *testing.T, text string, c rules.Correction) (string, int) {
+	t.Helper()
+	out, res, err := CorrectText(text, en, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, len(res.Changes)
+}
+
+func preset(t *testing.T, key string) rules.Correction {
+	t.Helper()
+	c, ok := rules.CorrectionPresets()[key]
+	if !ok {
+		t.Fatalf("no preset %q", key)
+	}
+	return c
+}
+
+func TestNumberedSceneHeadings(t *testing.T) {
+	text := "Title: The Kite\n\nScene 3 - int. kitchen, morning\n\nPia waits.\n\nScene 4 - ext. & int.\n\nShe runs.\n\nScene 5 - on the roof & elsewhere -\nThe wind.\n"
+	c := rules.Correction{Pattern: "Scene <number> - <text>", Result: "<text> #<number>#", Case: "upper", Element: "heading"}
+	got, n := fix1(t, text, c)
+	want := "Title: The Kite\n\nINT. KITCHEN, MORNING #3#\n\nPia waits.\n\nEXT. & INT. #4#\n\nShe runs.\n\n.ON THE ROOF & ELSEWHERE #5#\n\nThe wind.\n"
+	if got != want || n != 3 {
+		t.Errorf("got %d changes:\n%s\nwant:\n%s", n, got, want)
+	}
+	if again, n := fix1(t, got, c); n != 0 || again != got {
+		t.Errorf("applied twice: %d changes", n)
+	}
+}
+
+func TestNumberedIntExt(t *testing.T) {
+	text := "3. EXT – MARKET SQUARE – DAY\n\nCROWDS.\n\n4. INT – BAKERY – NIGHT\n\nBREAD.\n"
+	c := rules.Correction{Pattern: "<number>. <int/ext> – <text>", Result: "<int/ext> <text> #<number>#", Element: "scene"}
+	got, _ := fix1(t, text, c)
+	if !strings.Contains(got, "EXT. MARKET SQUARE – DAY #3#\n") || !strings.Contains(got, "INT. BAKERY – NIGHT #4#\n") {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestSplitGluedCues(t *testing.T) {
+	text := "Rain.\n\nTHE GUARD(quietly)\nWho goes there?\n\nTHE GUARD (V.O.)\nStop.\n"
+	got, n := fix1(t, text, preset(t, "split-glued-cues"))
+	want := "Rain.\n\nTHE GUARD\n(quietly)\nWho goes there?\n\nTHE GUARD (V.O.)\nStop.\n"
+	if got != want || n != 1 {
+		t.Errorf("got %d:\n%q", n, got)
+	}
+	// with a space, as a format with the parenthetical on the cue's line prints it
+	text = "BOB (quietly)\nHi.\n\nBOB (V.O.)\nHo.\n"
+	got, n = fix1(t, text, preset(t, "paren-own-line"))
+	if want := "BOB\n(quietly)\nHi.\n\nBOB (V.O.)\nHo.\n"; got != want || n != 1 {
+		t.Errorf("paren on the cue's line: %d %q", n, got)
+	}
+}
+
+func TestSplitNameColon(t *testing.T) {
+	text := "Rain.\n\nBOB: Who goes there?\n\nANNA: Me.\n"
+	got, n := fix1(t, text, preset(t, "split-name-colon"))
+	if want := "Rain.\n\nBOB\nWho goes there?\n\nANNA\nMe.\n"; got != want || n != 2 {
+		t.Errorf("got %d %q", n, got)
+	}
+}
+
+func TestCentredCues(t *testing.T) {
+	text := "THE TWO WALK ON.\n\n>MIRA<\n\nWhere now?\n\n>TOMAS<\n\n>Home.<\n\n!(LAUGHS)\n\n>MIRA<\n!(SMILES)\n\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
+	c := rules.Correction{On: []string{"centered"}, Pattern: "<NAME>", Element: "cue"}
+	got, n := fix1(t, text, c)
+	want := "THE TWO WALK ON.\n\nMIRA\nWhere now?\n\nTOMAS\nHome.\n\n!(LAUGHS)\n\nMIRA\n(SMILES)\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
+	if got != want || n != 3 {
+		t.Errorf("got %d:\n%q\nwant\n%q", n, got, want)
+	}
+}
+
+func TestJoinAcrossBlankLines(t *testing.T) {
+	// a paragraph that goes on in small letters; not a heading's next
+	// paragraph, nor one that starts a sentence of its own
+	text := "Scene 3 - int. room\n\nThe clock on the wall ticks\n\nslowly, and nobody looks\n\nat it.\n\nPIA\nHello.\n\nA door\n\nOpens.\n"
+	got, n := fix1(t, text, preset(t, "join-blank"))
+	want := "Scene 3 - int. room\n\nThe clock on the wall ticks slowly, and nobody looks at it.\n\nPIA\nHello.\n\nA door\n\nOpens.\n"
+	if got != want || n != 1 {
+		t.Errorf("got %d:\n%q", n, got)
+	}
+}
+
+func TestDropDebris(t *testing.T) {
+	text := "Pia waits.\n\n12.\n\nShe runs.\n\n13.\n\nShe stops.\n\n(MORE)\n"
+	got, n := fix1(t, text, preset(t, "drop-page-numbers"))
+	if want := "Pia waits.\n\nShe runs.\n\nShe stops.\n\n(MORE)\n"; got != want || n != 2 {
+		t.Errorf("got %d:\n%q", n, got)
+	}
+	got, n = fix1(t, got, preset(t, "drop-more-contd"))
+	if want := "Pia waits.\n\nShe runs.\n\nShe stops.\n"; got != want || n != 1 {
+		t.Errorf("(MORE): %d %q", n, got)
+	}
+}
+
+func TestCollapseSpaces(t *testing.T) {
+	got, n := fix1(t, "She   looks    out at\nthe  sea.\n", preset(t, "collapse-spaces"))
+	if got != "She looks out at\nthe sea.\n" || n != 2 {
+		t.Errorf("got %d %q", n, got)
+	}
+}
+
+func TestHyphens(t *testing.T) {
+	text := "The sol- diers wait. More soldiers come.\n\nA self- portrait of the portrait painter, in a quarter-\nmile line.\n"
+	got, n := fix1(t, text, preset(t, "join-hyphens"))
+	want := "The soldiers wait. More soldiers come.\n\nA self-portrait of the portrait painter, in a quarter-mile line.\n"
+	if got != want || n != 2 {
+		t.Errorf("got %d:\n%q\nwant\n%q", n, got, want)
+	}
+}
+
+func TestNarration(t *testing.T) {
+	text := "Pia at the window.\n\n\"She was nine when the kite\nflew away.\"\n\nShe turns.\n"
+	got, _ := fix1(t, text, rules.Correction{Pattern: "\"<text>", Cue: "NARRATOR (V.O.)"})
+	if want := "Pia at the window.\n\nNARRATOR (V.O.)\n\"She was nine when the kite\nflew away.\"\n\nShe turns.\n"; got != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestVoiceOverCue(t *testing.T) {
+	text := ".VOICE OVER\n\n\"One.\"\n\nRain.\n\n.VOICE OVER\n\n\"Two.\"\n\n.VOICE OVER\n\"Three.\"\n"
+	c := rules.Correction{On: []string{"scene"}, Pattern: "VOICE OVER", Result: "NARRATOR (V.O.)", Element: "cue"}
+	got, n := fix1(t, text, c)
+	if want := "NARRATOR (V.O.)\n\"One.\"\n\nRain.\n\nNARRATOR (V.O.)\n\"Two.\"\n\nNARRATOR (V.O.)\n\"Three.\"\n"; got != want || n != 3 {
+		t.Errorf("got %d %q", n, got)
+	}
+}
+
+func TestShots(t *testing.T) {
+	text := "A RED FLAG—\n\n—waves.\n\n17 A GLASS OF WATER—\n\n—full.\n"
+	got, _ := fix1(t, text, rules.Correction{Pattern: "<number> <CAPITALS>—", Result: "<CAPITALS> #<number>#", Element: "scene"})
+	if !strings.Contains(got, "\n.A GLASS OF WATER #17#\n") || !strings.HasPrefix(got, "A RED FLAG—\n") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// The title page, a boneyard and the end blocks are no lines a
+// correction looks at.
+func TestLeavesTitleAndBlocks(t *testing.T) {
+	text := "Title: 12\n\n12\n\nPia.\n\n/* an old\n12\n*/\n\n/* Notes\n12\n*/\n"
+	got, res, err := CorrectText(text, en, rules.Correction{Pattern: "<number>", Drop: true})
+	if err != nil || len(res.Matched) != 1 || res.Matched[0] != 2 {
+		t.Fatalf("matched %v %v", res.Matched, err)
+	}
+	if want := "Title: 12\n\nPia.\n\n/* an old\n12\n*/\n\n/* Notes\n12\n*/\n"; got != want {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestBadRegexp(t *testing.T) {
+	if _, _, err := CorrectText("x\n", en, rules.Correction{Regexp: "(oops", Drop: true}); err == nil {
+		t.Error("no error")
+	}
+	if err := (rules.Correction{Pattern: "x"}).Validate(); err == nil {
+		t.Error("a correction that does nothing")
+	}
+	if err := (rules.Correction{Drop: true, Case: "upper"}).Validate(); err == nil {
+		t.Error("Drop with another action")
+	}
+	if err := (rules.Correction{On: []string{"nonsense"}, Drop: true}).Validate(); err == nil {
+		t.Error("an element that is none")
+	}
+}
+
+func TestRemoveEmphasis(t *testing.T) {
+	text := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\n> _CUT TO:_\n\n**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\n> _DISSOLVE TO:_\n\n_FADE OUT._\n"
+	under := rules.Correction{On: []string{"transition", "action"}, Pattern: "<CAPITALS>", Emphasis: "underline", RemoveEmphasis: "underline"}
+	got, n := fix1(t, text, under)
+	want := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\nCUT TO:\n\n**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\nDISSOLVE TO:\n\nFADE OUT.\n"
+	if got != want || n != 3 {
+		t.Fatalf("got %d changes:\n%q\nwant\n%q", n, got, want)
+	}
+	got, n = fix1(t, got, preset(t, "remove-emphasis"))
+	if n != 4 || !strings.HasPrefix(got, "!INT. HOUSE - DAY\n") { // action still, as it was read
+		t.Fatalf("all emphasis: %d\n%s", n, got)
+	}
+	for _, sp := range lex.Emphasis(got) {
+		if sp.Bold || sp.Italic || sp.Underline {
+			t.Errorf("emphasis left: %q", sp.Text)
+		}
+	}
+	for in, want := range map[string]string{
+		"Pia waits, *very* still.": "Pia waits, very still.",
+		"The 2\\*4 _plank_.":       "The 2*4 plank.", // reads the same: no escape needed
+		"_**CUT TO:**_":            "CUT TO:",
+		"***Loud*** and **bold**":  "Loud and bold",
+		"snake * case * stays":     "snake * case * stays",
+		"_A_ line [[a _note_]]":    "A line [[a _note_]]",
+	} {
+		if got := RemoveEmphasis(in, "all"); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"_**ACT ONE**_":     "**ACT ONE**",
+		"***bold italic***": "***bold italic***",
+		"*a* _b_":           "*a* b",
+	} {
+		if got := RemoveEmphasis(in, "underline"); got != want {
+			t.Errorf("underline %q: %q, want %q", in, got, want)
+		}
+	}
+	if got := RemoveEmphasis("***bold italic***", "italic"); got != "**bold italic**" {
+		t.Errorf("italic off: %q", got)
+	}
+}
+
+// A correction leaves every line it does not change as it was, byte for
+// byte: force marks, notes, a boneyard, dual dialogue, a centred line,
+// the end blocks; and one that matches nothing the whole text.
+func TestUntouchedLinesStay(t *testing.T) {
+	text := "Title: Mess\nAuthor: Me\n\n.flashback   [[note]]\n\n!SHOUTING IN ACTION\n\nBOB ^\nHi.\n\n" +
+		"ANNA\n(quietly)\n_Hello_  there.\n\n/* old\nscene 12\n*/\n\n>  THE END  <\n\nscene 12 - int. hall\n\n   indented action\n\n" +
+		"@mcGREGOR\nYes.\n\n/* Fix-Up\nheading: Scene <number> - <text>\n*/\n"
+	same, res, err := CorrectText(text, en, rules.Correction{Pattern: "Nothing like this", Drop: true})
+	if err != nil || same != text || len(res.Changes) != 0 {
+		t.Fatalf("a correction that matches nothing changed the text: %v\n%s", err, same)
+	}
+	got, n := fix1(t, text, rules.Correction{Pattern: "scene <number> - <text>", Result: "<text> #<number>#", Case: "upper", Element: "scene"})
+	if n != 1 {
+		t.Fatalf("%d changes:\n%s", n, got)
+	}
+	a, b := strings.Split(text, "\n"), strings.Split(got, "\n")
+	if len(a) != len(b) {
+		t.Fatalf("%d lines, were %d:\n%s", len(b), len(a), got)
+	}
+	for i := range a {
+		if a[i] != b[i] && a[i] != "scene 12 - int. hall" {
+			t.Errorf("line %d: %q, was %q", i+1, b[i], a[i])
+		}
+	}
+	if !strings.Contains(got, "\nINT. HALL #12#\n") {
+		t.Errorf("the heading:\n%s", got)
+	}
+}
+
+// What a change is, line by line, for a preview.
+func TestTextChanges(t *testing.T) {
+	text := "Rain.\n\nTHE GUARD(quietly)\nWho goes there?\n"
+	_, res, err := CorrectText(text, en, preset(t, "split-glued-cues"))
+	if err != nil || len(res.Changes) != 1 {
+		t.Fatal(err, res)
+	}
+	c := res.Changes[0]
+	if c.Line != 2 || strings.Join(c.Before, "|") != "THE GUARD(quietly)" || strings.Join(c.After, "|") != "THE GUARD|(quietly)" {
+		t.Errorf("%+v", c)
+	}
+	if len(res.Matched) != 1 || res.Matched[0] != 2 {
+		t.Errorf("matched %v", res.Matched)
+	}
+}
+
+// On rows, as the command line has them from any format.
+func TestApplyRows(t *testing.T) {
+	s := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "_INT. HOUSE - DAY_"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "Anna waits.", Element: "Shot"},
+		{Type: lex.TypeEmpty},
+		{Type: lex.TypeTrans, Contents: "_CUT TO:_", Revision: "Blue"},
+	}
+	out, res, err := Apply(s, []string{"remove-underlines"}, []rules.Correction{preset(t, "remove-underlines")}, EnvOf(en))
+	if err != nil || len(res) != 1 || len(res[0].Changes) != 2 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if out[0].Contents != "INT. HOUSE - DAY" || out[4].Contents != "CUT TO:" || out[4].Revision != "Blue" || out[2].Element != "Shot" {
+		t.Errorf("%+v", out)
+	}
+	// a type of another program's goes when the element changes
+	out, _, _ = Apply(out, nil, []rules.Correction{{On: []string{"action"}, Element: "scene", Case: "upper"}}, EnvOf(en))
+	if out[2].Type != lex.TypeScene || out[2].Element != "" || out[2].Contents != "ANNA WAITS." {
+		t.Errorf("%+v", out[2])
+	}
+}
+
+func TestLegacyRules(t *testing.T) {
+	block := "heading: Scene <number> - <text> → <text> #<number>#\ndrop: /^\\*/ \\d+$/\njoin: <unfinished>\nemphasis: > _<text>_ <\nsplit cue: <NAME>(<text>)\nnarration: \"<text> → NARRATOR (V.O.)\"\nnot a rule\n"
+	keys, cs, err := rules.ScriptCorrections(block)
+	if err != nil || len(cs) != 6 || len(keys) != 6 {
+		t.Fatalf("%v %d %v", err, len(cs), keys)
+	}
+	if c := cs[0]; c.Element != "scene" || c.Case != "upper" || c.Result != "<text> #<number>#" || c.Pattern != "Scene <number> - <text>" {
+		t.Errorf("heading: %+v", c)
+	}
+	if c := cs[1]; !c.Drop || c.Regexp != `^\*/ \d+$` {
+		t.Errorf("drop: %+v", c)
+	}
+	if c := cs[3]; c.Emphasis != "underline" || c.RemoveEmphasis != "all" || c.Pattern != "<text>" || len(c.On) != 1 || c.On[0] != "center" {
+		t.Errorf("emphasis: %+v", c)
+	}
+	if c := cs[4]; c.Split != "paren" || c.Element != "speaker" {
+		t.Errorf("split cue: %+v", c)
+	}
+	out, res, err := CorrectTextAll("Scene 2 - ext. yard\n\nRain on the\n\nroof.\n", en, keys, cs)
+	if err != nil || out != "EXT. YARD #2#\n\nRain on the roof.\n" || len(res[0].Changes) != 1 || len(res[2].Changes) != 1 {
+		t.Errorf("applied: %v %q", err, out)
+	}
+	// written back as TOML, read the same
+	b, err := rules.ScriptCorrectionsBlock(cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, back, err := rules.ScriptCorrections(b)
+	if err != nil || len(back) != len(cs) {
+		t.Fatalf("%v\n%s", err, b)
+	}
+	for i := range cs {
+		if cs[i].Words() != back[i].Words() {
+			t.Errorf("%d: %s, read back %s", i, cs[i].Words(), back[i].Words())
+		}
+	}
+	if _, _, err := rules.ScriptCorrections("[[Correction]]\nPatern = \"x\"\nDrop = true\n"); err == nil {
+		t.Error("a misspelt field read")
+	}
+}
+
+func TestWords(t *testing.T) {
+	c := preset(t, "split-glued-cues")
+	want := "On character cues, action, like “<NAME>(<text>)”: put a parenthetical at its end on a line of its own; " +
+		"make it a character cue, the lines under it its speech."
+	if got := c.Words(); got != want {
+		t.Errorf("%s\nwant\n%s", got, want)
+	}
+	for _, p := range rules.CorrectionPresetKeys() {
+		for _, ph := range rules.CorrectionPresets()[p].Phrases() {
+			found := false
+			for _, f := range rules.PhraseFormats() {
+				found = found || f == ph.Format
+			}
+			if !found {
+				t.Errorf("%s: %q is not among PhraseFormats", p, ph.Format)
+			}
+		}
+	}
+}
+
+func TestInverts(t *testing.T) {
+	set := rules.Set{"paren": {Join: rules.JoinAfter}, "speaker": {}}
+	if got := rules.CorrectionsInverting(set, rules.CorrectionPresets()); len(got) != 1 || got[0] != "paren-own-line" {
+		t.Errorf("%v", got)
+	}
+	if got := rules.CorrectionsInverting(rules.Default, rules.CorrectionPresets()); len(got) != 0 {
+		t.Errorf("the screenplay: %v", got)
+	}
+}
+
+// The rows a text is read as, for a look at a fixture.
+func rowsOf(text string) lex.Screenplay { return fountain.ParseLinesIn(en, strings.NewReader(text)) }
+
+var _ = rowsOf

@@ -1,0 +1,4 @@
+Name = "Collapse runs of spaces"
+Description = "Two spaces or more inside a line, as a PDF's justified lines leave them: one space."
+Pattern = "<text><spaces><text>"
+Spaces = "collapse"

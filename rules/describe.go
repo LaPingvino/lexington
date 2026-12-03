@@ -49,6 +49,9 @@ func ConfFields() []Field {
 		{Key: "ParenMerge", Kind: "choice", Choices: []string{"never", "speaker", "always"}, Doc: "When a parenthetical both sides of dual dialogue " +
 			"have at the same place in the middle is one across both columns, when -parenmerge is not given: never (the default), speaker (only when both " +
 			"sides have the same name) or always. The PDF prints it once at the parenthetical's indent, the columns level after it; a PDF read gives such a one, across both columns, to both sides."},
+		{Key: "Corrections", Kind: "tables", Doc: "Corrections of one's own, by key: rules that set an imported script right " +
+			"(what lines they match: elements, a pattern or a regular expression, an emphasis; what they do to them), applied with -fix. " +
+			"One with a preset's key takes its place (-corrections lists them)."},
 		{Key: "Scenes", Kind: "table", Doc: "Legacy: scene words by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Matchups", Kind: "table", Doc: "Legacy: scene words by role, by language, from before [Languages]. Read into Languages, never written."},
 		{Key: "Directions", Kind: "table", Doc: "Legacy: the direction by language, from before [Languages]. Read into Languages, never written."},
@@ -242,4 +245,43 @@ func Describe(fields []Field, key string) (Field, bool) {
 		}
 	}
 	return Field{}, false
+}
+
+// CorrectionFields are the fields of a correction ([Corrections.key]), in
+// the order of Correction.
+func CorrectionFields() []Field {
+	return []Field{
+		{Key: "Name", Kind: "text", Doc: "How it is shown; its key if none."},
+		{Key: "Description", Kind: "text", Doc: "What it is for, in a sentence or two."},
+		{Key: "On", Kind: "choices", Choices: CorrectionElements, Doc: "The elements it looks at (any element of the script's body if none). " +
+			"heading, cue, dialogue, parenthetical, transition and centered are names for them too."},
+		{Key: "Pattern", Kind: "text", Doc: "What the line's text is like, in plain words with parts in angle brackets: <number>, <int/ext>, " +
+			"<CAPITALS>, <NAME>, <Name>, <unfinished>, <spaces>, <text>. The rest is matched as written, in any case, any dash for a dash. " +
+			"The text is the line's as read: without its emphasis or force marks. None: any text."},
+		{Key: "Regexp", Kind: "text", Doc: "A regular expression (Go's) matched against the line's text, used instead of Pattern; its groups " +
+			"are parts by their names, or <1>, <2>…."},
+		{Key: "Emphasis", Kind: "choice", Choices: CorrectionEmphases, Doc: "The emphasis the line must have somewhere in it."},
+		{Key: "Result", Kind: "text", Doc: "The line's new text, the pattern's parts put in (\"<text> #<number>#\"; a second <text> is " +
+			"<text 2>; <line> is the whole text), the dashes, colons and commas around each part taken off."},
+		{Key: "RemoveEmphasis", Kind: "choice", Choices: CorrectionRemoves, Doc: "Take the line's emphasis off: only underlining, bold or italics, or all."},
+		{Key: "Spaces", Kind: "choice", Choices: CorrectionSpaces, Doc: "collapse: runs of spaces inside the line made one."},
+		{Key: "Split", Kind: "choice", Choices: CorrectionSplits, Doc: "Put part of the line on a line of its own: paren, a parenthetical at its " +
+			"end (NAME(quietly); an extension such as (V.O.) stays); colon, what follows its first colon (NAME: Hello.), the speech when " +
+			"the line is a cue."},
+		{Key: "Case", Kind: "choice", Choices: CorrectionCases, Doc: "Write the line in capitals (upper), small letters (lower) or each word " +
+			"capitalised (title); a part Split put on its own line keeps its own."},
+		{Key: "Element", Kind: "choice", Choices: CorrectionElements, Doc: "Make the line that element. A cue takes the lines under it as its " +
+			"speech (across a blank line when there is none right under it); a cue made something else gives its speech up as action. " +
+			"A heading's scene word is written as Fountain reads it (EXT – STREET: EXT. STREET), and a heading, a transition or a cue " +
+			"gets the blank line it needs."},
+		{Key: "Cue", Kind: "text", Doc: "A cue put above the line, made from the parts as Result is (NARRATOR (V.O.)): the line and the rest " +
+			"of its paragraph its speech."},
+		{Key: "Join", Kind: "choice", Choices: CorrectionJoins, Doc: "Join the line with others: lines, the lines of its paragraph into one; " +
+			"blank, the next paragraph of the same element across the blank line when it goes on in small letters (a sentence a page break cut), again while the line still matches; hyphens, a word " +
+			"broken by a hyphen at the line's end (or \"sol- diers\" inside it) joined, the script's own words saying whether the hyphen stays."},
+		{Key: "Drop", Kind: "bool", Doc: "Take the line out (a page number, a page's header); one blank line is left where it stood between two. " +
+			"It goes with no other action."},
+		{Key: "Inverts", Kind: "choice", Choices: CorrectionElements, Doc: "The element whose same-line format (Join) this correction takes " +
+			"apart again: a parenthetical printed on the cue's line, a speech after the name. For a script printed in such a format and read back."},
+	}
 }

@@ -52,6 +52,10 @@ type TOMLConf struct {
 	// never, speaker, always), as -parenmerge says when it is not given;
 	// "" never.
 	ParenMerge string `toml:"ParenMerge,omitempty"`
+	// Corrections are corrections of one's own, by key (corrections.go):
+	// rules that set an imported script right, applied with -fix. One
+	// with a preset's key takes its place.
+	Corrections map[string]Correction `toml:"Corrections,omitempty"`
 	// The tables of configuration files from before Languages: by
 	// language its scene words, its matchup and its direction. Reading a
 	// file moves them into Languages (normalized); they are never

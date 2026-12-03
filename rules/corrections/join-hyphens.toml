@@ -1,0 +1,5 @@
+Name = "Join words broken by hyphens"
+Description = """A word broken by a hyphen at a line's end: joined again, the hyphen kept where the script \
+writes the word with one elsewhere (self-control)."""
+On = ["action", "dialog"]
+Join = "hyphens"
