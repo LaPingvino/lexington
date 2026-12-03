@@ -11,23 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PDF import: a speech and its translation side by side.** One name centred over two columns (the
   speech on the left, the same speech in another language on the right, as Hope Talks prints its
   Esperanto with the English beside it) is read as dual dialogue with the name on both sides:
-  `BIZIMA` + `(IN ESPERANTO)` + the speech, then `BIZIMA ^` + the translation. What stands under the
-  name before the columns goes with the first side; the left column may start lines higher or stand
+  `BIZIMA` + `(IN ESPERANTO)` + the speech, then `BIZIMA ^` + `(IN ESPERANTO)` + the translation. A
+  parenthetical under the name goes on the side it sits over: on both when it spans both columns
+  (centred, as Hope Talks prints "(IN ESPERANTO)", or at the Parenthetical indent, as `-dualnames`
+  prints one both sides have), on one side when it stands over that column (at the margin, however
+  long); one that opens a speech inline stays with its column; the left column may start lines higher or stand
   centred in its half, and a blank line between rows of both columns is a new paragraph. A
   parenthetical across both columns in the middle goes to the first side, or to both with
   `-parenmerge speaker` or `always`. Two columns are read so only where the script has them, their
   right column starting at one place in rows of more than one line, and not in a scanned page's text
   layer: a justified line's wide gap or an OCR layer's gutter is none.
 - **PDF: a speech and its translation with the name once** (`-dualnames`, `DualNames` in
-  lexington.toml): dual dialogue whose two sides have the same name prints the name once, centred over
-  both columns, with the extensions both have; an extension or opening parenthetical only one side has
-  goes above its column, one both have prints once under the name. A side whose cue has `(SUBTITLE)`
+  lexington.toml): dual dialogue whose two sides have the same name prints the name once, where a speech's
+  name stands (the format's Character rule, so a format of one's own is kept), with the extensions
+  both have; an extension or opening parenthetical only one side has
+  goes above its column, one both have prints once under the name at the
+  Parenthetical indent. A side whose cue has `(SUBTITLE)`
   or `(TRANSLATION)` prints without its name. A PDF printed so reads back as it was.
 - **Dual dialogue: one parenthetical across both columns** (`-parenmerge never|speaker|always`,
   `ParenMerge` in lexington.toml; never by default): a parenthetical both sides have at the same place
-  in the middle (the sides having as many paragraphs) prints once, centred, the columns going on level
-  after it; `speaker` only where both sides have the same name. Reading a PDF, such a centred
-  parenthetical goes to both sides with the same setting.
+  in the middle (the sides having as many paragraphs) prints once at the Parenthetical indent, the
+  columns going on level after it; `speaker` only where both sides have the same name. Reading a PDF,
+  such a parenthetical across both columns goes to both sides with the same setting. A name over two
+  columns is read so where a speech's name stands, or centred (as Hope Talks prints it).
 - **Counts: a speech and its translation are one speech.** Dual dialogue whose two sides have the same
   name counts once in the reports (speeches and words), and a side whose cue has `(SUBTITLE)` or
   `(TRANSLATION)` counts as none (`lex.OwnSpeech`, for other programs' counts and table reads).

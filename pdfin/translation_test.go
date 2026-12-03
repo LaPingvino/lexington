@@ -59,8 +59,10 @@ dialog: (In German) Take off your watch.`
 }
 
 // A speech in two columns under one centred name, its translation on
-// the right: dual dialogue with the name on both sides, what is under
-// the name before the columns with the first. The left column may start
+// the right: dual dialogue with the name on both sides; what is under
+// the name before the columns goes with the side it sits over, both when
+// centred across them ("(IN ESPERANTO)"), the left one's at the margin
+// ("(WHISPERS)"). The left column may start
 // a line higher, end lower, or stand centred in its half; a blank line
 // between rows of both columns is a new paragraph of the speech.
 func TestTranslationColumns(t *testing.T) {
@@ -93,6 +95,7 @@ dialog: Saluton, kara avo de Dominik! Jes! Jes, mi venis kun li.
 dialog: Zorgu pri ŝi. Ŝi estas sola. Ĝis, avo.
 dualspeaker_next:
 speaker: BIZIMA
+paren: (IN ESPERANTO)
 dialog: Hello, Dominik’s grandpa! Yes! I came along. Yes.
 dialog: Take care of her. She is alone. Bye, grandpa.
 dualspeaker_close:

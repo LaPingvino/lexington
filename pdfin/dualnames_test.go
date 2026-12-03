@@ -1,6 +1,7 @@
 package pdfin
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,9 +14,9 @@ import (
 
 // A speech and its translation printed with the name once (DualNames)
 // read back as they were: the name doubled onto both sides, the opening
-// parenthetical with the first.
+// parenthetical on the side (or both) it was on.
 func TestTranslationRoundTrip(t *testing.T) {
-	src := `INT. AIRPORT - DAY
+	const tmpl = `INT. AIRPORT - DAY
 
 Bizima steals the phone.
 
@@ -23,22 +24,30 @@ BIZIMA
 (IN ESPERANTO)
 Saluton, kara avo de Dominik! Jes! Jes, mi venis kun li, ne preokupiĝu. Mi zorgos pri li, jes. Ni vidos vin baldaŭ, kaj ni rakontos ĉion.
 
-BIZIMA ^
+BIZIMA ^%s
 Hello, Dominik’s grandpa! Yes! Yes, I came along, don’t worry. I’ll take care of him, yes. We will see you soon, and we will tell you everything.
 
 Dominik takes the phone back.
+
+DOMINIK
+(laughing)
+Grandpa!
 `
-	orig := fountain.Parse(scenes, strings.NewReader(src))
-	file := filepath.Join(t.TempDir(), "translation.pdf")
-	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
-		t.Fatal(err)
-	}
-	got, err := ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a, b := fountainOf(t, got), fountainOf(t, orig); a != b {
-		t.Errorf("read back:\n%s\n\nwant:\n%s", a, b)
+	// the opener over the left column only, and over both (printed once)
+	for _, right := range []string{"", "\n(IN ESPERANTO)"} {
+		src := fmt.Sprintf(tmpl, right)
+		orig := fountain.Parse(scenes, strings.NewReader(src))
+		file := filepath.Join(t.TempDir(), "translation.pdf")
+		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := fountainOf(t, got), fountainOf(t, orig); a != b {
+			t.Errorf("read back:\n%s\n\nwant:\n%s", a, b)
+		}
 	}
 }
 
@@ -60,6 +69,10 @@ Hello, Dominik’s grandpa! Yes! Yes, I came along, don’t worry. I’ll take c
 We will see you soon, and we will tell you everything, grandpa. Bye, and take care.
 
 Dominik takes the phone back.
+
+DOMINIK
+(laughing)
+Grandpa!
 `
 	orig := fountain.Parse(scenes, strings.NewReader(src))
 	file := filepath.Join(t.TempDir(), "merged.pdf")

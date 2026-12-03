@@ -273,8 +273,8 @@ type Options struct {
 	// setting wins).
 	Continueds bool
 	// DualNames prints dual dialogue whose sides have the same name (a
-	// speech and its translation) with the name once, centred
-	// (pdf.PDFWriter.DualNames); the settings file's DualNames switches
+	// speech and its translation) with the name once, where a speech's
+	// name stands (pdf.PDFWriter.DualNames); the settings file's DualNames switches
 	// it on too.
 	DualNames bool
 	// ParenMerge is when a parenthetical both sides of dual dialogue have
@@ -636,11 +636,11 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.Continueds, "continueds", false,
 		"Print the scenes' CONTINUEDs in the PDF: (CONTINUED) at the foot of a page a scene goes on from, CONTINUED: at the top of the next.")
 	fs.BoolVar(&st.o.DualNames, "dualnames", false,
-		"In the PDF, print dual dialogue whose two sides have the same name (a speech and its translation, NAME and NAME ^) with the name once, centred over both columns; "+
+		"In the PDF, print dual dialogue whose two sides have the same name (a speech and its translation, NAME and NAME ^) with the name once, where a speech's name stands; "+
 			"what differs goes above each column, an opening parenthetical both have prints once, and a side marked (SUBTITLE) or (TRANSLATION) prints without its name.")
 	fs.StringVar(&st.o.ParenMerge, "parenmerge", "",
 		"When a parenthetical both sides of dual dialogue have at the same place in the middle is one across both columns: never (the default), speaker (only when both sides have the same name) or always. "+
-			"The PDF prints it once, centred; a PDF read gives such a centred one to both sides.")
+			"The PDF prints it once, at the parenthetical's indent; a PDF read gives such a one, across both columns, to both sides.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,

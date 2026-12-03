@@ -40,8 +40,8 @@ type PDFWriter struct {
 	// Continueds prints the scenes' CONTINUEDs (pages.go).
 	Continueds bool
 	// DualNames prints dual dialogue whose two sides have the same name
-	// (a speech and its translation) with the name once, centred over
-	// both columns, what differs above each column, an opening
+	// (a speech and its translation) with the name once, where a
+	// speech's name stands, what differs above each column, an opening
 	// parenthetical both have once; a side marked as a translation
 	// (SUBTITLE, TRANSLATION) without its name (dualnames.go).
 	DualNames bool
@@ -855,19 +855,19 @@ func (t *Tree) flushDualDialogue() {
 		return y
 	}
 	if plan := t.planDual([2][]lex.Line{leftElements, rightElements}); !plan.plain() {
-		// the name once, centred (dualnames.go)
+		// the name once, where a speech's name stands (dualnames.go)
 		y := startY
 		if plan.name != "" {
-			y += t.printCentred(lex.TypeSpeaker, plan.name, y)
+			y += t.printShared(lex.TypeSpeaker, plan.name, y)
 		}
 		for _, c := range plan.common {
-			y += t.printCentred(lex.TypeParen, c, y)
+			y += t.printShared(lex.TypeParen, c, y)
 		}
 		y = max(column(plan.labels[0], leftColStart, leftColWidth, y), column(plan.labels[1], rightColStart, rightColWidth, y))
 		for k, seg := range plan.segs {
 			y = max(column(seg[0], leftColStart, leftColWidth, y), column(seg[1], rightColStart, rightColWidth, y))
 			if k < len(plan.merged) {
-				y += t.printCentred(lex.TypeParen, plan.merged[k], y)
+				y += t.printShared(lex.TypeParen, plan.merged[k], y)
 			}
 		}
 		t.PDF.SetY(y)

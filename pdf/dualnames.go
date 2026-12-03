@@ -8,25 +8,25 @@ import (
 
 // Dual dialogue whose two sides have the same name (a speech and its
 // translation: NAME and NAME ^), with PDFWriter.DualNames: the name
-// printed once, centred over both columns, with what the two sides'
-// cues share ("NAME (V.O.)"); what differs goes above each column as
+// printed once, as a speech's name is (the format's Character rule, so
+// a format of one's own is kept), with what the two sides' cues share ("NAME (V.O.)"); what differs goes above each column as
 // its label (an extension "(English)", or an opening parenthetical the
 // other side does not have); an opening parenthetical both sides have is
-// printed once, centred under the name. A side whose cue is marked as a
+// printed once under it, at the format's Parenthetical indent. A side whose cue is marked as a
 // translation (lex.IsTranslationCue: SUBTITLE, TRANSLATION) prints
 // without its name, whatever name the other side has. With a
 // parenthetical merge (PDFWriter.ParenMerge), a parenthetical both sides
-// have at the same place in the middle prints once, centred across both
-// columns, which go on level after it.
+// have at the same place in the middle prints once, at the
+// Parenthetical indent, the columns going on level after it.
 
 // dualPlan is how a dual dialogue's two columns print.
 type dualPlan struct {
 	shared bool     // printed with the name once (else as dual dialogue always is)
-	name   string   // the name, centred over both columns ("" none)
-	common []string // the opening parentheticals both sides have, centred under it
+	name   string   // the name, printed once ("" none)
+	common []string // the opening parentheticals both sides have, under it
 	labels [2][]lex.Line
 	// segs are the columns' rows in parts, level with each other; merged
-	// the parentheticals between them, centred across both
+	// the parentheticals between them, printed once
 	segs   [][2][]lex.Line
 	merged []string
 }
@@ -171,13 +171,6 @@ func sameParen(a, b lex.Line) bool {
 	return a.Type == lex.TypeParen && b.Type == lex.TypeParen && norm(a.Contents) == norm(b.Contents)
 }
 
-// dualSpan is where the centred lines over both columns print: from the
-// left column's start to the right one's end, and its width.
-func (t *Tree) dualSpan() (float64, float64) {
-	sc := t.sc()
-	return 2.0 * sc, 5.5 * sc
-}
-
 // dualKey is the element whose format a row of dual dialogue prints in.
 func dualKey(typ lex.ElementType) string {
 	switch typ {
@@ -185,12 +178,6 @@ func dualKey(typ lex.ElementType) string {
 		return "dual" + typ
 	}
 	return typ
-}
-
-// centredLines is how many lines a row centred over both columns takes.
-func (t *Tree) centredLines(typ lex.ElementType, text string) int {
-	_, w := t.dualSpan()
-	return t.lines(t.Rules.Get(dualKey(typ)), text, w)
 }
 
 // plain: the plan prints as dual dialogue always does.
@@ -201,27 +188,28 @@ func (p dualPlan) plain() bool { return !p.shared && len(p.merged) == 0 }
 func (t *Tree) planHeight(p dualPlan, height func(c int, rows []lex.Line) int) int {
 	n := 0
 	if p.name != "" {
-		n += t.centredLines(lex.TypeSpeaker, p.name)
+		n += t.height(lex.TypeSpeaker, p.name)
 	}
 	for _, c := range p.common {
-		n += t.centredLines(lex.TypeParen, c)
+		n += t.height(lex.TypeParen, c)
 	}
 	n += max(height(0, p.labels[0]), height(1, p.labels[1]))
 	for k, seg := range p.segs {
 		n += max(height(0, seg[0]), height(1, seg[1]))
 		if k < len(p.merged) {
-			n += t.centredLines(lex.TypeParen, p.merged[k])
+			n += t.height(lex.TypeParen, p.merged[k])
 		}
 	}
 	return n
 }
 
-// printCentred prints a row centred over both columns at y and returns
-// the height it took.
-func (t *Tree) printCentred(typ lex.ElementType, text string, y float64) float64 {
-	x, w := t.dualSpan()
-	f := t.Rules.Get(dualKey(typ))
-	f.Align = "C"
-	t.PDF.SetXY(x, y)
-	return t.renderDualDialogueLine(f, text, w)
+// printShared prints a row both columns share (the name, a parenthetical)
+// at y as the format prints it in a speech of one column: at the
+// Character or Parenthetical indent its rules give. It returns the height
+// it took.
+func (t *Tree) printShared(typ lex.ElementType, text string, y float64) float64 {
+	f, printed := t.format(typ, text)
+	t.PDF.SetY(y)
+	t.linePrint(f, printed)
+	return t.PDF.GetY() - y
 }

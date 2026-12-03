@@ -23,6 +23,9 @@ import (
 // start (speechAt; 0 not known).
 type page struct {
 	margin, width, step, speech float64
+	// paren is where the script's parentheticals stand (parenIndent; 0
+	// not known)
+	paren float64
 	// cols are where the script's right columns start (columnBins), by
 	// the twentieth of an inch; nil while they are being found
 	cols map[int]bool
@@ -73,6 +76,29 @@ func letters(s string) int {
 		}
 	}
 	return n
+}
+
+// parenIndent is where most of the script's parentheticals on a line of
+// their own start, among those as deep as a speech or deeper and not
+// right over two columns (one column's label stands at that column's
+// own indent).
+func parenIndent(ls []line, margin float64) float64 {
+	counts := map[float64]int{}
+	for i, l := range ls {
+		if i+1 < len(ls) && ls[i+1].columns {
+			continue
+		}
+		if d := l.x() - margin; d >= dialogueFrom && d < nameFrom && parenLine(l.text()) {
+			counts[math.Round(l.x()*20)/20]++
+		}
+	}
+	best, n := 0.0, 0
+	for x, c := range counts {
+		if c > n || c == n && x < best {
+			best, n = x, c
+		}
+	}
+	return best
 }
 
 // speechIndent is where most lines at a speech's indent start: the
@@ -169,7 +195,11 @@ func columnRow(l line, pg page) (float64, bool) {
 func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool) {
 	step := pg.step
 	l := ls[i]
-	if !parenStart(l.text()) || l.x() >= colX || l.end() <= colX {
+	// across the columns' gap (centred, as Hope Talks prints it), or at
+	// the script's own parentheticals' indent (as Lexington prints a
+	// merged one, -parenmerge), not where the left column's are
+	across := l.end() > colX || pg.paren > 0 && math.Abs(l.x()-pg.paren) < 0.1
+	if !parenStart(l.text()) || l.x() >= colX || !across {
 		return i, lex.Line{}, false
 	}
 	text := l.text()
@@ -193,14 +223,15 @@ func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool
 // block ends and each side's lines (dialogue and parentheticals), or
 // ok false when line i (or the one after it, a left column that starts
 // a line higher) is no row of two columns.
-func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]lex.Screenplay, bool) {
+func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]lex.Screenplay, [2]float64, bool) {
 	margin, step := pg.margin, pg.step
 	var sides [2]lex.Screenplay
 	colX, found := columnStart(ls, i, pg)
 	if !found {
-		return i, sides, false
+		return i, sides, [2]float64{}, false
 	}
 	var lastY [2]float64 // where each side's text was last, -1 none
+	leftX := 0.0         // where the left column's lines start
 	lastY[0], lastY[1] = -1, -1
 	add := func(c int, rs []run, y float64) {
 		text := joinRuns(rs)
@@ -208,6 +239,8 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		n := len(*s)
 		open := n > 0 && (*s)[n-1].Type == lex.TypeParen && !strings.Contains((*s)[n-1].Contents, ")")
 		switch {
+		case parenStart(text) && !open:
+			*s = append(*s, lex.Line{Type: lex.TypeParen, Contents: text})
 		case n > 0 && lastY[c] >= 0 && y-lastY[c] <= 1.5*step && ((*s)[n-1].Type == lex.TypeDialog || open):
 			(*s)[n-1].Contents = joinWrapped((*s)[n-1].Contents, text)
 		case parenStart(text):
@@ -227,9 +260,8 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		if j > i && !near && l.Y-ls[j-1].Y > 2.6*step {
 			break
 		}
-		left, right, ok := splitRow(l, colX)
-		if !ok {
-			// a parenthetical across both columns, with rows after it
+		// a parenthetical across both columns, with rows after it
+		if j > i {
 			if end, p, span := spanningParen(ls, j, colX, pg); span {
 				sides[0] = append(sides[0], p)
 				if merge.Merges(true) {
@@ -239,6 +271,9 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 				j = end - 1
 				continue
 			}
+		}
+		left, right, ok := splitRow(l, colX)
+		if !ok {
 			break
 		}
 		both := len(left) > 0 && len(right) > 0
@@ -249,6 +284,9 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 			break
 		}
 		if len(left) > 0 {
+			if leftX == 0 || left[0].X < leftX {
+				leftX = left[0].X
+			}
 			if !both && left[0].X-margin >= nameFrom-0.05 {
 				break // a name, or what stands in the middle
 			}
@@ -259,9 +297,9 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		}
 	}
 	if len(sides[0]) == 0 || len(sides[1]) == 0 {
-		return i, sides, false
+		return i, sides, [2]float64{}, false
 	}
-	return j, sides, true
+	return j, sides, [2]float64{leftX, colX}, true
 }
 
 // speechHead is where the speech out ends with starts: its name, with
@@ -280,18 +318,61 @@ func speechHead(out lex.Screenplay) int {
 	return -1
 }
 
-// translationDual is the dual dialogue of a name with its parentheticals
-// (head, from speechHead) and the two sides of its columns.
-func translationDual(head lex.Screenplay, sides [2]lex.Screenplay) lex.Screenplay {
-	out := lex.Screenplay{{Type: lex.TypeDualOpen}}
-	for _, h := range head {
-		if h.Type != lex.TypeEmpty {
-			out = append(out, h)
+// Where a parenthetical between a name and its two columns sits says
+// which side it is: over the left column (starting where its lines do,
+// or at the margin, however long), over the right one, or across both (centred over the
+// gap, or at the script's parentheticals' indent, as Lexington prints
+// one both sides have).
+const (
+	onLeft = iota
+	onRight
+	onBoth
+)
+
+// openerSide is the side a parenthetical under the name goes to, by its
+// printed lines (ls) and where the left and right columns start (cols).
+func openerSide(ls []line, cols [2]float64, pg page) int {
+	leftX, colX := cols[0], cols[1]
+	if len(ls) > 0 && (math.Abs(ls[0].x()-leftX) < 0.1 || ls[0].x()-pg.margin < 0.1) {
+		return onLeft
+	}
+	side := onLeft
+	for _, l := range ls {
+		switch {
+		case l.x() < colX && l.end() > colX, pg.paren > 0 && math.Abs(l.x()-pg.paren) < 0.1:
+			return onBoth
+		case l.x() >= colX-0.1:
+			side = onRight
 		}
 	}
-	out = append(out, sides[0]...)
+	return side
+}
+
+// translationDual is the dual dialogue of a name with its parentheticals
+// (head, from speechHead) and the two sides of its columns: each of the
+// head's parentheticals on the side place gives it (onLeft, onRight,
+// onBoth; nil: the first side).
+func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int) lex.Screenplay {
+	var own [2]lex.Screenplay
+	for k, h := range head[1:] {
+		if h.Type == lex.TypeEmpty {
+			continue
+		}
+		p := onLeft
+		if k+1 < len(place) {
+			p = place[k+1]
+		}
+		if p != onRight {
+			own[0] = append(own[0], h)
+		}
+		if p != onLeft {
+			own[1] = append(own[1], h)
+		}
+	}
+	out := lex.Screenplay{{Type: lex.TypeDualOpen}, head[0]}
+	out = append(append(out, own[0]...), sides[0]...)
 	out = append(out, lex.Line{Type: lex.TypeDualNext}, lex.Line{Type: lex.TypeSpeaker, Contents: head[0].Contents})
-	out = append(out, sides[1]...)
+	out = append(append(out, own[1]...), sides[1]...)
 	return append(out, lex.Line{Type: lex.TypeDualClose})
 }
 
@@ -312,8 +393,8 @@ func columnStart(ls []line, i int, pg page) (float64, bool) {
 		if !ok {
 			continue
 		}
-		for _, a := range ls[i:k] { // the left column's alone above it
-			if left, right, ok := splitRow(a, colX); !ok || len(right) > 0 || len(left) == 0 ||
+		for _, a := range ls[i:k] { // the left column's alone above it (a parenthetical there is the name's)
+			if left, right, ok := splitRow(a, colX); !ok || len(right) > 0 || len(left) == 0 || parenStart(a.text()) ||
 				left[0].X-margin >= nameFrom-0.05 {
 				return 0, false
 			}

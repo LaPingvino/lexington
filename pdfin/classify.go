@@ -132,6 +132,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		_, body[i].columns = columnStart(body, i, pg)
 		body[i].note = marginNote(body, i, margin, step)
 	}
+	pg.paren = parenIndent(body, margin)
 	if boldCentredNames(body, margin, width, step) {
 		for i := range body {
 			body[i].cue = cueCandidate(body, i, margin, width, step) && !cueCaps(body[i].text())
@@ -216,12 +217,27 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		// a speech in two columns under its name (a translation beside it)
 		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
 			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
-			if j, sides, ok := translationBlock(body, i, pg, merge); ok {
+			if j, sides, cols, ok := translationBlock(body, i, pg, merge); ok {
 				for _, d := range body[i:j] {
 					revSet = cmp.Or(d.set, revSet)
 				}
 				head := slices.Clone(out[k:])
-				out = append(out[:k], translationDual(head, sides)...)
+				// each parenthetical under the name on the side it sits
+				// over, by its printed lines
+				place := make([]int, len(head))
+				for e := range head {
+					if head[e].Type != lex.TypeParen {
+						continue
+					}
+					var src []line
+					for a := 0; a < i; a++ {
+						if owner[a] == k+e {
+							src = append(src, body[a])
+						}
+					}
+					place[e] = openerSide(src, cols, pg)
+				}
+				out = append(out[:k], translationDual(head, sides, place)...)
 				for a := range owner[:assigned] { // its open mark goes before the name
 					if owner[a] >= k {
 						owner[a]++
