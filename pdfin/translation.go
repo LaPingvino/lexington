@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -205,11 +206,20 @@ func columnRow(l line, pg page) (float64, bool) {
 		if left[0].X-margin < dialogueFrom {
 			return b.X, true
 		}
-		if pg.speech > 0 && math.Abs(left[0].X-pg.speech) < 0.15 {
-			continue // a speech's line, at the speech's indent (a scan's within a tenth)
-		}
 		edge := b.X - 0.3 // where the left column ends
-		if a.End < b.X-0.5 && math.Abs((left[0].X-margin)-(edge-a.End)) >= 0.3 {
+		short := a.End < b.X-0.5
+		centredLeft := math.Abs((left[0].X-margin)-(edge-a.End)) < 0.3
+		if pg.speech > 0 && math.Abs(left[0].X-pg.speech) < 0.15 {
+			// a speech's line, at the speech's indent (a scan's within a
+			// tenth); unless a short one centred in the left column, the
+			// right one where the script's columns start (a speech's first
+			// row of a few words a side)
+			if pg.cols != nil && pg.cols[int(math.Round(b.X*20))] && len(left) == 1 && short && centredLeft {
+				return b.X, true
+			}
+			continue
+		}
+		if short && !centredLeft {
 			continue
 		}
 		spread := false
@@ -261,39 +271,65 @@ func across(l line, colX float64, pg page) bool {
 	return l.end() > colX || pg.parenAt(l.x())
 }
 
+// side is a column's text as it is read: its lines (dialogue and
+// parentheticals), where its text was last (-1 none), and the lines that
+// start with a small capital read in lower case (run.SmallFirst).
+type side struct {
+	lines lex.Screenplay
+	lastY float64
+	small map[int]bool
+}
+
+func newSide() side { return side{lastY: -1, small: map[int]bool{}} }
+
+// add puts a row's runs of the column, at y, on the side: a
+// parenthetical, the line before it goes on (a wrapped line), or a
+// paragraph of its own.
+func (s *side) add(rs []run, y, step float64) {
+	text := joinRuns(rs)
+	n := len(s.lines)
+	open := n > 0 && s.lines[n-1].Type == lex.TypeParen && !strings.Contains(s.lines[n-1].Contents, ")")
+	switch {
+	case parenStart(text) && !open:
+		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
+	case n > 0 && s.lastY >= 0 && y-s.lastY <= 1.5*step && (s.lines[n-1].Type == lex.TypeDialog || open):
+		s.lines[n-1].Contents = joinWrapped(s.lines[n-1].Contents, text)
+	case parenStart(text):
+		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
+	default:
+		s.small[n] = rs[0].SmallFirst
+		s.lines = append(s.lines, lex.Line{Type: lex.TypeDialog, Contents: text})
+	}
+	s.lastY = y
+}
+
+// colBlock is a block of a speech's two columns as translationBlock reads
+// it: the line after it, each side, and where the left and right
+// columns start.
+type colBlock struct {
+	end   int
+	sides [2]side
+	cols  [2]float64
+}
+
+// lines are each side's lines.
+func (b colBlock) lines() [2]lex.Screenplay {
+	return [2]lex.Screenplay{b.sides[0].lines, b.sides[1].lines}
+}
+
 // translationBlock reads the columns from line i on (the name and what
 // is under it already read): the rows of two columns, and the rows of
-// one column between them, with their paragraphs. It returns where the
-// block ends and each side's lines (dialogue and parentheticals), or
-// ok false when line i (or the one after it, a left column that starts
-// a line higher) is no row of two columns.
-func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]lex.Screenplay, [2]float64, bool) {
+// one column between them, with their paragraphs. ok is false when line
+// i (or the one after it, a left column that starts a line higher) is no
+// row of two columns.
+func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock, bool) {
 	margin, step := pg.margin, pg.step
-	var sides [2]lex.Screenplay
+	b := colBlock{sides: [2]side{newSide(), newSide()}}
 	colX, found := columnStart(ls, i, pg)
 	if !found {
-		return i, sides, [2]float64{}, false
+		return b, false
 	}
-	var lastY [2]float64 // where each side's text was last, -1 none
-	leftX := 0.0         // where the left column's lines start
-	lastY[0], lastY[1] = -1, -1
-	add := func(c int, rs []run, y float64) {
-		text := joinRuns(rs)
-		s := &sides[c]
-		n := len(*s)
-		open := n > 0 && (*s)[n-1].Type == lex.TypeParen && !strings.Contains((*s)[n-1].Contents, ")")
-		switch {
-		case parenStart(text) && !open:
-			*s = append(*s, lex.Line{Type: lex.TypeParen, Contents: text})
-		case n > 0 && lastY[c] >= 0 && y-lastY[c] <= 1.5*step && ((*s)[n-1].Type == lex.TypeDialog || open):
-			(*s)[n-1].Contents = joinWrapped((*s)[n-1].Contents, text)
-		case parenStart(text):
-			*s = append(*s, lex.Line{Type: lex.TypeParen, Contents: text})
-		default:
-			*s = append(*s, lex.Line{Type: lex.TypeDialog, Contents: text})
-		}
-		lastY[c] = y
-	}
+	leftX := 0.0 // where the left column's lines start
 	j := i
 	for ; j < len(ls); j++ {
 		l := ls[j]
@@ -307,11 +343,11 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		// a parenthetical across both columns, with rows after it
 		if j > i {
 			if end, p, span := spanningParen(ls, j, colX, pg, !near); span {
-				sides[0] = append(sides[0], p)
+				b.sides[0].lines = append(b.sides[0].lines, p)
 				if merge.Merges(true) {
-					sides[1] = append(sides[1], p)
+					b.sides[1].lines = append(b.sides[1].lines, p)
 				}
-				lastY[0], lastY[1] = -1, -1
+				b.sides[0].lastY, b.sides[1].lastY = -1, -1
 				j = end - 1
 				continue
 			}
@@ -334,16 +370,17 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 			if !both && left[0].X-margin >= nameFrom-0.05 {
 				break // a name, or what stands in the middle
 			}
-			add(0, left, l.Y)
+			b.sides[0].add(left, l.Y, step)
 		}
 		if len(right) > 0 {
-			add(1, right, l.Y)
+			b.sides[1].add(right, l.Y, step)
 		}
 	}
-	if len(sides[0]) == 0 || len(sides[1]) == 0 {
-		return i, sides, [2]float64{}, false
+	if len(b.sides[0].lines) == 0 || len(b.sides[1].lines) == 0 {
+		return b, false
 	}
-	return j, sides, [2]float64{leftX, colX}, true
+	b.end, b.cols = j, [2]float64{leftX, colX}
+	return b, true
 }
 
 // paragraphAt: line j starts a paragraph of the columns (the right one
@@ -514,10 +551,15 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 	if rt := joinRuns(right); sceneNumber.MatchString(rt) || pageNumber.MatchString(rt) {
 		return 0, false
 	}
-	// the name above it, over the gap
+	// the name above it, over the gap (a blank line under its
+	// parenthetical or not; under the name itself, not)
+	far := func(k int) bool {
+		gap := ls[k+1].Y - ls[k].Y
+		return ls[k].Page != l.Page || gap > 2.6*pg.step || gap > 1.5*pg.step && (k < i-1 || !parenPiece(ls[k].text()))
+	}
 	k := i - 1
 	for ; k >= 0 && k >= i-6; k-- {
-		if ls[k].Page != l.Page || ls[k+1].Y-ls[k].Y > 1.5*pg.step {
+		if far(k) {
 			return 0, false
 		}
 		t := ls[k].text()
@@ -525,7 +567,7 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 			break // (not a parenthetical's line)
 		}
 	}
-	if k < 0 || k < i-6 || ls[k].Page != l.Page || ls[k+1].Y-ls[k].Y > 1.5*pg.step {
+	if k < 0 || k < i-6 || far(k) {
 		return 0, false
 	}
 	name := ls[k]
@@ -533,13 +575,74 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 		name.x() <= left[0].X || name.x() >= colX || sceneNumber.MatchString(name.Runs[0].Text) {
 		return 0, false
 	}
-	// its rows, to the blank line after them
+	// its rows, to the blank line after them; each column may be centred
+	// in its room, so the right one starts where the row's leftmost
+	// piece there does
+	at := colX
 	for j := i + 1; j < len(ls) && ls[j].Page == l.Page && ls[j].Y-ls[j-1].Y <= 1.5*pg.step; j++ {
-		if _, _, ok := splitRow(ls[j], colX); !ok {
+		x := colX
+		for _, r := range ls[j].Runs {
+			if r.X >= pg.width/2-0.05 && r.X > colX-0.5 && r.X < x {
+				x = r.X
+			}
+		}
+		if _, _, ok := splitRow(ls[j], x); !ok {
 			return 0, false
 		}
+		at = min(at, x)
 	}
-	return colX, true
+	return at, true
+}
+
+// splitWide is the line with its runs split where they have stretches of
+// typed spaces as wide as a gutter (run.Wide).
+func splitWide(l line) line {
+	var rs []run
+	for _, r := range l.Runs {
+		if len(r.Wide) == 0 {
+			rs = append(rs, r)
+			continue
+		}
+		ws := strings.Fields(r.Text)
+		piece := r
+		piece.Wide = nil
+		from := 0
+		for _, w := range r.Wide {
+			if w.words <= from || w.words >= len(ws) {
+				continue
+			}
+			piece.Text, piece.End = strings.Join(ws[from:w.words], " "), w.end
+			rs = append(rs, piece)
+			piece.X, piece.SmallFirst, from = w.start, w.small, w.words
+		}
+		piece.Text, piece.End = strings.Join(ws[from:], " "), r.End
+		rs = append(rs, piece)
+	}
+	l.Runs = rs
+	return l
+}
+
+// typedColumns splits the lines of two columns set apart with typed
+// spaces into their runs (splitWide), where the script has columns (cols):
+// a piece from past the page's middle, the one before it ending short
+// of the middle's far side, as columnRow has them.
+func typedColumns(ls []line, pg page) {
+	if len(pg.cols) == 0 {
+		return
+	}
+	mid := pg.width / 2
+	for i, l := range ls {
+		a := splitWide(l)
+		if len(a.Runs) == len(l.Runs) {
+			continue
+		}
+		for k := 1; k < len(a.Runs); k++ {
+			if p, r := a.Runs[k-1], a.Runs[k]; r.X >= mid-0.05 && p.End <= mid+0.4 && r.X-p.End >= 0.3 {
+				ls[i] = a
+				break
+			}
+		}
+	}
 }
 
 // dualAt: the element at k is in the dual dialogue out ends with (blank
@@ -570,19 +673,55 @@ func dualAt(out lex.Screenplay, k int) (open, next, end int) {
 // the next page) into out before at, the end of that side: its first
 // line goes on the side's last one where that ends in the middle of a
 // sentence, or always with cut (the column went on under its name with
-// (CONT'D): its row cut at the page's foot). It returns out and how many
-// lines it added.
-func continueSide(out lex.Screenplay, at int, side lex.Screenplay, cut bool) (lex.Screenplay, int) {
-	if len(side) == 0 {
+// (CONT'D): its row cut at the page's foot). A first line of its own
+// after a sentence's end starts a sentence: a small capital it starts
+// with keeps its capital (as smallCapitals has it within a page). It
+// returns out and how many lines it added.
+func continueSide(out lex.Screenplay, at int, s side, cut bool) (lex.Screenplay, int) {
+	lines := slices.Clone(s.lines)
+	if len(lines) == 0 {
 		return out, 0
 	}
-	if last := &out[at-1]; side[0].Type == lex.TypeDialog &&
+	last := &out[at-1]
+	if lines[0].Type == lex.TypeDialog &&
 		(last.Type == lex.TypeDialog || last.Type == lex.TypeParen && openParen(last.Contents)) &&
 		(cut || !sentenceEnd(last.Contents)) {
-		last.Contents = joinWrapped(last.Contents, side[0].Contents)
-		side = side[1:]
+		last.Contents = joinWrapped(last.Contents, lines[0].Contents)
+		lines = lines[1:]
+	} else if s.small[0] && last.Type == lex.TypeDialog && sentenceEnd(last.Contents) {
+		lines[0].Contents = capitalFirst(lines[0].Contents)
 	}
-	return slices.Insert(out, at, side...), len(side)
+	return slices.Insert(out, at, lines...), len(lines)
+}
+
+// speechStarts: the first line of speech on a side of a new speech in two
+// columns starts a sentence where it starts with a small capital read in
+// lower case (a typist's "well, then" the page shows as "WELL, THEN") and the
+// other side's first starts with a capital: it keeps its capital. (Where
+// the other side starts in lower case the speech may go on a sentence a
+// speech before had.)
+func speechStarts(b *colBlock) {
+	first := func(ls lex.Screenplay) int {
+		for e, l := range ls {
+			if l.Type == lex.TypeDialog {
+				return e
+			}
+		}
+		return -1
+	}
+	var at [2]int
+	for c := range 2 {
+		at[c] = first(b.sides[c].lines)
+	}
+	for c := range 2 {
+		e, o := at[c], at[1-c]
+		if e < 0 || o < 0 || !b.sides[c].small[e] {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(b.sides[1-c].lines[o].Contents); unicode.IsUpper(r) {
+			b.sides[c].lines[e].Contents = capitalFirst(b.sides[c].lines[e].Contents)
+		}
+	}
 }
 
 // sentenceEnd: text ends a sentence (its full stop, question or

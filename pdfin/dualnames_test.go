@@ -216,6 +216,11 @@ func TestShortColumnsGuards(t *testing.T) {
 	if _, ok := columnStart(opened, 2, pg); !ok {
 		t.Errorf("a one-line speech and its translation under its name and opener not read as two columns")
 	}
+	spaced := []line{name, ln(1, 2.0+pg.step, at(1.5, "(out of breath)")),
+		ln(1, 2.0+3*pg.step, at(2.04, "Saluton, avo!"), at(5.04, "Hello, grandpa!"))}
+	if _, ok := columnStart(spaced, 2, pg); !ok {
+		t.Errorf("a one-line speech and its translation a blank line under its opener not read as two columns")
+	}
 	for what, ls := range map[string][]line{
 		"a shot and its scene number": row(at(2.04, "ANGLE ON THE DOOR"), at(6.9, "A23A")),
 		"two short lines of action":   row(at(1.5, "He runs."), at(5.04, "She waits there.")),

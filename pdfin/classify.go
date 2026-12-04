@@ -136,6 +136,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	// the lines a speech in two columns starts at (translationBlock)
 	pg := page{margin: margin, width: width, step: step, speech: speechIndent(body, margin), dialog: dialogIndent(body, margin)}
 	pg.cols = columnBins(body, pg)
+	typedColumns(body, pg)
 	for i := range body {
 		_, body[i].columns = columnStart(body, i, pg)
 		body[i].note = marginNote(body, i, margin, step)
@@ -250,14 +251,15 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		// dialogue: both its sides go on, without their names again
 		if l.columns && prev != nil && l.Page != prev.Page {
 			if open, next, end := dualAt(out, owner[i-1]); end >= 0 {
-				if j, sides, _, ok := translationBlock(body, i, pg, merge); ok {
+				if b, ok := translationBlock(body, i, pg, merge); ok {
+					j := b.end
 					for _, d := range body[i:j] {
 						revSet = cmp.Or(d.set, revSet)
 					}
 					out = out[:end+1] // (the blank line across the pages is none)
 					var added [2]int
-					out, added[0] = continueSide(out, next, sides[0], goesOn)
-					out, added[1] = continueSide(out, end+added[0], sides[1], goesOn)
+					out, added[0] = continueSide(out, next, b.sides[0], goesOn)
+					out, added[1] = continueSide(out, end+added[0], b.sides[1], goesOn)
 					for a := range owner[:assigned] {
 						switch {
 						case owner[a] >= end:
@@ -278,7 +280,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		// a speech in two columns under its name (a translation beside it)
 		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
 			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
-			if j, sides, cols, ok := translationBlock(body, i, pg, merge); ok {
+			if b, ok := translationBlock(body, i, pg, merge); ok {
+				speechStarts(&b)
+				j, sides, cols := b.end, b.lines(), b.cols
 				for _, d := range body[i:j] {
 					revSet = cmp.Or(d.set, revSet)
 				}

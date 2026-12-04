@@ -43,10 +43,31 @@ type run struct {
 	// small caps: lower-case letters drawn as smaller capitals), read
 	// back in lower case
 	SmallCaps bool
+	// SmallFirst: its first glyph is a letter that was a small capital,
+	// read in lower case (a typist's lower case the page shows as a
+	// capital: a sentence may start there all the same)
+	SmallFirst bool
+	// Wide are the stretches of typed spaces in it as wide as a gutter
+	// (wideSpaces): a word processor's two columns set with spaces, not
+	// placed apart, are one run
+	Wide []wideGap
 	// Inks are its letters by the colour they are printed in (#rrggbb;
 	// "" black, or so dark it reads as black)
 	Inks map[string]int
 }
+
+// wideGap is a stretch of spaces in a run: after its first words words
+// (of strings.Fields), from where the text before it ends to where the
+// text after it starts.
+type wideGap struct {
+	words      int
+	end, start float64
+	small      bool // the text after it starts as SmallFirst says
+}
+
+// wideSpaces: spaces typed over as much as this (inches, four of them
+// at least) set two pieces of a line apart as a gap between runs would.
+const wideSpaces = 0.5
 
 // line is a printed line: its runs from left to right.
 type line struct {
@@ -419,6 +440,10 @@ func mergeRuns(runs []run) []run {
 			j := &joined[n-1]
 			j.SmallCaps = j.SmallCaps || r.SmallCaps
 			j.Inks = addInks(j.Inks, r.Inks)
+			for _, w := range r.Wide {
+				w.words += len(strings.Fields(j.Text))
+				j.Wide = append(j.Wide, w)
+			}
 			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
 			j.End = math.Max(j.End, r.End)
 			continue
@@ -502,6 +527,9 @@ func lines(page int, p pdf.Page) []line {
 		// runs from left to right
 		var runs []run
 		est, last := -1.0, -1.0 // where the run's text should end; the glyph before
+		// the typed spaces since the run's last other glyph: how many, and
+		// where that glyph ended (wideGap)
+		spaces, textEnd := 0, 0.0
 		for _, g := range row {
 			em := g.size / 72 // the font size, in inches
 			if em == 0 {
@@ -514,7 +542,7 @@ func lines(page int, p pdf.Page) []line {
 					runs = runs[:len(runs)-1]
 				}
 				runs = append(runs, run{X: g.x, Bold: g.bold, Italic: g.italic, Size: g.size})
-				est = g.x
+				est, spaces = g.x, 0
 			}
 			r := &runs[len(runs)-1]
 			r.SmallCaps = r.SmallCaps || g.sc
@@ -534,6 +562,17 @@ func lines(page int, p pdf.Page) []line {
 				if math.Abs(g.x-last) < 0.02 {
 					r.X = math.Max(est, g.x)
 				}
+				first, _ := utf8.DecodeRuneInString(g.s)
+				r.SmallFirst = g.sc && unicode.IsLower(first)
+			}
+			if g.s == " " {
+				spaces++
+			} else {
+				if spaces >= 4 && strings.TrimSpace(r.Text) != "" && g.x-textEnd >= wideSpaces {
+					first, _ := utf8.DecodeRuneInString(g.s)
+					r.Wide = append(r.Wide, wideGap{len(strings.Fields(r.Text)), textEnd, g.x, g.sc && unicode.IsLower(first)})
+				}
+				spaces = 0
 			}
 			// a glyph after the run's estimated end with a gap is a space
 			// the PDF left out
@@ -563,6 +602,9 @@ func lines(page int, p pdf.Page) []line {
 			}
 			last = g.x
 			r.End = est
+			if g.s != " " {
+				textEnd = est
+			}
 		}
 		runs = mergeRuns(runs)
 		var clean []run
