@@ -272,26 +272,19 @@ func dualCols(rows lex.Screenplay, i int) ([2][]lex.Line, bool, int) {
 // dualHeight is how many lines the dual dialogue that starts at row i
 // prints, and the row it ends at.
 func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
-	sc := t.sc()
 	cols, side, end := dualCols(rows, i)
-	height := func(_ int, rows []lex.Line) int {
+	if !side {
+		return t.piecesHeight(t.pieces(t.planDual(cols)), 2.5*t.sc()), end
+	}
+	height := func(rows []lex.Line) int { // a shot and its sound (sidebyside.go)
 		n := 0
 		for _, r := range rows {
-			if side { // a shot and its sound (sidebyside.go)
-				f, text, w := t.sideCell(r)
-				n += t.lines(f, text, w)
-				continue
-			}
-			n += t.dualLines(r, 2.5*sc)
+			f, text, w := t.sideCell(r)
+			n += t.lines(f, text, w)
 		}
 		return n
 	}
-	if !side {
-		if p := t.planDual(cols); !p.plain() {
-			return t.planHeight(p, height), end
-		}
-	}
-	return max(height(0, cols[0]), height(1, cols[1])), end
+	return max(height(cols[0]), height(cols[1])), end
 }
 
 // dualStartsAt reports whether the dual dialogue at row i, taller than
@@ -316,6 +309,7 @@ func (t *Tree) pageRoom() int {
 // rest starts), with (MORE).
 type breakAt struct {
 	row, lines, at int
+	part           int // in a joined row, the element the break is in (0 its own)
 	more           bool
 	speaker        string // the speech's, for its CONT'D
 }
@@ -344,7 +338,7 @@ func continues(rows lex.Screenplay, j int) bool {
 func keptBefore(rows lex.Screenplay, j int) bool {
 	for k := j - 1; k >= 0; k-- {
 		if rows[k].Type != lex.TypeEmpty {
-			return keepsWithNext(rows[k].Type)
+			return keepsWithNext(lastType(rows[k]))
 		}
 	}
 	return false
@@ -477,7 +471,8 @@ walk:
 		// some of it to go over with it)
 		switch {
 		case r.Type == lex.TypePicture: // a picture is never broken
-		case r.Continued != "": // nor a row with others on its line (rules.Format.Join)
+		case r.Continued != "": // a row with others on its line: as each may break (joinedBreaks)
+			t.joinedBreaks(r, j, used, room, speech, paraOff, paraLen, afterKeep, consider)
 		case p.Keep && unbreakable(r.Type):
 		case inSpeech && p.More && r.Type == lex.TypeDialog:
 			t.speechBreaks(r, j, used, room, speech, used+h > room, func(k, rest int) bool {
@@ -494,7 +489,7 @@ walk:
 			break
 		}
 		paraOff += h
-		prevKeep = p.Keep && keepsWithNext(r.Type) && !r.Continues(lex.TypeDialog) // a name with its speech on its line goes with it
+		prevKeep = p.Keep && keepsWithNext(lastType(r)) // a name with its speech on its line goes with it
 	}
 	if used <= room {
 		return rows, blocks // to the script's end
@@ -515,20 +510,24 @@ walk:
 // resort, between its words (when the row overflows the page).
 func (t *Tree) speechBreaks(r lex.Line, j, used, room int, speech string, overflows bool, ok func(k, rest int) bool, consider func(breakAt, bool)) {
 	text := r.Contents
-	try := func(at int, last bool) bool {
-		if withinEmphasis(text[:at]) {
-			return false
-		}
+	cutsIn(text, overflows, func(at int, last bool) bool {
 		k := t.height(r.Type, strings.TrimSpace(text[:at]))
 		if used+k+1 > room || !ok(k, t.height(r.Type, strings.TrimSpace(text[at:]))) {
 			return false
 		}
 		consider(breakAt{row: j, at: at, more: true, speaker: speech}, last)
 		return true
-	}
+	})
+}
+
+// cutsIn tries the places a speech may break in text (try, at the byte
+// the rest starts, last for a break only when nothing else breaks):
+// after its sentences; when none does and the text overflows the page,
+// between its words.
+func cutsIn(text string, overflows bool, try func(at int, last bool) bool) {
 	found := false
 	for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
-		if m[1] < len(text) && try(m[1], false) {
+		if m[1] < len(text) && !withinEmphasis(text[:m[1]]) && try(m[1], false) {
 			found = true
 		}
 	}
@@ -536,9 +535,90 @@ func (t *Tree) speechBreaks(r lex.Line, j, used, room int, speech string, overfl
 		return
 	}
 	for at, c := range text {
-		if c == ' ' && at > 0 {
+		if c == ' ' && at > 0 && !withinEmphasis(text[:at+1]) {
 			try(at+utf8.RuneLen(c), true)
 		}
+	}
+}
+
+// joinedBreaks considers the breaks within a row with rows on its line
+// (rules.Format.Join), row j, as the rules of the elements on the lines
+// around each say: between two lines where every element printed over
+// both may break there (it flows, and is no heading, name, parenthetical
+// or transition with Keep; it keeps its first lines with an element that
+// keeps with the next before it, and two with Widows, and two after with
+// Widows), and between two elements where the one above does not keep
+// with the next nor the one below is a transition (Keep). A speech in it
+// (the speech on its name's line, NAME: text) breaks as a speech does:
+// with More after a sentence, (MORE) under it and the name again over
+// its rest (breakPage); else, with Keep, only when nothing else can.
+func (t *Tree) joinedBreaks(r lex.Line, j, used, room int, speech string, paraOff, paraLen int, afterKeep bool, consider func(breakAt, bool)) {
+	p := t.pagination
+	parts := t.joinedParts(r)
+	h := t.rowHeight(r)
+	name := speech
+	if r.Type == lex.TypeSpeaker {
+		name = r.Contents
+	}
+	talks := func(k int) bool { // part k is in a speech
+		typ := parts[k].typ
+		return name != "" && (typ == lex.TypeDialog || typ == lex.TypeParen) && (k > 0 || speech != "")
+	}
+	least := func(k int) int { // the lines part k keeps before a break
+		kept := afterKeep
+		if k > 0 {
+			kept = keepsWithNext(parts[k-1].typ)
+		}
+		if p.Widows || p.Keep && kept {
+			return 2
+		}
+		return 1
+	}
+	for m := 1; m < h && used+m <= room; m++ {
+		ok, last := true, false
+		for k, pt := range parts {
+			switch {
+			case pt.first < m && m <= pt.last: // it goes on over the break
+				before, after := m-pt.first, pt.last-m+1
+				if k == 0 {
+					before, after = before+paraOff, after+paraLen-paraOff-h
+				}
+				if !flows(pt.typ) || p.Keep && unbreakable(pt.typ) || talks(k) && p.More ||
+					before < least(k) || p.Widows && after < 2 {
+					ok = false
+				}
+				last = last || talks(k) && p.Keep
+			case pt.last == m-1 && k+1 < len(parts) && parts[k+1].first == m: // between two
+				if p.Keep && (keepsWithNext(pt.typ) || parts[k+1].typ == lex.TypeTrans) {
+					ok = false
+				}
+			}
+		}
+		if ok {
+			consider(breakAt{row: j, lines: m}, last)
+		}
+	}
+	if !p.More {
+		return
+	}
+	for k, pt := range parts {
+		if pt.typ != lex.TypeDialog || !talks(k) {
+			continue
+		}
+		cutsIn(pt.text, used+h > room, func(at int, last bool) bool {
+			first, rest := t.splitJoined(r, k, at)
+			n := t.rowHeight(first)
+			fp := t.joinedParts(first)
+			mine := fp[len(fp)-1].last - fp[len(fp)-1].first + 1 // the speech's lines above the break
+			if k == 0 {
+				mine += paraOff
+			}
+			if used+n+1 > room || mine < least(k) || p.Widows && t.height(lex.TypeDialog, rest.Contents) < 2 {
+				return false
+			}
+			consider(breakAt{row: j, at: at, part: k, more: true, speaker: name}, last)
+			return true
+		})
 	}
 }
 
@@ -557,7 +637,23 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 		gen := rowInfo{block: blocks[i].block, origin: -1}
 		addInfo := []rowInfo{gen, gen, gen}
 		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on
-		if b.at > 0 {                            // the row split after a sentence
+		if b.at > 0 && r.Continued != "" {       // a joined row split: its rest on the name's line
+			first, rest := t.splitJoined(r, b.part, b.at)
+			restInfo := blocks[i]
+			restInfo.word += joinedWords(first)
+			if b.part > 0 && r.Type == lex.TypeSpeaker { // NAME (CONT'D): the rest, as it began
+				parts := rest
+				rest = lex.Line{Type: lex.TypeSpeaker, Contents: name, Color: r.Color, Block: r.Block, Revision: r.Revision}
+				for _, c := range append(lex.Screenplay{{Type: parts.Type, Contents: parts.Contents}}, parts.Joined()...) {
+					rest.Continue(c.Type, c.Contents)
+				}
+				add, addInfo = add[:2], addInfo[:2]
+			}
+			add = append([]lex.Line{first}, add...)
+			addInfo = append([]rowInfo{blocks[i]}, addInfo...)
+			after = append(lex.Screenplay{rest}, rows[i+1:]...)
+			afterInfo = append([]rowInfo{restInfo}, blocks[i+1:]...)
+		} else if b.at > 0 { // the row split after a sentence
 			first, rest := r, r
 			first.Contents = strings.TrimSpace(r.Contents[:b.at])
 			rest.Contents = t.keepDirection(r.Contents, strings.TrimSpace(r.Contents[b.at:])) // the speech's direction kept
@@ -567,6 +663,11 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 			restInfo := blocks[i]
 			restInfo.word += len(strings.Fields(r.Contents[:b.at]))
 			afterInfo = append([]rowInfo{restInfo}, blocks[i+1:]...)
+		}
+		// the name again with its speech on its line, as the rules join them
+		if j := t.Rules.JoinRows(lex.Screenplay{add[len(add)-1], after[0]}); len(add) > 0 && add[len(add)-1].Type == lex.TypeSpeaker && len(j) == 1 {
+			add, addInfo = add[:len(add)-1], addInfo[:len(addInfo)-1]
+			after = append(lex.Screenplay{j[0]}, after[1:]...)
 		}
 		out := append(append(slices.Clone(rows[:i]), add...), after...)
 		return out, append(append(slices.Clone(blocks[:i]), addInfo...), afterInfo...)

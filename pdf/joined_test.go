@@ -62,11 +62,11 @@ func TestJoinedRowsAsPrinted(t *testing.T) {
 	}
 	// the pieces: the speech at the dialogue's indent on the name's line,
 	// its next lines there too; the transition against the right margin
-	pieces, _ := tree.joinedPieces(rows[1].row)
+	pieces, _ := tree.joinedPieces(rows[1].row, tree.pageBox())
 	if len(pieces) < 3 || pieces[1].line != 0 || math.Abs(pieces[1].x-3) > 1e-6 || pieces[2].line != 1 || math.Abs(pieces[2].x-3) > 1e-6 {
 		t.Errorf("speech pieces %+v", pieces)
 	}
-	pieces, _ = tree.joinedPieces(rows[4].row)
+	pieces, _ = tree.joinedPieces(rows[4].row, tree.pageBox())
 	last := pieces[len(pieces)-1]
 	if last.line != 0 || math.Abs(last.x+tree.spansWidth(last.f, last.font, last.spans)-7.5) > 1e-6 {
 		t.Errorf("transition piece %+v", last)

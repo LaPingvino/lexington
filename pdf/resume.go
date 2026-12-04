@@ -224,7 +224,7 @@ func (t *Tree) startHere(page int) PageStart {
 			f, _ := t.format(row.Type, row.Contents)
 			// (styled text Write wraps, which wrap follows as near as it
 			// does only: not from within it)
-			if !ok || in.origin < 0 || w == 0 || cut >= len(row.Contents) || f.Prefix != "" || !flows(row.Type) && row.Type != lex.TypeDialog ||
+			if !ok || in.origin < 0 || w == 0 || cut >= len(row.Contents) || f.Prefix != "" || row.Continued != "" || !flows(row.Type) && row.Type != lex.TypeDialog ||
 				strings.ContainsAny(row.Contents, "*_") || needsBidi(row.Contents, t.lineRTL(row.Contents)) {
 				return st
 			}

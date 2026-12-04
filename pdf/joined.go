@@ -17,13 +17,17 @@ import (
 // text, centred or at the right as a whole (PIERRE (baissant les yeux)).
 
 // joinPiece is a line's part of a joined row: on which of its lines, from
-// where, in what format and font.
+// where, in what format and font; of which of the row's elements (part:
+// 0 the row's own, k its k-th joined row), and whether it is the
+// separator before one.
 type joinPiece struct {
 	line  int
 	x     float64
 	f     rules.Format
 	font  string
 	spans []lex.Span
+	part  int
+	sep   bool
 }
 
 // joinFormat is the format of a continued row: its type's (a heading's
@@ -36,21 +40,13 @@ func (t *Tree) joinFormat(typ string) rules.Format {
 // continued row after its Separator, in its style as emphasis), for a
 // row centred, at the right or in a right-to-left script.
 func (t *Tree) flatJoined(row lex.Line) (rules.Format, string) {
-	f, text := t.format(row.Type, row.Contents)
-	for _, c := range row.Joined() {
-		cf := t.joinFormat(c.Type)
-		sep := cf.Separator
-		if sep == "" {
-			sep = " "
-		}
-		text = strings.TrimRight(text, " ") + sep + rules.Styled(strings.TrimSpace(cf.Prefix+c.Contents+cf.Postfix), cf.Style)
-	}
+	f, text, _, _ := t.flatIn(row, t.pageBox())
 	return f, text
 }
 
-// flat reports whether a joined row is printed as one text.
-func (t *Tree) flat(row lex.Line) bool {
-	f, text := t.format(row.Type, row.Contents)
+// flat reports whether a joined row is printed as one text in a box.
+func (t *Tree) flat(row lex.Line, box joinBox) bool {
+	f, text, _, _ := box.place(row.Type, row.Contents, true)
 	if a := strings.ToUpper(f.Align); a == "C" || a == "R" {
 		return true
 	}
@@ -72,46 +68,83 @@ func joinedTexts(row lex.Line) []string {
 	return out
 }
 
-// joinedPieces lays a joined row out (see above): its pieces and how
-// many lines it takes.
-func (t *Tree) joinedPieces(row lex.Line) ([]joinPiece, int) {
+// joinBox is where a joined row's elements print: each element's format
+// (main: the row's own; else a joined row's) with its text as printed,
+// and its left and right edges on the page. Key tells boxes apart in
+// the heights counted.
+type joinBox struct {
+	key   string
+	place func(typ, text string, main bool) (f rules.Format, printed string, left, right float64)
+}
+
+// pageBox is the page's: each element at its format's margins.
+func (t *Tree) pageBox() joinBox {
 	pageWidth, _ := t.PDF.GetPageSize()
+	return joinBox{place: func(typ, text string, main bool) (rules.Format, string, float64, float64) {
+		if main {
+			f, printed := t.format(typ, text)
+			return f, printed, f.Left, pageWidth - f.Right
+		}
+		f := t.joinFormat(typ)
+		return f, strings.TrimSpace(f.Prefix + text + f.Postfix), f.Left, pageWidth - f.Right
+	}}
+}
+
+// columnBox is a column of dual dialogue's, from start, width wide: each
+// element at its dual format's indent in the column (dualFormat), a
+// joined one as its dual format joins (rules.Set.ColumnJoinFormat).
+func (t *Tree) columnBox(start, width float64) joinBox {
+	return joinBox{key: "col", place: func(typ, text string, main bool) (rules.Format, string, float64, float64) {
+		f := t.Rules.Get(dualKey(typ))
+		if !main {
+			f = t.Rules.ColumnJoinFormat(typ)
+		} else if f.Prefix == "" && f.Postfix == "" { // NAME: as outside the columns
+			base := t.Rules.Get(typ)
+			f.Prefix, f.Postfix = base.Prefix, base.Postfix
+		}
+		indent := f.Left - 1.0*t.sc()
+		return f, strings.TrimSpace(f.Prefix + text + f.Postfix), start + indent, start + width
+	}}
+}
+
+// joinedPieces lays a joined row out in a box (see above): its pieces
+// and how many lines it takes.
+func (t *Tree) joinedPieces(row lex.Line, box joinBox) ([]joinPiece, int) {
 	var out []joinPiece
-	f, text := t.format(row.Type, row.Contents)
+	f, text, left, right := box.place(row.Type, row.Contents, true)
 	font, spans := t.Fonts.spans(f.Font, strings.TrimRight(text, "\r\n"))
-	lines := t.wrapLines(f, font, spans, pageWidth-f.Left-f.Right)
-	line, end := 0, f.Left
+	lines := t.wrapLines(f, font, spans, right-left)
+	line, end := 0, left
 	for k, l := range lines {
-		out = append(out, joinPiece{line: k, x: f.Left, f: f, font: font, spans: l})
-		line, end = k, f.Left+t.spansWidth(f, font, l)
+		out = append(out, joinPiece{line: k, x: left, f: f, font: font, spans: l})
+		line, end = k, left+t.spansWidth(f, font, l)
 	}
 	if len(lines) == 0 {
-		out = append(out, joinPiece{x: f.Left, f: f, font: font})
+		out = append(out, joinPiece{x: left, f: f, font: font})
 	}
-	for _, c := range row.Joined() {
-		cf := t.joinFormat(c.Type)
-		ctext := strings.TrimSpace(cf.Prefix + c.Contents + cf.Postfix)
+	for n, c := range row.Joined() {
+		part := n + 1
+		cf, ctext, cleft, right := box.place(c.Type, c.Contents, false)
 		cfont, cspans := t.Fonts.spans(cf.Font, ctext)
 		space := t.spansWidth(cf, cfont, []lex.Span{{Text: " "}})
-		right := pageWidth - cf.Right
 		width := t.spansWidth(cf, cfont, cspans)
 		switch cf.Join {
 		case rules.JoinRight:
 			if end+space+width > right+1e-6 { // a line of its own, at the right
 				line++
 			}
-			for k, l := range t.wrapLines(cf, cfont, cspans, right-cf.Left) {
+			for k, l := range t.wrapLines(cf, cfont, cspans, right-cleft) {
 				if k > 0 {
 					line++
 				}
 				w := t.spansWidth(cf, cfont, l)
-				out = append(out, joinPiece{line: line, x: right - w, f: cf, font: cfont, spans: l})
+				out = append(out, joinPiece{line: line, x: right - w, f: cf, font: cfont, spans: l, part: part})
 			}
 			end = right
 			continue
 		case rules.JoinIndent:
-			if end+space <= cf.Left+1e-6 {
-				end = cf.Left
+			if end+space <= cleft+1e-6 {
+				end = cleft
 				break
 			}
 			fallthrough
@@ -123,7 +156,7 @@ func (t *Tree) joinedPieces(row lex.Line) ([]joinPiece, int) {
 			sepSpans := []lex.Span{{Text: sep}}
 			sepWidth := t.spansWidth(cf, cfont, sepSpans)
 			if strings.TrimSpace(sep) != "" {
-				out = append(out, joinPiece{line: line, x: end, f: cf, font: cfont, spans: sepSpans})
+				out = append(out, joinPiece{line: line, x: end, f: cf, font: cfont, spans: sepSpans, part: part, sep: true})
 			}
 			end += sepWidth
 		}
@@ -132,24 +165,109 @@ func (t *Tree) joinedPieces(row lex.Line) ([]joinPiece, int) {
 		if len(first) == 0 {
 			continue
 		}
-		firstWords := strings.Fields(spansText(first[0]))
-		if end > cf.Left && (right-end < space || len(firstWords) == 0 ||
-			t.spansWidth(cf, cfont, []lex.Span{{Text: firstWords[0]}}) > right-end+1e-6) {
+		// (a word that does not fit is broken within by the wrap: its
+		// first line then ends within a word)
+		full, n := spansText(cspans), len(spansText(first[0]))
+		whole := n >= len(full) || full[n] == ' ' || full[n] == '\n'
+		if end > cleft && (right-end < space || strings.TrimSpace(spansText(first[0])) == "" || !whole) {
 			// not even a word fits: on a line of its own
 			line++
-			end = cf.Left
+			end = cleft
 			first = t.wrapLines(cf, cfont, cspans, right-end)
 		}
-		out = append(out, joinPiece{line: line, x: end, f: cf, font: cfont, spans: first[0]})
+		out = append(out, joinPiece{line: line, x: end, f: cf, font: cfont, spans: first[0], part: part})
 		end += t.spansWidth(cf, cfont, first[0])
 		rest := restAfter(cspans, len(spansText(first[0])))
-		for _, l := range t.wrapLines(cf, cfont, rest, right-cf.Left) {
+		for _, l := range t.wrapLines(cf, cfont, rest, right-cleft) {
 			line++
-			out = append(out, joinPiece{line: line, x: cf.Left, f: cf, font: cfont, spans: l})
-			end = cf.Left + t.spansWidth(cf, cfont, l)
+			out = append(out, joinPiece{line: line, x: cleft, f: cf, font: cfont, spans: l, part: part})
+			end = cleft + t.spansWidth(cf, cfont, l)
 		}
 	}
 	return out, line + 1
+}
+
+// joinPart is an element of a joined row (0 the row's own, then its
+// joined rows) and the lines of the row it prints on.
+type joinPart struct {
+	typ         string
+	text        string
+	first, last int
+}
+
+// joinedParts are a joined row's elements and their lines on the page
+// (a row printed as one text, flat: its own element's, on all of them).
+func (t *Tree) joinedParts(row lex.Line) []joinPart {
+	parts := []joinPart{{typ: row.Type, text: row.Contents, first: -1, last: -1}}
+	if t.flat(row, t.pageBox()) {
+		parts[0].first, parts[0].last = 0, t.joinedHeight(row, t.pageBox())-1
+		return parts
+	}
+	for _, c := range row.Joined() {
+		parts = append(parts, joinPart{typ: c.Type, text: c.Contents, first: -1, last: -1})
+	}
+	pieces, _ := t.joinedPieces(row, t.pageBox())
+	for _, p := range pieces {
+		if p.sep {
+			continue
+		}
+		pt := &parts[p.part]
+		if pt.first < 0 {
+			pt.first = p.line
+		}
+		pt.last = max(pt.last, p.line)
+	}
+	out := parts[:0]
+	for _, p := range parts {
+		if p.first >= 0 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// joinedWords are how many words a row has, with the rows on its line.
+func joinedWords(row lex.Line) int {
+	n := len(strings.Fields(row.Contents))
+	for _, c := range row.Joined() {
+		n += len(strings.Fields(c.Contents))
+	}
+	return n
+}
+
+// lastType is the element a row ends with: its last joined row's (a
+// heading's time aside), else its own.
+func lastType(row lex.Line) string {
+	if j := row.Joined(); len(j) > 0 && j[len(j)-1].Type != rules.KeyTime.String() {
+		return j[len(j)-1].Type
+	}
+	return row.Type
+}
+
+// splitJoined cuts a joined row in its part k (0 its own text) at byte
+// at of that part's text: the row up to there, and the rest of that part
+// (as a row of its type, keeping the row's direction) with the parts
+// after it joined on its line.
+func (t *Tree) splitJoined(row lex.Line, k, at int) (lex.Line, lex.Line) {
+	parts := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
+	text := parts[k].Contents
+	first, rest := row, row
+	first.Continued, rest.Continued = "", ""
+	first.Contents = parts[0].Contents
+	for n := 1; n < k; n++ {
+		first.Continue(parts[n].Type, parts[n].Contents)
+	}
+	head := strings.TrimSpace(text[:at])
+	if k == 0 {
+		first.Contents = head
+	} else {
+		first.Continue(parts[k].Type, head)
+	}
+	rest.Type, rest.Contents = parts[k].Type, t.keepDirection(text, strings.TrimSpace(text[at:]))
+	for _, p := range parts[k+1:] {
+		rest.Continue(p.Type, p.Contents)
+	}
+	return first, rest
 }
 
 // wrapLines are spans wrapped at a width as the pagination wraps them,
@@ -205,19 +323,18 @@ func (t *Tree) spansWidth(f rules.Format, font string, spans []lex.Span) float64
 	return w
 }
 
-// joinedHeight is how many lines a joined row takes.
-func (t *Tree) joinedHeight(row lex.Line) int {
-	key := [2]string{row.Type + "\x1d" + row.Continued, row.Contents}
+// joinedHeight is how many lines a joined row takes in a box.
+func (t *Tree) joinedHeight(row lex.Line, box joinBox) int {
+	key := [2]string{box.key + "\x1d" + row.Type + "\x1d" + row.Continued, row.Contents}
 	if n, ok := t.heights[key]; ok {
 		return n
 	}
 	var n int
-	if t.flat(row) {
-		f, text := t.flatJoined(row)
-		pageWidth, _ := t.PDF.GetPageSize()
-		n = spacedHeight(t.lines(f, text, pageWidth-f.Left-f.Right), f.LineSpacing())
+	if t.flat(row, box) {
+		f, text, left, right := t.flatIn(row, box)
+		n = spacedHeight(t.lines(f, text, right-left), f.LineSpacing())
 	} else {
-		_, n = t.joinedPieces(row)
+		_, n = t.joinedPieces(row, box)
 	}
 	if t.heights == nil {
 		t.heights = map[[2]string]int{}
@@ -226,52 +343,76 @@ func (t *Tree) joinedHeight(row lex.Line) int {
 	return n
 }
 
+// flatIn is a joined row as one text (flatJoined) in a box: its format,
+// text and edges.
+func (t *Tree) flatIn(row lex.Line, box joinBox) (rules.Format, string, float64, float64) {
+	f, text, left, right := box.place(row.Type, row.Contents, true)
+	for _, c := range row.Joined() {
+		cf, ctext, _, _ := box.place(c.Type, c.Contents, false)
+		sep := cf.Separator
+		if sep == "" {
+			sep = " "
+		}
+		text = strings.TrimRight(text, " ") + sep + rules.Styled(ctext, cf.Style)
+	}
+	return f, text, left, right
+}
+
 // rowHeight is how many lines a row prints, the rows continued on its
 // line with it.
 func (t *Tree) rowHeight(row lex.Line) int {
 	if row.Continued == "" {
 		return t.height(row.Type, row.Contents)
 	}
-	return t.joinedHeight(row)
+	return t.joinedHeight(row, t.pageBox())
 }
 
 // prJoined prints a joined row (pr's, for a row with rows Continued on
 // its line), and is the spans it fills.
 func (t *Tree) prJoined(row lex.Line) []span {
-	if t.flat(row) {
+	if t.flat(row, t.pageBox()) {
 		f, text := t.flatJoined(row)
 		if row.Type == lex.TypeScene {
 			if _, number := lex.SceneNumber(row.Contents); number != "" && t.numberSides != "none" {
 				t.sceneNumber(t.directed(f, text), number)
 			}
 		}
-		return t.prf(f, text, row.Type == lex.TypeScene || row.Type == lex.TypeSection)
+		spans := t.prf(f, text, row.Type == lex.TypeScene || row.Type == lex.TypeSection)
+		_, number := lex.SceneNumber(row.Contents)
+		t.layText(row.Type, number, t.directed(f, text), text, spans)
+		return spans
 	}
-	pieces, _ := t.joinedPieces(row)
+	pieces, _ := t.joinedPieces(row, t.pageBox())
 	if row.Type == lex.TypeScene {
 		if _, number := lex.SceneNumber(row.Contents); number != "" && t.numberSides != "none" {
 			f, _ := t.format(row.Type, row.Contents)
 			t.sceneNumber(f, number)
 		}
 	}
+	spans := t.printed(func() { t.printPieces(pieces) })
+	t.layPieces(row.Type, pieces, 0, spans)
+	return spans
+}
+
+// printPieces prints a joined row's pieces from where the PDF is, a line
+// down for each of the row's lines.
+func (t *Tree) printPieces(pieces []joinPiece) {
 	pdf := t.PDF
 	lh := t.lineH()
-	return t.printed(func() {
-		line := 0
-		for _, p := range pieces {
-			if p.line > line {
-				pdf.SetY(pdf.GetY() + lh*float64(p.line-line))
-				line = p.line
-			}
-			x := p.x
-			for _, s := range p.spans {
-				pdf.SetFont(p.font, fontStyle(p.f.Style, s), p.f.Size)
-				w := pdf.GetStringWidth(s.Text)
-				pdf.SetX(x)
-				pdf.CellFormat(w, lh, s.Text, "", 0, "L", false, 0, "")
-				x += w
-			}
+	line := 0
+	for _, p := range pieces {
+		if p.line > line {
+			pdf.SetY(pdf.GetY() + lh*float64(p.line-line))
+			line = p.line
 		}
-		pdf.SetY(pdf.GetY() + lh)
-	})
+		x := p.x
+		for _, s := range p.spans {
+			pdf.SetFont(p.font, fontStyle(p.f.Style, s), p.f.Size)
+			w := pdf.GetStringWidth(s.Text)
+			pdf.SetX(x)
+			pdf.CellFormat(w, lh, s.Text, "", 0, "L", false, 0, "")
+			x += w
+		}
+	}
+	pdf.SetY(pdf.GetY() + lh)
 }

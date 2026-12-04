@@ -76,19 +76,19 @@ func (s Set) JoinFormat(key string) Format {
 // without one numbered in order), not in the margins. A row whose format
 // Joins the element before it (a parenthetical the cue, dialogue the
 // cue, a transition the action, with the blank lines between them) goes
-// in that row's Continued, to be printed on its line; with a time
-// format, a heading's time of day is a Continued row of Type "time".
-// Rows in dual dialogue are not joined. The script itself is not
-// changed; a set that says none of this gives it back as it is.
+// in that row's Continued, to be printed on its line (JoinRows); with a
+// time format, a heading's time of day is a Continued row of Type
+// "time". Rows in dual dialogue are left apart here: a writer joins them
+// in their columns once it knows how the columns print (the name once,
+// a parenthetical across both), with JoinColumn. The script itself is
+// not changed; a set that says none of this gives it back as it is.
 func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
 	if !s.arranges() {
 		return sp
 	}
 	out := make(lex.Screenplay, 0, len(sp))
 	dual, scenes := false, 0
-	anchor := -1 // the row of out the next may join: its last printed one
-	for i := 0; i < len(sp); i++ {
-		l := sp[i]
+	for _, l := range sp {
 		l.Continued = ""
 		switch l.Type {
 		case lex.TypeDualOpen:
@@ -113,16 +113,94 @@ func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
 				}
 			}
 		}
-		if f, ok := s[string(l.Type)]; ok && f.Join != "" && !dual && anchor >= 0 && s.joins(out, anchor, string(l.Type)) {
+		out = append(out, l)
+	}
+	out, _ = s.join(out, false)
+	return out
+}
+
+// JoinRows are rows with each row whose format Joins the element before
+// it on that row's line (in its Continued), as Arrange joins a script's
+// rows outside dual dialogue: for rows printed together that Arrange
+// did not see together (dual dialogue's name printed once, with the
+// parentheticals under it).
+func (s Set) JoinRows(rows lex.Screenplay) lex.Screenplay {
+	out, _ := s.join(rows, false)
+	return out
+}
+
+// JoinColumn is a column of dual dialogue's rows joined as JoinRows
+// joins rows, by the dual format's Join (dualparen) when it has one,
+// else by the element's own (paren): a name with the parenthetical after
+// it, or with its speech, on one line in the column as outside it. With
+// each row, how many of the rows given it holds (the blank lines between
+// joined rows among them).
+func (s Set) JoinColumn(rows lex.Screenplay) (lex.Screenplay, []int) {
+	return s.join(rows, true)
+}
+
+// ColumnJoinFormat is the format of a row printed on another's line in a
+// column of dual dialogue: the dual format (dualparen) with its own Join,
+// Separator and To, else the element's (paren).
+func (s Set) ColumnJoinFormat(key string) Format {
+	f := s.Get(s.keyOf(key, true))
+	if f.Join == "" {
+		base := s.JoinFormat(key)
+		f.Join, f.Separator, f.To = base.Join, base.Separator, base.To
+	}
+	return f
+}
+
+// join folds the rows that Join the one before them into its Continued
+// (in a column of dual dialogue: by ColumnJoinFormat), and counts the
+// rows each row out holds. The rows' own Continued are kept: rows joined
+// already join no further but by what they end with.
+func (s Set) join(rows lex.Screenplay, column bool) (lex.Screenplay, []int) {
+	joining := false
+	for k, f := range s {
+		if f.Join != "" && !f.Hide && k != KeyTime.String() {
+			joining = true
+		}
+	}
+	counts := make([]int, len(rows))
+	for i := range counts {
+		counts[i] = 1
+	}
+	if !joining {
+		return rows, counts
+	}
+	out := make(lex.Screenplay, 0, len(rows))
+	counts = counts[:0]
+	dual := false
+	anchor := -1 // the row of out the next may join: its last printed one
+	for _, l := range rows {
+		switch l.Type {
+		case lex.TypeDualOpen:
+			dual = true
+		case lex.TypeDualClose:
+			dual = false
+		}
+		f, ok := s[string(l.Type)]
+		if column {
+			f, ok = s.ColumnJoinFormat(string(l.Type)), true
+		}
+		if ok && f.Join != "" && !f.Hide && (column || !dual) && anchor >= 0 && s.joins(out, anchor, string(l.Type), f.To) {
 			// the blank lines between them go
-			out = out[:anchor+1]
-			out[anchor].Continue(l.Type, l.Contents)
+			for len(out) > anchor+1 {
+				out, counts[anchor] = out[:len(out)-1], counts[anchor]+counts[len(counts)-1]
+				counts = counts[:len(counts)-1]
+			}
+			for _, c := range append(lex.Screenplay{{Type: l.Type, Contents: l.Contents}}, l.Joined()...) {
+				out[anchor].Continue(c.Type, c.Contents)
+			}
 			if out[anchor].Revision == "" {
 				out[anchor].Revision = l.Revision
 			}
+			counts[anchor]++
 			continue
 		}
 		out = append(out, l)
+		counts = append(counts, 1)
 		switch l.Type {
 		case lex.TypeEmpty:
 		case lex.TypeNewPage, lex.TypeDualOpen, lex.TypeDualNext, lex.TypeDualClose, lex.TypeTitlePage:
@@ -131,13 +209,14 @@ func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
 			anchor = len(out) - 1
 		}
 	}
-	return out
+	return out, counts
 }
 
 // joins reports whether a row of key continues out[anchor]: the element
-// it Joins is the anchor's (or the last row continued on its line),
-// with only blank lines between them, and only a transition across them.
-func (s Set) joins(out lex.Screenplay, anchor int, key string) bool {
+// it Joins (to, else as JoinsTo says) is the anchor's (or the last row
+// continued on its line), with only blank lines between them, and only a
+// transition across them.
+func (s Set) joins(out lex.Screenplay, anchor int, key, to string) bool {
 	if anchor != len(out)-1 && key != KeyTrans.String() {
 		return false
 	}
@@ -146,7 +225,9 @@ func (s Set) joins(out lex.Screenplay, anchor int, key string) bool {
 	if j := a.Joined(); len(j) > 0 && j[len(j)-1].Type != KeyTime.String() {
 		last = string(j[len(j)-1].Type)
 	}
-	to := s.JoinsTo(key)
+	if to == "" {
+		to = s.JoinsTo(key)
+	}
 	switch {
 	case to == "":
 		return true

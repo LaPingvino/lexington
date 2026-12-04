@@ -13,7 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extensions put over the columns ("(English)"); `parens`, also the opening parentheticals both sides had
   ("(voiceover)"). A stage direction one side had never comes back.
 
+- **`pdf.PDFWriter.Lines`: the script's lines page by page as the PDF prints them** (`layout.Line`, each with
+  its `Row` on the page), for a program that draws pages or counts them itself: the PDF's own pagination, so
+  that pages, breaks and what is on each agree with the PDF whatever the settings (`DualNames`, `SideParen`,
+  `ParenMerge`, `DualContd`, the paper, the pagination), dual dialogue's name once, merged parentheticals
+  and heads again over a page's rest among them. `layout.Lay` stays a script's lines without pages.
+- **Elements on one line in dual dialogue's columns**: a parenthetical on its name's line, a speech after
+  NAME:, as outside the columns (the dual format's `Join` when it has one, else the element's), the name
+  printed once with the parenthetical both sides have on its line, and again so over a column's rest.
+
 ### Fixed
+- **Rows joined on one line break over pages** as their elements' rules say, instead of always going over
+  whole: a speech on its name's line after a sentence, (MORE) under it and NAME (CONT'D) with the rest on its
+  line; a long action with its transition at its end between its lines, the transition with the last; never
+  within a heading, a name or a parenthetical. After a speech broken with (MORE), the name again takes the
+  rest of the speech on its line when the format joins them. A joined element that does not fit on the
+  line's rest no longer breaks within its first word; it starts a line of its own.
 - **Dual dialogue taller than a page** starts where it stands when its head and a speech's first lines in
   each column fit, instead of going to the next page first; with less room it goes over whole, a scene
   heading with it. A column that has printed nothing gets no (MORE) and no NAME (CONT'D) before its name.

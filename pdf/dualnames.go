@@ -197,41 +197,31 @@ func dualKey(typ lex.ElementType) string {
 	return typ
 }
 
-// plain: the plan prints as dual dialogue always does.
-func (p dualPlan) plain() bool { return !p.shared && len(p.merged) == 0 }
-
-// planHeight is how many lines a plan prints, its columns' heights given
-// by height.
-func (t *Tree) planHeight(p dualPlan, height func(c int, rows []lex.Line) int) int {
-	n := 0
-	if p.name != "" {
-		n += t.height(lex.TypeSpeaker, p.name)
-	}
-	for _, c := range p.common {
-		n += t.height(lex.TypeParen, c)
-	}
-	n += max(height(0, p.labels[0]), height(1, p.labels[1]))
-	for k, seg := range p.segs {
-		n += max(height(0, seg[0]), height(1, seg[1]))
-		if k < len(p.merged) {
-			n += t.height(lex.TypeParen, p.merged[k])
-		}
-	}
-	return n
-}
-
-// printShared prints a row both columns share (the name, a parenthetical)
-// at y as the format prints it in a speech of one column: at the
-// Character or Parenthetical indent its rules give. It returns the height
-// it took.
-func (t *Tree) printShared(typ lex.ElementType, text string, y float64) float64 {
-	f, printed := t.format(typ, text)
+// printShared prints a row both columns share (the name, a parenthetical,
+// with what joins it on its line) at y as the format prints it in a
+// speech of one column: at the Character or Parenthetical indent its
+// rules give. It returns the height it took.
+func (t *Tree) printShared(row lex.Line, y float64) float64 {
 	t.PDF.SetY(y)
 	page := t.PDF.PageNo()
+	if row.Continued != "" && !t.flat(row, t.pageBox()) {
+		pieces, n := t.joinedPieces(row, t.pageBox())
+		t.printPieces(pieces)
+		t.layPieces(row.Type, pieces, 0, []span{{page, y, y + float64(n)*lineHeight}})
+		return t.PDF.GetY() - y
+	}
+	f, printed := t.format(row.Type, row.Contents)
+	if row.Continued != "" {
+		f, printed = t.flatJoined(row)
+	}
 	t.linePrint(f, printed)
 	h := t.PDF.GetY() - y
 	if t.bar != nil && t.PDF.PageNo() == page && h > 0 { // its marker, as any line's
 		t.headingColor(f, printed, t.bar.block, false, []span{{page, y, y + h}})
 	}
+	t.layText(row.Type, "", f, printed, []span{{page, y, y + h}})
 	return h
 }
+
+// plain: the plan prints as dual dialogue always does.
+func (p dualPlan) plain() bool { return !p.shared && len(p.merged) == 0 }
