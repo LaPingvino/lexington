@@ -257,7 +257,7 @@ func (t *Tree) startHere(page int) PageStart {
 	}
 	at.row, at.prefix = in.origin, slices.Clone(rows[n:m])
 	at.state.color = t.colorOf[info[n].block]
-	if in.word > 0 {
+	if in.word > 0 || rows[m] != t.F[in.origin] { // the rest of a row, or a row the writer joined to a name again
 		rest := rows[m]
 		at.rest, at.block = &rest, in.block
 	}

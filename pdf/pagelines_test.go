@@ -1,7 +1,11 @@
 package pdf_test
 
 import (
+	"os"
+	"path/filepath"
+
 	"fmt"
+	"github.com/LaPingvino/lexington/cli"
 	"math/rand"
 	"slices"
 	"strings"
@@ -96,9 +100,17 @@ func joinedScript(seed int64) string {
 			if r.Intn(3) == 0 {
 				paren = "(quietly)\n"
 			}
-			fmt.Fprintf(&b, "%s\n%s%s\n\n", name, paren, said(r, 1+r.Intn(18)))
+			fmt.Fprintf(&b, "%s\n%s%s\n", name, paren, said(r, 1+r.Intn(18)))
+			if r.Intn(3) == 0 { // a speech that goes on after a parenthetical
+				fmt.Fprintf(&b, "(beat)\n%s\n", said(r, 1+r.Intn(12)))
+			}
+			b.WriteString("\n")
 			if r.Intn(4) == 0 {
-				fmt.Fprintf(&b, "IVO\n(low)\n%s\n\nPIM ^\n%s\n\n", said(r, 1+r.Intn(4)), said(r, 1+r.Intn(4)))
+				n := 1 + r.Intn(4)
+				if r.Intn(3) == 0 {
+					n = 40 + r.Intn(20) // taller than a page
+				}
+				fmt.Fprintf(&b, "IVO\n(low)\n%s\n\nPIM ^\n%s\n\n", said(r, n), said(r, n))
 			}
 		}
 		fmt.Fprintf(&b, "%s\n\nCUT TO:\n\n", said(r, 2+r.Intn(4)))
@@ -202,6 +214,8 @@ func TestLinesArePages(t *testing.T) {
 			runs = append(runs, run{fmt.Sprintf("joined %d pagination=%q", seed, pg), joinedScript(seed),
 				pdf.PDFWriter{Elements: withRules(rules.Default, pg, radio), DualNames: true}})
 		}
+		sitcom, _ := rules.GetPreset("sitcom") // double-spaced speeches
+		runs = append(runs, run{fmt.Sprintf("sitcom %d", seed), joinedScript(seed), pdf.PDFWriter{Elements: sitcom.Elements}})
 	}
 	for _, r := range runs {
 		s := parse(r.script)
@@ -320,5 +334,73 @@ func TestJoinedRowsBreak(t *testing.T) {
 	want := []string{"IVO (softly)", "PIM (softly)", "(MORE)", "(MORE)", "IVO (CONT'D)", "(softly)", "PIM (CONT'D)", "(softly)"}
 	if len(heads) < len(want) || !slices.Equal(heads[:len(want)], want) {
 		t.Errorf("the columns' heads %q, want %q", heads, want)
+	}
+}
+
+// A drawing made from a page's start is the whole drawing's from there
+// with rows joined on a line, broken over pages: the speech on its
+// name's line, the name again after (MORE) with its rest on its line.
+func TestResumeJoined(t *testing.T) {
+	dir := t.TempDir()
+	format := `Name = "Radio, joined"
+[Elements.speaker]
+Left = 1.5
+Right = 1.0
+Postfix = ":"
+[Elements.dialog]
+Left = 3.0
+Right = 1.0
+Join = "indent"
+[Elements.paren]
+Left = 3.0
+Right = 1.5
+Join = "after"
+[Elements.trans]
+Left = 1.5
+Right = 1.0
+Align = "R"
+Join = "right"
+`
+	if err := os.WriteFile(filepath.Join(dir, "radiojoin.toml"), []byte(format), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for seed := range int64(4) {
+		text.WriteString(joinedScript(seed))
+	}
+	for _, pg := range []string{"", "keep+widows"} {
+		draw := drawer(t, text.String(), cli.Options{FormatDir: dir, Elements: "radiojoin", Pagination: pg})
+		all := whole(t, draw)
+		joined := 0 // the name again with its speech on its line
+		for _, p := range all.Pages {
+			for k, m := range p.Marks {
+				if x, ok := m.(pdf.Text); ok && strings.HasSuffix(x.Text, "(CONT'D):") && k+1 < len(p.Marks) {
+					if y, ok := p.Marks[k+1].(pdf.Text); ok && y.Y == x.Y {
+						joined++
+					}
+				}
+			}
+		}
+		if joined == 0 && pg == "" { // (with More)
+			t.Errorf("pagination %q: no speech broken with its name again on its line", pg)
+		}
+		resumable := 0
+		for i := 1; i < len(all.Pages); i++ {
+			from := all.Pages[i].Start
+			if !from.Resumable() {
+				continue
+			}
+			resumable++
+			end := min(i+2, len(all.Pages))
+			d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > all.Pages[end-1].Number }})
+			if err != nil {
+				t.Fatalf("from page %d: %v", from.Page, err)
+			}
+			samePages(t, fmt.Sprintf("pagination %q from page %d", pg, from.Page), d.Pages, all.Pages[i:end])
+		}
+		t.Logf("pagination %q: %d pages, %d resumable", pg, len(all.Pages), resumable)
+		if resumable < len(all.Pages)/2 {
+			t.Errorf("only %d of %d pages can be drawn from", resumable, len(all.Pages))
+		}
 	}
 }

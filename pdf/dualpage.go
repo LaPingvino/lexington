@@ -3,6 +3,7 @@ package pdf
 import (
 	"cmp"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -469,7 +470,11 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 		h := t.dualLines(first, width)
 		return h <= n && h >= least && t.dualLines(second, width) >= least
 	}
-	at := lastCut(text, t.pagination.More, fits)
+	over := func(at int) bool {
+		first, _ := t.splitJoined(r, k, at)
+		return t.dualLines(first, width) > n
+	}
+	at := lastCut(text, t.pagination.More, fits, over)
 	if at < 0 {
 		return r, r, false
 	}
@@ -481,25 +486,37 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 }
 
 // lastCut is the last place in text a cut may go where fits says so:
-// after a sentence, if sentences, else after a word (-1: none).
-func lastCut(text string, sentences bool, fits func(at int) bool) int {
-	at := -1
-	if sentences {
-		for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
-			if m[1] < len(text) && fits(m[1]) {
-				at = m[1]
+// after a sentence, if sentences, else after a word (-1: none). The
+// part before a cut grows with it: the places where it is too long
+// (over) are passed over at once, the rest tried from the last.
+func lastCut(text string, sentences bool, fits, over func(at int) bool) int {
+	last := func(cands []int) int {
+		hi := sort.Search(len(cands), func(k int) bool { return over(cands[k]) }) // the first too long
+		for k := hi - 1; k >= 0; k-- {
+			if fits(cands[k]) {
+				return cands[k]
 			}
 		}
+		return -1
 	}
-	if at >= 0 {
-		return at
-	}
-	for i, c := range text {
-		if c == ' ' && i > 0 && fits(i+1) {
-			at = i + 1
+	if sentences {
+		var cands []int
+		for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
+			if m[1] < len(text) {
+				cands = append(cands, m[1])
+			}
+		}
+		if at := last(cands); at >= 0 {
+			return at
 		}
 	}
-	return at
+	var cands []int
+	for i, c := range text {
+		if c == ' ' && i > 0 {
+			cands = append(cands, i+1)
+		}
+	}
+	return last(cands)
 }
 
 // withinEmphasis reports whether text ends within emphasis (an asterisk
