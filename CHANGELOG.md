@@ -12,8 +12,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (CONT'D).** `name`, the name only (the strict standard); `labels` (the default), also the labels the cues'
   extensions put over the columns ("(English)"); `parens`, also the opening parentheticals both sides had
   ("(voiceover)"). A stage direction one side had never comes back.
+- **`-importnotes`: a PDF read with its readings in doubt as notes** (`pdfin.Options.ImportNotes`, off by
+  default). Each is one Fountain note on the line, `[[import KIND/SCOPE: REASON — "READING" → "ALTERNATIVE" | …]]`
+  (or `rows "…"` for rows in .lex form), that `fountain.Doubts` reads back and `fountain.ApplyDoubt` /
+  `ApplyDoubts` take, each by itself (the replacement made, the note gone; `ErrStale` when the text changed
+  since). `lex.Doubt.Group` groups like ones ("proper-noun/jews", "paren-case/dual-columns") for a program to
+  offer together; a group is never taken implicitly. Kinds: `proper-noun`, `sentence-case`, `paren-case`,
+  `labels`, `heading`, `two-speakers`, `opener-both`, `paren-open`, `page-join`, `name-variant`.
+- **`-doubts`**: `list` lists a Fountain script's import notes by group, numbered; `-doubts 3,7:2` takes those
+  and only those (`-dryrun` says what each would change).
+
+### Changed
+- **PDF read: small capitals are read as typed.** A small capital at a sentence's start, a speech's first word
+  in two columns (whatever the other column starts with) and a parenthetical in small caps stay in the case
+  the typist gave them ("(in German)"), as the print shows no other; with `-importnotes` a note offers the
+  capital (`sentence-case`, `paren-case`).
 
 ### Fixed
+- **PDF read: a paragraph cut by a page break is joined** where its sentence clearly goes on (its last line
+  full and without a sentence's end, the next page going on in lower case or after a comma or a word such as
+  "the"), in action and in a speech without (MORE).
 - **Dual dialogue taller than a page** starts where it stands when its head and a speech's first lines in
   each column fit, instead of going to the next page first; with less room it goes over whole, a scene
   heading with it. A column that has printed nothing gets no (MORE) and no NAME (CONT'D) before its name.

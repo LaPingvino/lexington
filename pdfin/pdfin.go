@@ -266,7 +266,12 @@ func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, 
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, sets := classifyRevisions(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	s, sets := classifyDoubts(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	if opts.ImportNotes {
+		s = writeDoubts(s)
+	} else {
+		s = dropDoubts(s)
+	}
 	return s, sets, nil
 }
 
@@ -506,11 +511,11 @@ func lines(page int, p pdf.Page) []line {
 	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
 		g := gs[i]
 		return g.x, g.y, g.size, g.s, g.font
-	}, func(i int, full float64, lower bool) {
+	}, func(i int, full float64, _ bool) {
+		// read as typed, in lower case, at a sentence's start too: a note
+		// offers the capital (sentenceDoubts)
 		gs[i].size, gs[i].sc = full, true
-		if lower {
-			gs[i].s = strings.ToLower(gs[i].s)
-		}
+		gs[i].s = strings.ToLower(gs[i].s)
 	})
 	// rows: glyphs on (nearly) the same baseline, in the order printed
 	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })

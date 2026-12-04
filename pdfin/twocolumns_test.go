@@ -195,9 +195,8 @@ func TestSplitWide(t *testing.T) {
 func small(r run) run { r.SmallFirst = true; return r }
 
 // A speech in two columns whose side in small caps starts in lower case
-// (typed so: small caps show no difference) starts a sentence where the
-// other side starts with a capital; where that starts in lower case too
-// (a sentence going on) it stays.
+// (typed so: small caps show no difference) stays so, whatever the other
+// side starts with (a note offers the capital: TestDoubtSentenceCase).
 func TestSmallCapsSpeechStart(t *testing.T) {
 	page := bilingual(
 		[]run{},
@@ -212,7 +211,7 @@ func TestSmallCapsSpeechStart(t *testing.T) {
 		[]run{at(1.2, "malvarmiĝas."), at(4.4, "goes cold.")},
 	)
 	got := kinds(classify([][]line{page}, 8.27, scenePrefix, nil))
-	for _, want := range []string{"dialog: Well, then. That is true.", "dialog: and the tea goes cold."} {
+	for _, want := range []string{"dialog: well, then. That is true.", "dialog: and the tea goes cold."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)
 		}
@@ -220,9 +219,9 @@ func TestSmallCapsSpeechStart(t *testing.T) {
 }
 
 // Two columns going on at a page's top: a side's first line that starts
-// a paragraph after a sentence's end starts a sentence, a small capital
-// it starts with a capital (as on its page it would be); one in the
-// middle of a sentence goes on it.
+// a paragraph after a sentence's end stays a paragraph of its own (its
+// small capital in lower case, as typed); one in the middle of a
+// sentence goes on it.
 func TestSmallCapsAtPageTop(t *testing.T) {
 	page1 := bilingual(
 		[]run{},
@@ -239,7 +238,7 @@ func TestSmallCapsAtPageTop(t *testing.T) {
 	got := kinds(classify([][]line{page1, page2}, 8.27, scenePrefix, nil))
 	for _, want := range []string{
 		"dialog: Mi atendis la buson. Kaj ankoraŭ atendas. Ĉiuj atendas.",
-		"dialog: I waited for the bus.\ndialog: And I still wait. Everyone waits.",
+		"dialog: I waited for the bus.\ndialog: and I still wait. Everyone waits.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)

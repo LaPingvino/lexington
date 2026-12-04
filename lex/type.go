@@ -76,6 +76,10 @@ type Line struct {
 	// so that a Line stays comparable): read them with Joined. "" for
 	// most rows.
 	Continued string
+	// Doubts are a reader's doubts about the row while it reads (pdfin):
+	// their notes' insides (Doubt.Note), one a line, put in Contents
+	// when the reading is done (or dropped). "" everywhere else.
+	Doubts string
 }
 
 // IsDialogueElement returns true if the line is part of dialogue

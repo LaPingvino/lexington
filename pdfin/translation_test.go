@@ -399,23 +399,38 @@ func smallCapsPDF(t *testing.T, lines ...string) []byte {
 }
 
 // A word in small caps after a full stop, a question or an exclamation
-// mark starts a sentence and keeps its capital, on its line or the next;
-// after an ellipsis, a closing quote or an abbreviation it does not.
+// mark, on its line or the next, is read as typed, in lower case; a note
+// offers its capital (after an ellipsis, a closing quote or an
+// abbreviation none).
 func TestSmallCapitalsSentenceStart(t *testing.T) {
 	data := smallCapsPDF(t,
 		"Bizima steals the phone. subscribers call from all over",
 		"the World! even Rome calls, and Paris, in 1905. then it rains.",
 		"they ring… and ring, “Who?” said Max, e.g. this one, etc. and",
 		"so on.")
-	s, err := Read(bytes.NewReader(data), int64(len(data)))
+	s, err := ReadWith(bytes.NewReader(data), int64(len(data)), Options{ImportNotes: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "action: Bizima steals the phone. Subscribers call from all over the World! " +
+	ds, text := doubtsOf(t, s)
+	var words []string
+	for _, d := range ds {
+		words = append(words, d.Kind+" "+d.Reading)
+	}
+	if strings.Join(words, ", ") != "sentence-case subscribers, sentence-case even, sentence-case then, sentence-case they" {
+		t.Errorf("doubts: %s\n%s", strings.Join(words, ", "), text)
+	}
+	plain := "Bizima steals the phone. subscribers call from all over the World! " +
+		"even Rome calls, and Paris, in 1905. then it rains. " +
+		"they ring… and ring, “Who?” said Max, e.g. this one, etc. and so on."
+	if !strings.Contains(lex.StripNotes(text), plain) {
+		t.Errorf("read:\n%s\nwant:\n%s", lex.StripNotes(text), plain)
+	}
+	want := "Bizima steals the phone. Subscribers call from all over the World! " +
 		"Even Rome calls, and Paris, in 1905. Then it rains. " +
 		"They ring… and ring, “Who?” said Max, e.g. this one, etc. and so on."
-	if got := kinds(s); !strings.Contains(got, want) {
-		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	if got := applied(t, text, lex.DoubtSentenceCase); !strings.Contains(got, want) {
+		t.Errorf("applied:\n%s\nwant:\n%s", got, want)
 	}
 }
 

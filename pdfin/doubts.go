@@ -1,0 +1,654 @@
+package pdfin
+
+import (
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/LaPingvino/lexington/lex"
+)
+
+// The readings in doubt (lex.Doubt): where the page leaves more than one
+// reading open, the reader takes one and records the others on the row
+// (lex.Line.Doubts), for Options.ImportNotes to write as notes
+// (writeDoubts) and the writer to decide. They change nothing in the
+// reading itself.
+
+// doubt records d on the row r.
+func doubt(r *lex.Line, d lex.Doubt) {
+	if r.Doubts != "" {
+		r.Doubts += "\n"
+	}
+	r.Doubts += d.Note()
+}
+
+// rowsDoubt records on out[k] a doubt of the rows from k on: n rows (dual
+// dialogue's marks not counted), which writeDoubts reads as they are
+// then; alts the rows they may be instead.
+func rowsDoubt(out lex.Screenplay, k, n int, kind, reason string, alts ...lex.Screenplay) {
+	d := lex.Doubt{Kind: kind, Reason: reason, Rows: true, Reading: lex.RowsText(slices.Repeat(lex.Screenplay{{Type: lex.TypeEmpty}}, n))}
+	for _, a := range alts {
+		d.Alternatives = append(d.Alternatives, lex.RowsText(a))
+	}
+	doubt(&out[k], d)
+}
+
+// writeDoubts puts the doubts recorded on the rows of s into their text
+// as notes (Options.ImportNotes): a text doubt's right after its reading
+// (the first place the reading is that no doubt before it took; one
+// that ends a line, at the row's start), a rows doubt's at the row's
+// end, its reading the rows as they are now.
+func writeDoubts(s lex.Screenplay) lex.Screenplay {
+	for k := range s {
+		if s[k].Doubts == "" {
+			continue
+		}
+		type place struct {
+			at    int
+			note  string
+			start int // where its reading starts on the row (-1: a rows doubt's, or over rows)
+		}
+		var ps []place
+		c := s[k].Contents
+		taken := map[string]int{} // a reading's places taken so far, by where the last ended
+		for _, n := range strings.Split(s[k].Doubts, "\n") {
+			d, err := lex.ParseDoubt(n)
+			if err != nil {
+				continue
+			}
+			ok := true
+			if d.Rows {
+				rows, ok := rowsFrom(s, k, len(lex.DoubtRows(d.Reading)))
+				if !ok {
+					continue
+				}
+				d.Reading = lex.RowsText(rows)
+				for a := range d.Alternatives {
+					d.Alternatives[a] = strings.ReplaceAll(d.Alternatives[a], wrapMark, " ")
+				}
+				ps = append(ps, place{len(c), " [[" + d.Note() + "]]", -1})
+				continue
+			}
+			if d.Kind == lex.DoubtPageJoin {
+				if d.Reading, d.Alternatives, ok = cutReading(s, k); !ok {
+					continue
+				}
+			}
+			last := d.Reading[strings.LastIndex(d.Reading, "\n")+1:]
+			if last == "" {
+				ps = append(ps, place{0, "[[" + d.Note() + "]] ", -1})
+				continue
+			}
+			at := wordAt(c, last, taken[last])
+			for d.Kind == lex.DoubtSentenceCase && at >= 0 && !sentenceAt(c, at) {
+				at = wordAt(c, last, at+len(last))
+			}
+			if at < 0 {
+				continue
+			}
+			taken[last] = at + len(last)
+			ps = append(ps, place{at + len(last), " [[" + d.Note() + "]]", at})
+		}
+		// readings that overlap: the longest kept ("(In german)" over its
+		// "german"; one word read twice, once)
+		sort.SliceStable(ps, func(a, b int) bool { return ps[a].at-ps[a].start > ps[b].at-ps[b].start })
+		var kept []place
+		for _, p := range ps {
+			over := false
+			for _, q := range kept {
+				over = over || p.start >= 0 && q.start >= 0 && p.start < q.at && q.start < p.at
+			}
+			if !over {
+				kept = append(kept, p)
+			}
+		}
+		ps = kept
+		sort.SliceStable(ps, func(a, b int) bool { return ps[a].at > ps[b].at })
+		for _, p := range ps {
+			c = c[:p.at] + p.note + c[p.at:]
+		}
+		s[k].Contents, s[k].Doubts = c, ""
+	}
+	return s
+}
+
+// dropDoubts takes the doubts recorded off the rows of s.
+func dropDoubts(s lex.Screenplay) lex.Screenplay {
+	for k := range s {
+		s[k].Doubts = ""
+	}
+	return s
+}
+
+// rowsFrom are n rows of s from k on, dual dialogue's marks passed over,
+// each as Fountain reads it back: its notes left out, a second speaker's
+// cue with " ^".
+func rowsFrom(s lex.Screenplay, k, n int) (lex.Screenplay, bool) {
+	var out lex.Screenplay
+	for j := k; j < len(s) && len(out) < n; j++ {
+		if s[j].IsDualDialogueMarker() {
+			continue
+		}
+		r := lex.Line{Type: s[j].Type, Contents: strings.TrimSpace(lex.StripNotes(strings.ReplaceAll(s[j].Contents, wrapMark, " ")))}
+		if r.Type == lex.TypeSpeaker && j > 0 && s[j-1].Type == lex.TypeDualNext {
+			r.Contents += " ^"
+		}
+		out = append(out, r)
+	}
+	return out, len(out) == n
+}
+
+// wordAt is where word is in s from byte from on, as a word (no letter
+// or digit right before or after it) and not inside a note; -1 if
+// nowhere.
+func wordAt(s, word string, from int) int {
+	for from <= len(s) {
+		i := strings.Index(s[from:], word)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		before, _ := utf8.DecodeLastRuneInString(s[:i])
+		after, _ := utf8.DecodeRuneInString(s[i+len(word):])
+		inNote := strings.LastIndex(s[:i], "[[") > strings.LastIndex(s[:i], "]]")
+		if !isAlnum(before) && !isAlnum(after) && !inNote {
+			return i
+		}
+		from = i + 1
+	}
+	return -1
+}
+
+// firstWord is text's first word (letters and what is inside a word:
+// "don't"), "" if it has none.
+func firstWord(text string) string {
+	return speechWord.FindString(text)
+}
+
+// Small capitals hide a word's case (smallcaps.go): a word read in lower
+// case from them may be a name ("jews", "german", "esperanto"). It is in
+// doubt where the script has it with a capital inside a sentence
+// elsewhere, or is a name of a language, a people or a faith, a month or
+// a day (properWords); and never in lower case outside small capitals
+// (a case on purpose).
+
+// properWords are lower-case words that English writes with a capital
+// (not "march", "may" or "august", words of their own too).
+var properWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`
+		english german french dutch polish russian spanish italian portuguese czech hungarian
+		greek turkish arabic hebrew yiddish chinese japanese korean hindi swedish danish norwegian
+		finnish ukrainian romanian latin esperanto ido volapük african american european asian
+		british irish scottish swiss austrian belgian israeli palestinian congolese brazilian
+		mexican canadian australian indian egyptian iranian persian
+		jew jews jewish christian christians christianity muslim muslims islam islamic catholic
+		catholics protestant protestants buddhist hindu bahá'í nazi nazis nazism communist
+		europe africa america asia australia
+		january february april june july september october november december
+		monday tuesday wednesday thursday friday saturday sunday god`) {
+		properWords[w] = true
+	}
+}
+
+// caseCounts are how a script writes its words, by the word in lower
+// case: with a capital inside a sentence (not at its start, not in
+// capitals throughout), and in lower case outside small capitals.
+type caseCounts struct{ capital, lower map[string]int }
+
+// countCases counts the words of the lines' runs: in small capitals only
+// those that show their capital.
+func countCases(body []line) caseCounts {
+	cc := caseCounts{capital: map[string]int{}, lower: map[string]int{}}
+	for _, l := range body {
+		for _, r := range l.Runs {
+			for _, m := range wordRe.FindAllStringIndex(r.Text, -1) {
+				w := r.Text[m[0]:m[1]]
+				first, n := utf8.DecodeRuneInString(w)
+				rest := w[n:]
+				switch {
+				case unicode.IsUpper(first) && rest != "" && rest == strings.ToLower(rest) && midSentence(r.Text[:m[0]]):
+					cc.capital[strings.ToLower(w)]++
+				case unicode.IsLower(first) && !r.SmallCaps:
+					cc.lower[w]++
+				}
+			}
+		}
+	}
+	return cc
+}
+
+// midSentence: a word after text (on its run) is inside a sentence: a
+// word before it, no sentence's end or colon, quote or dash between.
+func midSentence(text string) bool {
+	t := strings.TrimRight(text, " ")
+	if t == "" || !strings.ContainsFunc(t, unicode.IsLetter) {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(t)
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == ','
+}
+
+// properDoubts records the words of out's speech and action read in
+// lower case from small capitals that may be names (see above): owner
+// gives each of body's lines the row it went into.
+func properDoubts(out lex.Screenplay, body []line, owner []int) {
+	cc := countCases(body)
+	small := map[int]map[string]bool{} // a row's words read from small capitals
+	for a, k := range owner {
+		if k < 0 || k >= len(out) {
+			continue
+		}
+		for _, r := range body[a].Runs {
+			if !r.SmallCaps {
+				continue
+			}
+			for _, w := range wordRe.FindAllString(r.Text, -1) {
+				if w != strings.ToLower(w) || utf8.RuneCountInString(w) < 3 {
+					continue
+				}
+				if small[k] == nil {
+					small[k] = map[string]bool{}
+				}
+				small[k][w] = true
+			}
+		}
+	}
+	for k, ws := range small {
+		switch out[k].Type {
+		case lex.TypeAction, lex.TypeDialog, lex.TypeParen:
+		default:
+			continue
+		}
+		words := make([]string, 0, len(ws))
+		for w := range ws {
+			words = append(words, w)
+		}
+		sort.Strings(words)
+		for _, w := range words {
+			reason := ""
+			switch {
+			case cc.capital[w] >= 2 && cc.lower[w] == 0:
+				reason = "small capitals hide the case; the script writes " + capitalFirst(w) + " elsewhere"
+			case properWords[w] && cc.lower[w] == 0: // (written so elsewhere: on purpose)
+				reason = "small capitals hide the case; a name of a language, people or faith, a month or a day"
+			default:
+				continue
+			}
+			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: reason, Reading: w, Alternatives: []string{capitalFirst(w)}}
+			for at := wordAt(out[k].Contents, w, 0); at >= 0; at = wordAt(out[k].Contents, w, at+len(w)) {
+				doubt(&out[k], d)
+			}
+		}
+	}
+}
+
+// twoSpeakers records the dual dialogue of one name in two columns whose
+// name is two names ("ANNA AND BEN", "ANNA & BEN", "ANNA, BEN"): read as
+// one speaker in two languages, it may be two speakers, the first on the
+// left.
+func twoSpeakers(out lex.Screenplay) {
+	for k := 0; k+1 < len(out); k++ {
+		if out[k].Type != lex.TypeDualOpen {
+			continue
+		}
+		var cues []int
+		for j := k + 1; j < len(out) && out[j].Type != lex.TypeDualClose; j++ {
+			if out[j].Type == lex.TypeSpeaker && (j == k+1 || out[j-1].Type == lex.TypeDualNext) {
+				cues = append(cues, j)
+			}
+		}
+		if len(cues) != 2 || baseName(out[cues[0]].Contents) != baseName(out[cues[1]].Contents) {
+			continue
+		}
+		name := baseName(out[cues[0]].Contents)
+		parts := twoNames(name)
+		if parts == nil {
+			continue
+		}
+		for c, j := range cues {
+			doubt(&out[j], lex.Doubt{Kind: lex.DoubtTwoSpeakers,
+				Reason:  "one name over two columns, read as one speaker twice; it may be two speakers",
+				Reading: name, Alternatives: []string{parts[c]}})
+		}
+	}
+}
+
+// twoNames are the two names name joins ("ANNA AND BEN"), nil if it
+// joins no two.
+func twoNames(name string) []string {
+	for _, sep := range []string{" AND ", " & ", ", ", " Y ", " ET ", " UND ", " KAJ "} {
+		if a, b, ok := strings.Cut(name, sep); ok && a != "" && b != "" && !strings.Contains(b, sep) &&
+			!strings.Contains(b, ",") {
+			return []string{strings.TrimSpace(a), strings.TrimSpace(b)}
+		}
+	}
+	return nil
+}
+
+// nameVariants records the cues of a name used once or twice (in any
+// case) whose spelling is one letter off a name used three times as
+// often and more (a letter more or less, another one or two swapped:
+// "FURHMANN" for "FUHRMANN"), or that differs from a more used one in
+// case only ("Dr. JAVAL", "Dr. Javal"): it may be that name. Names that
+// differ in a digit are other people ("GUARD 1", "GUARD 2").
+func nameVariants(out lex.Screenplay) {
+	count := map[string]int{}
+	for _, r := range out {
+		if r.Type == lex.TypeSpeaker {
+			count[baseName(r.Contents)]++
+		}
+	}
+	names := make([]string, 0, len(count))
+	for n := range count {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	to := map[string]string{}
+	for _, rare := range names {
+		best := ""
+		for _, n := range names {
+			if n == rare || count[n] <= count[rare] {
+				continue
+			}
+			same := strings.EqualFold(n, rare) || !plural(n, rare) &&
+				(count[rare] <= 2 && count[n] >= 3*count[rare] && utf8.RuneCountInString(rare) >= 5 &&
+					!strings.EqualFold(n, rare) && oneEdit(strings.ToUpper(n), strings.ToUpper(rare)))
+			if same && (best == "" || count[n] > count[best]) {
+				best = n
+			}
+		}
+		if best != "" {
+			to[rare] = best
+		}
+	}
+	for k := range out {
+		if out[k].Type != lex.TypeSpeaker {
+			continue
+		}
+		name := baseName(out[k].Contents)
+		if n, ok := to[name]; ok {
+			reason := "a name a letter off " + n + ", which has " + strconv.Itoa(count[n]) + " speeches"
+			if strings.EqualFold(n, name) {
+				reason = "a name written " + n + " in " + strconv.Itoa(count[n]) + " speeches"
+			}
+			doubt(&out[k], lex.Doubt{Kind: lex.DoubtNameVariant, Reason: reason, Reading: name, Alternatives: []string{n}})
+		}
+	}
+}
+
+// plural: a and b are one name and its plural ("GUARD", "GUARDS"; "MAN",
+// "MEN"): other people.
+func plural(a, b string) bool {
+	a, b = strings.ToUpper(a), strings.ToUpper(b)
+	if len(a) < len(b) {
+		a, b = b, a
+	}
+	return a == b+"S" || a == b+"ES" || strings.HasSuffix(a, "MEN") && strings.HasSuffix(b, "MAN") && a[:len(a)-3] == b[:len(b)-3]
+}
+
+// oneEdit: a and b are one letter apart: one more or less, another, or
+// two next to each other swapped; not in a digit.
+func oneEdit(a, b string) bool {
+	x, y := []rune(a), []rune(b)
+	if len(x) < len(y) {
+		x, y = y, x
+	}
+	if len(x)-len(y) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(y) && x[i] == y[i] {
+		i++
+	}
+	if i == len(y) {
+		return !unicode.IsDigit(x[len(x)-1]) // one more at the end
+	}
+	if unicode.IsDigit(x[i]) || unicode.IsDigit(y[i]) {
+		return false
+	}
+	switch {
+	case len(x) > len(y): // one more
+		return string(x[i+1:]) == string(y[i:])
+	case string(x[i+1:]) == string(y[i+1:]): // another
+		return true
+	default: // two swapped
+		return i+1 < len(x) && x[i] == y[i+1] && x[i+1] == y[i] && string(x[i+2:]) == string(y[i+2:])
+	}
+}
+
+// A paragraph of action or speech a page break cut (pageCut): the row
+// before the break ends without a sentence's end (as the correction
+// "Join across blank lines" has it, rules' <unfinished>) and the row
+// after it stands at the same indent at the next page's top.
+type cutKind int
+
+const (
+	cutApart cutKind = iota // two paragraphs
+	cutJoin                 // one, the sentence going on
+	cutDoubt                // two, but they may be one
+)
+
+// pageCut is what the paragraph before (its text so far, its last line
+// prev, whose lines end at right at most) and text, the next page's first
+// line, are: one paragraph where the sentence clearly goes on (prev
+// full to its right margin, and text in lower case or before ending
+// with a comma, a dash or a word such as "the"), in doubt where only
+// some of that says so.
+func pageCut(before, text string, prev line, right float64) cutKind {
+	b := strings.TrimSpace(before)
+	r, _ := utf8.DecodeLastRuneInString(b)
+	if b == "" || strings.ContainsRune(".!?:;\"”’)]…", r) {
+		return cutApart
+	}
+	full := right <= 0 || prev.end() >= right-1.0
+	f, _ := utf8.DecodeRuneInString(strings.TrimSpace(text))
+	lower := unicode.IsLower(f)
+	ws := strings.Fields(b)
+	lastWord := ws[len(ws)-1]
+	dash := strings.ContainsRune("-–—", r)
+	soft := r == ',' || joiningWords[strings.ToLower(lastWord)]
+	switch {
+	case full && (lower || soft || dash && lower):
+		return cutJoin
+	case dash && !lower:
+		return cutApart // "He sees --" / "Anna.": a dash on purpose
+	case letters(lastWord) < 2 || !strings.ContainsFunc(b, unicode.IsLower):
+		return cutApart // a stray mark, a line in capitals (a shot's)
+	case full || lower || soft:
+		return cutDoubt
+	}
+	return cutApart
+}
+
+// joiningWords are words a sentence does not end with.
+var joiningWords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`the a an of in on at to for with by from into onto upon about over under
+		after before between through and or but nor as than that which who whom whose his her their its my
+		your our this these those is are was were be been has have had not very`) {
+		joiningWords[w] = true
+	}
+}
+
+// markedStart: text starts with one of Fountain's marks ("!", "@", ".",
+// ">", "~", "=", "#").
+func markedStart(text string) bool {
+	return text != "" && strings.ContainsRune("!@.>~=#", rune(text[0]))
+}
+
+// cutReading is the reading of a page-join doubt on row k, from the
+// rows as they are: the end of the paragraph before it (its last word,
+// or note) and the line ends between, as Fountain writes them; and the
+// alternative, the two joined.
+func cutReading(s lex.Screenplay, k int) (string, []string, bool) {
+	j, ends := k-1, "\n"
+	for j >= 0 && s[j].Type == lex.TypeEmpty {
+		j, ends = j-1, ends+"\n"
+	}
+	if j < 0 {
+		return "", nil, false
+	}
+	c := strings.TrimRight(s[j].Contents, " ")
+	last := c[strings.LastIndex(c, " ")+1:]
+	if last == "" || strings.Contains(last, wrapMark) {
+		return "", nil, false
+	}
+	return last + ends, []string{last + " "}, true
+}
+
+// sentenceDoubts records the words read in lower case from small
+// capitals that start a sentence (after a full stop, a question or
+// exclamation mark on their line or the line above, as smallCapitals'
+// sentenceStart has it): typed so, the print shows no capital; a note
+// offers one. A word of a speech in two columns goes on its side's
+// row.
+func sentenceDoubts(out lex.Screenplay, body []line, owner []int) {
+	claimed := map[int]map[string]int{} // the sentence starts of a word a row has taken
+	for a, k := range owner {
+		if k < 0 || k >= len(out) {
+			continue
+		}
+		before := ""
+		if a > 0 && body[a-1].Page == body[a].Page {
+			before = body[a-1].text()
+		}
+		for _, r := range body[a].Runs {
+			for _, m := range speechWord.FindAllStringIndex(r.Text, -1) {
+				w, pre := r.Text[m[0]:m[1]], strings.TrimSpace(r.Text[:m[0]])
+				if pre == "" {
+					pre = before
+				}
+				if r.SmallCaps && w == strings.ToLower(w) && unicode.IsLetter(firstRune(w)) && fullStop(pre) {
+					sentenceDoubt(out, k, w, claimed)
+				}
+			}
+			before = r.Text
+		}
+	}
+}
+
+// speechWord is a word with what may be inside it: an apostrophe, a
+// hyphen ("didn't", "well-known").
+var speechWord = regexp.MustCompile(`\p{L}+(?:['’-]\p{L}+)*`)
+
+// sentenceDoubt records the sentence start w on the row k (or, k a
+// speech's name, on the first row of its speech with a sentence start
+// w not taken yet).
+func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[string]int) {
+	end := k + 1
+	if out[k].Type == lex.TypeSpeaker {
+		for end < len(out) && !(out[end].Type == lex.TypeEmpty || out[end].Type == lex.TypeDualClose) {
+			end++
+		}
+	}
+	for j := k; j < end; j++ {
+		switch out[j].Type {
+		case lex.TypeAction, lex.TypeDialog, lex.TypeParen, lex.TypeCenter:
+		default:
+			continue
+		}
+		if claimed[j] == nil {
+			claimed[j] = map[string]int{}
+		}
+		if sentenceStarts(out[j].Contents, w) > claimed[j][w] {
+			claimed[j][w]++
+			doubt(&out[j], lex.Doubt{Kind: lex.DoubtSentenceCase, Reading: w, Alternatives: []string{capitalFirst(w)},
+				Reason: "small capitals hide the case; typed in lower case at a sentence's start"})
+			return
+		}
+	}
+}
+
+// sentenceStarts is how many times w starts a sentence in text (after a
+// full stop, a question or exclamation mark, or at its start).
+func sentenceStarts(text, w string) int {
+	n := 0
+	for at := wordAt(text, w, 0); at >= 0; at = wordAt(text, w, at+len(w)) {
+		if sentenceAt(text, at) {
+			n++
+		}
+	}
+	return n
+}
+
+// sentenceAt: the word at byte at of text starts it, or a sentence.
+func sentenceAt(text string, at int) bool {
+	pre := strings.TrimSpace(lex.StripNotes(text[:at]))
+	return pre == "" || fullStop(pre)
+}
+
+// parenCaseDoubts records, in a script that shows parentheticals in
+// capitals (small caps: smallParens of them, read as typed), each
+// parenthetical with small letters, on its own line or opening a speech:
+// its capitals are the step to the standard. In a speech's two columns
+// (scope "dual-columns") and in other speeches ("speeches") apart: a
+// script may type them otherwise there.
+func parenCaseDoubts(out lex.Screenplay, smallParens int) {
+	if smallParens < 3 {
+		return
+	}
+	dual := false
+	for k := range out {
+		switch out[k].Type {
+		case lex.TypeDualOpen:
+			dual = true
+		case lex.TypeDualClose:
+			dual = false
+		}
+		c := strings.TrimSpace(out[k].Contents)
+		if n := strings.Index(c, "[["); n >= 0 {
+			c = strings.TrimSpace(c[:n])
+		}
+		p := ""
+		switch {
+		case out[k].Type == lex.TypeParen && strings.HasPrefix(c, "("):
+			p = c
+		case out[k].Type == lex.TypeDialog && strings.HasPrefix(c, "("):
+			if e := strings.Index(c, ")"); e > 0 {
+				p = c[:e+1]
+			}
+		}
+		// (one not closed: its doubt first, lex.DoubtParenOpen)
+		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLower) || wordAt(out[k].Contents, p, 0) < 0 {
+			continue
+		}
+		scope := "speeches"
+		if dual {
+			scope = "dual-columns"
+		}
+		doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: []string{strings.ToUpper(p)},
+			Reason: "read as typed; the script shows its parentheticals in capitals"})
+	}
+}
+
+// parenOpenDoubts records each parenthetical never closed: where a row
+// of parenthetical goes on under it, the two may be one; else it may end
+// where it does.
+func parenOpenDoubts(out lex.Screenplay) {
+	for k := range out {
+		c := strings.TrimSpace(lex.StripNotes(out[k].Contents))
+		if out[k].Type != lex.TypeParen || !strings.HasPrefix(c, "(") || !openParen(c) {
+			continue
+		}
+		if k+1 < len(out) && out[k+1].Type == lex.TypeParen {
+			n := strings.TrimSpace(lex.StripNotes(out[k+1].Contents))
+			if !strings.HasPrefix(n, "(") && strings.HasSuffix(n, ")") {
+				rowsDoubt(out, k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the next row closing it: they may be one",
+					lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n)}})
+				continue
+			}
+		}
+		ws := strings.Fields(c)
+		if last := ws[len(ws)-1]; len(ws) > 1 && !strings.Contains(out[k].Contents, "[[") {
+			doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenOpen, Reason: "a parenthetical not closed; it may end here",
+				Reading: last, Alternatives: []string{last + ")"}})
+		}
+	}
+}
