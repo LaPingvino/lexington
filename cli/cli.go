@@ -28,6 +28,7 @@ import (
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/latex"
+	"github.com/LaPingvino/lexington/layout"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/linter"
 	"github.com/LaPingvino/lexington/markdown"
@@ -372,12 +373,13 @@ type Options struct {
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
 	src        *bundle.Bundle // the bundle the input was read from
 	tpl        *titlepage.Template
-	sink       *bytes.Buffer // where the output goes, to be put in a bundle
-	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
-	encoding   *string       // if not nil, set to the input's codepage where its reader knows it (FDR's)
-	inputs     []string      // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)
-	recursive  bool          // -r: a folder input's subfolders too
-	force      bool          // -force: a batch overwrites outputs that exist
+	sink       *bytes.Buffer  // where the output goes, to be put in a bundle
+	lines      *[]layout.Line // the PDF's lines go here, not a PDF (Lines)
+	carried    *carried       // the settings an .accolade input brought (cli/bundle.go)
+	encoding   *string        // if not nil, set to the input's codepage where its reader knows it (FDR's)
+	inputs     []string       // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)
+	recursive  bool           // -r: a folder input's subfolders too
+	force      bool           // -force: a batch overwrites outputs that exist
 }
 
 // inputFlag is -i: the first sets Options.Input, every one is in inputs.
@@ -1035,6 +1037,10 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 			fw.LastPage = pages[len(pages)-1].Label
 		}
 	}
+	if o.lines != nil {
+		*o.lines = w.(*pdf.PDFWriter).Lines(screenplay)
+		return nil
+	}
 	if o.Resume != nil && o.To == internal.FormatPDF {
 		return w.Write(nil, screenplay) // the drawing only
 	}
@@ -1211,6 +1217,18 @@ func Pages(screenplay lex.Screenplay, o Options) ([]pdf.Page, error) {
 		return nil, err
 	}
 	return w.Pages(screenplay), nil
+}
+
+// Lines are the lines of a screenplay as its PDF prints them with o's
+// settings (pdf.PDFWriter.Lines): Write's PDF, its filters, title page,
+// pictures and every setting of its pagination, laid out without the
+// PDF made.
+func Lines(ctx context.Context, screenplay lex.Screenplay, o Options) ([]layout.Line, error) {
+	var lines []layout.Line
+	o.To, o.Output, o.Report, o.LockPages, o.Resume = internal.FormatPDF, "", "", false, nil
+	o.lines = &lines
+	err := Write(ctx, screenplay, o)
+	return lines, err
 }
 
 func pagesWriter(o *Options) (*pdf.PDFWriter, error) {
@@ -1688,7 +1706,7 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 	elements := conf.Elements[o.Elements]
 	switch o.To {
 	case internal.FormatPDF:
-		if o.Output == "-" && o.Resume == nil {
+		if o.Output == "-" && o.Resume == nil && o.lines == nil {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
 		if _, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)); err != nil {

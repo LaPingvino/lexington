@@ -1,0 +1,61 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/LaPingvino/lexington/fountain"
+	"github.com/LaPingvino/lexington/pdf"
+)
+
+// Lines lay a script out as Write's PDF prints it: as many pages, the
+// name once in dual dialogue or not (its labels a row of their own).
+func TestLinesAsThePDF(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Title: Side by Side\n\n")
+	for i := range 40 {
+		fmt.Fprintf(&b, "INT. ROOM %d - DAY\n\nThey talk at once.\n\n", i)
+		for range 3 {
+			b.WriteString("ANNA (ENGLISH)\nI said it first, and I will say it again until you hear it.\n\nANNA (ESPERANTO) ^\nMi diris gxin unue, kaj mi diros gxin denove gxis vi auxdos.\n\n")
+		}
+	}
+	s := fountain.Parse(nil, strings.NewReader(b.String()))
+	conf := filepath.Join(t.TempDir(), "none.toml") // (none: the defaults)
+	pages := map[bool]int{}
+	for _, once := range []bool{false, true} {
+		o := Options{ConfigFile: conf, DualNames: once}
+		lines, err := Lines(context.Background(), s, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		body := false
+		for _, l := range lines {
+			switch {
+			case l.PageBreak && body:
+				n++
+			case l.PageBreak:
+			case l.Block == "":
+				if !body {
+					n++
+				}
+				body = true
+			}
+		}
+		var d pdf.Drawing
+		o.To, o.Output, o.Record = "pdf", filepath.Join(t.TempDir(), "t.pdf"), &d
+		if err := Write(context.Background(), s, o); err != nil {
+			t.Fatal(err)
+		}
+		if want := len(d.Pages) - 1; n != want { // (the title page)
+			t.Errorf("name once %v: Lines have %d pages, the PDF %d", once, n, want)
+		}
+		pages[once] = n
+	}
+	if pages[true] == pages[false] {
+		t.Errorf("the name once takes as many pages as twice (%d): the test tells nothing", pages[true])
+	}
+}
