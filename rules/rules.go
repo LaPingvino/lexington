@@ -35,7 +35,9 @@ type Format struct {
 	// own Left on that line when the line ends before it; "right" at the
 	// right of the line, against its own Right (a transition at the end
 	// of the action, a heading's time). Its next lines wrap at its own
-	// margins. "" a line of its own. Not in dual dialogue. (Arrange.)
+	// margins. "" a line of its own. In dual dialogue's columns too, by
+	// the dual format's Join if it has one, else by this one's
+	// (ColumnJoinFormat). (Arrange.)
 	Join string `toml:",omitempty"`
 	// Separator is what goes between the two on the line with Join
 	// after (" " if none; ": " for NAME: text).

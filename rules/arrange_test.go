@@ -138,3 +138,32 @@ func TestJoinThroughTOML(t *testing.T) {
 		t.Error("a join of no kind")
 	}
 }
+
+// In a column of dual dialogue a row joins as its dual format says, else
+// as its element's: the counts say how many rows each holds.
+func TestJoinColumn(t *testing.T) {
+	set := Set{
+		"speaker":    {Left: 1.5},
+		"paren":      {Join: JoinAfter, Style: "i"},
+		"dialog":     {Left: 2.5},
+		"dualparen":  {Left: 1.3},
+		"dualdialog": {Left: 1.0},
+	}
+	rows := lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "IVO"}, {Type: lex.TypeParen, Contents: "(low)"},
+		{Type: lex.TypeDialog, Contents: "Hi."}, {Type: lex.TypeParen, Contents: "(beat)"}, {Type: lex.TypeDialog, Contents: "Bye."}}
+	out, counts := set.JoinColumn(rows)
+	if len(out) != 4 || out[0].Continued == "" || out[0].Joined()[0].Contents != "(low)" || counts[0] != 2 || counts[1] != 1 {
+		t.Errorf("joined %+v %v", out, counts)
+	}
+	set["dualparen"] = Format{Left: 1.3, Join: JoinRight}
+	if f := set.ColumnJoinFormat("paren"); f.Join != JoinRight || f.Left != 1.3 {
+		t.Errorf("the dual format's own Join: %+v", f)
+	}
+	set["dialog"] = Format{Left: 2.5, Join: JoinAfter, Separator: ": "}
+	if f := set.ColumnJoinFormat("dialog"); f.Join != JoinAfter || f.Separator != ": " || f.Left != 1.0 {
+		t.Errorf("the element's Join in the column: %+v", f)
+	}
+	if got := set.JoinRows(rows); len(got) != 4 || got[0].Continued == "" { // (the speech joins the name, not its parenthetical)
+		t.Errorf("JoinRows %+v", got)
+	}
+}

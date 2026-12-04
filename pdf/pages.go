@@ -200,6 +200,16 @@ func (t *Tree) textPrinted(row lex.Line, info rowInfo, spans []span) {
 // wordAtLine is the word (of the row's text) its line n starts with, as
 // the row wraps.
 func (t *Tree) wordAtLine(row lex.Line, n int) int {
+	if row.Continued != "" && !t.flat(row, t.pageBox()) { // the words of the pieces above
+		pieces, _ := t.joinedPieces(row, t.pageBox())
+		w := 0
+		for _, p := range pieces {
+			if p.line < n && !p.sep {
+				w += len(strings.Fields(spansText(p.spans)))
+			}
+		}
+		return w
+	}
 	f, printed := t.format(row.Type, row.Contents)
 	pageWidth, _ := t.PDF.GetPageSize()
 	text, starts := t.wrap(f, printed, pageWidth-f.Left-f.Right)

@@ -3,6 +3,7 @@ package pdf
 import (
 	"cmp"
 	"math"
+	"sort"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -26,32 +27,64 @@ import (
 // column on the next page from where it started).
 
 // dualPiece is a part of a dual dialogue printed in one go: a row both
-// columns share (its type and text), or the columns' rows, level.
+// columns share (row: the name printed once, a parenthetical across
+// both, with what joins it on its line), or the columns' rows, level
+// (each column's rows joined as its formats say when printed:
+// rules.Set.JoinColumn).
 type dualPiece struct {
-	typ  lex.ElementType
-	text string
+	row  lex.Line
 	cols [2][]lex.Line
 }
 
-// pieces are a plan's parts in the order they print.
-func (p dualPlan) pieces() []dualPiece {
+// shared: the piece is a row both columns share.
+func (pc dualPiece) shared() bool { return pc.row.Type != "" }
+
+// pieces are a plan's parts in the order they print, the rows both
+// columns share joined as the rules join them outside dual dialogue
+// (NAME (softly) on one line).
+func (t *Tree) pieces(p dualPlan) []dualPiece {
 	var out []dualPiece
+	var head lex.Screenplay
 	if p.name != "" {
-		out = append(out, dualPiece{typ: lex.TypeSpeaker, text: p.name})
+		head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: p.name})
 	}
 	for _, c := range p.common {
-		out = append(out, dualPiece{typ: lex.TypeParen, text: c})
+		head = append(head, lex.Line{Type: lex.TypeParen, Contents: c})
 	}
+	out = append(out, t.sharedPieces(head)...)
 	if len(p.labels[0])+len(p.labels[1]) > 0 {
 		out = append(out, dualPiece{cols: p.labels})
 	}
 	for k, seg := range p.segs {
 		out = append(out, dualPiece{cols: seg})
 		if k < len(p.merged) {
-			out = append(out, dualPiece{typ: lex.TypeParen, text: p.merged[k]})
+			out = append(out, dualPiece{row: lex.Line{Type: lex.TypeParen, Contents: p.merged[k]}})
 		}
 	}
 	return out
+}
+
+// sharedPieces are rows both columns share, joined as the rules say, a
+// piece each.
+func (t *Tree) sharedPieces(rows lex.Screenplay) []dualPiece {
+	var out []dualPiece
+	for _, r := range t.Rules.JoinRows(rows) {
+		out = append(out, dualPiece{row: r})
+	}
+	return out
+}
+
+// piecesHeight is how many lines pieces print, their columns width wide.
+func (t *Tree) piecesHeight(pieces []dualPiece, width float64) int {
+	n := 0
+	for _, pc := range pieces {
+		if pc.shared() {
+			n += t.rowHeight(pc.row)
+			continue
+		}
+		n += max(t.columnHeight(pc.cols[0], width), t.columnHeight(pc.cols[1], width))
+	}
+	return n
 }
 
 // dualFormat is the format a row of a dual dialogue's column prints in,
@@ -63,16 +96,21 @@ func (t *Tree) dualFormat(line lex.Line) (rules.Format, float64) {
 }
 
 // dualLines is how many lines a column's row prints in a column width
-// wide.
+// wide, the rows joined on its line with it.
 func (t *Tree) dualLines(line lex.Line, width float64) int {
+	if line.Continued != "" {
+		return t.joinedHeight(line, t.columnBox(0, width))
+	}
 	f, indent := t.dualFormat(line)
 	return t.lines(f, line.Contents, width-indent)
 }
 
-// columnHeight is how many lines a column's rows print.
+// columnHeight is how many lines a column's rows print, joined as their
+// formats say (rules.Set.JoinColumn).
 func (t *Tree) columnHeight(rows []lex.Line, width float64) int {
 	n := 0
-	for _, r := range rows {
+	joined, _ := t.Rules.JoinColumn(rows)
+	for _, r := range joined {
 		n += t.dualLines(r, width)
 	}
 	return n
@@ -92,14 +130,16 @@ func (t *Tree) columnHeight(rows []lex.Line, width float64) int {
 func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]headRow) {
 	mode := cmp.Or(t.dualContd, lex.DualContdLabels)
 	if p.shared {
+		var head lex.Screenplay
 		if p.name != "" {
-			shared = append(shared, dualPiece{typ: lex.TypeSpeaker, text: t.contd(p.name)})
+			head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: t.contd(p.name)})
 		}
 		if mode == lex.DualContdParens {
 			for _, c := range p.common[:p.both] {
-				shared = append(shared, dualPiece{typ: lex.TypeParen, text: c})
+				head = append(head, lex.Line{Type: lex.TypeParen, Contents: c})
 			}
 		}
+		shared = t.sharedPieces(head)
 		if mode != lex.DualContdName {
 			for c := range 2 {
 				for k, r := range p.labels[c][:p.exts[c]] {
@@ -155,7 +195,7 @@ func (p dualPlan) dualHead() [2][]lex.Line {
 // firstColumns is the index of the plan's first piece of columns.
 func firstColumns(pieces []dualPiece) int {
 	for k, pc := range pieces {
-		if pc.typ == "" {
+		if !pc.shared() {
 			return k
 		}
 	}
@@ -169,13 +209,12 @@ func firstColumns(pieces []dualPiece) int {
 // its first speech's lines as a speech keeps under its name (two with
 // Widows or Keep), and (MORE) under them, as a speech that breaks.
 func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
-	n := 0
-	if p.name != "" {
-		n += t.height(lex.TypeSpeaker, p.name)
+	pieces := t.pieces(p)
+	head := pieces
+	if k := firstColumns(pieces); k >= 0 {
+		head = pieces[:k]
 	}
-	for _, c := range p.common {
-		n += t.height(lex.TypeParen, c)
-	}
+	n := t.piecesHeight(head, width)
 	n += max(t.columnHeight(p.labels[0], width), t.columnHeight(p.labels[1], width))
 	if t.pagination.More {
 		n++
@@ -193,12 +232,13 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 		if len(rows) == 0 {
 			continue
 		}
+		joined, _ := t.Rules.JoinColumn(rows)
 		need, k := 0, 0
-		for ; k < len(rows) && keepsWithNext(rows[k].Type); k++ {
-			need += t.dualLines(rows[k], width)
+		for ; k < len(joined) && keepsWithNext(lastType(joined[k])); k++ {
+			need += t.dualLines(joined[k], width)
 		}
-		if k < len(rows) {
-			need += min(least, t.dualLines(rows[k], width))
+		if k < len(joined) {
+			need += min(least, t.dualLines(joined[k], width))
 		}
 		if need > r {
 			return false
@@ -216,7 +256,7 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 //
 //nolint:gocyclo,funlen // one walk down the pages, piece by piece
 func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
-	pieces := p.pieces()
+	pieces := t.pieces(p)
 	more := t.pagination.More
 	reserve := 0 // the line a (MORE) takes
 	if more {
@@ -236,13 +276,13 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 	y := t.PDF.GetY()
 	room := func() int { return int(math.Floor((pageH - margin - y + 1e-6) / lineHeight)) }
 	// all of it on what is left of the page: printed as it is
-	whole := t.planHeight(p, func(_ int, rows []lex.Line) int { return t.columnHeight(rows, width) }) <= room()
+	whole := t.piecesHeight(pieces, width) <= room()
 	fresh := t.atTop() // nothing on the page yet: what does not fit goes anyway
 	printed := false   // something of the dialogue printed: a break gets (MORE)
 	// goesOn: column c has rows in the pieces from k on
 	goesOn := func(k, c int) bool {
 		for _, pc := range pieces[k:] {
-			if pc.typ == "" && len(pc.cols[c]) > 0 {
+			if !pc.shared() && len(pc.cols[c]) > 0 {
 				return true
 			}
 		}
@@ -280,7 +320,7 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 			return
 		}
 		for _, pc := range againShared {
-			y += t.printShared(pc.typ, pc.text, y)
+			y += t.printShared(pc.row, y)
 		}
 		next := y
 		for c := range 2 {
@@ -305,15 +345,15 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 	}
 	for k, pc := range pieces {
 		later := k+1 < len(pieces)
-		if pc.typ != "" { // a row both share: with a line of what follows
-			need := t.height(pc.typ, pc.text)
+		if pc.shared() { // a row both share: with a line of what follows
+			need := t.rowHeight(pc.row)
 			if later {
 				need += 1 + reserve
 			}
 			if !whole && need > room() && !fresh {
 				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, [2]float64{y, y})
 			}
-			y += t.printShared(pc.typ, pc.text, y)
+			y += t.printShared(pc.row, y)
 			fresh, printed = false, true
 			continue
 		}
@@ -370,24 +410,25 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 // and a paragraph's widows kept as the pagination says. The rest has no
 // blank lines before its first.
 func (t *Tree) fitColumn(rows []lex.Line, width float64, room int, strict bool) (fit, rest []lex.Line) {
-	used := 0
-	for k, r := range rows {
+	used, from := 0, 0 // the lines used, and the rows they hold
+	joined, counts := t.Rules.JoinColumn(rows)
+	for k, r := range joined {
 		h := t.dualLines(r, width)
 		if used+h <= room {
-			used += h
+			used, from = used+h, from+counts[k]
 			continue
 		}
-		fit, rest = rows[:k:k], rows[k:]
+		fit, rest = rows[:from:from], rows[from:]
 		if first, second, ok := t.dualCut(r, width, room-used, strict); ok {
 			fit = append(fit, first)
-			rest = append([]lex.Line{second}, rows[k+1:]...)
+			rest = append([]lex.Line{second}, rows[from+counts[k]:]...)
 		}
 		break
 	}
 	if rest == nil {
 		return rows, nil
 	}
-	for strict && len(fit) > 0 && keepsWithNext(fit[len(fit)-1].Type) {
+	for strict && len(fit) > 0 && keepsWithNext(lastType(fit[len(fit)-1])) {
 		fit, rest = fit[:len(fit)-1], append([]lex.Line{fit[len(fit)-1]}, rest...)
 	}
 	for len(rest) > 0 && rest[0].Type == lex.TypeEmpty {
@@ -405,11 +446,17 @@ func (t *Tree) fitColumn(rows []lex.Line, width float64, room int, strict bool) 
 // cuts as it reads, each part keeping the row's direction. Strict and
 // with Widows, each part keeps two lines.
 func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line, lex.Line, bool) {
-	if n < 1 || !flows(r.Type) {
+	// the element cut: the row's last that flows (the speech on a name's
+	// line, rules.Format.Join), the rows before it on the part above
+	parts := append(lex.Screenplay{{Type: r.Type, Contents: r.Contents}}, r.Joined()...)
+	k := len(parts) - 1
+	for k >= 0 && !flows(parts[k].Type) {
+		k--
+	}
+	if n < 1 || k < 0 {
 		return r, r, false
 	}
-	f, indent := t.dualFormat(r)
-	text := r.Contents
+	text := parts[k].Contents
 	least := 1
 	if strict && t.pagination.Widows {
 		least = 2
@@ -419,39 +466,57 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 		if head == "" || tail == "" || withinEmphasis(text[:at]) {
 			return false
 		}
-		k := t.lines(f, head, width-indent)
-		return k <= n && k >= least && t.lines(f, tail, width-indent) >= least
+		first, second := t.splitJoined(r, k, at)
+		h := t.dualLines(first, width)
+		return h <= n && h >= least && t.dualLines(second, width) >= least
 	}
-	at := lastCut(text, t.pagination.More, fits)
+	over := func(at int) bool {
+		first, _ := t.splitJoined(r, k, at)
+		return t.dualLines(first, width) > n
+	}
+	at := lastCut(text, t.pagination.More, fits, over)
 	if at < 0 {
 		return r, r, false
 	}
-	first, second := r, r
-	first.Contents = t.keepDirection(text, strings.TrimSpace(text[:at]))
-	second.Contents = t.keepDirection(text, strings.TrimSpace(text[at:]))
+	first, second := t.splitJoined(r, k, at)
+	if k == 0 {
+		first.Contents = t.keepDirection(text, first.Contents)
+	}
 	return first, second, true
 }
 
 // lastCut is the last place in text a cut may go where fits says so:
-// after a sentence, if sentences, else after a word (-1: none).
-func lastCut(text string, sentences bool, fits func(at int) bool) int {
-	at := -1
-	if sentences {
-		for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
-			if m[1] < len(text) && fits(m[1]) {
-				at = m[1]
+// after a sentence, if sentences, else after a word (-1: none). The
+// part before a cut grows with it: the places where it is too long
+// (over) are passed over at once, the rest tried from the last.
+func lastCut(text string, sentences bool, fits, over func(at int) bool) int {
+	last := func(cands []int) int {
+		hi := sort.Search(len(cands), func(k int) bool { return over(cands[k]) }) // the first too long
+		for k := hi - 1; k >= 0; k-- {
+			if fits(cands[k]) {
+				return cands[k]
 			}
 		}
+		return -1
 	}
-	if at >= 0 {
-		return at
-	}
-	for i, c := range text {
-		if c == ' ' && i > 0 && fits(i+1) {
-			at = i + 1
+	if sentences {
+		var cands []int
+		for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
+			if m[1] < len(text) {
+				cands = append(cands, m[1])
+			}
+		}
+		if at := last(cands); at >= 0 {
+			return at
 		}
 	}
-	return at
+	var cands []int
+	for i, c := range text {
+		if c == ' ' && i > 0 {
+			cands = append(cands, i+1)
+		}
+	}
+	return last(cands)
 }
 
 // withinEmphasis reports whether text ends within emphasis (an asterisk

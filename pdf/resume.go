@@ -224,7 +224,7 @@ func (t *Tree) startHere(page int) PageStart {
 			f, _ := t.format(row.Type, row.Contents)
 			// (styled text Write wraps, which wrap follows as near as it
 			// does only: not from within it)
-			if !ok || in.origin < 0 || w == 0 || cut >= len(row.Contents) || f.Prefix != "" || !flows(row.Type) && row.Type != lex.TypeDialog ||
+			if !ok || in.origin < 0 || w == 0 || cut >= len(row.Contents) || f.Prefix != "" || row.Continued != "" || !flows(row.Type) && row.Type != lex.TypeDialog ||
 				strings.ContainsAny(row.Contents, "*_") || needsBidi(row.Contents, t.lineRTL(row.Contents)) {
 				return st
 			}
@@ -257,7 +257,7 @@ func (t *Tree) startHere(page int) PageStart {
 	}
 	at.row, at.prefix = in.origin, slices.Clone(rows[n:m])
 	at.state.color = t.colorOf[info[n].block]
-	if in.word > 0 {
+	if in.word > 0 || rows[m] != t.F[in.origin] { // the rest of a row, or a row the writer joined to a name again
 		rest := rows[m]
 		at.rest, at.block = &rest, in.block
 	}

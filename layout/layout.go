@@ -4,7 +4,10 @@
 // ten to the inch), its alignment, and its text in styled spans; page
 // breaks; the title page's title block and the meta block below it; dual
 // dialogue as two columns. The rules (margins, alignment, style, prefix
-// and postfix, hidden elements) are those of the PDF writer.
+// and postfix, hidden elements) are those of the PDF writer. Lay breaks
+// pages only where the script does; pdf.PDFWriter.Lines gives the lines
+// page by page as the PDF prints them (its pagination, its settings for
+// dual dialogue), for a front-end that shows or counts pages.
 package layout
 
 import (
@@ -58,6 +61,10 @@ type Line struct {
 	PageBreak bool
 	// Column of dual dialogue: 0 none, 1 left, 2 right.
 	Column int
+	// Row is the line's row on its page, from 0 at the top margin, in
+	// lines laid out page by page as the PDF prints them
+	// (pdf.PDFWriter.Lines); 0 in Lay's.
+	Row int
 	// SceneNumber of a scene heading (Fountain's #1A#), printed in the
 	// margins; on the heading's first line only.
 	SceneNumber string

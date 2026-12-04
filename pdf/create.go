@@ -174,6 +174,7 @@ type Tree struct {
 	lh        float64        // the line's height printing in a type other than 12 pt (0: lineHeight; titlepage.go)
 	title     *titlepage.Template
 	titlePics map[string][]byte
+	laid      *laying // the lines printed, when wanted (PDFWriter.Lines)
 }
 
 // span is where printed text is on a page: from its top to its foot.
@@ -255,7 +256,13 @@ func (t Tree) pr(a string, text string) []span {
 			t.sceneNumber(t.directed(f, printed), number)
 		}
 	}
-	return t.prf(f, printed, a == lex.TypeScene || a == lex.TypeSection)
+	spans := t.prf(f, printed, a == lex.TypeScene || a == lex.TypeSection)
+	_, number := lex.SceneNumber(text)
+	if a != lex.TypeScene {
+		number = ""
+	}
+	t.layText(a, number, t.directed(f, printed), printed, spans)
+	return spans
 }
 
 // prf prints text in a format (see pr), a heading's or not: mirrored if
@@ -415,6 +422,7 @@ func (t *Tree) Render() {
 				f = mirrored(f)
 			}
 			spans := t.prf(f, row.Contents, false)
+			t.layText(lex.TypeSpeaker, "", t.directed(f, row.Contents), row.Contents, spans)
 			t.extendBar(spans)
 			t.textPrinted(row, info[i], spans)
 			continue
@@ -827,12 +835,15 @@ func (t *Tree) flushDualDialogue() {
 		t.sideRowFits(leftElements, rightElements)
 		startY := t.PDF.GetY()
 		bottom := startY
-		for _, elements := range [][]lex.Line{leftElements, rightElements} {
+		for c, elements := range [][]lex.Line{leftElements, rightElements} {
 			y := startY
 			for _, line := range elements {
 				f, text, width := t.sideCell(line)
 				t.PDF.SetXY(f.Left, y)
-				y += t.renderDualDialogueLine(f, text, width)
+				page := t.PDF.PageNo()
+				h := t.renderDualDialogueLine(f, text, width)
+				t.layWrapped(line.Type, "", f, text, f.Left, width, c+1, []span{{page, y, y + h}})
+				y += h
 			}
 			bottom = max(bottom, y)
 		}
@@ -872,15 +883,34 @@ func (t *Tree) flushDualDialogue() {
 	}
 	starts := [2]float64{leftColStart, rightColStart}
 	widths := [2]float64{leftColWidth, rightColWidth}
+	// a column's rows, joined on one line as their formats say
+	// (rules.Set.JoinColumn), from y: the y they end at
 	column := func(elements []lex.Line, c int, y float64) float64 {
-		for _, line := range elements {
+		rows, _ := t.Rules.JoinColumn(elements)
+		for _, line := range rows {
+			page := t.PDF.PageNo()
+			box := t.columnBox(starts[c], widths[c])
+			if line.Continued != "" && !t.flat(line, box) {
+				pieces, n := t.joinedPieces(line, box)
+				t.PDF.SetY(y)
+				t.printPieces(pieces)
+				t.layPieces(line.Type, pieces, c+1, []span{{page, y, y + float64(n)*lineHeight}})
+				y += float64(n) * lineHeight
+				continue
+			}
 			format, indent := t.dualFormat(line)
+			text := line.Contents
+			if line.Continued != "" { // as one text (rules.Format.Join)
+				format, text, _, _ = t.flatIn(line, box)
+			}
 			x := starts[c] + indent
-			if t.lineRTL(line.Contents) {
+			if t.lineRTL(text) {
 				x, format.Align = starts[c], mirrorAlign(format.Align)
 			}
 			t.PDF.SetXY(x, y)
-			y += t.renderDualDialogueLine(format, line.Contents, widths[c]-indent)
+			h := t.renderDualDialogueLine(format, text, widths[c]-indent)
+			t.layWrapped(line.Type, "", format, text, x, widths[c]-indent, c+1, []span{{page, y, y + h}})
+			y += h
 		}
 		return y
 	}
