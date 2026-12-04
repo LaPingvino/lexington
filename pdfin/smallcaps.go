@@ -115,8 +115,9 @@ func sentenceStart(i int, at glyphAt) bool {
 		w = append([]string{qs}, w...)
 	}
 	word := strings.ToLower(strings.Join(w, ""))
-	// (not an ellipsis, an initial, "e.g.", "etc.")
-	return !strings.Contains(word, ".") && letters(word) >= 2 && !abbreviation[word]
+	// (not an ellipsis, an initial, "e.g.", "etc."; a year is a word)
+	initial := len([]rune(word)) == 1 && letters(word) == 1
+	return word != "" && !strings.Contains(word, ".") && !initial && !abbreviation[word]
 }
 
 // markBefore is the full stop, question or exclamation mark glyph i's

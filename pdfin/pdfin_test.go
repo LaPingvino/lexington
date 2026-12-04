@@ -693,7 +693,7 @@ The congress ends.
 
 DE BEAUFRONT
 (shouting)
-Mi estas Ido!
+Mi ne venos!
 
 ZAMENHOF
 (quietly)
@@ -721,7 +721,7 @@ Ne.
 action: The congress ends.
 speaker: DE BEAUFRONT
 paren: (shouting)
-dialog: Mi estas Ido!
+dialog: Mi ne venos!
 speaker: ZAMENHOF
 paren: (quietly)
 dialog: Ne.

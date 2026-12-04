@@ -404,7 +404,7 @@ func smallCapsPDF(t *testing.T, lines ...string) []byte {
 func TestSmallCapitalsSentenceStart(t *testing.T) {
 	data := smallCapsPDF(t,
 		"Bizima steals the phone. subscribers call from all over",
-		"the World! even Rome calls, and Paris, as always, dear master.",
+		"the World! even Rome calls, and Paris, in 1905. then it rains.",
 		"they ring… and ring, “Who?” said Max, e.g. this one, etc. and",
 		"so on.")
 	s, err := Read(bytes.NewReader(data), int64(len(data)))
@@ -412,7 +412,7 @@ func TestSmallCapitalsSentenceStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "action: Bizima steals the phone. Subscribers call from all over the World! " +
-		"Even Rome calls, and Paris, as always, dear master. " +
+		"Even Rome calls, and Paris, in 1905. Then it rains. " +
 		"They ring… and ring, “Who?” said Max, e.g. this one, etc. and so on."
 	if got := kinds(s); !strings.Contains(got, want) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
