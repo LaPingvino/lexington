@@ -269,12 +269,11 @@ func dualCols(rows lex.Screenplay, i int) ([2][]lex.Line, bool, int) {
 	return cols, side, end
 }
 
-// dualHeight is how many lines the dual dialogue that starts at row i
-// prints, and the row it ends at.
-func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
-	cols, side, end := dualCols(rows, i)
+// dualHeight is how many lines a dual dialogue's columns print (side: a
+// shot and its sound).
+func (t *Tree) dualHeight(cols [2][]lex.Line, side bool) int {
 	if !side {
-		return t.piecesHeight(t.pieces(t.planDual(cols)), 2.5*t.sc()), end
+		return t.piecesHeight(t.pieces(t.planDual(cols)), 2.5*t.sc())
 	}
 	height := func(rows []lex.Line) int { // a shot and its sound (sidebyside.go)
 		n := 0
@@ -284,15 +283,7 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 		}
 		return n
 	}
-	return max(height(cols[0]), height(cols[1])), end
-}
-
-// dualStartsAt reports whether the dual dialogue at row i, taller than
-// a page, starts on what is left of this one (room lines) and breaks
-// from there (dualpage.go), as a speech does.
-func (t *Tree) dualStartsAt(rows lex.Screenplay, i, room int) bool {
-	cols, side, _ := dualCols(rows, i)
-	return !side && t.dualStarts(t.planDual(cols), 2.5*t.sc(), room)
+	return max(height(cols[0]), height(cols[1]))
 }
 
 // pageRoom is how many lines a page holds, from its top margin to its
@@ -414,12 +405,13 @@ walk:
 		case lex.TypeNewPage, lex.TypeTitlePage, typeBreak, typeLock:
 			return rows, blocks // it all fits before the page ends
 		case lex.TypeDualOpen:
-			h, end := t.dualHeight(rows, j)
+			cols, side, end := dualCols(rows, j)
+			h := t.dualHeight(cols, side)
 			if !prevKeep {
 				consider(breakAt{row: j}, false)
 			}
-			if used+h > room && h > t.pageRoom() && t.dualStartsAt(rows, j, room-used) {
-				return rows, blocks // taller than a page: it starts here and breaks itself
+			if used+h > room && h > t.pageRoom() && !side && t.dualStarts(t.planDual(cols), 2.5*t.sc(), room-used) {
+				return rows, blocks // taller than a page: it starts here and breaks itself (dualpage.go)
 			}
 			if used += h; used > room {
 				break walk

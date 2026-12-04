@@ -30,12 +30,6 @@ type joinPiece struct {
 	sep   bool
 }
 
-// joinFormat is the format of a continued row: its type's (a heading's
-// time "time"; rules.Set.JoinFormat).
-func (t *Tree) joinFormat(typ string) rules.Format {
-	return t.Rules.JoinFormat(typ)
-}
-
 // flatJoined is a joined row as one text in its own format (each
 // continued row after its Separator, in its style as emphasis), for a
 // row centred, at the right or in a right-to-left script.
@@ -52,20 +46,12 @@ func (t *Tree) flat(row lex.Line, box joinBox) bool {
 	}
 	// text that is shaped or runs right to left (bidiPrint), the row's
 	// or one on its line: printed whole, as linePrint prints it
-	for _, s := range append([]string{text}, joinedTexts(row)...) {
-		if t.lineRTL(s) || needsBidi(s, t.lineRTL(s)) {
+	for _, c := range append(lex.Screenplay{{Contents: text}}, row.Joined()...) {
+		if t.lineRTL(c.Contents) || needsBidi(c.Contents, t.lineRTL(c.Contents)) {
 			return true
 		}
 	}
 	return false
-}
-
-func joinedTexts(row lex.Line) []string {
-	var out []string
-	for _, c := range row.Joined() {
-		out = append(out, c.Contents)
-	}
-	return out
 }
 
 // joinBox is where a joined row's elements print: each element's format
@@ -85,7 +71,7 @@ func (t *Tree) pageBox() joinBox {
 			f, printed := t.format(typ, text)
 			return f, printed, f.Left, pageWidth - f.Right
 		}
-		f := t.joinFormat(typ)
+		f := t.Rules.JoinFormat(typ) // (a heading's time "time")
 		return f, strings.TrimSpace(f.Prefix + text + f.Postfix), f.Left, pageWidth - f.Right
 	}}
 }

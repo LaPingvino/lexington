@@ -222,6 +222,3 @@ func (t *Tree) printShared(row lex.Line, y float64) float64 {
 	t.layText(row.Type, "", f, printed, []span{{page, y, y + h}})
 	return h
 }
-
-// plain: the plan prints as dual dialogue always does.
-func (p dualPlan) plain() bool { return !p.shared && len(p.merged) == 0 }
