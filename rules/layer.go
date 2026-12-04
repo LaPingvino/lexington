@@ -85,6 +85,7 @@ func (c TOMLConf) With(layer TOMLConf) TOMLConf {
 	out.DualNames = c.DualNames || layer.DualNames
 	out.ParenMerge = cmpOr(layer.ParenMerge, c.ParenMerge)
 	out.SideParen = c.SideParen || layer.SideParen
+	out.DualContd = cmpOr(layer.DualContd, c.DualContd)
 	out.Corrections = maps.Clone(c.Corrections)
 	if len(layer.Corrections) > 0 && out.Corrections == nil {
 		out.Corrections = map[string]Correction{}

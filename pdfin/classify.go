@@ -159,6 +159,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	var prevType lex.ElementType
 	var prev *line
 	resume := false // the speech goes on after NAME (CONT'D) on a new page
+	// dual dialogue goes on after its NAME (CONT'D) at a page's top: its
+	// columns' first lines go on their rows (the page broke within them)
+	goesOn := false
 	// the elements a line with a revision's mark went to: those it added
 	// from revFrom on, or the one it joined
 	revFrom, revSet := 0, ""
@@ -184,10 +187,22 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 	}
 	for i := 0; i < len(body); i++ {
+		if i > 0 && body[i].Page != body[i-1].Page {
+			goesOn = false
+		}
 		own(i)
 		markRevised()
 		l := body[i]
 		revFrom, revSet = len(out), l.set
+		// dual dialogue going on at a page's top: its name again with
+		// (CONT'D) (once, or over each column) and what of its head it
+		// printed again, its columns after them (read on as its own below)
+		if prev != nil && l.Page != prev.Page && i > 0 {
+			if j := dualGoesOn(body, i, out, owner[i-1]); j > i {
+				i, goesOn = j-1, true // (prev stays on the page before: the columns go on from it)
+				continue
+			}
+		}
 		// a speech continued on the next page: NAME (CONT'D) after (MORE)
 		if prev != nil && l.Page != prev.Page && (prevType == lex.TypeDialog || prevType == lex.TypeParen) &&
 			strings.Contains(strings.ToUpper(l.text()), "CONT") && l.x()-margin >= nameFrom && l.x()-margin < nameTo {
@@ -241,8 +256,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 					}
 					out = out[:end+1] // (the blank line across the pages is none)
 					var added [2]int
-					out, added[0] = continueSide(out, next, sides[0])
-					out, added[1] = continueSide(out, end+added[0], sides[1])
+					out, added[0] = continueSide(out, next, sides[0], goesOn)
+					out, added[1] = continueSide(out, end+added[0], sides[1], goesOn)
 					for a := range owner[:assigned] {
 						switch {
 						case owner[a] >= end:
@@ -283,7 +298,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 					}
 					place[e] = openerSide(src, cols, pg)
 				}
-				out = append(out[:k], translationDual(head, sides, place)...)
+				head, place, exts := columnLabels(head, place, k, owner[:i], body, cols)
+				out = append(out[:k], translationDual(head, sides, place, exts)...)
 				for a := range owner[:assigned] { // its open mark goes before the name
 					if owner[a] >= k {
 						owner[a]++
@@ -1299,7 +1315,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		switch {
 		case (top || bottom) && pageNumbers(t):
 			continue
-		case more.MatchString(t), cont:
+		case more.MatchString(t), cont, allMore(l):
 			continue
 		}
 		// a scene number before a heading's words in one run: 12. INT. HOUSE

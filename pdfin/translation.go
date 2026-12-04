@@ -406,7 +406,7 @@ func openerSide(ls []line, cols [2]float64, pg page) int {
 // (head, from speechHead) and the two sides of its columns: each of the
 // head's parentheticals on the side place gives it (onLeft, onRight,
 // onBoth; nil: the first side).
-func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int) lex.Screenplay {
+func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int, exts [2][]string) lex.Screenplay {
 	var own [2]lex.Screenplay
 	for k, h := range head[1:] {
 		if h.Type == lex.TypeEmpty {
@@ -423,9 +423,15 @@ func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int) 
 			own[1] = append(own[1], h)
 		}
 	}
-	out := lex.Screenplay{{Type: lex.TypeDualOpen}, head[0]}
+	name := [2]lex.Line{head[0], {Type: lex.TypeSpeaker, Contents: head[0].Contents}}
+	for c := range 2 {
+		for _, e := range exts[c] {
+			name[c].Contents += " (" + e + ")"
+		}
+	}
+	out := lex.Screenplay{{Type: lex.TypeDualOpen}, name[0]}
 	out = append(append(out, own[0]...), sides[0]...)
-	out = append(out, lex.Line{Type: lex.TypeDualNext}, lex.Line{Type: lex.TypeSpeaker, Contents: head[0].Contents})
+	out = append(out, lex.Line{Type: lex.TypeDualNext}, name[1])
 	out = append(append(out, own[1]...), sides[1]...)
 	return append(out, lex.Line{Type: lex.TypeDualClose})
 }
@@ -563,14 +569,16 @@ func dualAt(out lex.Screenplay, k int) (open, next, end int) {
 // continueSide puts a side's lines (a speech going on in its column on
 // the next page) into out before at, the end of that side: its first
 // line goes on the side's last one where that ends in the middle of a
-// sentence. It returns out and how many lines it added.
-func continueSide(out lex.Screenplay, at int, side lex.Screenplay) (lex.Screenplay, int) {
+// sentence, or always with cut (the column went on under its name with
+// (CONT'D): its row cut at the page's foot). It returns out and how many
+// lines it added.
+func continueSide(out lex.Screenplay, at int, side lex.Screenplay, cut bool) (lex.Screenplay, int) {
 	if len(side) == 0 {
 		return out, 0
 	}
 	if last := &out[at-1]; side[0].Type == lex.TypeDialog &&
 		(last.Type == lex.TypeDialog || last.Type == lex.TypeParen && openParen(last.Contents)) &&
-		!sentenceEnd(last.Contents) {
+		(cut || !sentenceEnd(last.Contents)) {
 		last.Contents = joinWrapped(last.Contents, side[0].Contents)
 		side = side[1:]
 	}
@@ -582,4 +590,160 @@ func continueSide(out lex.Screenplay, at int, side lex.Screenplay) (lex.Screenpl
 func sentenceEnd(text string) bool {
 	t := strings.TrimRight(strings.TrimSpace(text), "\"'’”»)]")
 	return strings.HasSuffix(t, ".") || strings.HasSuffix(t, "!") || strings.HasSuffix(t, "?") || strings.HasSuffix(t, "…")
+}
+
+// pieces are a line's parts apart from each other (a gap of a third of an
+// inch or more between them): a row's two columns, each its own.
+func pieces(l line) []string {
+	var out []string
+	for k, r := range l.Runs {
+		if k > 0 && r.X-l.Runs[k-1].End < 0.3 {
+			out[len(out)-1] += " " + r.Text
+			continue
+		}
+		out = append(out, r.Text)
+	}
+	return out
+}
+
+// allMore: a line of (MORE)s only, one under each column of dual
+// dialogue that goes on.
+func allMore(l line) bool {
+	ps := pieces(l)
+	for _, p := range ps {
+		if !more.MatchString(strings.TrimSpace(p)) {
+			return false
+		}
+	}
+	return len(ps) > 0
+}
+
+// dualGoesOn reads the head of dual dialogue going on at a page's top
+// (line i, the first on its page; out ending with the dual dialogue that
+// element k is in): its name again with (CONT'D), printed once or over
+// each column, then the lines that repeat rows of its head (its
+// columns' labels, its opening parentheticals), whatever of it the
+// script printed again, as long as each repeats one; its columns follow.
+// It returns the line its columns start at, i if this is none.
+func dualGoesOn(ls []line, i int, out lex.Screenplay, k int) int {
+	open, next, end := dualAt(out, k)
+	if end < 0 {
+		return i
+	}
+	sides := [2]lex.Screenplay{out[open+1 : next], out[next+1 : end]}
+	if len(sides[0]) == 0 || len(sides[1]) == 0 || sides[0][0].Type != lex.TypeSpeaker || sides[1][0].Type != lex.TypeSpeaker {
+		return i
+	}
+	names := map[string]bool{baseName(sides[0][0].Contents): true, baseName(sides[1][0].Contents): true}
+	ps := pieces(ls[i])
+	for _, p := range ps {
+		if !contd.MatchString(p) || !names[baseName(contd.ReplaceAllString(p, ""))] {
+			return i
+		}
+	}
+	// each side's head as printed: its opening parentheticals, then its
+	// cue's extensions (the labels over the columns, with the name once)
+	var head [2][]string
+	for c, side := range sides {
+		for _, r := range side[1:] {
+			if r.Type != lex.TypeParen {
+				break
+			}
+			head[c] = append(head[c], r.Contents)
+		}
+		for _, e := range lex.CueExtensions(side[0].Contents) {
+			head[c] = append(head[c], "("+strings.TrimSpace(e)+")")
+		}
+	}
+	norm := func(s string) string { return strings.ToUpper(strings.Join(strings.Fields(s), " ")) }
+	// repeats: the line repeats rows of the heads, in their order: one
+	// piece across both columns, a row of each side's (or of the one side
+	// it stands over) that both have; two, the left side's and the right's
+	var used [2]int
+	find := func(c int, p string) int {
+		for n := used[c]; n < len(head[c]); n++ {
+			if norm(head[c][n]) == norm(p) {
+				return n
+			}
+		}
+		return -1
+	}
+	repeats := func(l line) bool {
+		ps := pieces(l)
+		switch len(ps) {
+		case 1:
+			hit := false
+			for c := range 2 {
+				if n := find(c, ps[0]); n >= 0 {
+					used[c], hit = n+1, true
+				}
+			}
+			return hit
+		case 2:
+			a, b := find(0, ps[0]), find(1, ps[1])
+			if a < 0 || b < 0 {
+				return false
+			}
+			used = [2]int{a + 1, b + 1}
+			return true
+		}
+		return false
+	}
+	j := i + 1
+	for j < len(ls) && ls[j].Page == ls[i].Page && !ls[j].columns && repeats(ls[j]) {
+		j++
+	}
+	if j >= len(ls) || ls[j].Page != ls[i].Page || !ls[j].columns {
+		return i
+	}
+	return j
+}
+
+// columnLabels takes the labels out of a name's head (head, out from k,
+// with each row's place): a row of two parentheticals, one over each
+// column (Lexington's labels, with the name printed once). A pair of
+// short ones, a word or two each starting with a capital ("(English)",
+// "(V.O.)"), are the two sides' cue extensions, as the writer made them
+// labels; others are each side's opening parenthetical. (A script's
+// two openers of that kind, one each side, read back as extensions.)
+func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []line, cols [2]float64) (lex.Screenplay, []int, [2][]string) {
+	var exts [2][]string
+	outHead, outPlace := lex.Screenplay{head[0]}, []int{place[0]}
+	for e := 1; e < len(head); e++ {
+		var src []line
+		for a := range owner {
+			if owner[a] == k+e {
+				src = append(src, ls[a])
+			}
+		}
+		if head[e].Type == lex.TypeParen && len(src) == 1 {
+			if left, right, ok := splitRow(src[0], cols[1]); ok && len(left) > 0 && len(right) > 0 {
+				pair := [2]string{joinRuns(left), joinRuns(right)}
+				if parenLine(pair[0]) && parenLine(pair[1]) {
+					if extLabel(pair[0]) && extLabel(pair[1]) {
+						for c := range 2 {
+							exts[c] = append(exts[c], strings.TrimSpace(pair[c][1:len(pair[c])-1]))
+						}
+						continue
+					}
+					outHead = append(outHead, lex.Line{Type: lex.TypeParen, Contents: pair[0]}, lex.Line{Type: lex.TypeParen, Contents: pair[1]})
+					outPlace = append(outPlace, onLeft, onRight)
+					continue
+				}
+			}
+		}
+		outHead, outPlace = append(outHead, head[e]), append(outPlace, place[e])
+	}
+	return outHead, outPlace, exts
+}
+
+// extLabel: a parenthetical that reads as a cue's extension: a word or
+// two, the first starting with a capital.
+func extLabel(p string) bool {
+	in := strings.Fields(strings.Trim(strings.TrimSpace(p), "()"))
+	if len(in) == 0 || len(in) > 2 {
+		return false
+	}
+	r := []rune(in[0])
+	return unicode.IsUpper(r[0])
 }

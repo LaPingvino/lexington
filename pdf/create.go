@@ -50,6 +50,9 @@ type PDFWriter struct {
 	// at the same place in the middle prints once across both columns
 	// (lex.ParenMerge; "" never).
 	ParenMerge lex.ParenMerge
+	// DualContd is what a dual dialogue broken over pages has again over
+	// its columns' rest under NAME (CONT'D) (lex.DualContd; "" labels).
+	DualContd lex.DualContd
 	// SideParen keeps an opening parenthetical only one side has over
 	// its column, with DualNames; by default it prints once in the
 	// middle, under the name.
@@ -147,6 +150,7 @@ type Tree struct {
 	continueds bool
 	dualNames  bool           // PDFWriter.DualNames
 	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
+	dualContd  lex.DualContd  // PDFWriter.DualContd
 	sideParen  bool           // PDFWriter.SideParen
 	// numberSides is where scene numbers print (PDFWriter.SceneNumbers);
 	// moreText and contdText what a broken speech gets (PDFWriter.More,
@@ -1240,6 +1244,7 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		continueds:   continueds,
 		dualNames:    p.DualNames,
 		parenMerge:   p.ParenMerge,
+		dualContd:    p.DualContd,
 		sideParen:    p.SideParen,
 		paper:        strings.ToLower(size),
 		PDF:          pdf,

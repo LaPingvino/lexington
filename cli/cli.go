@@ -284,6 +284,10 @@ type Options struct {
 	ParenMerge string
 	// SideParen: -sideparen
 	SideParen bool
+	// DualContd is what a dual dialogue broken over pages has again under
+	// NAME (CONT'D) (lex.DualContd: name, labels, parens); "" the
+	// settings file's DualContd, else labels.
+	DualContd string
 	// Breakdown is the script's breakdown categories and elements, and
 	// LineTags the words tagged as them by the rows' Source line
 	// (fountain.ParseLines): the FDX's <TagData> and TagNumbers.
@@ -678,6 +682,10 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.SideParen, "sideparen", false,
 		"With -dualnames: keep an opening parenthetical only one side has over that side's column. "+
 			"By default it prints once in the middle, under the name, like one both sides have.")
+	fs.StringVar(&st.o.DualContd, "dualcontd", "",
+		"What dual dialogue broken over pages has again over its columns' rest, under NAME (CONT'D): name (the name only, the strict standard), "+
+			"labels (the default: the name and the labels over the columns, from the cues' extensions) or parens (also the opening parentheticals both sides had). "+
+			"A stage direction one side had never comes back.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
@@ -1173,6 +1181,7 @@ func pdfPrinting(o Options, conf rules.TOMLConf, w *pdf.PDFWriter) *pdf.PDFWrite
 	w.DualNames = o.DualNames || conf.DualNames
 	w.SideParen = o.SideParen || conf.SideParen
 	w.ParenMerge, _ = lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)) // a wrong one is said where the script is read
+	w.DualContd, _ = lex.ParseDualContd(cmpOr(o.DualContd, conf.DualContd))
 	return w
 }
 
@@ -1683,6 +1692,9 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
 		if _, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)); err != nil {
+			return nil, err
+		}
+		if _, err := lex.ParseDualContd(cmpOr(o.DualContd, conf.DualContd)); err != nil {
 			return nil, err
 		}
 		return pdfPrinting(o, conf, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o),

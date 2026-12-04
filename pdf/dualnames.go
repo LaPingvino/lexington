@@ -24,7 +24,9 @@ type dualPlan struct {
 	shared bool     // printed with the name once (else as dual dialogue always is)
 	name   string   // the name, printed once ("" none)
 	common []string // the opening parentheticals both sides have, under it
+	both   int      // of common, the first both sides had (the rest one side's)
 	labels [2][]lex.Line
+	exts   [2]int // of each column's labels, the first its cue's extensions
 	// segs are the columns' rows in parts, level with each other; merged
 	// the parentheticals between them, printed once
 	segs   [][2][]lex.Line
@@ -87,6 +89,7 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 				p.labels[c] = append(p.labels[c], lex.Line{Type: lex.TypeParen, Contents: "(" + e + ")"})
 			}
 		}
+		p.exts[c] = len(p.labels[c])
 	}
 	// the opening parentheticals: those both sides have once, the others
 	// as their column's labels
@@ -103,6 +106,7 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 		p.common = append(p.common, open[0][0].Contents)
 		open[0], open[1] = open[0][1:], open[1][1:]
 	}
+	p.both = len(p.common)
 	// the parentheticals under the name on one side only, however many, go
 	// in the middle too, under the name they belong with, not over one
 	// column; when both sides have their own, each keeps its column

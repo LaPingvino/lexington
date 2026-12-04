@@ -57,6 +57,10 @@ type TOMLConf struct {
 	// -sideparen does; by default it prints once in the middle, under
 	// the name.
 	SideParen bool `toml:"SideParen,omitempty"`
+	// DualContd is what a dual dialogue broken over pages has again over
+	// its columns' rest under NAME (CONT'D) (lex.DualContd: name, labels,
+	// parens), as -dualcontd says when it is not given; "" labels.
+	DualContd string `toml:"DualContd,omitempty"`
 	// Corrections are corrections of one's own, by key (corrections.go):
 	// rules that set an imported script right, applied with -fix. One
 	// with a preset's key takes its place.

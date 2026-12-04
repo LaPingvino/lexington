@@ -236,23 +236,29 @@ func TestDualDialogueTallerThanAPageStartsWhereItStands(t *testing.T) {
 	}
 }
 
-// After a dual dialogue's page break each column has what is over it
-// again: with the name once, NAME (CONT'D), the opening parenthetical
-// both sides have under it and each column's label; with each side's
-// own name, each column's name with (CONT'D) and its own opening
-// parenthetical. Both (MORE)s stand on one line, however the columns
-// were cut.
+// After a dual dialogue's page break each column has its standing head
+// again, as DualContd says: NAME (CONT'D) (printed once with DualNames,
+// else over each column); with labels (the default) also the labels its
+// cue's extensions gave; with parens also the opening parentheticals
+// both sides had. A stage direction one side had alone never comes back.
+// Both (MORE)s stand on one line, however the columns were cut.
 func TestDualDialogueContinuesWithItsHead(t *testing.T) {
+	type side struct{ left, right string }
+	shared := side{"NELA (Esperanto)\n(voiceover)\n(TO THE WINDOW)", "NELA (English) ^\n(voiceover)"}
+	two := side{"IVO\n(softly)\n(to the window)", "PIM ^\n(softly)\n(loudly)"}
+	never := []string{"(TO THE WINDOW)", "(to the window)", "(loudly)"}
 	for _, c := range []struct {
-		name        string
-		left, right string
-		names       bool
-		want        []string // over the rest on each page after a break
+		name  string
+		sides side
+		names bool
+		mode  lex.DualContd
+		want  []string // over the rest on each page after a break
 	}{
-		{"name once", "NELA (Esperanto)\n(voiceover)", "NELA (English) ^\n(voiceover)", true,
-			[]string{"NELA (CONT'D)", "(voiceover)", "(Esperanto)", "(English)"}},
-		{"two names", "IVO\n(softly)", "PIM ^\n(loudly)", false,
-			[]string{"IVO (CONT'D)", "(softly)", "PIM (CONT'D)", "(loudly)"}},
+		{"name once, name", shared, true, lex.DualContdName, []string{"NELA (CONT'D)"}},
+		{"name once, labels", shared, true, "", []string{"NELA (CONT'D)", "(Esperanto)", "(English)"}},
+		{"name once, parens", shared, true, lex.DualContdParens, []string{"NELA (CONT'D)", "(voiceover)", "(Esperanto)", "(English)"}},
+		{"two names, labels", two, false, lex.DualContdLabels, []string{"IVO (CONT'D)", "PIM (CONT'D)"}},
+		{"two names, parens", two, false, lex.DualContdParens, []string{"IVO (CONT'D)", "PIM (CONT'D)", "(softly)"}},
 	} {
 		var l, r []string
 		for i := 1; i <= 60; i++ {
@@ -260,23 +266,43 @@ func TestDualDialogueContinuesWithItsHead(t *testing.T) {
 			// a row of the right column cut only whole: its emphasis
 			r = append(r, fmt.Sprintf("R%02d *the window fogs over again and again, the steam curling up past the lamp and on.*", i))
 		}
-		src := "INT. KITCHEN - DAY\n\n" + c.left + "\n" + strings.Join(l, "\n") + "\n\n" +
-			c.right + "\n" + strings.Join(r, "\n") + "\n"
-		d := renderDual(t, src, pdf.PDFWriter{DualNames: c.names})
+		src := "INT. KITCHEN - DAY\n\n" + c.sides.left + "\n" + strings.Join(l, "\n") + "\n\n" +
+			c.sides.right + "\n" + strings.Join(r, "\n") + "\n"
+		d := renderDual(t, src, pdf.PDFWriter{DualNames: c.names, DualContd: c.mode})
 		at, texts := tokens(d)
 		first, last := at["L01"].page, at["L60"].page
 		if last == first {
 			t.Fatalf("%s: on one page; want it longer", c.name)
 		}
+		all := map[string]bool{"(voiceover)": true, "(Esperanto)": true, "(English)": true, "(softly)": true}
 		for _, h := range c.want {
+			delete(all, h)
+		}
+		for _, h := range c.want {
+			n := 1
+			if h == "(softly)" { // over both columns
+				n = 2
+			}
 			pages := map[int]int{}
 			for _, p := range texts[h] {
 				pages[p]++
 			}
 			for p := first + 1; p <= last; p++ {
-				if pages[p] != 1 {
-					t.Errorf("%s: %q %d times on page %d, want once over the rest", c.name, h, pages[p], p+1)
+				if pages[p] != n {
+					t.Errorf("%s: %q %d times on page %d, want %d over the rest", c.name, h, pages[p], p+1, n)
 				}
+			}
+		}
+		for h := range all { // printed with the head only
+			for _, p := range texts[h] {
+				if p != first {
+					t.Errorf("%s: %q again on page %d", c.name, h, p+1)
+				}
+			}
+		}
+		for _, h := range never {
+			if len(texts[h]) > 1 {
+				t.Errorf("%s: the direction %q printed %d times, want once", c.name, h, len(texts[h]))
 			}
 		}
 		for p, page := range d.Pages {
@@ -289,6 +315,38 @@ func TestDualDialogueContinuesWithItsHead(t *testing.T) {
 			if len(ys) == 2 && ys[0] != ys[1] {
 				t.Errorf("%s, page %d: the (MORE)s at %.1f and %.1f, want on one line", c.name, p+1, ys[0], ys[1])
 			}
+		}
+	}
+}
+
+// A column that has printed nothing of itself when the page breaks (its
+// name and parentheticals fill the page, at its top) gets no (MORE) and
+// no NAME (CONT'D) over a rest that starts with its name: its name comes
+// once, as written.
+func TestDualDialogueNoContdBeforeTheName(t *testing.T) {
+	var l, r []string
+	for i := 1; i <= 70; i++ {
+		l = append(l, fmt.Sprintf("(beat %d)", i))
+		r = append(r, fmt.Sprintf("R%02d the window fogs over.", i))
+	}
+	src := "IVO\n" + strings.Join(l, "\n") + "\nL01 At last.\n\nPIM ^\n" + strings.Join(r, "\n") + "\n"
+	d := renderDual(t, src, pdf.PDFWriter{})
+	_, texts := tokens(d)
+	if len(texts["IVO"]) != 1 {
+		t.Errorf("IVO on pages %v, want once", texts["IVO"])
+	}
+	if p := texts["IVO (CONT'D)"]; len(p) > 0 && (len(texts["IVO"]) == 0 || p[0] <= texts["IVO"][0]) {
+		t.Errorf("IVO (CONT'D) on pages %v, IVO on %v: the name again before it printed", p, texts["IVO"])
+	}
+	for p, page := range d.Pages {
+		var n int
+		for _, m := range page.Marks {
+			if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+				n++
+			}
+		}
+		if n > 0 && p == 0 && len(texts["IVO"]) == 1 && texts["IVO"][0] > 0 && n != 1 {
+			t.Errorf("page 1: %d (MORE)s, want one, under PIM's column alone", n)
 		}
 	}
 }

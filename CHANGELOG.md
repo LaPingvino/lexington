@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`-dualcontd` (settings file `DualContd`): what dual dialogue broken over pages has again under NAME
+  (CONT'D).** `name`, the name only (the strict standard); `labels` (the default), also the labels the cues'
+  extensions put over the columns ("(English)"); `parens`, also the opening parentheticals both sides had
+  ("(voiceover)"). A stage direction one side had never comes back.
+
+### Fixed
+- **Dual dialogue taller than a page** starts where it stands when its head and a speech's first lines in
+  each column fit, instead of going to the next page first; with less room it goes over whole, a scene
+  heading with it. A column that has printed nothing gets no (MORE) and no NAME (CONT'D) before its name.
+  The two (MORE)s stand on one line. A right-to-left row longer than the room is cut like any other.
+- **PDF read: dual dialogue broken over pages reads back as one**: the page-top NAME (CONT'D) and the rows
+  that repeat its head (labels, parentheticals) dropped, whatever was printed, the columns' rests joined to
+  them, the (MORE)s gone; a row of labels over the columns, with the name once, reads back as the sides' cue
+  extensions ("(English)") or each side's opening parenthetical.
+
 ## [1.74.0] - 2026-12-04
 
 ### Added

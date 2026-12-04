@@ -53,6 +53,10 @@ func ConfFields() []Field {
 			"over that side's column, as -sideparen does. " +
 			"By default it prints once in the middle, under the name, like one both sides have " +
 			"(a scan rarely tells which side it stood over)."},
+		{Key: "DualContd", Kind: "choice", Choices: []string{"name", "labels", "parens"}, Doc: "What a dual dialogue broken over pages has again " +
+			"over its columns' rest, under NAME (CONT'D), when -dualcontd is not given: name (the name only, the strict standard), labels (the default: " +
+			"the name and the labels its cue extensions put over the columns) or parens (also the opening parentheticals both sides had). " +
+			"A stage direction one side had never comes back; a PDF read drops what repeats the head, whichever was printed."},
 		{Key: "Corrections", Kind: "tables", Doc: "Corrections of one's own, by key: " +
 			"rules that set an imported script right " +
 			"(what lines they match: elements, a pattern or a regular expression, an emphasis; what they do to them), " +

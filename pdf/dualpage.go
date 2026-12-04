@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"cmp"
 	"math"
 	"strings"
 
@@ -78,36 +79,87 @@ func (t *Tree) columnHeight(rows []lex.Line, width float64) int {
 }
 
 // dualAgain is what a dual dialogue's columns have again over their rest
-// after a page break, as a speech has its name again with (CONT'D): the
-// name printed once (with DualNames) and the opening parentheticals both
-// columns share, printed once, as shared; over each column its label, or
-// (each side's own name) its name and its opening parentheticals.
-func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]lex.Line) {
+// after a page break, as a speech has its name again with (CONT'D): its
+// standing head only, as PDFWriter.DualContd says, never a stage
+// direction one side had for the moment. The name with (CONT'D): printed
+// once (with DualNames) as shared, else over each column; with labels
+// (the default) also the labels the cues' extensions put over the
+// columns ("(English)"); with parens also the opening parentheticals both
+// sides had ("(voiceover)"), under the name printed once or over each
+// column. An opener one side had alone does not come back, in the
+// middle, as a label or under its name. Each row of a column's comes with
+// its place in the column's head, to come back only once printed.
+func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]headRow) {
+	mode := cmp.Or(t.dualContd, lex.DualContdLabels)
 	if p.shared {
 		if p.name != "" {
 			shared = append(shared, dualPiece{typ: lex.TypeSpeaker, text: t.contd(p.name)})
 		}
-		for _, c := range p.common {
-			shared = append(shared, dualPiece{typ: lex.TypeParen, text: c})
+		if mode == lex.DualContdParens {
+			for _, c := range p.common[:p.both] {
+				shared = append(shared, dualPiece{typ: lex.TypeParen, text: c})
+			}
 		}
-		return shared, p.labels
+		if mode != lex.DualContdName {
+			for c := range 2 {
+				for k, r := range p.labels[c][:p.exts[c]] {
+					cols[c] = append(cols[c], headRow{r, k})
+				}
+			}
+		}
+		return shared, cols
 	}
-	first := p.labels // the first rows of each column: its name and openers
-	if len(first[0])+len(first[1]) == 0 && len(p.segs) > 0 {
-		first = p.segs[0]
+	first := p.dualHead()
+	both := 1 // the name, and the openers both columns start with
+	for mode == lex.DualContdParens && both < len(first[0]) && both < len(first[1]) && sameParen(first[0][both], first[1][both]) {
+		both++
 	}
 	for c := range 2 {
-		for k, r := range first[c] {
-			if k > 0 && r.Type != lex.TypeParen || k == 0 && r.Type != lex.TypeSpeaker {
-				break
-			}
-			if r.Type == lex.TypeSpeaker {
+		for k, r := range first[c][:min(both, len(first[c]))] {
+			if k == 0 {
 				r.Contents = t.contd(r.Contents)
 			}
-			cols[c] = append(cols[c], r)
+			cols[c] = append(cols[c], headRow{r, k})
 		}
 	}
 	return nil, cols
+}
+
+// headRow is a row of a column's head and its place in it.
+type headRow struct {
+	lex.Line
+	at int
+}
+
+// dualHead is each column's head as it prints first: with the name once,
+// its labels; else its name and the opening parentheticals under it.
+func (p dualPlan) dualHead() [2][]lex.Line {
+	if p.shared {
+		return p.labels
+	}
+	first := p.labels // (merged parentheticals: the name and its openers)
+	if len(first[0])+len(first[1]) == 0 && len(p.segs) > 0 {
+		first = p.segs[0]
+	}
+	var head [2][]lex.Line
+	for c := range 2 {
+		k := 0
+		for k < len(first[c]) && (k == 0 && first[c][k].Type == lex.TypeSpeaker || k > 0 && first[c][k].Type == lex.TypeParen) {
+			k++
+		}
+		head[c] = first[c][:k]
+	}
+	return head
+}
+
+// firstColumns is the index of the plan's first piece of columns.
+func firstColumns(pieces []dualPiece) int {
+	for k, pc := range pieces {
+		if pc.typ == "" {
+			return k
+		}
+	}
+	return -1
 }
 
 // dualStarts reports whether a dual dialogue starts on what is left of
@@ -171,6 +223,11 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		reserve = 1
 	}
 	againShared, againCols := t.dualAgain(p)
+	head := p.dualHead()
+	firstCols := firstColumns(pieces)
+	var shown [2]int   // how many of each column's head rows are printed
+	var onPage [2]bool // each column has rows on the page
+
 	// the page's foot: the PDF breaks no page within the columns
 	auto, margin := t.PDF.GetAutoPageBreak()
 	t.PDF.SetAutoPageBreak(false, margin)
@@ -199,12 +256,12 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		if marks {
 			at := y
 			for c := range 2 {
-				if cont[c] {
+				if cont[c] && onPage[c] {
 					at = max(at, ends[c])
 				}
 			}
 			for c := range 2 {
-				if cont[c] {
+				if cont[c] && onPage[c] {
 					ends[c] = column([]lex.Line{{Type: lex.TypeSpeaker, Contents: t.more()}}, c, at)
 				}
 			}
@@ -218,7 +275,7 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		}
 		t.breaking(true, bottom) // a (CONTINUED) under the columns
 		t.PDF.AddPage()
-		y, fresh = t.PDF.GetY(), true
+		y, fresh, onPage = t.PDF.GetY(), true, [2]bool{}
 		if !marks {
 			return
 		}
@@ -227,8 +284,16 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		}
 		next := y
 		for c := range 2 {
-			if cont[c] && len(againCols[c]) > 0 {
-				next = max(next, column(againCols[c], c, y))
+			// what of its head the column printed (not a name it has yet
+			// to print, over its rest)
+			var rows []lex.Line
+			for _, r := range againCols[c] {
+				if r.at < shown[c] {
+					rows = append(rows, r.Line)
+				}
+			}
+			if cont[c] && len(rows) > 0 {
+				next, onPage[c] = max(next, column(rows, c, y)), true
 			}
 		}
 		y = next
@@ -281,6 +346,13 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 			}
 			ends := [2]float64{column(fit[0], 0, y), column(fit[1], 1, y)}
 			fresh, printed = false, true
+			for c := range 2 {
+				onPage[c] = onPage[c] || len(fit[c]) > 0
+				if k == firstCols && shown[c] < len(head[c]) {
+					// the rows printed of the piece, its head first
+					shown[c] = min(len(head[c]), len(pc.cols[c])-len(rest[c]))
+				}
+			}
 			if len(rest[0])+len(rest[1]) == 0 {
 				y = max(ends[0], ends[1])
 				break
