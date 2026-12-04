@@ -222,15 +222,22 @@ func (p *printing) stop(pdf Drawer) []span {
 	return p.spans
 }
 
-// printed are the spans that what print prints fills.
+// printed are the spans that what print prints fills. Within another's
+// (a row of dual dialogue's, printed within the whole's), the other's
+// goes on after it.
 func (t Tree) printed(print func()) []span {
 	if t.printing == nil {
 		print()
 		return nil
 	}
+	outer := *t.printing
 	t.printing.start(t.PDF)
 	print()
-	return t.printing.stop(t.PDF)
+	spans := t.printing.stop(t.PDF)
+	if outer.on {
+		*t.printing = outer
+	}
+	return spans
 }
 
 func (t Tree) sc() float64 {
@@ -247,21 +254,34 @@ func (t Tree) vsc() float64 {
 	return t.VScale
 }
 
-// pr prints a line, and draws its marker or band (headingColor) on the
-// spans it fills, which it returns (none for a blank line).
-func (t Tree) pr(a string, text string) []span {
-	f, printed := t.format(a, text)
-	if a == lex.TypeScene {
-		if _, number := lex.SceneNumber(text); number != "" && t.numberSides != "none" {
-			t.sceneNumber(t.directed(f, printed), number)
+// pr prints a row at its margins, the rows Continued on its line with it
+// (rules.Format.Join: as one text, or piece by piece), a scene's number
+// in the margins; draws its marker or band (headingColor) on the spans
+// it fills, which it returns (none for a blank line); and lays its lines
+// (PDFWriter.Lines).
+func (t *Tree) pr(row lex.Line) []span {
+	f, text := t.format(row.Type, row.Contents)
+	var pieces []joinPiece
+	if row.Continued != "" {
+		if t.flat(row, t.pageBox()) {
+			f, text, _, _ = t.flatIn(row, t.pageBox())
+		} else {
+			pieces, _ = t.joinedPieces(row, t.pageBox())
 		}
 	}
-	spans := t.prf(f, printed, a == lex.TypeScene || a == lex.TypeSection)
-	_, number := lex.SceneNumber(text)
-	if a != lex.TypeScene {
-		number = ""
+	number := ""
+	if row.Type == lex.TypeScene {
+		if _, number = lex.SceneNumber(row.Contents); number != "" && t.numberSides != "none" {
+			t.sceneNumber(t.directed(f, text), number)
+		}
 	}
-	t.layText(a, number, t.directed(f, printed), printed, spans)
+	if pieces != nil {
+		spans := t.printed(func() { t.printPieces(pieces) })
+		t.layPieces(row.Type, pieces, 0, spans)
+		return spans
+	}
+	spans := t.prf(f, text, row.Type == lex.TypeScene || row.Type == lex.TypeSection)
+	t.layText(row.Type, number, t.directed(f, text), text, spans)
 	return spans
 }
 
@@ -482,12 +502,7 @@ func (t *Tree) Render() {
 		if c, ok := lex.ColorFor(lex.ColorText, row.Color); ok && style == lex.ColorText &&
 			(row.Type == lex.TypeScene || row.Type == lex.TypeSection) {
 			t.PDF.SetTextColor(int(c[0]), int(c[1]), int(c[2]))
-			var spans []span
-			if row.Continued != "" { // its time on its line (rules.Format.Join)
-				spans = t.prJoined(row)
-			} else {
-				spans = t.pr(row.Type, row.Contents)
-			}
+			spans := t.pr(row)
 			if row.Type == lex.TypeScene {
 				t.measure.heading(spans)
 			}
@@ -504,12 +519,7 @@ func (t *Tree) Render() {
 		if blockText {
 			t.PDF.SetTextColor(c[0], c[1], c[2])
 		}
-		var spans []span
-		if row.Continued != "" { // rows printed on its line (rules.Format.Join)
-			spans = t.prJoined(row)
-		} else {
-			spans = t.pr(row.Type, row.Contents)
-		}
+		spans := t.pr(row)
 		if row.Type == lex.TypeScene && *block == "" {
 			t.measure.heading(spans)
 		}

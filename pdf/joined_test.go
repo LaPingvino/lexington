@@ -54,7 +54,7 @@ func TestJoinedRowsAsPrinted(t *testing.T) {
 	for _, r := range rows {
 		pdf.AddPage()
 		y := pdf.GetY()
-		tree.prJoined(r.row)
+		tree.pr(r.row)
 		got := int(math.Round((pdf.GetY() - y) / lineHeight))
 		if want := tree.rowHeight(r.row); got != want || want != r.lines {
 			t.Errorf("%q + %q: prints %d lines, counted %d, want %d", r.row.Contents, r.row.Continued, got, want, r.lines)

@@ -30,14 +30,6 @@ type joinPiece struct {
 	sep   bool
 }
 
-// flatJoined is a joined row as one text in its own format (each
-// continued row after its Separator, in its style as emphasis), for a
-// row centred, at the right or in a right-to-left script.
-func (t *Tree) flatJoined(row lex.Line) (rules.Format, string) {
-	f, text, _, _ := t.flatIn(row, t.pageBox())
-	return f, text
-}
-
 // flat reports whether a joined row is printed as one text in a box.
 func (t *Tree) flat(row lex.Line, box joinBox) bool {
 	f, text, _, _ := box.place(row.Type, row.Contents, true)
@@ -329,8 +321,9 @@ func (t *Tree) joinedHeight(row lex.Line, box joinBox) int {
 	return n
 }
 
-// flatIn is a joined row as one text (flatJoined) in a box: its format,
-// text and edges.
+// flatIn is a joined row as one text in a box (each continued row after
+// its Separator, in its style as emphasis), for a row centred, at the
+// right or in a right-to-left script: its format, text and edges.
 func (t *Tree) flatIn(row lex.Line, box joinBox) (rules.Format, string, float64, float64) {
 	f, text, left, right := box.place(row.Type, row.Contents, true)
 	for _, c := range row.Joined() {
@@ -351,33 +344,6 @@ func (t *Tree) rowHeight(row lex.Line) int {
 		return t.height(row.Type, row.Contents)
 	}
 	return t.joinedHeight(row, t.pageBox())
-}
-
-// prJoined prints a joined row (pr's, for a row with rows Continued on
-// its line), and is the spans it fills.
-func (t *Tree) prJoined(row lex.Line) []span {
-	if t.flat(row, t.pageBox()) {
-		f, text := t.flatJoined(row)
-		if row.Type == lex.TypeScene {
-			if _, number := lex.SceneNumber(row.Contents); number != "" && t.numberSides != "none" {
-				t.sceneNumber(t.directed(f, text), number)
-			}
-		}
-		spans := t.prf(f, text, row.Type == lex.TypeScene || row.Type == lex.TypeSection)
-		_, number := lex.SceneNumber(row.Contents)
-		t.layText(row.Type, number, t.directed(f, text), text, spans)
-		return spans
-	}
-	pieces, _ := t.joinedPieces(row, t.pageBox())
-	if row.Type == lex.TypeScene {
-		if _, number := lex.SceneNumber(row.Contents); number != "" && t.numberSides != "none" {
-			f, _ := t.format(row.Type, row.Contents)
-			t.sceneNumber(f, number)
-		}
-	}
-	spans := t.printed(func() { t.printPieces(pieces) })
-	t.layPieces(row.Type, pieces, 0, spans)
-	return spans
 }
 
 // printPieces prints a joined row's pieces from where the PDF is, a line

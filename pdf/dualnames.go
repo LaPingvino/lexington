@@ -198,27 +198,11 @@ func dualKey(typ lex.ElementType) string {
 }
 
 // printShared prints a row both columns share (the name, a parenthetical,
-// with what joins it on its line) at y as the format prints it in a
-// speech of one column: at the Character or Parenthetical indent its
-// rules give. It returns the height it took.
+// with what joins it on its line) at y as a row outside the columns
+// prints (pr): at the Character or Parenthetical indent its rules give.
+// It returns the height it took.
 func (t *Tree) printShared(row lex.Line, y float64) float64 {
 	t.PDF.SetY(y)
-	page := t.PDF.PageNo()
-	if row.Continued != "" && !t.flat(row, t.pageBox()) {
-		pieces, n := t.joinedPieces(row, t.pageBox())
-		t.printPieces(pieces)
-		t.layPieces(row.Type, pieces, 0, []span{{page, y, y + float64(n)*lineHeight}})
-		return t.PDF.GetY() - y
-	}
-	f, printed := t.format(row.Type, row.Contents)
-	if row.Continued != "" {
-		f, printed = t.flatJoined(row)
-	}
-	t.linePrint(f, printed)
-	h := t.PDF.GetY() - y
-	if t.bar != nil && t.PDF.PageNo() == page && h > 0 { // its marker, as any line's
-		t.headingColor(f, printed, t.bar.block, false, []span{{page, y, y + h}})
-	}
-	t.layText(row.Type, "", f, printed, []span{{page, y, y + h}})
-	return h
+	t.pr(row)
+	return t.PDF.GetY() - y
 }
