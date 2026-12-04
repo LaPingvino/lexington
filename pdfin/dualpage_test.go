@@ -34,15 +34,35 @@ func longSpeech(eo bool, n int) string {
 // name, labels or parens), with the name once (DualNames) or not: no
 // head repeated in it, no (MORE) left, its columns' rests joined to them.
 func TestDualOverPagesRoundTrip(t *testing.T) {
+	dualRoundTrip(t, "(on the phone)", 40, 40)
+}
+
+// So it does where one column goes on past the page's foot alone, the
+// other ended (the left one longer, or the right), and where the
+// parenthetical its head has again wraps over lines.
+func TestDualOverPagesOneColumn(t *testing.T) {
+	dualRoundTrip(t, "(on the phone)", 40, 8)
+	dualRoundTrip(t, "(on the phone)", 8, 40)
+}
+
+func TestDualOverPagesWrappedParen(t *testing.T) {
+	dualRoundTrip(t, "(on the phone to the harbour master, who keeps him waiting while the rain goes on)", 40, 40)
+}
+
+// dualRoundTrip prints a dual dialogue of nl and nr sentences a side
+// (with paren under each name) in every DualContd mode, with the name
+// once or over each column, and reads it back.
+func dualRoundTrip(t *testing.T, paren string, nl, nr int) {
+	t.Helper()
 	heads := map[bool][2]string{
-		true:  {"BIZIMA (Esperanto)\n(on the phone)", "BIZIMA (English) ^\n(on the phone)"},
-		false: {"IVO\n(on the phone)", "PIM ^\n(on the phone)"},
+		true:  {"BIZIMA (Esperanto)\n" + paren, "BIZIMA (English) ^\n" + paren},
+		false: {"IVO\n" + paren, "PIM ^\n" + paren},
 	}
 	for _, names := range []bool{true, false} {
 		for _, mode := range []lex.DualContd{lex.DualContdName, lex.DualContdLabels, lex.DualContdParens} {
 			h := heads[names]
 			src := around + "INT. HARBOUR OFFICE - NIGHT\n\nRain against the glass.\n\n" +
-				h[0] + "\n" + longSpeech(true, 40) + "\n\n" + h[1] + "\n" + longSpeech(false, 40) +
+				h[0] + "\n" + longSpeech(true, nl) + "\n\n" + h[1] + "\n" + longSpeech(false, nr) +
 				"\n\nThe phone goes quiet.\n\n" + around
 			orig := fountain.Parse(scenes, strings.NewReader(src))
 			file := filepath.Join(t.TempDir(), "dual.pdf")
@@ -62,7 +82,7 @@ func TestDualOverPagesRoundTrip(t *testing.T) {
 				t.Fatal(err)
 			}
 			if a, b := fountainOf(t, got), fountainOf(t, orig); a != b {
-				t.Errorf("names %v, %s: read back:\n%s\n\nwant:\n%s", names, mode, a, b)
+				t.Errorf("%d/%d sentences, names %v, %s: read back:\n%s\n\nwant:\n%s", nl, nr, names, mode, a, b)
 			}
 		}
 	}
@@ -75,7 +95,40 @@ var around = func() string {
 	var b strings.Builder
 	for i := range 6 {
 		fmt.Fprintf(&b, "EXT. QUAY %d - DAY\n\nGulls wheel over the boats while the men haul the nets in, slow and steady, "+
-			"and the light goes from grey to gold across the water.\n\nDOMINIK\nIt is later than you think. %s\n\n", i+1, longSpeech(false, 3))
+			"and the light goes from grey to gold across the water.\n\nDOMINIK\nIt is later than you think. %s\n\n"+
+			"MARTA\n(pulling her coat closer)\nThen we go home.\n\n", i+1, longSpeech(false, 3))
 	}
 	return b.String()
 }()
+
+// A (MORE) beside a column's last line (the other column going on) is
+// none of the column's text.
+func TestSideSkipsMore(t *testing.T) {
+	s := newSide()
+	s.add([]run{at(4.4, "The rain stops.")}, 1.0, 0.19)
+	s.add([]run{at(4.9, "(MORE)")}, 1.19, 0.19)
+	if len(s.lines) != 1 || s.lines[0].Contents != "The rain stops." {
+		t.Errorf("side read as %+v", s.lines)
+	}
+}
+
+// A parenthetical in a column of dual dialogue goes on over the lines it
+// wraps onto, where one of the next few closes it; not one never closed
+// (a misread bracket), nor a bracket with no words.
+func TestWrappedParen(t *testing.T) {
+	for _, c := range []struct {
+		p    string
+		rest []string
+		want bool
+	}{
+		{"(on the phone to the", []string{"harbour master, who", "keeps him waiting)", "Hello?"}, true},
+		{"(waving", []string{"You must be joking,", "surely.", "Come in."}, false},
+		{"(J", []string{"<1: II)"}, false},
+		{"(on the phone to the", []string{"harbour master", "(aside)"}, false},
+		{"(on the phone)", []string{"Hello?"}, false},
+	} {
+		if got := wrappedParen(c.p, c.rest); got != c.want {
+			t.Errorf("wrappedParen(%q, %q) = %v, want %v", c.p, c.rest, got, c.want)
+		}
+	}
+}

@@ -287,6 +287,9 @@ func newSide() side { return side{lastY: -1, small: map[int]bool{}} }
 // paragraph of its own.
 func (s *side) add(rs []run, y, step float64) {
 	text := joinRuns(rs)
+	if more.MatchString(text) {
+		return // (MORE) under a column that goes on, beside the other's last line
+	}
 	n := len(s.lines)
 	open := n > 0 && s.lines[n-1].Type == lex.TypeParen && !strings.Contains(s.lines[n-1].Contents, ")")
 	switch {
@@ -381,6 +384,32 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock
 	}
 	b.end, b.cols = j, [2]float64{leftX, colX}
 	return b, true
+}
+
+// oneColumn reads one column of dual dialogue going on alone at a
+// page's top from line i (the other ended on a page before): its lines
+// at x, where the column starts (a parenthetical in it a little in), to
+// the first that is not, or after a blank line, to one not at x itself.
+// Lines at the script's own speech indent, or at the margin, are no
+// column's. It returns the line after the column and its side.
+func oneColumn(ls []line, i int, x float64, pg page) (int, side) {
+	s := newSide()
+	j := i
+	for ; j < len(ls); j++ {
+		l := ls[j]
+		if j > i && l.Page != ls[i].Page {
+			break
+		}
+		in := l.x() >= x-0.1 && l.x() < x+0.8 && len(pieces(l)) == 1
+		if j == i || l.Y-ls[j-1].Y > 1.5*pg.step {
+			in = math.Abs(l.x()-x) < 0.05 && (j == i || l.Y-ls[j-1].Y <= 2.6*pg.step)
+		}
+		if !in || pg.speech > 0 && math.Abs(l.x()-pg.speech) < 0.05 || math.Abs(l.x()-pg.margin) < 0.1 {
+			break
+		}
+		s.add(l.Runs, l.Y, pg.step)
+	}
+	return j, s
 }
 
 // paragraphAt: line j starts a paragraph of the columns (the right one
@@ -759,81 +788,153 @@ func allMore(l line) bool {
 
 // dualGoesOn reads the head of dual dialogue going on at a page's top
 // (line i, the first on its page; out ending with the dual dialogue that
-// element k is in): its name again with (CONT'D), printed once or over
-// each column, then the lines that repeat rows of its head (its
-// columns' labels, its opening parentheticals), whatever of it the
-// script printed again, as long as each repeats one; its columns follow.
-// It returns the line its columns start at, i if this is none.
-func dualGoesOn(ls []line, i int, out lex.Screenplay, k int) int {
-	open, next, end := dualAt(out, k)
+// owner[i-1], the element of the line before it, is in): its name again
+// with (CONT'D), printed once or over each column, then the lines that
+// repeat rows of its head (repeatedHead); its columns follow, both or one
+// (the other ended on a page before). It returns the line its columns
+// start at, i if this is none, and which side goes on alone (-1 both)
+// with where its column starts.
+func dualGoesOn(ls []line, i int, out lex.Screenplay, owner []int, pg page) (int, int, float64) {
+	open, next, end := dualAt(out, owner[i-1])
 	if end < 0 {
-		return i
+		return i, -1, 0
 	}
 	sides := [2]lex.Screenplay{out[open+1 : next], out[next+1 : end]}
 	if len(sides[0]) == 0 || len(sides[1]) == 0 || sides[0][0].Type != lex.TypeSpeaker || sides[1][0].Type != lex.TypeSpeaker {
-		return i
+		return i, -1, 0
 	}
 	names := map[string]bool{baseName(sides[0][0].Contents): true, baseName(sides[1][0].Contents): true}
-	ps := pieces(ls[i])
-	for _, p := range ps {
+	for _, p := range pieces(ls[i]) {
 		if !contd.MatchString(p) || !names[baseName(contd.ReplaceAllString(p, ""))] {
-			return i
+			return i, -1, 0
 		}
 	}
-	// each side's head as printed: its opening parentheticals, then its
-	// cue's extensions (the labels over the columns, with the name once)
-	var head [2][]string
+	j := repeatedHead(ls, i, headOf(sides), pg.step)
+	switch {
+	case j >= len(ls) || ls[j].Page != ls[i].Page:
+		return i, -1, 0
+	case ls[j].columns:
+		return j, -1, 0
+	}
+	// (one with lines of its own: a speech after its name again is not)
+	if c, x := aloneColumn(ls, i, j, owner, open, end, pg.width); c >= 0 {
+		if e, _ := oneColumn(ls, j, x, pg); e > j {
+			return j, c, x
+		}
+	}
+	return i, -1, 0
+}
+
+// aloneColumn is the side (-1 none) whose column line j stands in, one
+// column going on alone, and where that column starts: by where the
+// columns of the dual dialogue (its elements open to end) stood on the
+// pages before line i.
+func aloneColumn(ls []line, i, j int, owner []int, open, end int, width float64) (int, float64) {
+	cols := [2]float64{math.Inf(1), math.Inf(1)}
+	for a := i - 1; a >= 0 && owner[a] >= open && owner[a] <= end; a-- {
+		for _, r := range ls[a].Runs {
+			c := 0
+			if r.X >= width/2-0.05 {
+				c = 1
+			}
+			cols[c] = min(cols[c], r.X)
+		}
+	}
+	for c, x := range cols {
+		if math.Abs(ls[j].x()-x) < 0.05 && len(pieces(ls[j])) == 1 {
+			return c, x
+		}
+	}
+	return -1, 0
+}
+
+// dualHead is each side's head of dual dialogue as printed: its opening
+// parentheticals, then its cue's extensions (the labels over the
+// columns, with the name once); and how many of each a page's top has
+// repeated.
+type dualHead struct {
+	rows [2][]string
+	used [2]int
+}
+
+// headOf is the head of the two sides of dual dialogue.
+func headOf(sides [2]lex.Screenplay) *dualHead {
+	h := &dualHead{}
 	for c, side := range sides {
 		for _, r := range side[1:] {
 			if r.Type != lex.TypeParen {
 				break
 			}
-			head[c] = append(head[c], r.Contents)
+			h.rows[c] = append(h.rows[c], r.Contents)
 		}
 		for _, e := range lex.CueExtensions(side[0].Contents) {
-			head[c] = append(head[c], "("+strings.TrimSpace(e)+")")
+			h.rows[c] = append(h.rows[c], "("+strings.TrimSpace(e)+")")
 		}
 	}
-	norm := func(s string) string { return strings.ToUpper(strings.Join(strings.Fields(s), " ")) }
-	// repeats: the line repeats rows of the heads, in their order: one
-	// piece across both columns, a row of each side's (or of the one side
-	// it stands over) that both have; two, the left side's and the right's
-	var used [2]int
-	find := func(c int, p string) int {
-		for n := used[c]; n < len(head[c]); n++ {
-			if norm(head[c][n]) == norm(p) {
-				return n
+	return h
+}
+
+// find is the row of side c, from the ones not repeated yet, p
+// repeats; -1 none.
+func (h *dualHead) find(c int, p string) int {
+	norm := func(s string) string {
+		return strings.ToUpper(strings.Join(strings.Fields(strings.ReplaceAll(s, wrapMark, "")), " "))
+	}
+	for n := h.used[c]; n < len(h.rows[c]); n++ {
+		if norm(h.rows[c][n]) == norm(p) {
+			return n
+		}
+	}
+	return -1
+}
+
+// repeats: the pieces of a line repeat rows of the head, in their order:
+// one piece across both columns, a row of each side's (or of the one
+// side it stands over) that both have; two, the left side's and the
+// right's.
+func (h *dualHead) repeats(ps []string) bool {
+	switch len(ps) {
+	case 1:
+		hit := false
+		for c := range 2 {
+			if n := h.find(c, ps[0]); n >= 0 {
+				h.used[c], hit = n+1, true
 			}
 		}
-		return -1
-	}
-	repeats := func(l line) bool {
-		ps := pieces(l)
-		switch len(ps) {
-		case 1:
-			hit := false
-			for c := range 2 {
-				if n := find(c, ps[0]); n >= 0 {
-					used[c], hit = n+1, true
-				}
-			}
-			return hit
-		case 2:
-			a, b := find(0, ps[0]), find(1, ps[1])
-			if a < 0 || b < 0 {
-				return false
-			}
-			used = [2]int{a + 1, b + 1}
-			return true
+		return hit
+	case 2:
+		a, b := h.find(0, ps[0]), h.find(1, ps[1])
+		if a < 0 || b < 0 {
+			return false
 		}
-		return false
+		h.used = [2]int{a + 1, b + 1}
+		return true
 	}
+	return false
+}
+
+// repeatedHead is the line after the ones from i+1 on that repeat rows
+// of the head (whatever of it the script printed again, as long as each
+// repeats one), a parenthetical that wraps joined up with the lines it
+// goes on on, each column's with its own.
+func repeatedHead(ls []line, i int, h *dualHead, step float64) int {
+	same := func(j int) bool { return j < len(ls) && ls[j].Page == ls[i].Page && !ls[j].columns }
 	j := i + 1
-	for j < len(ls) && ls[j].Page == ls[i].Page && !ls[j].columns && repeats(ls[j]) {
-		j++
-	}
-	if j >= len(ls) || ls[j].Page != ls[i].Page || !ls[j].columns {
-		return i
+	for same(j) {
+		ps, e := pieces(ls[j]), j+1
+		for ; same(e) && slices.ContainsFunc(ps, openParen); e++ {
+			qs := pieces(ls[e])
+			if len(qs) != len(ps) || ls[e].Y-ls[e-1].Y > 1.5*step {
+				break
+			}
+			for n := range ps {
+				ps[n] = joinWrapped(ps[n], qs[n])
+			}
+		}
+		if !h.repeats(ps) {
+			break
+		}
+		j = e
 	}
 	return j
 }

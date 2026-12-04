@@ -163,6 +163,9 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	// dual dialogue goes on after its NAME (CONT'D) at a page's top: its
 	// columns' first lines go on their rows (the page broke within them)
 	goesOn := false
+	// and where it goes on in one column only (the other ended before):
+	// that side (-1 both) and where its column starts
+	goesSide, goesX := -1, 0.0
 	// the elements a line with a revision's mark went to: those it added
 	// from revFrom on, or the one it joined
 	revFrom, revSet := 0, ""
@@ -189,7 +192,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	}
 	for i := 0; i < len(body); i++ {
 		if i > 0 && body[i].Page != body[i-1].Page {
-			goesOn = false
+			goesOn, goesSide = false, -1
 		}
 		own(i)
 		markRevised()
@@ -199,8 +202,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		// (CONT'D) (once, or over each column) and what of its head it
 		// printed again, its columns after them (read on as its own below)
 		if prev != nil && l.Page != prev.Page && i > 0 {
-			if j := dualGoesOn(body, i, out, owner[i-1]); j > i {
-				i, goesOn = j-1, true // (prev stays on the page before: the columns go on from it)
+			if j, side, x := dualGoesOn(body, i, out, owner[:i], pg); j > i {
+				i, goesOn, goesSide, goesX = j-1, true, side, x // (prev stays on the page before: the columns go on from it)
 				continue
 			}
 		}
@@ -249,9 +252,16 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		// two columns at a page's top, the page before ending with dual
 		// dialogue: both its sides go on, without their names again
-		if l.columns && prev != nil && l.Page != prev.Page {
+		// (or one of them, after its NAME (CONT'D), the other ended)
+		if (l.columns || goesOn && goesSide >= 0) && prev != nil && l.Page != prev.Page {
 			if open, next, end := dualAt(out, owner[i-1]); end >= 0 {
-				if b, ok := translationBlock(body, i, pg, merge); ok {
+				b, ok := translationBlock(body, i, pg, merge)
+				if goesOn && goesSide >= 0 {
+					b = colBlock{sides: [2]side{newSide(), newSide()}}
+					b.end, b.sides[goesSide] = oneColumn(body, i, goesX, pg)
+					ok = b.end > i
+				}
+				if ok {
 					j := b.end
 					for _, d := range body[i:j] {
 						revSet = cmp.Or(d.set, revSet)
@@ -1665,6 +1675,9 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 			switch {
 			case k == 0:
 				out = append(out, lex.Line{Type: lex.TypeSpeaker, Contents: contd.ReplaceAllString(t, "")})
+			case len(out) > 0 && out[len(out)-1].Type == lex.TypeParen && wrappedParen(out[len(out)-1].Contents, col[k:]):
+				// a parenthetical wrapped in its narrow column goes on
+				out[len(out)-1].Contents = joinWrapped(out[len(out)-1].Contents, t)
 			case strings.HasPrefix(t, "("):
 				out = append(out, lex.Line{Type: lex.TypeParen, Contents: t})
 			case len(out) > 0 && out[len(out)-1].Type == lex.TypeDialog:
@@ -1675,6 +1688,24 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 		}
 	}
 	return j, append(out, lex.Line{Type: lex.TypeDualClose})
+}
+
+// wrappedParen: the parenthetical p, not closed yet, goes on on the
+// lines rest starts with: it has words (not a stray bracket, or an OCR's
+// shreds), and one of the next few lines closes it before another opens.
+func wrappedParen(p string, rest []string) bool {
+	if !openParen(p) || letters(p) < 3 {
+		return false
+	}
+	for k, t := range rest {
+		switch {
+		case k >= 6 || k > 0 && strings.HasPrefix(t, "("):
+			return false
+		case strings.Contains(t, ")"):
+			return true
+		}
+	}
+	return false
 }
 
 // titlePage reads a first page without scenes or speeches as the title
