@@ -285,6 +285,12 @@ type Options struct {
 	ParenMerge string
 	// SideParen: -sideparen
 	SideParen bool
+	// ImportNotes: -importnotes, a PDF read with its readings in doubt
+	// as notes (pdfin.Options.ImportNotes).
+	ImportNotes bool
+	// Doubts: -doubts, "list" or the numbers of the import notes of a
+	// Fountain input to take (doubts.go).
+	Doubts string
 	// DualContd is what a dual dialogue broken over pages has again under
 	// NAME (CONT'D) (lex.DualContd: name, labels, parens); "" the
 	// settings file's DualContd, else labels.
@@ -684,6 +690,13 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.SideParen, "sideparen", false,
 		"With -dualnames: keep an opening parenthetical only one side has over that side's column. "+
 			"By default it prints once in the middle, under the name, like one both sides have.")
+	fs.BoolVar(&st.o.ImportNotes, "importnotes", false,
+		"Reading a PDF, write the readings it was in doubt about into the script as notes, each with what else it may be: "+
+			"[[import KIND: REASON — \"READING\" → \"ALTERNATIVE\"]] (a word in small capitals that may be a name, a paragraph a page break may have cut, a name a letter off another...). "+
+			"Off by default: the notes are for a program that lists them and applies the choice (Accolade); elsewhere they are clutter in the text.")
+	fs.StringVar(&st.o.Doubts, "doubts", "",
+		"The import notes (-importnotes) of a Fountain script: list lists them by group, numbered; "+
+			"numbers (3,7:2, :2 a note's second alternative) take those, and only those, and write the script (-dryrun: say what each would change).")
 	fs.StringVar(&st.o.DualContd, "dualcontd", "",
 		"What dual dialogue broken over pages has again over its columns' rest, under NAME (CONT'D): name (the name only, the strict standard), "+
 			"labels (the default: the name and the labels over the columns, from the cues' extensions) or parens (also the opening parentheticals both sides had). "+
@@ -816,8 +829,8 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
-	if o.DryRun && !fixing(o) {
-		return errors.New("-dryrun is for -fix and -fixes")
+	if o.DryRun && !fixing(o) && o.Doubts == "" {
+		return errors.New("-dryrun is for -fix, -fixes and -doubts")
 	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
@@ -876,6 +889,9 @@ func convert(ctx context.Context, o Options) error {
 			log.Printf("Closing the input: %v", cerr)
 		}
 	}()
+	if o.Doubts != "" {
+		return doubtsCommand(o, conf, in)
+	}
 	fixText := "" // the Fountain input's text, for its own corrections
 	if fixing(o) && o.KeepLoose {
 		return errors.New("-fix and -keeploose: correct the script first, then keep its loose reading")
@@ -1617,6 +1633,7 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 			return nil, nil, err
 		}
 		opts.ParenMerge = merge
+		opts.ImportNotes = o.ImportNotes
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {

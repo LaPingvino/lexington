@@ -83,6 +83,10 @@ type Options struct {
 	// sides of the dual dialogue it is read as: "" or never, the first
 	// side only.
 	ParenMerge lex.ParenMerge
+	// ImportNotes writes the readings in doubt into the script as notes
+	// (lex.Doubt: "[[import proper-noun: … — \"jews\" → \"Jews\"]]"),
+	// for the writer to decide (fountain.Doubts, fountain.ApplyDoubt).
+	ImportNotes bool
 }
 
 // Tesseract is the tesseract program as OCR, for -l Language ("eng"

@@ -495,6 +495,25 @@ func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int, 
 			name[c].Contents += " (" + e + ")"
 		}
 	}
+	// an opener over both columns, at the head of the right side's own:
+	// it may be the left one's only (lex.DoubtOpenerBoth)
+	both := 0
+	for k, h := range head[1:] {
+		if h.Type == lex.TypeEmpty {
+			continue
+		}
+		if k+1 >= len(place) || place[k+1] != onBoth || both < len(own[1]) && own[1][both] != h {
+			break
+		}
+		both++
+	}
+	if both > 0 {
+		row := lex.Screenplay{name[1]}
+		rowsDoubt(row, 0, 1+both, lex.DoubtOpenerBoth,
+			"an opening parenthetical centred over both columns, given to both sides; it may be the left one's only",
+			lex.Screenplay{{Type: lex.TypeSpeaker, Contents: name[1].Contents + " ^"}})
+		name[1] = row[0]
+	}
 	out := lex.Screenplay{{Type: lex.TypeDualOpen}, name[0]}
 	out = append(append(out, own[0]...), sides[0]...)
 	out = append(out, lex.Line{Type: lex.TypeDualNext}, name[1])
@@ -703,9 +722,9 @@ func dualAt(out lex.Screenplay, k int) (open, next, end int) {
 // line goes on the side's last one where that ends in the middle of a
 // sentence, or always with cut (the column went on under its name with
 // (CONT'D): its row cut at the page's foot). A first line of its own
-// after a sentence's end starts a sentence: a small capital it starts
-// with keeps its capital (as smallCapitals has it within a page). It
-// returns out and how many lines it added.
+// after a sentence's end that starts with a small capital read in lower
+// case stays so, a note offering the capital. It returns out and how
+// many lines it added.
 func continueSide(out lex.Screenplay, at int, s side, cut bool) (lex.Screenplay, int) {
 	lines := slices.Clone(s.lines)
 	if len(lines) == 0 {
@@ -718,17 +737,16 @@ func continueSide(out lex.Screenplay, at int, s side, cut bool) (lex.Screenplay,
 		last.Contents = joinWrapped(last.Contents, lines[0].Contents)
 		lines = lines[1:]
 	} else if s.small[0] && last.Type == lex.TypeDialog && fullStop(last.Contents) {
-		lines[0].Contents = capitalFirst(lines[0].Contents)
+		smallStart(&lines[0], "small capitals hide the case; typed in lower case after a sentence's end on the page before")
 	}
 	return slices.Insert(out, at, lines...), len(lines)
 }
 
 // speechStarts: the first line of speech on a side of a new speech in two
-// columns starts a sentence where it starts with a small capital read in
-// lower case (a typist's "well, then" the page shows as "WELL, THEN") and the
-// other side's first starts with a capital: it keeps its capital. (Where
-// the other side starts in lower case the speech may go on a sentence a
-// speech before had.)
+// columns that starts with a small capital read in lower case (a
+// typist's "well, then" the page shows as "WELL, THEN") stays as typed;
+// a note offers the capital (lex.DoubtSentenceCase), the more so where
+// the other side's first starts with one.
 func speechStarts(b *colBlock) {
 	first := func(ls lex.Screenplay) int {
 		for e, l := range ls {
@@ -747,9 +765,19 @@ func speechStarts(b *colBlock) {
 		if e < 0 || o < 0 || !b.sides[c].small[e] {
 			continue
 		}
+		reason := "small capitals hide the case; the speech starts in lower case as typed"
 		if r, _ := utf8.DecodeRuneInString(b.sides[1-c].lines[o].Contents); unicode.IsUpper(r) {
-			b.sides[c].lines[e].Contents = capitalFirst(b.sides[c].lines[e].Contents)
+			reason = "small capitals hide the case; typed in lower case, where the other column starts with a capital"
 		}
+		smallStart(&b.sides[c].lines[e], reason)
+	}
+}
+
+// smallStart records on l, whose first word is a small capital read in
+// lower case as typed, the doubt that it starts a sentence.
+func smallStart(l *lex.Line, reason string) {
+	if w := firstWord(l.Contents); w != "" && w == strings.ToLower(w) {
+		doubt(l, lex.Doubt{Kind: lex.DoubtSentenceCase, Reason: reason, Reading: w, Alternatives: []string{capitalFirst(w)}})
 	}
 }
 
@@ -966,8 +994,9 @@ func repeatedHead(ls []line, i int, h *dualHead, step float64) int {
 // "(V.O.)"), are the two sides' cue extensions, as the writer made them
 // labels; others are each side's opening parenthetical. (A script's
 // two openers of that kind, one each side, read back as extensions.)
-func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []line, cols [2]float64) (lex.Screenplay, []int, [2][]string) {
+func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []line, cols [2]float64) (lex.Screenplay, []int, [2][]string, labelPairs) {
 	var exts [2][]string
+	var lab labelPairs
 	outHead, outPlace := lex.Screenplay{head[0]}, []int{place[0]}
 	for e := 1; e < len(head); e++ {
 		var src []line
@@ -984,7 +1013,11 @@ func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []lin
 						for c := range 2 {
 							exts[c] = append(exts[c], strings.TrimSpace(pair[c][1:len(pair[c])-1]))
 						}
+						lab.ext++
 						continue
+					}
+					if shortLabel(pair[0]) && shortLabel(pair[1]) {
+						lab.openers = append(lab.openers, pair)
 					}
 					outHead = append(outHead, lex.Line{Type: lex.TypeParen, Contents: pair[0]}, lex.Line{Type: lex.TypeParen, Contents: pair[1]})
 					outPlace = append(outPlace, onLeft, onRight)
@@ -994,7 +1027,62 @@ func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []lin
 		}
 		outHead, outPlace = append(outHead, head[e]), append(outPlace, place[e])
 	}
-	return outHead, outPlace, exts
+	return outHead, outPlace, exts, lab
+}
+
+// labelPairs are the rows of two short parentheticals over a speech's
+// columns that columnLabels read: how many as the names' extensions,
+// and those it read as each side's opener that are short enough to be
+// extensions too.
+type labelPairs struct {
+	ext     int
+	openers [][2]string
+}
+
+// shortLabel: a parenthetical of a word to three, as a label is.
+func shortLabel(p string) bool {
+	n := len(strings.Fields(strings.Trim(strings.TrimSpace(p), "()")))
+	return n >= 1 && n <= 3
+}
+
+// labelDoubts records on dual, a speech in two columns translationDual
+// made, the doubt of its labels (lab): read as the names' extensions,
+// each side's may open its speech ("BEN (IN DUTCH)" or "BEN" over "(IN
+// DUTCH)"); read as openers, they may be the names' extensions.
+func labelDoubts(dual lex.Screenplay, lab labelPairs) {
+	var cues [2]int
+	for j, c := 1, 0; j < len(dual) && c < 2; j++ {
+		if dual[j].Type == lex.TypeSpeaker && (j == 1 || dual[j-1].Type == lex.TypeDualNext) {
+			cues[c] = j
+			c++
+		}
+	}
+	if cues[1] == 0 {
+		return
+	}
+	for c, j := range cues {
+		hat := "" // a second speaker's mark
+		if c == 1 {
+			hat = " ^"
+		}
+		name := dual[j].Contents
+		switch {
+		case lab.ext == 1:
+			base, ext, ok := strings.Cut(name, " (")
+			if !ok || strings.Contains(ext, "(") {
+				continue
+			}
+			rowsDoubt(dual, j, 1, lex.DoubtLabels,
+				"two short labels over the columns, read as the names' extensions; they may open the speeches",
+				lex.Screenplay{{Type: lex.TypeSpeaker, Contents: base + hat}, {Type: lex.TypeParen, Contents: "(" + ext}})
+		case lab.ext == 0 && len(lab.openers) == 1 && j+1 < len(dual) && dual[j+1].Type == lex.TypeParen &&
+			dual[j+1].Contents == lab.openers[0][c] && !strings.Contains(name, "("):
+			p := strings.TrimSpace(lab.openers[0][c])
+			rowsDoubt(dual, j, 2, lex.DoubtLabels,
+				"two short labels over the columns, read as the speeches' openers; they may be the names' extensions",
+				lex.Screenplay{{Type: lex.TypeSpeaker, Contents: name + " " + strings.ToUpper(p) + hat}})
+		}
+	}
 }
 
 // extLabel: a parenthetical that reads as a cue's extension: a word or

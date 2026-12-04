@@ -40,9 +40,17 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 // else the latest set; when the PDF names none, the first after White in
 // the order seq). merge is when a parenthetical centred across a speech's
 // two columns goes to both sides (translationBlock).
+func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
+	s, sets := classifyDoubts(pages, width, scene, exts, seq, merge)
+	return dropDoubts(s), sets
+}
+
+// classifyDoubts is classifyRevisions with the readings in doubt
+// recorded on the rows (lex.Line.Doubts: doubts.go).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
 	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
 	var out lex.Screenplay
 	sets := revisionSets{seq: seq}
@@ -159,7 +167,8 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 
 	var prevType lex.ElementType
 	var prev *line
-	resume := false // the speech goes on after NAME (CONT'D) on a new page
+	smallParens := 0 // parentheticals in small capitals (parenCaseDoubts)
+	resume := false  // the speech goes on after NAME (CONT'D) on a new page
 	// dual dialogue goes on after its NAME (CONT'D) at a page's top: its
 	// columns' first lines go on their rows (the page broke within them)
 	goesOn := false
@@ -222,6 +231,12 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		}
 		// a blank line where the gap is more than a line (not across pages:
 		// there the elements' own spacing is lost, so judge by type)
+		// a paragraph of action or speech the page break may have cut
+		// (pageCut): its element before the break
+		cut, cutType, cutNote := -1, prevType, ""
+		if prev != nil && l.Page != prev.Page && len(out) > 0 && (prevType == lex.TypeAction || prevType == lex.TypeDialog) {
+			cut = len(out) - 1
+		}
 		// a page that ends well before the others: a forced page break
 		if prev != nil && l.Page != prev.Page && prev.Y < bottom-2.5 && bottom > 7 {
 			out = append(out, lex.Line{Type: lex.TypeEmpty}, lex.Line{Type: lex.TypeNewPage})
@@ -312,8 +327,10 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 					}
 					place[e] = openerSide(src, cols, pg)
 				}
-				head, place, exts := columnLabels(head, place, k, owner[:i], body, cols)
-				out = append(out[:k], translationDual(head, sides, place, exts)...)
+				head, place, exts, lab := columnLabels(head, place, k, owner[:i], body, cols)
+				dual := translationDual(head, sides, place, exts)
+				labelDoubts(dual, lab)
+				out = append(out[:k], dual...)
 				for a := range owner[:assigned] { // its open mark goes before the name
 					if owner[a] >= k {
 						owner[a]++
@@ -413,10 +430,11 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			l.Y-prev.Y <= 1.5*step && l.note {
 			t, text = lex.TypeParen, "("+text+")"
 		}
-		// a parenthetical in small capitals is read in capitals, as it is
-		// shown ("(SMILES)"); so is one that opens a speech inline
-		if l.smallCaps() {
-			text = upperParen(t, text)
+		// a parenthetical in small capitals is read as typed ("(smiles)"),
+		// a note offering the capitals it shows (parenCaseDoubts); so is
+		// one that opens a speech inline
+		if l.smallCaps() && (t == lex.TypeParen || t == lex.TypeDialog && strings.HasPrefix(text, "(")) {
+			smallParens++
 		}
 		// a name with its extension on its line: JONAS (V.O.), as OCR
 		// misreads it too: JONAS (V.0O.)
@@ -483,6 +501,25 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			text += " #" + strings.TrimSuffix(out[len(out)-1].Contents, ".") + "#"
 			out = out[:len(out)-1]
 		}
+		// a paragraph cut by the page break: joined where it clearly goes
+		// on, in doubt where it may
+		// (not after a forced page break: prev is none)
+		if cut >= 0 && prev != nil && cut < len(out) && t == cutType && out[cut].Type == t && !bk.on() && !nr.on() && !lay.flush &&
+			math.Abs(l.x()-prev.x()) < 0.1 && (len(out) == cut+1 || len(out) == cut+2 && out[cut+1].Type == lex.TypeEmpty) {
+			switch pageCut(out[cut].Contents, text, *prev, edges.of(prev.x())) {
+			case cutJoin:
+				out = out[:cut+1]
+				out[cut].Contents = joinWrapped(out[cut].Contents, text)
+				prevType, prev = t, &body[i]
+				continue
+			case cutDoubt:
+				if !strings.ContainsFunc(text, unicode.IsLower) || markedStart(text) {
+					break // (a line Fountain forces: its mark would stand between)
+				}
+				cutNote = lex.Doubt{Kind: lex.DoubtPageJoin, Reading: "\n", Alternatives: []string{" "},
+					Reason: "a paragraph cut at a page's foot without a sentence's end; it may go on here"}.Note()
+			}
+		}
 		// a speech or paragraph wrapped over several lines is one element
 		if (t == lex.TypeDialog || t == lex.TypeAction || t == lex.TypeParen) && t == prevType && prev != nil &&
 			l.Y-prev.Y <= 1.5*stepOf(*prev, l) && l.Page == prev.Page && math.Abs(l.x()-prev.x()) < 0.35 &&
@@ -493,13 +530,19 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 			prev = &body[i]
 			continue
 		}
-		out = append(out, lex.Line{Type: t, Contents: text})
+		out = append(out, lex.Line{Type: t, Contents: text, Doubts: cutNote})
 		prevType, prev = t, &body[i]
 	}
 	markRevised()
 	own(len(body))
 	out = muteCues(out, body, owner, margin, width-1.0, pg.paren)
 	out = colourScenes(dehyphenate(out), body, owner)
+	properDoubts(out, body, owner)
+	sentenceDoubts(out, body, owner)
+	parenCaseDoubts(out, smallParens)
+	parenOpenDoubts(out)
+	twoSpeakers(out)
+	nameVariants(out)
 	if bk.on() {
 		out = bookBlanks(out)
 	} else {
@@ -558,21 +601,6 @@ func boldCentredNames(ls []line, margin, width, step float64) bool {
 		}
 	}
 	return n >= 20 && caps*10 >= n*9
-}
-
-// upperParen is a line of type t in capitals where it is a
-// parenthetical: the whole of a parenthetical's, the opening one of a
-// line of speech ("(IN GERMAN) Imagine"). The rest is as it is.
-func upperParen(t lex.ElementType, text string) string {
-	switch {
-	case t == lex.TypeParen:
-		return strings.ToUpper(text)
-	case t == lex.TypeDialog && strings.HasPrefix(text, "("):
-		if k := strings.Index(text, ")"); k > 0 {
-			return strings.ToUpper(text[:k]) + text[k:]
-		}
-	}
-	return text
 }
 
 // hardBreak: a line of action much shorter than the one after it, which
@@ -1964,7 +1992,13 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 		if !mute {
 			continue
 		}
+		was := slices.Clone(out[k:e])
 		ps.heading(out, k, e)
+		as := "action"
+		if out[k].Type == lex.TypeCenter {
+			as = "a heading"
+		}
+		rowsDoubt(out, k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a name", was)
 		if e < len(out) && out[e].Type != lex.TypeEmpty && out[e].Type != lex.TypeNewPage {
 			blanks = append(blanks, e)
 		}
@@ -2059,8 +2093,7 @@ func (ps passages) parens(out lex.Screenplay, k int) (e int, paragraph, apart, c
 }
 
 // heading makes the name at k and its parentheticals (to e) what they
-// are printed as: centred, or action; the parentheticals in the case
-// they are printed in (not in the capitals of one in small caps).
+// are printed as: centred, or action.
 func (ps passages) heading(out lex.Screenplay, k, e int) {
 	as := func(k int) lex.ElementType {
 		ls := ps.src[k]
@@ -2082,7 +2115,7 @@ func (ps passages) heading(out lex.Screenplay, k, e int) {
 			for _, l := range ls[1:] {
 				text = joinWrapped(text, l.text())
 			}
-			out[p].Contents = capitalFirst(text)
+			out[p].Contents = text
 		}
 	}
 }
