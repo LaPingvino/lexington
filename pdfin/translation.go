@@ -2,6 +2,7 @@ package pdfin
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -226,16 +227,15 @@ func columnRow(l line, pg page) (float64, bool) {
 
 // spanningParen: line i starts a parenthetical across both columns
 // (the right one at colX), centred or from the margin, on one line or
-// more, with a row of both columns after it. It returns where it ends
-// and the parenthetical.
-func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool) {
+// more, with a row of both columns after it. One that stands alone
+// between two paragraphs of the columns, a blank line before it, is
+// both columns' too, wherever it stands ("(AND THEN EXPLAINS)" at the
+// margin, short of the right column). It returns where it ends and the
+// parenthetical.
+func spanningParen(ls []line, i int, colX float64, pg page, alone bool) (int, lex.Line, bool) {
 	step := pg.step
 	l := ls[i]
-	// across the columns' gap (centred, as Hope Talks prints it), or at
-	// the script's own parentheticals' indent (as Lexington prints a
-	// merged one, -parenmerge), not where the left column's are
-	across := l.end() > colX || pg.parenAt(l.x())
-	if !parenStart(l.text()) || l.x() >= colX || !across {
+	if !parenStart(l.text()) || l.x() >= colX || !alone && !across(l, colX, pg) {
 		return i, lex.Line{}, false
 	}
 	text := l.text()
@@ -251,6 +251,14 @@ func spanningParen(ls []line, i int, colX float64, pg page) (int, lex.Line, bool
 		return i, lex.Line{}, false
 	}
 	return j, lex.Line{Type: lex.TypeParen, Contents: text}, true
+}
+
+// across: a line stands across the columns' gap (the right column at
+// colX; centred, as Hope Talks prints it), or at the script's own
+// parentheticals' indent (as Lexington prints a merged one,
+// -parenmerge), not where the left column's are.
+func across(l line, colX float64, pg page) bool {
+	return l.end() > colX || pg.parenAt(l.x())
 }
 
 // translationBlock reads the columns from line i on (the name and what
@@ -298,7 +306,7 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		}
 		// a parenthetical across both columns, with rows after it
 		if j > i {
-			if end, p, span := spanningParen(ls, j, colX, pg); span {
+			if end, p, span := spanningParen(ls, j, colX, pg, !near); span {
 				sides[0] = append(sides[0], p)
 				if merge.Merges(true) {
 					sides[1] = append(sides[1], p)
@@ -316,7 +324,7 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		// after a blank line, only a row of both columns goes on (a new
 		// paragraph of the speech); a row of one column goes on a row
 		// right above it
-		if !near && !both {
+		if !near && !both && !paragraphAt(ls, j, colX, pg) {
 			break
 		}
 		if len(left) > 0 {
@@ -336,6 +344,13 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (int, [2]
 		return i, sides, [2]float64{}, false
 	}
 	return j, sides, [2]float64{leftX, colX}, true
+}
+
+// paragraphAt: line j starts a paragraph of the columns (the right one
+// at colX) whose left column starts a line or more above the right one.
+func paragraphAt(ls []line, j int, colX float64, pg page) bool {
+	x, ok := columnStart(ls, j, pg)
+	return ok && math.Abs(x-colX) < 0.1
 }
 
 // speechHead is where the speech out ends with starts: its name, with
@@ -519,4 +534,52 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 		}
 	}
 	return colX, true
+}
+
+// dualAt: the element at k is in the dual dialogue out ends with (blank
+// lines after it or not). It returns where the dual opens, where its
+// second side starts (its DualNext) and where it closes; end is -1 if
+// out ends with no dual dialogue, or k is not in it.
+func dualAt(out lex.Screenplay, k int) (open, next, end int) {
+	end = len(out) - 1
+	for end >= 0 && out[end].Type == lex.TypeEmpty {
+		end--
+	}
+	if end < 0 || out[end].Type != lex.TypeDualClose || k > end {
+		return 0, 0, -1
+	}
+	next = -1
+	for open = end - 1; open >= 0 && out[open].Type != lex.TypeDualOpen; open-- {
+		if out[open].Type == lex.TypeDualNext {
+			next = open
+		}
+	}
+	if open < 0 || next < 0 || k < open {
+		return 0, 0, -1
+	}
+	return open, next, end
+}
+
+// continueSide puts a side's lines (a speech going on in its column on
+// the next page) into out before at, the end of that side: its first
+// line goes on the side's last one where that ends in the middle of a
+// sentence. It returns out and how many lines it added.
+func continueSide(out lex.Screenplay, at int, side lex.Screenplay) (lex.Screenplay, int) {
+	if len(side) == 0 {
+		return out, 0
+	}
+	if last := &out[at-1]; side[0].Type == lex.TypeDialog &&
+		(last.Type == lex.TypeDialog || last.Type == lex.TypeParen && openParen(last.Contents)) &&
+		!sentenceEnd(last.Contents) {
+		last.Contents = joinWrapped(last.Contents, side[0].Contents)
+		side = side[1:]
+	}
+	return slices.Insert(out, at, side...), len(side)
+}
+
+// sentenceEnd: text ends a sentence (its full stop, question or
+// exclamation mark, a quote or bracket closed after it or not).
+func sentenceEnd(text string) bool {
+	t := strings.TrimRight(strings.TrimSpace(text), "\"'’”»)]")
+	return strings.HasSuffix(t, ".") || strings.HasSuffix(t, "!") || strings.HasSuffix(t, "?") || strings.HasSuffix(t, "…")
 }

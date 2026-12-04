@@ -231,6 +231,35 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 				prevType = lex.TypeEmpty
 			}
 		}
+		// two columns at a page's top, the page before ending with dual
+		// dialogue: both its sides go on, without their names again
+		if l.columns && prev != nil && l.Page != prev.Page {
+			if open, next, end := dualAt(out, owner[i-1]); end >= 0 {
+				if j, sides, _, ok := translationBlock(body, i, pg, merge); ok {
+					for _, d := range body[i:j] {
+						revSet = cmp.Or(d.set, revSet)
+					}
+					out = out[:end+1] // (the blank line across the pages is none)
+					var added [2]int
+					out, added[0] = continueSide(out, next, sides[0])
+					out, added[1] = continueSide(out, end+added[0], sides[1])
+					for a := range owner[:assigned] {
+						switch {
+						case owner[a] >= end:
+							owner[a] += added[0] + added[1]
+						case owner[a] >= next:
+							owner[a] += added[0]
+						}
+					}
+					for ; assigned < j; assigned++ {
+						owner[assigned] = open + 1 // its name, whose speech a colour goes on
+					}
+					revFrom = open // (a revision's mark on the rows: the dual dialogue's)
+					prevType, prev, i = lex.TypeDialog, &body[j-1], j-1
+					continue
+				}
+			}
+		}
 		// a speech in two columns under its name (a translation beside it)
 		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
 			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
@@ -436,6 +465,7 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 	}
 	markRevised()
 	own(len(body))
+	out = muteCues(out, body, owner, margin, width-1.0, pg.paren)
 	out = colourScenes(dehyphenate(out), body, owner)
 	if bk.on() {
 		out = bookBlanks(out)
@@ -1825,4 +1855,179 @@ func ocrSceneWord(text string) string {
 		return ""
 	}
 	return strings.ToUpper(rest) + " #" + num + "#"
+}
+
+// muteCues reads a name with no speech after it, and none anywhere in
+// the script, as what it is printed as: a heading over a passage
+// ("CREDITS", "BEFORE FINAL CREDITS" / "(To filmed images …)"), or a
+// shot ("SCULLY'S POV"); centred where its lines are, else action, and
+// the parentheticals under it too, in the case they are printed in.
+// Only where the passage shows it is no speech: a "parenthetical" under
+// it that is a paragraph of action (lines from the margin to the right
+// one); or no speech after it (the script's end, a scene, a transition,
+// a paragraph of action) and its parentheticals, if any, centred under
+// it, not where the script's stand. A character's beat ("MIKE" /
+// "(excited laugh)", at the parentheticals' indent), a name over a
+// short note or a speech in a paragraph of its own ("FURHMANN" /
+// "(SHOUTS …)" / "No caption." / "(In German) He's all yours!"), a name
+// with its extension ("VOICE (OVER)") or with a parenthetical never
+// closed (its speech misread), and a name in dual dialogue (one side may
+// have no speech) stay names. A blank line goes after the passage's
+// heading, where a name had none before what came next. owner (each of
+// body's lines' element) is kept up to date; right is the text's right
+// margin, paren where its parentheticals stand (0 not known).
+func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren float64) lex.Screenplay {
+	ps := passages{src: map[int][]line{}, margin: margin, right: right, paren: paren}
+	for a, k := range owner {
+		ps.src[k] = append(ps.src[k], body[a])
+	}
+	speaks := speakers(out)
+	dual := false
+	var blanks []int // where a blank line goes in
+	for k := 0; k < len(out); k++ {
+		switch out[k].Type {
+		case lex.TypeDualOpen:
+			dual = true
+		case lex.TypeDualClose:
+			dual = false
+		}
+		if out[k].Type != lex.TypeSpeaker || dual || speaks[strings.ToUpper(baseName(out[k].Contents))] {
+			continue
+		}
+		e, mute := ps.mute(out, k)
+		if !mute {
+			continue
+		}
+		ps.heading(out, k, e)
+		if e < len(out) && out[e].Type != lex.TypeEmpty && out[e].Type != lex.TypeNewPage {
+			blanks = append(blanks, e)
+		}
+		k = e - 1
+	}
+	for b := len(blanks) - 1; b >= 0; b-- {
+		e := blanks[b]
+		out = slices.Insert(out, e, lex.Line{Type: lex.TypeEmpty})
+		for a := range owner {
+			if owner[a] >= e {
+				owner[a]++
+			}
+		}
+	}
+	return out
+}
+
+// speakers are the names that have a speech somewhere in the script,
+// in capitals.
+func speakers(out lex.Screenplay) map[string]bool {
+	speaks := map[string]bool{}
+	name := ""
+	for _, l := range out {
+		switch l.Type {
+		case lex.TypeSpeaker:
+			name = strings.ToUpper(baseName(l.Contents))
+		case lex.TypeDialog:
+			if name != "" {
+				speaks[name] = true
+			}
+		case lex.TypeParen, lex.TypeEmpty, lex.TypeNewPage:
+		default:
+			name = ""
+		}
+	}
+	return speaks
+}
+
+// passages are the elements' printed lines (src, by element), for
+// muteCues, with the action's margin and the text's right margin.
+type passages struct {
+	src           map[int][]line
+	margin, right float64
+	paren         float64 // where the script's parentheticals stand (0 not known)
+}
+
+// full: a line of a paragraph of action, from the margin nearly to the
+// right one.
+func (ps passages) full(l line) bool {
+	return math.Abs(l.x()-ps.margin) < 0.1 && l.end()-l.x() >= 0.75*(ps.right-ps.margin)
+}
+
+// mute: the name at k has no speech after it (see muteCues); e is where
+// its parentheticals end.
+func (ps passages) mute(out lex.Screenplay, k int) (e int, mute bool) {
+	e, paragraph, apart, closed := ps.parens(out, k)
+	// (a name with its extension, "VOICE (OVER)", is one; a
+	// parenthetical not closed is a speech misread)
+	if strings.Contains(out[k].Contents, "(") || !closed || len(ps.src[k]) == 0 {
+		return e, false
+	}
+	if paragraph {
+		return e, true
+	}
+	n := e
+	for n < len(out) && (out[n].Type == lex.TypeEmpty || out[n].Type == lex.TypeNewPage) {
+		n++
+	}
+	// what comes next is no speech: the script's end, a scene, a
+	// transition, a paragraph of action
+	next := n == len(out) || out[n].Type == lex.TypeScene || out[n].Type == lex.TypeTrans ||
+		out[n].Type == lex.TypeAction && len(ps.src[n]) > 0 && ps.full(ps.src[n][0])
+	return e, next && apart
+}
+
+// parens are the parentheticals after the name at k: where they end;
+// whether one is a paragraph of action; whether all stand apart from
+// where the script's parentheticals do (centred under the name, as a
+// heading's note, not at the parentheticals' indent; none counts);
+// and whether all are closed.
+func (ps passages) parens(out lex.Screenplay, k int) (e int, paragraph, apart, closed bool) {
+	apart, closed = true, true
+	for e = k + 1; e < len(out) && out[e].Type == lex.TypeParen; e++ {
+		ls := ps.src[e]
+		paragraph = paragraph || len(ls) >= 2 && ps.full(ls[0]) && ps.full(ls[1])
+		closed = closed && strings.HasSuffix(strings.TrimSpace(out[e].Contents), ")")
+		for _, l := range ls {
+			apart = apart && centred(l, ps.margin, ps.right) && (ps.paren == 0 || math.Abs(l.x()-ps.paren) >= 0.1)
+		}
+	}
+	return e, paragraph, apart, closed
+}
+
+// heading makes the name at k and its parentheticals (to e) what they
+// are printed as: centred, or action; the parentheticals in the case
+// they are printed in (not in the capitals of one in small caps).
+func (ps passages) heading(out lex.Screenplay, k, e int) {
+	as := func(k int) lex.ElementType {
+		ls := ps.src[k]
+		if len(ls) == 0 {
+			return lex.TypeAction
+		}
+		for _, l := range ls {
+			if !centred(l, ps.margin, ps.right) || ps.full(l) {
+				return lex.TypeAction
+			}
+		}
+		return lex.TypeCenter
+	}
+	out[k].Type = as(k)
+	for p := k + 1; p < e; p++ {
+		out[p].Type = as(p)
+		if ls := ps.src[p]; len(ls) > 0 {
+			text := ls[0].text()
+			for _, l := range ls[1:] {
+				text = joinWrapped(text, l.text())
+			}
+			out[p].Contents = capitalFirst(text)
+		}
+	}
+}
+
+// capitalFirst: text with its first letter a capital (a paragraph that
+// starts with a sentence; small caps showed none).
+func capitalFirst(text string) string {
+	for k, r := range text {
+		if unicode.IsLetter(r) {
+			return text[:k] + string(unicode.ToUpper(r)) + text[k+utf8.RuneLen(r):]
+		}
+	}
+	return text
 }

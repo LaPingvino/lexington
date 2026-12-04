@@ -675,3 +675,67 @@ func TestContdThenBlankLine(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A centred heading over a passage ("CREDITS" over a paragraph in
+// brackets at the action's margin, "BEFORE THE CREDITS" over a centred
+// note and action) is no name: a "name" with no speech after it reads
+// back centred, its "parenthetical" as what it is printed as. A name
+// over a parenthetical (at the script's parentheticals' indent) and a
+// speech stays a speech.
+func TestCentredHeadingIsNoCue(t *testing.T) {
+	const paragraph = "The first congress placed the language on the map of the world, " +
+		"and many came to hear of it in the years after that."
+	const passage = "(Besides films of meetings throughout the world, children learning it in schools, " +
+		"old and young chatting.)"
+	src := `INT. HALL - DAY
+
+The congress ends.
+
+DE BEAUFRONT
+(shouting)
+Mi estas Ido!
+
+ZAMENHOF
+(quietly)
+Ne.
+
+>BEFORE THE CREDITS<
+
+>(To images of the crowds in the hall)<
+
+` + paragraph + `
+
+>CREDITS<
+
+` + passage + "\n"
+	file := filepath.Join(t.TempDir(), "credits.pdf")
+	w := &pdf.PDFWriter{OutputFile: file, Elements: rules.Default}
+	if err := w.Write(nil, fountain.Parse(scenes, strings.NewReader(src))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `scene: INT. HALL - DAY
+action: The congress ends.
+speaker: DE BEAUFRONT
+paren: (shouting)
+dialog: Mi estas Ido!
+speaker: ZAMENHOF
+paren: (quietly)
+dialog: Ne.
+center: BEFORE THE CREDITS
+center: (TO IMAGES OF THE CROWDS IN THE HALL)
+action: ` + paragraph + `
+center: CREDITS
+action: ` + passage
+	if g := trimmed(kinds(got)); g != want {
+		t.Errorf("got:\n%s\nwant:\n%s", g, want)
+	}
+	// and as Fountain, which reads back the same
+	back := fountain.Parse(scenes, strings.NewReader(fountainOf(t, got)))
+	if g := trimmed(kinds(back)); g != want {
+		t.Errorf("as Fountain:\n%s\nreads back as:\n%s", fountainOf(t, got), g)
+	}
+}

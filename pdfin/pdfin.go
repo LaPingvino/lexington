@@ -481,8 +481,11 @@ func lines(page int, p pdf.Page) []line {
 	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
 		g := gs[i]
 		return g.x, g.y, g.size, g.s, g.font
-	}, func(i int, full float64) {
-		gs[i].s, gs[i].size, gs[i].sc = strings.ToLower(gs[i].s), full, true
+	}, func(i int, full float64, lower bool) {
+		gs[i].size, gs[i].sc = full, true
+		if lower {
+			gs[i].s = strings.ToLower(gs[i].s)
+		}
 	})
 	// rows: glyphs on (nearly) the same baseline, in the order printed
 	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })
