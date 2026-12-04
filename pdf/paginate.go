@@ -517,20 +517,44 @@ func (t *Tree) speechBreaks(r lex.Line, j, used, room int, speech string, overfl
 // after its sentences; when none does and the text overflows the page,
 // between its words.
 func cutsIn(text string, overflows bool, try func(at int, last bool) bool) {
+	sentences, words := cuts(text)
 	found := false
-	for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
-		if m[1] < len(text) && !withinEmphasis(text[:m[1]]) && try(m[1], false) {
+	for _, at := range sentences {
+		if try(at, false) {
 			found = true
 		}
 	}
 	if found || !overflows {
 		return
 	}
-	for at, c := range text {
-		if c == ' ' && at > 0 && !withinEmphasis(text[:at+1]) {
-			try(at+utf8.RuneLen(c), true)
+	for _, at := range words {
+		try(at, true)
+	}
+}
+
+// cuts are the places, in order, where a speech's text may be cut (the
+// byte the rest starts at): after its sentences, and after its words;
+// never within emphasis.
+func cuts(text string) (sentences, words []int) {
+	for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
+		if m[1] < len(text) && !withinEmphasis(text[:m[1]]) {
+			sentences = append(sentences, m[1])
 		}
 	}
+	open := [2]bool{} // within emphasis: an asterisk, an underscore left open
+	for i, c := range text {
+		switch c {
+		case '*':
+			open[0] = !open[0]
+		case '_':
+			open[1] = !open[1]
+		case ' ':
+			if i > 0 && !open[0] && !open[1] {
+				words = append(words, i+1)
+			}
+		}
+	}
+	return sentences, words
 }
 
 // joinedBreaks considers the breaks within a row with rows on its line

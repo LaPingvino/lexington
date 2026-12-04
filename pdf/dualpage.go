@@ -463,7 +463,7 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 	}
 	fits := func(at int) bool {
 		head, tail := strings.TrimSpace(text[:at]), strings.TrimSpace(text[at:])
-		if head == "" || tail == "" || withinEmphasis(text[:at]) {
+		if head == "" || tail == "" {
 			return false
 		}
 		first, second := t.splitJoined(r, k, at)
@@ -485,8 +485,8 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 	return first, second, true
 }
 
-// lastCut is the last place in text a cut may go where fits says so:
-// after a sentence, if sentences, else after a word (-1: none). The
+// lastCut is the last place in text a cut may go (cuts) where fits says
+// so: after a sentence, if sentences, else after a word (-1: none). The
 // part before a cut grows with it: the places where it is too long
 // (over) are passed over at once, the rest tried from the last.
 func lastCut(text string, sentences bool, fits, over func(at int) bool) int {
@@ -499,24 +499,13 @@ func lastCut(text string, sentences bool, fits, over func(at int) bool) int {
 		}
 		return -1
 	}
+	ends, words := cuts(text)
 	if sentences {
-		var cands []int
-		for _, m := range sentenceEnd.FindAllStringIndex(text, -1) {
-			if m[1] < len(text) {
-				cands = append(cands, m[1])
-			}
-		}
-		if at := last(cands); at >= 0 {
+		if at := last(ends); at >= 0 {
 			return at
 		}
 	}
-	var cands []int
-	for i, c := range text {
-		if c == ' ' && i > 0 {
-			cands = append(cands, i+1)
-		}
-	}
-	return last(cands)
+	return last(words)
 }
 
 // withinEmphasis reports whether text ends within emphasis (an asterisk
