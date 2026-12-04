@@ -272,8 +272,7 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 				n += t.lines(f, text, w)
 				continue
 			}
-			f := t.Rules.Get(dualKey(r.Type))
-			n += t.lines(f, r.Contents, 2.5*sc-(f.Left-1.0*sc))
+			n += t.dualLines(r, 2.5*sc)
 		}
 		return n
 	}
@@ -487,8 +486,8 @@ walk:
 func (t *Tree) speechBreaks(r lex.Line, j, used, room int, speech string, overflows bool, ok func(k, rest int) bool, consider func(breakAt, bool)) {
 	text := r.Contents
 	try := func(at int, last bool) bool {
-		if strings.Count(text[:at], "*")%2 != 0 || strings.Count(text[:at], "_")%2 != 0 {
-			return false // within emphasis
+		if withinEmphasis(text[:at]) {
+			return false
 		}
 		k := t.height(r.Type, strings.TrimSpace(text[:at]))
 		if used+k+1 > room || !ok(k, t.height(r.Type, strings.TrimSpace(text[at:]))) {
@@ -530,14 +529,8 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on
 		if b.at > 0 {                            // the row split after a sentence
 			first, rest := r, r
-			first.Contents, rest.Contents = strings.TrimSpace(r.Contents[:b.at]), strings.TrimSpace(r.Contents[b.at:])
-			if rtl := t.lineRTL(r.Contents); t.lineRTL(rest.Contents) != rtl { // the speech's direction kept
-				mark := lex.LRM
-				if rtl {
-					mark = lex.RLM
-				}
-				rest.Contents = string(mark) + rest.Contents
-			}
+			first.Contents = strings.TrimSpace(r.Contents[:b.at])
+			rest.Contents = t.keepDirection(r.Contents, strings.TrimSpace(r.Contents[b.at:])) // the speech's direction kept
 			add = append([]lex.Line{first}, add...)
 			addInfo = append([]rowInfo{blocks[i]}, addInfo...)
 			after = append(lex.Screenplay{rest}, rows[i+1:]...)

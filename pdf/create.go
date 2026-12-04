@@ -866,59 +866,25 @@ func (t *Tree) flushDualDialogue() {
 		pageWidth, _ := t.PDF.GetPageSize()
 		leftColStart, rightColStart = pageWidth-leftColStart-leftColWidth, pageWidth-rightColStart-rightColWidth
 	}
-	column := func(elements []lex.Line, start, width, y float64) float64 {
+	starts := [2]float64{leftColStart, rightColStart}
+	widths := [2]float64{leftColWidth, rightColWidth}
+	column := func(elements []lex.Line, c int, y float64) float64 {
 		for _, line := range elements {
-			var format rules.Format
-			switch line.Type {
-			case "speaker":
-				format = t.Rules.Get("dualspeaker")
-			case "dialog":
-				format = t.Rules.Get("dualdialog")
-			case "paren":
-				format = t.Rules.Get("dualparen")
-			default:
-				format = t.Rules.Get(line.Type)
-			}
-			indent := format.Left - 1.0*sc
-			x := start + indent
+			format, indent := t.dualFormat(line)
+			x := starts[c] + indent
 			if t.lineRTL(line.Contents) {
-				x, format.Align = start, mirrorAlign(format.Align)
+				x, format.Align = starts[c], mirrorAlign(format.Align)
 			}
 			t.PDF.SetXY(x, y)
-			y += t.renderDualDialogueLine(format, line.Contents, width-indent)
+			y += t.renderDualDialogueLine(format, line.Contents, widths[c]-indent)
 		}
 		return y
 	}
-	if plan := t.planDual([2][]lex.Line{leftElements, rightElements}); !plan.plain() {
-		// the name once, where a speech's name stands (dualnames.go)
-		y := startY
-		if plan.name != "" {
-			y += t.printShared(lex.TypeSpeaker, plan.name, y)
-		}
-		for _, c := range plan.common {
-			y += t.printShared(lex.TypeParen, c, y)
-		}
-		y = max(column(plan.labels[0], leftColStart, leftColWidth, y), column(plan.labels[1], rightColStart, rightColWidth, y))
-		for k, seg := range plan.segs {
-			y = max(column(seg[0], leftColStart, leftColWidth, y), column(seg[1], rightColStart, rightColWidth, y))
-			if k < len(plan.merged) {
-				y += t.printShared(lex.TypeParen, plan.merged[k], y)
-			}
-		}
-		t.PDF.SetY(y)
-		t.PDF.SetLeftMargin(origLeftMargin)
-		t.PDF.SetRightMargin(origRightMargin)
-		return
-	}
-	leftCurrentY := column(leftElements, leftColStart, leftColWidth, startY)
-	rightCurrentY := column(rightElements, rightColStart, rightColWidth, startY)
-
-	// Set final position to the maximum of both columns
-	finalY := leftCurrentY
-	if rightCurrentY > finalY {
-		finalY = rightCurrentY
-	}
-	t.PDF.SetY(finalY) // the blank line after the block follows as usual
+	// the name once, where a speech's name stands, with DualNames
+	// (dualnames.go); the columns level, broken over pages together
+	t.PDF.SetY(startY)
+	t.printDual(t.planDual([2][]lex.Line{leftElements, rightElements}), leftColWidth, column)
+	// (the blank line after the block follows as usual)
 
 	// Restore original margins
 	t.PDF.SetLeftMargin(origLeftMargin)
