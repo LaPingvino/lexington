@@ -629,7 +629,7 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 		gen := rowInfo{block: blocks[i].block, origin: -1}
 		addInfo := []rowInfo{gen, gen, gen}
 		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on
-		if b.at > 0 && r.Continued != "" {       // a joined row split: its rest on the name's line
+		if b.at > 0 {                            // the row split after a sentence (a joined row's rest with what is on its line)
 			first, rest := t.splitJoined(r, b.part, b.at)
 			restInfo := blocks[i]
 			restInfo.word += joinedWords(first)
@@ -644,16 +644,6 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 			add = append([]lex.Line{first}, add...)
 			addInfo = append([]rowInfo{blocks[i]}, addInfo...)
 			after = append(lex.Screenplay{rest}, rows[i+1:]...)
-			afterInfo = append([]rowInfo{restInfo}, blocks[i+1:]...)
-		} else if b.at > 0 { // the row split after a sentence
-			first, rest := r, r
-			first.Contents = strings.TrimSpace(r.Contents[:b.at])
-			rest.Contents = t.keepDirection(r.Contents, strings.TrimSpace(r.Contents[b.at:])) // the speech's direction kept
-			add = append([]lex.Line{first}, add...)
-			addInfo = append([]rowInfo{blocks[i]}, addInfo...)
-			after = append(lex.Screenplay{rest}, rows[i+1:]...)
-			restInfo := blocks[i]
-			restInfo.word += len(strings.Fields(r.Contents[:b.at]))
 			afterInfo = append([]rowInfo{restInfo}, blocks[i+1:]...)
 		}
 		// the name again with its speech on its line, as the rules join them
