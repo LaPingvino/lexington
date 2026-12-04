@@ -391,8 +391,11 @@ func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts
 		// a short note at the margin right under a name, its speech under
 		// it at the speech's indent, where a layout sets parentheticals
 		// at the margin: the name's parenthetical, without its brackets
-		// ("FUHRMANN" / "No caption." / "(In German) Take off...")
-		if t == lex.TypeAction && prevType == lex.TypeSpeaker && prev != nil && l.Page == prev.Page &&
+		// ("FUHRMANN" / "No caption." / "(In German) Take off..."); or
+		// under the name's parenthetical, the speech after a blank line (not
+		// on a scan, whose text layer's gaps say little)
+		if t == lex.TypeAction && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen && speechHead(out) >= 0 && !l.scanned && !l.ocr) &&
+			prev != nil && l.Page == prev.Page &&
 			l.Y-prev.Y <= 1.5*step && l.note {
 			t, text = lex.TypeParen, "("+text+")"
 		}
@@ -713,7 +716,19 @@ func joinWrapped(before, text string) string {
 	if r, _ := utf8.DecodeRuneInString(text); unicode.IsLower(r) && brokenEnd.MatchString(before) {
 		return before + wrapMark + text
 	}
+	// a dash of hyphens broken at the line's end ("Friends. -" / "--
+	// welcome"): one dash; not hyphens set apart ("roar - -" / "- -
+	// of")
+	if b, t := strings.Fields(before), strings.Fields(text); len(b) > 0 && len(t) > 0 &&
+		dashes(b[len(b)-1]) && dashes(t[0]) && (len(b) < 2 || !dashes(b[len(b)-2])) && (len(t) < 2 || !dashes(t[1])) {
+		return before + text
+	}
 	return before + " " + text
+}
+
+// dashes: w is hyphens only.
+func dashes(w string) bool {
+	return w != "" && strings.Trim(w, "-") == ""
 }
 
 // brokenEnd is a word broken with a hyphen at a line's end.

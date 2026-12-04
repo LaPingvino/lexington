@@ -457,3 +457,33 @@ action: Adele leaves.`
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// A short note at the margin under a name's parenthetical, its speech
+// after a blank line, is the speech's parenthetical too: the speech is
+// not lost to action.
+func TestNoteUnderParenthetical(t *testing.T) {
+	const step = 0.19
+	y := 1.0
+	next := func(lines float64) float64 { y += lines * step; return y }
+	page := []line{
+		ln(1, y, at(1.2, "EXT. FIELD - NIGHT")),
+		ln(1, next(2), at(1.2, "A shadow waits by the fence.")),
+		ln(1, next(2), bold(ctr("OSKAR"))),
+		ln(1, next(1), at(1.2, "(CALLS TO THE SHADOW)")),
+		ln(1, next(1), at(1.2, "No caption.")),
+		ln(1, next(2), at(2.0, "(In German) Over here, quickly!")),
+		ln(1, next(2), at(1.2, "Oskar turns away.")),
+		ln(1, next(2), bold(ctr("IDA"))),
+		ln(1, next(2), at(2.0, "He will not come back.")),
+		ln(1, next(2), bold(ctr("OSKAR"))),
+		ln(1, next(2), at(2.0, "Then we wait.")),
+	}
+	want := `speaker: OSKAR
+paren: (CALLS TO THE SHADOW)
+paren: (No caption.)
+dialog: (In German) Over here, quickly!
+action: Oskar turns away.`
+	if got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil))); !strings.Contains(got, want) {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

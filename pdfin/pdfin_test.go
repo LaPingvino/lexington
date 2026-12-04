@@ -739,3 +739,21 @@ action: ` + passage
 		t.Errorf("as Fountain:\n%s\nreads back as:\n%s", fountainOf(t, got), g)
 	}
 }
+
+// A dash of hyphens broken at a line's end goes on as one dash; a word
+// broken with a hyphen, a hyphen standing alone before a word, or
+// hyphens set apart with spaces, does not.
+func TestJoinWrappedDash(t *testing.T) {
+	for _, c := range [][3]string{
+		{"Dear friends. -", "-- welcome home.", "Dear friends. --- welcome home."},
+		{"Dear friends. --", "- welcome home.", "Dear friends. --- welcome home."},
+		{"Dear friends -", "and all of you.", "Dear friends - and all of you."},
+		{"well-", "known faces", "well-" + wrapMark + "known faces"},
+		{"a long-", "-- pause", "a long- -- pause"},
+		{"the distant roar - -", "- - of thunder", "the distant roar - - - - of thunder"},
+	} {
+		if got := joinWrapped(c[0], c[1]); got != c[2] {
+			t.Errorf("joinWrapped(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
