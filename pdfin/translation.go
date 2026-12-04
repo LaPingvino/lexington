@@ -717,7 +717,7 @@ func continueSide(out lex.Screenplay, at int, s side, cut bool) (lex.Screenplay,
 		(cut || !sentenceEnd(last.Contents)) {
 		last.Contents = joinWrapped(last.Contents, lines[0].Contents)
 		lines = lines[1:]
-	} else if s.small[0] && last.Type == lex.TypeDialog && sentenceEnd(last.Contents) {
+	} else if s.small[0] && last.Type == lex.TypeDialog && fullStop(last.Contents) {
 		lines[0].Contents = capitalFirst(lines[0].Contents)
 	}
 	return slices.Insert(out, at, lines...), len(lines)
@@ -751,6 +751,26 @@ func speechStarts(b *colBlock) {
 			b.sides[c].lines[e].Contents = capitalFirst(b.sides[c].lines[e].Contents)
 		}
 	}
+}
+
+// fullStop: text ends with a full stop, a question or an exclamation
+// mark, as smallCapitals has a sentence end before a small capital: not
+// an ellipsis, a closing quote, an initial or an abbreviation ("etc.").
+func fullStop(text string) bool {
+	ws := strings.Fields(text)
+	if len(ws) == 0 {
+		return false
+	}
+	w := ws[len(ws)-1]
+	switch {
+	case strings.HasSuffix(w, "!"), strings.HasSuffix(w, "?"):
+		return true
+	case !strings.HasSuffix(w, "."):
+		return false
+	}
+	word := strings.ToLower(strings.TrimSuffix(w, "."))
+	initial := len([]rune(word)) == 1 && letters(word) == 1
+	return word != "" && !initial && !strings.Contains(word, ".") && !abbreviation[word]
 }
 
 // sentenceEnd: text ends a sentence (its full stop, question or

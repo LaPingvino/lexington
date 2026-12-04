@@ -246,3 +246,17 @@ func TestSmallCapsAtPageTop(t *testing.T) {
 		}
 	}
 }
+
+// A full stop before a small capital, as smallCapitals has it: not an
+// ellipsis, a closing quote, an initial or an abbreviation.
+func TestFullStop(t *testing.T) {
+	for text, want := range map[string]bool{
+		"We waited for the bus.": true, "Did it come?": true, "It came!": true,
+		"We waited…": false, "He said “wait.”": false, "Ask Dr.": false, "pens, pencils etc.": false,
+		"signed J.": false, "and so": false, "the year 1905.": true,
+	} {
+		if got := fullStop(text); got != want {
+			t.Errorf("fullStop(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

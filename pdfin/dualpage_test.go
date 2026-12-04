@@ -132,3 +132,28 @@ func TestWrappedParen(t *testing.T) {
 		}
 	}
 }
+
+// A name again with (CONT'D) at a page's top after dual dialogue, its
+// speech at the script's own speech indent under it, is that name's
+// speech going on, not one column of the dual: dualGoesOn leaves it.
+func TestDualGoesOnNotASpeech(t *testing.T) {
+	out := lex.Screenplay{{Type: lex.TypeDualOpen}, {Type: lex.TypeSpeaker, Contents: "IVO"},
+		{Type: lex.TypeDialog, Contents: "We left at dawn."}, {Type: lex.TypeDualNext},
+		{Type: lex.TypeSpeaker, Contents: "PIM"}, {Type: lex.TypeDialog, Contents: "We did."}, {Type: lex.TypeDualClose}}
+	ls := []line{
+		ln(1, 9.0, at(2.0, "IVO"), at(4.6, "PIM")),
+		ln(1, 9.19, at(2.0, "We left at dawn."), at(4.6, "We did.")),
+		ln(2, 1.0, at(3.7, "IVO (CONT'D)")),
+		ln(2, 1.19, at(2.0, "And the boat was gone by noon.")),
+	}
+	owner := []int{1, 2}
+	pg := page{margin: 1.5, width: 8.5, step: 0.19, speech: 2.0}
+	if j, side, _ := dualGoesOn(ls, 2, out, owner, pg); j != 2 || side != -1 {
+		t.Errorf("dualGoesOn = %d, side %d; want the speech left as it is (2, -1)", j, side)
+	}
+	// at a column's own place, not the speech's, it is that column's rest
+	ls[3] = ln(2, 1.19, at(4.6, "And the boat was gone by noon."))
+	if j, side, x := dualGoesOn(ls, 2, out, owner, pg); j != 3 || side != 1 || x != 4.6 {
+		t.Errorf("dualGoesOn = %d, side %d at %v; want the right column going on (3, 1, 4.6)", j, side, x)
+	}
+}
