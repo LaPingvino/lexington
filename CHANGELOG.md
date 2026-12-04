@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.74.0] - 2026-12-04
+
 ### Added
 - **Corrections: structure-aware batch editing, `-fix`.** A correction is an explicit rule that sets an
   imported script right: what lines it matches (their elements, a pattern in plain words with parts such as
@@ -24,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Underlining that is a format's (a Final Draft template's headings) is said to be the format's. Package
   `fix`: `Apply`, `CorrectText`, `Propose`, `Learn` (a correction from one line edited by hand);
   `fountain.Splice` writes changed rows into a text, leaving the rest. docs/corrections.md.
+
+### Fixed
+- **Dual dialogue under a block colour scheme with a marker:** the marker is drawn behind both columns, and
+  behind the name and parenthetical printed once over them (with -dualnames), as for any other line.
+
+### Changed
+- **-dualnames: a lone opening parenthetical** under the shared name, on one side only, prints once in the
+  middle under the name by default, like one both sides have (a scan rarely shows which side it stood
+  over; a PDF read gives it to both sides). `-sideparen` / `SideParen` keeps it over its own column.
 
 ## [1.73.0] - 2026-12-03
 
