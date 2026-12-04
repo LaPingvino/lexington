@@ -103,14 +103,17 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 		p.common = append(p.common, open[0][0].Contents)
 		open[0], open[1] = open[0][1:], open[1][1:]
 	}
-	// one parenthetical under the name on one side only goes in the middle
-	// too, under the name it belongs with, not over one column
-	if n := len(open[0]) + len(open[1]); n == 1 && !t.sideParen {
+	// the parentheticals under the name on one side only, however many, go
+	// in the middle too, under the name they belong with, not over one
+	// column; when both sides have their own, each keeps its column
+	if (len(open[0]) == 0) != (len(open[1]) == 0) && !t.sideParen {
 		c := 0
-		if len(open[1]) == 1 {
+		if len(open[1]) > 0 {
 			c = 1
 		}
-		p.common = append(p.common, open[c][0].Contents)
+		for _, l := range open[c] {
+			p.common = append(p.common, l.Contents)
+		}
 		open[c] = nil
 	}
 	for c := range 2 {

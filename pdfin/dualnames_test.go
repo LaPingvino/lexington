@@ -69,6 +69,21 @@ Grandpa!
 	if a, b := fountainOf(t, got), fountainOf(t, want); a != b {
 		t.Errorf("opener in the middle: read back:\n%s\n\nwant:\n%s", a, b)
 	}
+	// two openers over one side (Hope Talks' voice-overs): both in the
+	// middle, both read back on both sides
+	two := strings.Replace(tmpl, "(IN ESPERANTO)\n", "(IN ESPERANTO)\n(TO IMAGES OF THE AIRPORT)\n", 1)
+	orig = fountain.Parse(scenes, strings.NewReader(fmt.Sprintf(two, "")))
+	file = filepath.Join(t.TempDir(), "two.pdf")
+	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = ReadFile(file); err != nil {
+		t.Fatal(err)
+	}
+	want = fountain.Parse(scenes, strings.NewReader(fmt.Sprintf(two, "\n(IN ESPERANTO)\n(TO IMAGES OF THE AIRPORT)")))
+	if a, b := fountainOf(t, got), fountainOf(t, want); a != b {
+		t.Errorf("two openers in the middle: read back:\n%s\n\nwant:\n%s", a, b)
+	}
 }
 
 // A parenthetical both sides have in the middle, printed once across both

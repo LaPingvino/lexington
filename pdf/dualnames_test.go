@@ -20,8 +20,8 @@ func texts(ls []lex.Line) []string {
 
 // With DualNames, the name of two sides with the same name prints once:
 // the extensions both have with it, those that differ above their
-// columns; the opening parentheticals both have once, and one only one
-// side has too (with SideParen above its column); a translation's side
+// columns; the opening parentheticals both have once, and those only one
+// side has too, however many (with SideParen above its column); a translation's side
 // has no name; two names stay as they are.
 func TestPlanDualNames(t *testing.T) {
 	tr := &Tree{dualNames: true}
@@ -57,8 +57,13 @@ func TestPlanDualNames(t *testing.T) {
 			p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), pa("(softly)"), dlg("Saluton.")},
-		{sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 {
-		t.Errorf("two parentheticals on one side: common %q; want them over their column", p.common)
+		{sp("BIZIMA"), dlg("Hello.")}}); !reflect.DeepEqual(p.common, []string{"(IN ESPERANTO)", "(softly)"}) || len(p.labels[0]) != 0 {
+		t.Errorf("two parentheticals on one side: common %q, labels %q; want both in the middle", p.common, texts(p.labels[0]))
+	}
+	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")},
+		{sp("BIZIMA"), pa("(IN ENGLISH)"), dlg("Hello.")}}); len(p.common) != 0 ||
+		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) || !reflect.DeepEqual(texts(p.labels[1]), []string{"(IN ENGLISH)"}) {
+		t.Errorf("each side its own: common %q, labels %q %q; want each over its column", p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); !p.plain() {
 		t.Errorf("two names printed with one: %+v", p)
