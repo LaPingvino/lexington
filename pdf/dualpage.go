@@ -10,13 +10,18 @@ import (
 
 // Dual dialogue over pages: a dual dialogue that does not fit on what is
 // left of the page breaks there, both columns together, and goes on
-// level at the next page's top. A row is cut between its lines (as a
-// speech is: after a sentence, else between words), a name or a
+// level at the next page's top; one that fits on a page goes over to the
+// next whole, one taller than a page starts where it stands when its
+// head and each column's first lines fit (dualStarts), as a speech does.
+// A row is cut between its lines (as a speech is: after a sentence,
+// else between words; a right-to-left row as it reads), a name or a
 // parenthetical never left last above the cut; with the pagination's
-// More, a column that goes on has (MORE) under it and its name again,
-// NAME (CONT'D), over the rest, a name printed once (DualNames) printed
-// once again. The columns are printed a page's part at a time, so the
-// PDF never breaks a page within one of them (it would put the other
+// More, a column that goes on has (MORE) under it, the two on one line,
+// and its head again over the rest (dualAgain): NAME (CONT'D), a name
+// printed once (DualNames) printed once again with the opening
+// parentheticals under it, and each column's label or its own opening
+// parentheticals. The columns are printed a page's part at a time, so
+// the PDF never breaks a page within one of them (it would put the other
 // column on the next page from where it started).
 
 // dualPiece is a part of a dual dialogue printed in one go: a row both
@@ -72,6 +77,87 @@ func (t *Tree) columnHeight(rows []lex.Line, width float64) int {
 	return n
 }
 
+// dualAgain is what a dual dialogue's columns have again over their rest
+// after a page break, as a speech has its name again with (CONT'D): the
+// name printed once (with DualNames) and the opening parentheticals both
+// columns share, printed once, as shared; over each column its label, or
+// (each side's own name) its name and its opening parentheticals.
+func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]lex.Line) {
+	if p.shared {
+		if p.name != "" {
+			shared = append(shared, dualPiece{typ: lex.TypeSpeaker, text: t.contd(p.name)})
+		}
+		for _, c := range p.common {
+			shared = append(shared, dualPiece{typ: lex.TypeParen, text: c})
+		}
+		return shared, p.labels
+	}
+	first := p.labels // the first rows of each column: its name and openers
+	if len(first[0])+len(first[1]) == 0 && len(p.segs) > 0 {
+		first = p.segs[0]
+	}
+	for c := range 2 {
+		for k, r := range first[c] {
+			if k > 0 && r.Type != lex.TypeParen || k == 0 && r.Type != lex.TypeSpeaker {
+				break
+			}
+			if r.Type == lex.TypeSpeaker {
+				r.Contents = t.contd(r.Contents)
+			}
+			cols[c] = append(cols[c], r)
+		}
+	}
+	return nil, cols
+}
+
+// dualStarts reports whether a dual dialogue starts on what is left of
+// the page (room lines) when it does not fit there whole: its head (the
+// name printed once, the parentheticals under it, the columns' labels),
+// each column's first rows (a name, its parentheticals) with as many of
+// its first speech's lines as a speech keeps under its name (two with
+// Widows or Keep), and (MORE) under them, as a speech that breaks.
+func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
+	n := 0
+	if p.name != "" {
+		n += t.height(lex.TypeSpeaker, p.name)
+	}
+	for _, c := range p.common {
+		n += t.height(lex.TypeParen, c)
+	}
+	n += max(t.columnHeight(p.labels[0], width), t.columnHeight(p.labels[1], width))
+	if t.pagination.More {
+		n++
+	}
+	r := room - n
+	if r < 0 || len(p.segs) == 0 {
+		return r >= 0
+	}
+	least := 1
+	if t.pagination.Widows || t.pagination.Keep {
+		least = 2
+	}
+	for c := range 2 {
+		rows := p.segs[0][c]
+		if len(rows) == 0 {
+			continue
+		}
+		need, k := 0, 0
+		for ; k < len(rows) && keepsWithNext(rows[k].Type); k++ {
+			need += t.dualLines(rows[k], width)
+		}
+		if k < len(rows) {
+			need += min(least, t.dualLines(rows[k], width))
+		}
+		if need > r {
+			return false
+		}
+		if fit, _ := t.fitColumn(rows, width, r, true); len(fit) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // printDual prints a dual dialogue's plan from where the PDF is, its
 // columns width wide printed by column (the rows of column c from y; the
 // y it ends at), breaking the page where it fills up (see above).
@@ -84,18 +170,7 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 	if more {
 		reserve = 1
 	}
-	var names [2]string // each column's own, for its CONT'D
-	for c := range 2 {  // the first row of the column's first piece
-		for _, pc := range pieces {
-			if p.shared || pc.typ != "" || len(pc.cols[c]) == 0 {
-				continue
-			}
-			if pc.cols[c][0].Type == lex.TypeSpeaker {
-				names[c] = pc.cols[c][0].Contents
-			}
-			break
-		}
-	}
+	againShared, againCols := t.dualAgain(p)
 	// the page's foot: the PDF breaks no page within the columns
 	auto, margin := t.PDF.GetAutoPageBreak()
 	t.PDF.SetAutoPageBreak(false, margin)
@@ -117,14 +192,24 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		return false
 	}
 	// newPage breaks the page, the columns at ends: (MORE) under each that
-	// goes on (cont), the name again on the next page
+	// goes on (cont), on one line, and its head again on the next page
 	newPage := func(cont [2]bool, ends [2]float64) {
 		marks := more && printed
 		bottom := y
-		for c := range 2 {
-			if marks && cont[c] {
-				ends[c] = column([]lex.Line{{Type: lex.TypeSpeaker, Contents: t.more()}}, c, ends[c])
+		if marks {
+			at := y
+			for c := range 2 {
+				if cont[c] {
+					at = max(at, ends[c])
+				}
 			}
+			for c := range 2 {
+				if cont[c] {
+					ends[c] = column([]lex.Line{{Type: lex.TypeSpeaker, Contents: t.more()}}, c, at)
+				}
+			}
+		}
+		for c := range 2 {
 			bottom = max(bottom, ends[c])
 		}
 		t.PDF.SetY(bottom)
@@ -137,17 +222,21 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		if !marks {
 			return
 		}
-		if p.shared && p.name != "" {
-			y += t.printShared(lex.TypeSpeaker, t.contd(p.name), y)
-			return
+		for _, pc := range againShared {
+			y += t.printShared(pc.typ, pc.text, y)
 		}
 		next := y
 		for c := range 2 {
-			if cont[c] && names[c] != "" {
-				next = max(next, column([]lex.Line{{Type: lex.TypeSpeaker, Contents: t.contd(names[c])}}, c, y))
+			if cont[c] && len(againCols[c]) > 0 {
+				next = max(next, column(againCols[c], c, y))
 			}
 		}
 		y = next
+	}
+	// too little room for its head and a speech's first lines: it goes
+	// over whole to the next page, from where it breaks as it must
+	if !whole && !fresh && !t.dualStarts(p, width, room()) {
+		newPage([2]bool{}, [2]float64{y, y})
 	}
 	for k, pc := range pieces {
 		later := k+1 < len(pieces)
@@ -183,7 +272,10 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 					fit, rest = cols, [2][]lex.Line{}
 				}
 			}
-			if len(fit[0])+len(fit[1]) == 0 {
+			// a column with nothing on the page while the other has: both
+			// go on on the next
+			lone := !fresh && (len(cols[0]) > 0 && len(fit[0]) == 0 || len(cols[1]) > 0 && len(fit[1]) == 0)
+			if len(fit[0])+len(fit[1]) == 0 || lone {
 				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, [2]float64{y, y})
 				continue
 			}
@@ -237,11 +329,11 @@ func (t *Tree) fitColumn(rows []lex.Line, width float64, room int, strict bool) 
 
 // dualCut cuts a column's row so that its first part prints in n lines:
 // after a sentence where it can with the pagination's More, else after
-// the last word that fits; never within emphasis, nor in a line that
-// needs bidi (it is printed whole). Strict and with Widows, each part
-// keeps two lines.
+// the last word that fits; never within emphasis. A right-to-left row
+// cuts as it reads, each part keeping the row's direction. Strict and
+// with Widows, each part keeps two lines.
 func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line, lex.Line, bool) {
-	if n < 1 || !flows(r.Type) || needsBidi(r.Contents, t.lineRTL(r.Contents)) {
+	if n < 1 || !flows(r.Type) {
 		return r, r, false
 	}
 	f, indent := t.dualFormat(r)
@@ -263,7 +355,7 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 		return r, r, false
 	}
 	first, second := r, r
-	first.Contents = strings.TrimSpace(text[:at])
+	first.Contents = t.keepDirection(text, strings.TrimSpace(text[:at]))
 	second.Contents = t.keepDirection(text, strings.TrimSpace(text[at:]))
 	return first, second, true
 }

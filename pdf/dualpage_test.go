@@ -160,3 +160,170 @@ func TestDualDialogueThatFitsStaysWhole(t *testing.T) {
 		}
 	}
 }
+
+// render prints a Fountain script with the default rules and returns
+// its drawing.
+func renderDual(t *testing.T, src string, w pdf.PDFWriter) pdf.Drawing {
+	t.Helper()
+	pdf.FixDate()
+	var d pdf.Drawing
+	w.Elements, w.Record = rules.Default, &d
+	if _, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src))); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// filler is n lines of action, each a paragraph of its own.
+func filler(n int) string {
+	return strings.Repeat("Rain on the glass.\n\n", n)
+}
+
+// A dual dialogue taller than a page starts where it stands, under the
+// action before it, and breaks from there (it used to go to the next
+// page first, leaving the rest of this one empty); with too little room
+// left for its name and a speech's first lines in each column it goes
+// over whole, the scene heading kept with it, no (MORE) and no name
+// alone at the page's foot.
+func TestDualDialogueTallerThanAPageStartsWhereItStands(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		names bool
+	}{{"two names", false}, {"name once", true}} {
+		left, right := "IVO", "PIM ^"
+		if c.names {
+			left, right = "NELA", "NELA ^"
+		}
+		dual := dualSide(left, "L", 60, 0) + "\n\n" + dualSide(right, "R", 60, 0) + "\n\nThe kettle stops.\n"
+		d := renderDual(t, "INT. KITCHEN - DAY\n\n"+filler(10)+"Steam rises.\n\n"+dual, pdf.PDFWriter{DualNames: c.names})
+		at, texts := tokens(d)
+		if p := texts["Steam rises."]; len(p) != 1 || at["L01"].page != p[0] || at["R01"].page != p[0] {
+			t.Errorf("%s: the action before it on pages %v, the columns start on %d and %d",
+				c.name, p, at["L01"].page, at["R01"].page)
+		}
+		// little room left: over whole, the heading with it; some room:
+		// started there
+		over, stays := false, false
+		for lines := 20; lines <= 27; lines++ {
+			d := renderDual(t, "INT. HALL - DAY\n\n"+filler(lines)+"INT. KITCHEN - DAY\n\n"+dual, pdf.PDFWriter{DualNames: c.names})
+			at, texts := tokens(d)
+			if at["L01"].page == texts["INT. HALL - DAY"][0] {
+				stays = true
+			} else {
+				over = true
+			}
+			heading := texts["INT. KITCHEN - DAY"]
+			if len(heading) != 1 || heading[0] != at["L01"].page || heading[0] != at["R01"].page {
+				t.Errorf("%s, %d lines before: the heading on %v, the columns start on %d and %d",
+					c.name, lines, heading, at["L01"].page, at["R01"].page)
+			}
+			for _, p := range texts["(MORE)"] {
+				if p < at["L01"].page {
+					t.Errorf("%s, %d lines before: (MORE) on page %d, before the dialogue starts", c.name, lines, p+1)
+				}
+			}
+			for _, n := range []string{"IVO", "PIM", "NELA"} {
+				for _, p := range texts[n] {
+					if p != at["L01"].page {
+						t.Errorf("%s, %d lines before: %s on page %d, its speech on %d", c.name, lines, n, p+1, at["L01"].page+1)
+					}
+				}
+			}
+		}
+		if !over || !stays {
+			t.Errorf("%s: over to the next page %v, started on the page %v; want both as the room left changes", c.name, over, stays)
+		}
+	}
+}
+
+// After a dual dialogue's page break each column has what is over it
+// again: with the name once, NAME (CONT'D), the opening parenthetical
+// both sides have under it and each column's label; with each side's
+// own name, each column's name with (CONT'D) and its own opening
+// parenthetical. Both (MORE)s stand on one line, however the columns
+// were cut.
+func TestDualDialogueContinuesWithItsHead(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		left, right string
+		names       bool
+		want        []string // over the rest on each page after a break
+	}{
+		{"name once", "NELA (Esperanto)\n(voiceover)", "NELA (English) ^\n(voiceover)", true,
+			[]string{"NELA (CONT'D)", "(voiceover)", "(Esperanto)", "(English)"}},
+		{"two names", "IVO\n(softly)", "PIM ^\n(loudly)", false,
+			[]string{"IVO (CONT'D)", "(softly)", "PIM (CONT'D)", "(loudly)"}},
+	} {
+		var l, r []string
+		for i := 1; i <= 60; i++ {
+			l = append(l, fmt.Sprintf("L%02d the kettle sings again.", i))
+			// a row of the right column cut only whole: its emphasis
+			r = append(r, fmt.Sprintf("R%02d *the window fogs over again and again, the steam curling up past the lamp and on.*", i))
+		}
+		src := "INT. KITCHEN - DAY\n\n" + c.left + "\n" + strings.Join(l, "\n") + "\n\n" +
+			c.right + "\n" + strings.Join(r, "\n") + "\n"
+		d := renderDual(t, src, pdf.PDFWriter{DualNames: c.names})
+		at, texts := tokens(d)
+		first, last := at["L01"].page, at["L60"].page
+		if last == first {
+			t.Fatalf("%s: on one page; want it longer", c.name)
+		}
+		for _, h := range c.want {
+			pages := map[int]int{}
+			for _, p := range texts[h] {
+				pages[p]++
+			}
+			for p := first + 1; p <= last; p++ {
+				if pages[p] != 1 {
+					t.Errorf("%s: %q %d times on page %d, want once over the rest", c.name, h, pages[p], p+1)
+				}
+			}
+		}
+		for p, page := range d.Pages {
+			var ys []float64
+			for _, m := range page.Marks {
+				if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+					ys = append(ys, x.Y)
+				}
+			}
+			if len(ys) == 2 && ys[0] != ys[1] {
+				t.Errorf("%s, page %d: the (MORE)s at %.1f and %.1f, want on one line", c.name, p+1, ys[0], ys[1])
+			}
+		}
+	}
+}
+
+// A right-to-left dual dialogue whose rows are each longer than a page
+// is cut like any other: over pages, nothing below the page's foot.
+func TestRTLDualDialogueRowCuts(t *testing.T) {
+	speech := strings.Repeat("אני הולכת הביתה עכשיו כי כבר מאוחר מאוד. ", 90)
+	src := "@מרים\n" + speech + "\n\n@דני ^\n" + speech + "\n"
+	pdf.FixDate()
+	var d pdf.Drawing
+	s := fountain.Parse(rules.DefaultConf().Scenes("he"), strings.NewReader(src))
+	if _, err := (&pdf.PDFWriter{Elements: rules.Default, RTL: true, Record: &d}).Render(s); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Pages) < 2 {
+		t.Fatalf("%d page(s); want the speech over pages", len(d.Pages))
+	}
+	for p, page := range d.Pages {
+		for _, m := range page.Marks {
+			// the last line's baseline is within a line of the 1" margin
+			if x, ok := m.(pdf.Text); ok && x.Y > page.Height-60 {
+				t.Errorf("page %d: %q at %.1f, below the foot (%.1f)", p+1, x.Text, x.Y, page.Height-60)
+			}
+		}
+	}
+	more := 0
+	for _, page := range d.Pages {
+		for _, m := range page.Marks {
+			if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+				more++
+			}
+		}
+	}
+	if more != 2*(len(d.Pages)-1) {
+		t.Errorf("%d (MORE)s over %d pages, want two at each break", more, len(d.Pages))
+	}
+}

@@ -28,7 +28,9 @@ import (
 //     (Keep); after one, the next paragraph keeps its first two lines
 //     with it too;
 //   - before a transition: it goes over with what is before it (Keep);
-//   - within dual dialogue;
+//   - within dual dialogue (one taller than a page starts where it
+//     stands, its head and a speech's first lines in each column
+//     fitting, and breaks itself: dualpage.go);
 //   - after a paragraph's first line or before its last (Widows);
 //   - within a speech, unless it breaks after a sentence with (MORE)
 //     below it and NAME (CONT'D) above the rest (More; between words
@@ -238,10 +240,10 @@ func (t *Tree) breaks(chars []string, width float64, core bool) []int {
 	return starts
 }
 
-// dualHeight is how many lines the dual dialogue that starts at row i
-// prints, and the row it ends at.
-func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
-	sc := t.sc()
+// dualCols are the columns of the dual dialogue that starts at row i,
+// whether it is a shot and its sound (sidebyside.go), and the row it
+// ends at.
+func dualCols(rows lex.Screenplay, i int) ([2][]lex.Line, bool, int) {
 	col := 0
 	var cols [2][]lex.Line
 	side := rows[i].Contents == sideRow
@@ -264,6 +266,14 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 	if end < 0 {
 		end = j
 	}
+	return cols, side, end
+}
+
+// dualHeight is how many lines the dual dialogue that starts at row i
+// prints, and the row it ends at.
+func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
+	sc := t.sc()
+	cols, side, end := dualCols(rows, i)
 	height := func(_ int, rows []lex.Line) int {
 		n := 0
 		for _, r := range rows {
@@ -282,6 +292,23 @@ func (t *Tree) dualHeight(rows lex.Screenplay, i int) (int, int) {
 		}
 	}
 	return max(height(0, cols[0]), height(1, cols[1])), end
+}
+
+// dualStartsAt reports whether the dual dialogue at row i, taller than
+// a page, starts on what is left of this one (room lines) and breaks
+// from there (dualpage.go), as a speech does.
+func (t *Tree) dualStartsAt(rows lex.Screenplay, i, room int) bool {
+	cols, side, _ := dualCols(rows, i)
+	return !side && t.dualStarts(t.planDual(cols), 2.5*t.sc(), room)
+}
+
+// pageRoom is how many lines a page holds, from its top margin to its
+// foot.
+func (t *Tree) pageRoom() int {
+	_, h := t.PDF.GetPageSize()
+	_, margin := t.PDF.GetAutoPageBreak()
+	_, top, _, _ := t.PDF.GetMargins()
+	return int(math.Floor((h - margin - top + 1e-6) / lineHeight))
 }
 
 // A breakAt is a place where the page may break: before row (lines
@@ -396,6 +423,9 @@ walk:
 			h, end := t.dualHeight(rows, j)
 			if !prevKeep {
 				consider(breakAt{row: j}, false)
+			}
+			if used+h > room && h > t.pageRoom() && t.dualStartsAt(rows, j, room-used) {
+				return rows, blocks // taller than a page: it starts here and breaks itself
 			}
 			if used += h; used > room {
 				break walk
