@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 // Corrections set an imported script right: a script read from a PDF, a
@@ -103,25 +105,71 @@ func (c Correction) clone() Correction {
 	return c
 }
 
+// The values of a correction's fields, one by one: Emphasis and
+// RemoveEmphasis (the emphases, any or all), Spaces, Split, Case, Join.
+const (
+	EmphasisUnderline = "underline"
+	EmphasisBold      = "bold"
+	EmphasisItalic    = "italic"
+	EmphasisAny       = "any"
+	RemoveAll         = "all"
+	SpacesCollapse    = "collapse"
+	SplitParen        = "paren"
+	SplitColon        = "colon"
+	CaseUpper         = "upper"
+	CaseLower         = "lower"
+	CaseTitle         = "title"
+	JoinLines         = "lines"
+	JoinBlank         = "blank"
+	JoinHyphens       = "hyphens"
+)
+
+// DoesDrop is what Does names Drop alone.
+const DoesDrop = "drop"
+
 // The values of a correction's fields.
 var (
-	CorrectionEmphases = []string{"underline", "bold", "italic", "any"}
-	CorrectionRemoves  = []string{"underline", "bold", "italic", "all"}
-	CorrectionSpaces   = []string{"collapse"}
-	CorrectionSplits   = []string{"paren", "colon"}
-	CorrectionCases    = []string{"upper", "lower", "title"}
-	CorrectionJoins    = []string{"lines", "blank", "hyphens"}
+	CorrectionEmphases = []string{EmphasisUnderline, EmphasisBold, EmphasisItalic, EmphasisAny}
+	CorrectionRemoves  = []string{EmphasisUnderline, EmphasisBold, EmphasisItalic, RemoveAll}
+	CorrectionSpaces   = []string{SpacesCollapse}
+	CorrectionSplits   = []string{SplitParen, SplitColon}
+	CorrectionCases    = []string{CaseUpper, CaseLower, CaseTitle}
+	CorrectionJoins    = []string{JoinLines, JoinBlank, JoinHyphens}
+)
+
+// The names of a correction's fields, as its TOML and its errors have
+// them.
+const (
+	fieldOn             = "On"
+	fieldPattern        = "Pattern"
+	fieldRegexp         = "Regexp"
+	fieldEmphasis       = "Emphasis"
+	fieldResult         = "Result"
+	fieldRemoveEmphasis = "RemoveEmphasis"
+	fieldSpaces         = "Spaces"
+	fieldSplit          = "Split"
+	fieldCase           = "Case"
+	fieldElement        = "Element"
+	fieldCue            = "Cue"
+	fieldJoin           = "Join"
+	fieldDrop           = "Drop"
+	fieldInverts        = "Inverts"
 )
 
 // CorrectionElements are the elements a correction looks at and makes,
 // as lex names them.
-var CorrectionElements = []string{"scene", "action", "speaker", "dialog", "paren", "trans", "center", "lyrics", "section", "synopse"}
+var CorrectionElements = []string{lex.TypeScene, lex.TypeAction, lex.TypeSpeaker, lex.TypeDialog, lex.TypeParen,
+	lex.TypeTrans, lex.TypeCenter, lex.TypeLyrics, lex.TypeSection, lex.TypeSynopsis}
+
+// dialogue is the word for dialogue: an element's other name, and its
+// plain words.
+const dialogue = "dialogue"
 
 // elementAliases are the other names an element goes by in a correction.
 var elementAliases = map[string]string{
-	"heading": "scene", "sceneheading": "scene", "cue": "speaker", "character": "speaker",
-	"dialogue": "dialog", "parenthetical": "paren", "transition": "trans",
-	"centered": "center", "centred": "center", "lyric": "lyrics", "synopsis": "synopse",
+	"heading": lex.TypeScene, "sceneheading": lex.TypeScene, "cue": lex.TypeSpeaker, "character": lex.TypeSpeaker,
+	dialogue: lex.TypeDialog, "parenthetical": lex.TypeParen, "transition": lex.TypeTrans,
+	"centered": lex.TypeCenter, "centred": lex.TypeCenter, "lyric": lex.TypeLyrics, "synopsis": lex.TypeSynopsis,
 }
 
 // CorrectionElement is the element a name in a correction stands for
@@ -137,27 +185,27 @@ func CorrectionElement(name string) (string, bool) {
 // Validate says what is wrong with a correction, nil if nothing.
 func (c Correction) Validate() error {
 	for _, e := range c.On {
-		if _, ok := CorrectionElement(e); !ok {
-			return fmt.Errorf("On: %q is no element (%s)", e, strings.Join(CorrectionElements, ", "))
+		if err := noElement(fieldOn, e); err != nil {
+			return err
 		}
 	}
 	if c.Element != "" {
-		if _, ok := CorrectionElement(c.Element); !ok {
-			return fmt.Errorf("Element: %q is no element (%s)", c.Element, strings.Join(CorrectionElements, ", "))
+		if err := noElement(fieldElement, c.Element); err != nil {
+			return err
 		}
 	}
 	if c.Inverts != "" {
-		if _, ok := CorrectionElement(c.Inverts); !ok {
-			return fmt.Errorf("Inverts: %q is no element (%s)", c.Inverts, strings.Join(CorrectionElements, ", "))
+		if err := noElement(fieldInverts, c.Inverts); err != nil {
+			return err
 		}
 	}
 	for _, f := range []struct {
 		name, v string
 		of      []string
 	}{
-		{"Emphasis", c.Emphasis, CorrectionEmphases}, {"RemoveEmphasis", c.RemoveEmphasis, CorrectionRemoves},
-		{"Spaces", c.Spaces, CorrectionSpaces}, {"Split", c.Split, CorrectionSplits},
-		{"Case", c.Case, CorrectionCases}, {"Join", c.Join, CorrectionJoins},
+		{fieldEmphasis, c.Emphasis, CorrectionEmphases}, {fieldRemoveEmphasis, c.RemoveEmphasis, CorrectionRemoves},
+		{fieldSpaces, c.Spaces, CorrectionSpaces}, {fieldSplit, c.Split, CorrectionSplits},
+		{fieldCase, c.Case, CorrectionCases}, {fieldJoin, c.Join, CorrectionJoins},
 	} {
 		if f.v != "" && !slices.Contains(f.of, strings.ToLower(f.v)) {
 			return fmt.Errorf("%s: %q is none of %s", f.name, f.v, strings.Join(f.of, ", "))
@@ -166,8 +214,8 @@ func (c Correction) Validate() error {
 	if _, _, err := c.Compiled(); err != nil {
 		return err
 	}
-	if c.Drop && c.Does() != "drop" {
-		return fmt.Errorf("Drop takes the line out: it goes with no other action")
+	if c.Drop && c.Does() != DoesDrop {
+		return fmt.Errorf("%s takes the line out: it goes with no other action", fieldDrop)
 	}
 	if c.Does() == "" {
 		return fmt.Errorf("it does nothing: give Result, RemoveEmphasis, Spaces, Split, Case, Element, Cue, Join or Drop")
@@ -175,13 +223,22 @@ func (c Correction) Validate() error {
 	return nil
 }
 
+// noElement says that v, the value of the field named, is no element;
+// nil if it is one.
+func noElement(field, v string) error {
+	if _, ok := CorrectionElement(v); ok {
+		return nil
+	}
+	return fmt.Errorf("%s: %q is no element (%s)", field, v, strings.Join(CorrectionElements, ", "))
+}
+
 // Does names what the correction does, its actions' fields joined with
 // "+" ("Split+Case+Element"); "drop" for Drop alone; "" for nothing.
 func (c Correction) Does() string {
 	var a []string
 	for _, f := range []struct{ name, v string }{
-		{"Result", c.Result}, {"RemoveEmphasis", c.RemoveEmphasis}, {"Spaces", c.Spaces}, {"Split", c.Split},
-		{"Case", c.Case}, {"Element", c.Element}, {"Cue", c.Cue}, {"Join", c.Join},
+		{fieldResult, c.Result}, {fieldRemoveEmphasis, c.RemoveEmphasis}, {fieldSpaces, c.Spaces}, {fieldSplit, c.Split},
+		{fieldCase, c.Case}, {fieldElement, c.Element}, {fieldCue, c.Cue}, {fieldJoin, c.Join},
 	} {
 		if f.v != "" {
 			a = append(a, f.name)
@@ -189,9 +246,9 @@ func (c Correction) Does() string {
 	}
 	if c.Drop {
 		if len(a) > 0 {
-			return "Drop+" + strings.Join(a, "+")
+			return fieldDrop + "+" + strings.Join(a, "+")
 		}
-		return "drop"
+		return DoesDrop
 	}
 	return strings.Join(a, "+")
 }
@@ -229,9 +286,11 @@ type CorrectionPart struct {
 // are tried (the longer names before the shorter).
 var CorrectionParts = []CorrectionPart{
 	{"<number>", "a number (12, 12A)", `(\d+[A-Za-z]?)`},
-	{"<int/ext>", "INT, EXT, INT./EXT., I/E (with or without the point)", `((?i:int\.?\s*/\s*ext|ext\.?\s*/\s*int|i/e|int|ext|est))\b\.?`},
+	{"<int/ext>", "INT, EXT, INT./EXT., I/E (with or without the point)",
+		`((?i:int\.?\s*/\s*ext|ext\.?\s*/\s*int|i/e|int|ext|est))\b\.?`},
 	{"<CAPITALS>", "words in capitals", `([^\p{Ll}]*?\p{Lu}[^\p{Ll}]*?)`},
-	{"<NAME>", "a name in capitals, one to four words (DR. BECKER)", `(\p{Lu}[\p{Lu}\p{N}'’.&-]*(?:\s+\p{Lu}[\p{Lu}\p{N}'’.&-]*){0,3})`},
+	{"<NAME>", "a name in capitals, one to four words (DR. BECKER)",
+		`(\p{Lu}[\p{Lu}\p{N}'’.&-]*(?:\s+\p{Lu}[\p{Lu}\p{N}'’.&-]*){0,3})`},
 	{"<Name>", "one to four capitalised words (Mrs. Schultz)", `(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})`},
 	{"<unfinished>", "text that does not end a sentence", `(.*?[^.!?:;"”’)\]…\s])`},
 	{"<spaces>", "two spaces or more", `([ \t]{2,})`},
@@ -311,7 +370,8 @@ func literalRegexp(lit string) string {
 		case r == '-' || r == '–' || r == '—':
 			b.WriteString(`[-–—]`)
 		case unicode.IsLetter(r) && unicode.ToLower(r) != unicode.ToUpper(r):
-			b.WriteString("[" + regexp.QuoteMeta(string(unicode.ToLower(r))) + regexp.QuoteMeta(string(unicode.ToUpper(r))) + "]")
+			lower, upper := regexp.QuoteMeta(string(unicode.ToLower(r))), regexp.QuoteMeta(string(unicode.ToUpper(r)))
+			b.WriteString("[" + lower + upper + "]")
 		default:
 			b.WriteString(regexp.QuoteMeta(string(r)))
 		}
@@ -327,7 +387,7 @@ func (c Correction) Compiled() (*regexp.Regexp, []string, error) {
 	if c.Regexp != "" {
 		re, err := regexp.Compile(c.Regexp)
 		if err != nil {
-			return nil, nil, fmt.Errorf("Regexp: %w", err)
+			return nil, nil, fmt.Errorf("%s: %w", fieldRegexp, err)
 		}
 		var names []string
 		for i, n := range re.SubexpNames()[1:] {
@@ -344,7 +404,7 @@ func (c Correction) Compiled() (*regexp.Regexp, []string, error) {
 	src, names := PatternRegexp(c.Pattern)
 	re, err := regexp.Compile(src)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Pattern: %w", err)
+		return nil, nil, fmt.Errorf("%s: %w", fieldPattern, err)
 	}
 	return re, names, nil
 }
@@ -372,23 +432,48 @@ func fill(format string, args []string) string {
 
 // emphasisWords are Emphasis in plain words, removeWords RemoveEmphasis.
 var (
-	emphasisWords = map[string]string{"underline": "underlined", "bold": "in bold", "italic": "in italics", "any": "with emphasis"}
-	removeWords   = map[string]string{"underline": "take its underlining off", "bold": "take its bold off",
-		"italic": "take its italics off", "all": "take its emphasis off"}
+	emphasisWords = map[string]string{EmphasisUnderline: "underlined", EmphasisBold: "in bold",
+		EmphasisItalic: "in italics", EmphasisAny: "with emphasis"}
+	removeWords = map[string]string{EmphasisUnderline: "take its underlining off", EmphasisBold: "take its bold off",
+		EmphasisItalic: "take its italics off", RemoveAll: "take its emphasis off"}
 )
 
-// elementWords are the elements in plain words, many.
+// splitWords are Split in plain words, caseWords Case, joinWords Join.
+var (
+	splitWords = map[string]string{
+		SplitParen: "put a parenthetical at its end on a line of its own",
+		SplitColon: "put what follows its first colon on a line of its own",
+	}
+	caseWords = map[string]string{
+		CaseUpper: "write it in capitals", CaseLower: "write it in small letters", CaseTitle: "capitalise each word",
+	}
+	joinWords = map[string]string{
+		JoinLines: "join the lines of its paragraph into one",
+		JoinBlank: "join the next paragraph to it across the blank line where it goes on in small letters, " +
+			"while it still matches",
+		JoinHyphens: "join words broken by a hyphen",
+	}
+)
+
+// cueWords is Element in plain words when it makes a character cue.
+const cueWords = "make it a character cue, the lines under it its speech"
+
+// elementWords are the elements in plain words, many (action and lyrics
+// their own names).
 var elementWords = map[string]string{
-	"scene": "scene headings", "action": "action", "speaker": "character cues", "dialog": "dialogue",
-	"paren": "parentheticals", "trans": "transitions", "center": "centred lines", "lyrics": "lyrics",
-	"section": "sections", "synopse": "synopses",
+	lex.TypeScene: "scene headings", lex.TypeAction: lex.TypeAction, lex.TypeSpeaker: "character cues",
+	lex.TypeDialog: dialogue, lex.TypeParen: "parentheticals", lex.TypeTrans: "transitions",
+	lex.TypeCenter: "centred lines", lex.TypeLyrics: lex.TypeLyrics, lex.TypeSection: "sections",
+	lex.TypeSynopsis: "synopses",
 }
 
-// elementWord is an element in plain words, one.
+// elementWord is an element in plain words, one (action and lyrics their
+// own names).
 var elementWord = map[string]string{
-	"scene": "a scene heading", "action": "action", "speaker": "a character cue", "dialog": "dialogue",
-	"paren": "a parenthetical", "trans": "a transition", "center": "a centred line", "lyrics": "lyrics",
-	"section": "a section", "synopse": "a synopsis",
+	lex.TypeScene: "a scene heading", lex.TypeAction: lex.TypeAction, lex.TypeSpeaker: "a character cue",
+	lex.TypeDialog: dialogue, lex.TypeParen: "a parenthetical", lex.TypeTrans: "a transition",
+	lex.TypeCenter: "a centred line", lex.TypeLyrics: lex.TypeLyrics, lex.TypeSection: "a section",
+	lex.TypeSynopsis: "a synopsis",
 }
 
 // ElementWords are the phrases the elements are named by in Phrases:
@@ -401,6 +486,15 @@ func ElementWords() (many, one map[string]string) {
 // matches, then what it does, in the order it does it. Their formats are
 // the ones PhraseFormats lists.
 func (c Correction) Phrases() []Phrase {
+	out := c.matchPhrases()
+	if c.Drop && c.Does() == DoesDrop {
+		return append(out, Phrase{Format: "take the line out"})
+	}
+	return append(out, c.actionPhrases()...)
+}
+
+// matchPhrases are the phrases of what the correction matches.
+func (c Correction) matchPhrases() []Phrase {
 	var out []Phrase
 	add := func(format string, args ...string) { out = append(out, Phrase{format, args}) }
 	if es := c.Elements(); len(es) > 0 {
@@ -421,10 +515,14 @@ func (c Correction) Phrases() []Phrase {
 	if w, ok := emphasisWords[c.Emphasis]; ok {
 		add(w)
 	}
-	if c.Drop && c.Does() == "drop" {
-		add("take the line out")
-		return out
-	}
+	return out
+}
+
+// actionPhrases are the phrases of what the correction does (Drop
+// aside), in the order it does it.
+func (c Correction) actionPhrases() []Phrase {
+	var out []Phrase
+	add := func(format string, args ...string) { out = append(out, Phrase{format, args}) }
 	if c.Result != "" {
 		add("rewrite it as “%s”", c.Result)
 	}
@@ -434,39 +532,24 @@ func (c Correction) Phrases() []Phrase {
 	if c.Spaces != "" {
 		add("make runs of spaces one space")
 	}
-	switch c.Split {
-	case "paren":
-		add("put a parenthetical at its end on a line of its own")
-	case "colon":
-		add("put what follows its first colon on a line of its own")
+	if w, ok := splitWords[c.Split]; ok {
+		add(w)
 	}
-	switch c.Case {
-	case "upper":
-		add("write it in capitals")
-	case "lower":
-		add("write it in small letters")
-	case "title":
-		add("capitalise each word")
+	if w, ok := caseWords[c.Case]; ok {
+		add(w)
 	}
 	if c.Element != "" {
-		e, _ := CorrectionElement(c.Element)
-		switch e {
-		case "speaker":
-			add("make it a character cue, the lines under it its speech")
-		default:
+		if e, _ := CorrectionElement(c.Element); e == lex.TypeSpeaker {
+			add(cueWords)
+		} else {
 			add("make it " + elementWord[e])
 		}
 	}
 	if c.Cue != "" {
 		add("put the cue “%s” above it, the line its speech", c.Cue)
 	}
-	switch c.Join {
-	case "lines":
-		add("join the lines of its paragraph into one")
-	case "blank":
-		add("join the next paragraph to it across the blank line where it goes on in small letters, while it still matches")
-	case "hyphens":
-		add("join words broken by a hyphen")
+	if w, ok := joinWords[c.Join]; ok {
+		add(w)
 	}
 	return out
 }
@@ -476,11 +559,10 @@ func (c Correction) Phrases() []Phrase {
 func PhraseFormats() []string {
 	out := []string{"On %s", "On every line", "matching /%s/", "like “%s”", "take the line out",
 		"rewrite it as “%s”", "make runs of spaces one space",
-		"put a parenthetical at its end on a line of its own", "put what follows its first colon on a line of its own",
-		"write it in capitals", "write it in small letters", "capitalise each word",
-		"make it a character cue, the lines under it its speech", "put the cue “%s” above it, the line its speech",
-		"join the lines of its paragraph into one", "join the next paragraph to it across the blank line where it goes on in small letters, while it still matches",
-		"join words broken by a hyphen"}
+		splitWords[SplitParen], splitWords[SplitColon],
+		caseWords[CaseUpper], caseWords[CaseLower], caseWords[CaseTitle],
+		cueWords, "put the cue “%s” above it, the line its speech",
+		joinWords[JoinLines], joinWords[JoinBlank], joinWords[JoinHyphens]}
 	for _, e := range CorrectionEmphases {
 		out = append(out, emphasisWords[e])
 	}
@@ -488,7 +570,7 @@ func PhraseFormats() []string {
 		out = append(out, removeWords[e])
 	}
 	for _, e := range CorrectionElements {
-		if e != "speaker" {
+		if e != lex.TypeSpeaker {
 			out = append(out, "make it "+elementWord[e])
 		}
 	}
@@ -616,8 +698,6 @@ func ScriptCorrections(block string) ([]string, []Correction, error) {
 	if strings.TrimSpace(block) == "" {
 		return nil, nil, nil
 	}
-	var keys []string
-	var out []Correction
 	if isTOMLBlock(block) {
 		keys, out, err := DecodeCorrections(block)
 		if err != nil {
@@ -625,6 +705,8 @@ func ScriptCorrections(block string) ([]string, []Correction, error) {
 		}
 		return keys, out, nil
 	}
+	var keys []string
+	var out []Correction
 	for _, l := range strings.Split(block, "\n") {
 		if c, ok := ParseLegacyCorrection(l); ok {
 			keys = append(keys, fmt.Sprint(len(out)+1))
@@ -672,52 +754,18 @@ func ParseLegacyCorrection(line string) (Correction, bool) {
 	if !ok {
 		return Correction{}, false
 	}
-	var c Correction
-	templated := true
-	switch a {
-	case "heading":
-		c.Element, c.Case = "scene", "upper"
-	case "cue", "split cue":
-		c.Element, c.Case, c.Split = "speaker", "upper", "paren"
-	case "transition":
-		c.Element, c.Case = "trans", "upper"
-	case "narration":
-	case "rewrite":
-	case "emphasis":
-		c.RemoveEmphasis, templated = "all", false
-	case "drop":
-		c.Drop, templated = true, false
-	case "join":
-		c.Join, templated = "blank", false
-	case "hyphens":
-		c.Join, templated = "hyphens", false
-	case "spaces":
-		c.Spaces, templated = "collapse", false
-	default:
+	kind, ok := legacyKinds[a]
+	if !ok {
 		return Correction{}, false
 	}
+	c := kind.c
 	template := ""
-	if templated {
+	if kind.templated {
 		if p, t, ok := strings.Cut(rest, " → "); ok {
 			rest, template = p, strings.TrimSpace(t)
 		}
 	}
-	rest = strings.TrimSpace(rest)
-	if len(rest) >= 2 && strings.HasPrefix(rest, "/") && strings.HasSuffix(rest, "/") {
-		c.Regexp = rest[1 : len(rest)-1]
-	} else {
-		// a centred line's pattern kept its > <: now its element
-		if t := strings.TrimSpace(rest); len(t) >= 2 && strings.HasPrefix(t, ">") && strings.HasSuffix(t, "<") {
-			rest = strings.TrimSpace(t[1 : len(t)-1])
-			c.On = []string{"center"}
-		}
-		// a pattern with emphasis marks around it: now its Emphasis
-		if m := emphasisAround(rest); m != "" {
-			rest = rest[len(m) : len(rest)-len(m)]
-			c.Emphasis = map[string]string{"_": "underline", "*": "italic", "**": "bold", "***": "bold"}[m]
-		}
-		c.Pattern = rest
-	}
+	c.legacyMatch(strings.TrimSpace(rest))
 	switch a {
 	case "narration":
 		c.Cue = template
@@ -737,20 +785,64 @@ func ParseLegacyCorrection(line string) (Correction, bool) {
 	return c, true
 }
 
-// emphasisAround is the emphasis mark around the whole of a pattern, ""
-// for none.
-func emphasisAround(text string) string {
-	for _, m := range []string{"***", "**", "*", "_"} {
+// legacyKinds are the kinds of Accolade's one-line rules, by the word
+// they start with: the correction each is (without what it matches and
+// its template), and whether it takes a template (→ …).
+var legacyKinds = map[string]struct {
+	c         Correction
+	templated bool
+}{
+	"heading":    {Correction{Element: lex.TypeScene, Case: CaseUpper}, true},
+	"cue":        {Correction{Element: lex.TypeSpeaker, Case: CaseUpper, Split: SplitParen}, true},
+	"split cue":  {Correction{Element: lex.TypeSpeaker, Case: CaseUpper, Split: SplitParen}, true},
+	"transition": {Correction{Element: lex.TypeTrans, Case: CaseUpper}, true},
+	"narration":  {Correction{}, true},
+	"rewrite":    {Correction{}, true},
+	"emphasis":   {Correction{RemoveEmphasis: RemoveAll}, false},
+	"drop":       {Correction{Drop: true}, false},
+	"join":       {Correction{Join: JoinBlank}, false},
+	"hyphens":    {Correction{Join: JoinHyphens}, false},
+	"spaces":     {Correction{Spaces: SpacesCollapse}, false},
+}
+
+// legacyMatch sets what c matches from a one-line rule's (trimmed): a
+// regular expression between slashes, or a pattern, a centred line's
+// > < and emphasis marks around it taken for its element and Emphasis.
+func (c *Correction) legacyMatch(rest string) {
+	if len(rest) >= 2 && strings.HasPrefix(rest, "/") && strings.HasSuffix(rest, "/") {
+		c.Regexp = rest[1 : len(rest)-1]
+		return
+	}
+	// a centred line's pattern kept its > <: now its element
+	if t := strings.TrimSpace(rest); len(t) >= 2 && strings.HasPrefix(t, ">") && strings.HasSuffix(t, "<") {
+		rest = strings.TrimSpace(t[1 : len(t)-1])
+		c.On = []string{lex.TypeCenter}
+	}
+	// a pattern with emphasis marks around it: now its Emphasis
+	if m, kind := emphasisAround(rest); m != "" {
+		rest = rest[len(m) : len(rest)-len(m)]
+		c.Emphasis = kind
+	}
+	c.Pattern = rest
+}
+
+// emphasisAround is the emphasis mark around the whole of a pattern and
+// the emphasis it is, "" for none.
+func emphasisAround(text string) (mark, kind string) {
+	for _, e := range []struct{ mark, kind string }{
+		{"***", EmphasisBold}, {"**", EmphasisBold}, {"*", EmphasisItalic}, {"_", EmphasisUnderline},
+	} {
+		m := e.mark
 		inner, ok := strings.CutPrefix(text, m)
 		if !ok {
 			continue
 		}
 		if inner, ok = strings.CutSuffix(inner, m); ok && inner != "" && strings.TrimSpace(inner) == inner &&
 			!strings.HasPrefix(inner, m[:1]) && !strings.HasSuffix(inner, m[:1]) {
-			return m
+			return m, e.kind
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // DecodeCorrections reads a file of corrections (-fixes): tables of them

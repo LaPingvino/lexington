@@ -56,19 +56,20 @@ func TestFDRUnderlinesInText(t *testing.T) {
 	read, _ := fdrRoundTrip(t, s, nil)
 	under := 0
 	for _, r := range read {
-		if hasEmphasis(r.Contents, "underline") {
+		if hasEmphasis(r.Contents, rules.EmphasisUnderline) {
 			under++
 		}
 	}
 	if under != 4 {
 		t.Fatalf("%d underlined rows read, want 4: %+v", under, read)
 	}
-	out, res, err := Apply(read, []string{"remove-underlines"}, []rules.Correction{preset(t, "remove-underlines")}, EnvOf(en))
+	out, res, err := Apply(read, []string{"remove-underlines"},
+		[]rules.Correction{preset(t, "remove-underlines")}, EnvOf(en))
 	if err != nil || len(res[0].Changes) != 4 {
 		t.Fatalf("%v: %d changes", err, len(res[0].Changes))
 	}
 	for _, r := range out {
-		if hasEmphasis(r.Contents, "underline") {
+		if hasEmphasis(r.Contents, rules.EmphasisUnderline) {
 			t.Errorf("underlined still: %+v", r)
 		}
 	}
@@ -76,7 +77,8 @@ func TestFDRUnderlinesInText(t *testing.T) {
 	for _, r := range out {
 		text = append(text, r.Contents)
 	}
-	if j := strings.Join(text, "|"); !strings.Contains(j, "INT. LIGHTHOUSE - NIGHT|") || !strings.Contains(j, "A **bold** gull") ||
+	if j := strings.Join(text, "|"); !strings.Contains(j, "INT. LIGHTHOUSE - NIGHT|") ||
+		!strings.Contains(j, "A **bold** gull") ||
 		!strings.Contains(j, "|CUT TO:|") || !strings.Contains(j, "Nobody comes.") {
 		t.Errorf("%s", j)
 	}
@@ -91,22 +93,23 @@ func TestFDRUnderlinesInFormat(t *testing.T) {
 	for k, v := range rules.Default {
 		set[k] = v
 	}
-	h, tr := set["scene"], set["trans"]
+	h, tr := set[lex.TypeScene], set[lex.TypeTrans]
 	h.Style, tr.Style = "u", "u"
-	set["scene"], set["trans"] = h, tr
+	set[lex.TypeScene], set[lex.TypeTrans] = h, tr
 	s := lex.Screenplay{
 		{Type: lex.TypeScene, Contents: "INT. LIGHTHOUSE - NIGHT"},
 		{Type: lex.TypeEmpty},
 		{Type: lex.TypeAction, Contents: "The lamp turns."},
 		{Type: lex.TypeEmpty},
-		{Type: lex.TypeTrans, Contents: "CUT TO:"},
+		{Type: lex.TypeTrans, Contents: cutTo},
 	}
 	read, format := fdrRoundTrip(t, s, set)
 	_, res, err := Apply(read, nil, []rules.Correction{preset(t, "remove-underlines")}, EnvOf(en))
 	if err != nil || len(res[0].Changes) != 0 {
 		t.Fatalf("%v: %d changes to a text with no underlining", err, len(res[0].Changes))
 	}
-	if got := FormatEmphasis(format, preset(t, "remove-underlines")); !slices.Equal(got, []string{"scene", "trans"}) {
+	if got := FormatEmphasis(format, preset(t, "remove-underlines")); !slices.Equal(got,
+		[]string{lex.TypeScene, lex.TypeTrans}) {
 		t.Errorf("underlined by the format: %v (format %+v)", got, format)
 	}
 	if got := FormatEmphasis(rules.Default, preset(t, "remove-underlines")); len(got) != 0 {

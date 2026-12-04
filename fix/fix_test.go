@@ -11,6 +11,14 @@ import (
 
 var en = rules.DefaultConf().Language("en")
 
+// The texts the tests have more than once: a transition, a numbered
+// heading's pattern and its result.
+const (
+	cutTo          = "CUT TO:"
+	scenePattern   = "Scene <number> - <text>"
+	numberedResult = "<text> #<number>#"
+)
+
 // fix1 is text with the correction applied, and how many places it changed.
 func fix1(t *testing.T, text string, c rules.Correction) (string, int) {
 	t.Helper()
@@ -31,10 +39,12 @@ func preset(t *testing.T, key string) rules.Correction {
 }
 
 func TestNumberedSceneHeadings(t *testing.T) {
-	text := "Title: The Kite\n\nScene 3 - int. kitchen, morning\n\nPia waits.\n\nScene 4 - ext. & int.\n\nShe runs.\n\nScene 5 - on the roof & elsewhere -\nThe wind.\n"
-	c := rules.Correction{Pattern: "Scene <number> - <text>", Result: "<text> #<number>#", Case: "upper", Element: "heading"}
+	text := "Title: The Kite\n\nScene 3 - int. kitchen, morning\n\nPia waits.\n\n" +
+		"Scene 4 - ext. & int.\n\nShe runs.\n\nScene 5 - on the roof & elsewhere -\nThe wind.\n"
+	c := rules.Correction{Pattern: scenePattern, Result: numberedResult, Case: rules.CaseUpper, Element: "heading"}
 	got, n := fix1(t, text, c)
-	want := "Title: The Kite\n\nINT. KITCHEN, MORNING #3#\n\nPia waits.\n\nEXT. & INT. #4#\n\nShe runs.\n\n.ON THE ROOF & ELSEWHERE #5#\n\nThe wind.\n"
+	want := "Title: The Kite\n\nINT. KITCHEN, MORNING #3#\n\nPia waits.\n\n" +
+		"EXT. & INT. #4#\n\nShe runs.\n\n.ON THE ROOF & ELSEWHERE #5#\n\nThe wind.\n"
 	if got != want || n != 3 {
 		t.Errorf("got %d changes:\n%s\nwant:\n%s", n, got, want)
 	}
@@ -45,7 +55,8 @@ func TestNumberedSceneHeadings(t *testing.T) {
 
 func TestNumberedIntExt(t *testing.T) {
 	text := "3. EXT – MARKET SQUARE – DAY\n\nCROWDS.\n\n4. INT – BAKERY – NIGHT\n\nBREAD.\n"
-	c := rules.Correction{Pattern: "<number>. <int/ext> – <text>", Result: "<int/ext> <text> #<number>#", Element: "scene"}
+	c := rules.Correction{Pattern: "<number>. <int/ext> – <text>",
+		Result: "<int/ext> <text> #<number>#", Element: lex.TypeScene}
 	got, _ := fix1(t, text, c)
 	if !strings.Contains(got, "EXT. MARKET SQUARE – DAY #3#\n") || !strings.Contains(got, "INT. BAKERY – NIGHT #4#\n") {
 		t.Errorf("got\n%s", got)
@@ -76,10 +87,12 @@ func TestSplitNameColon(t *testing.T) {
 }
 
 func TestCentredCues(t *testing.T) {
-	text := "THE TWO WALK ON.\n\n>MIRA<\n\nWhere now?\n\n>TOMAS<\n\n>Home.<\n\n!(LAUGHS)\n\n>MIRA<\n!(SMILES)\n\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
+	text := "THE TWO WALK ON.\n\n>MIRA<\n\nWhere now?\n\n>TOMAS<\n\n>Home.<\n\n" +
+		"!(LAUGHS)\n\n>MIRA<\n!(SMILES)\n\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
 	c := rules.Correction{On: []string{"centered"}, Pattern: "<NAME>", Element: "cue"}
 	got, n := fix1(t, text, c)
-	want := "THE TWO WALK ON.\n\nMIRA\nWhere now?\n\nTOMAS\nHome.\n\n!(LAUGHS)\n\nMIRA\n(SMILES)\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
+	want := "THE TWO WALK ON.\n\nMIRA\nWhere now?\n\nTOMAS\nHome.\n\n" +
+		"!(LAUGHS)\n\nMIRA\n(SMILES)\nGood.\n\n>(IN SPANISH) WE GO HOME TOMORROW, ALL OF US.<\n"
 	if got != want || n != 3 {
 		t.Errorf("got %d:\n%q\nwant\n%q", n, got, want)
 	}
@@ -88,9 +101,11 @@ func TestCentredCues(t *testing.T) {
 func TestJoinAcrossBlankLines(t *testing.T) {
 	// a paragraph that goes on in small letters; not a heading's next
 	// paragraph, nor one that starts a sentence of its own
-	text := "Scene 3 - int. room\n\nThe clock on the wall ticks\n\nslowly, and nobody looks\n\nat it.\n\nPIA\nHello.\n\nA door\n\nOpens.\n"
+	text := "Scene 3 - int. room\n\nThe clock on the wall ticks\n\n" +
+		"slowly, and nobody looks\n\nat it.\n\nPIA\nHello.\n\nA door\n\nOpens.\n"
 	got, n := fix1(t, text, preset(t, "join-blank"))
-	want := "Scene 3 - int. room\n\nThe clock on the wall ticks slowly, and nobody looks at it.\n\nPIA\nHello.\n\nA door\n\nOpens.\n"
+	want := "Scene 3 - int. room\n\nThe clock on the wall ticks slowly, and nobody looks at it.\n\n" +
+		"PIA\nHello.\n\nA door\n\nOpens.\n"
 	if got != want || n != 1 {
 		t.Errorf("got %d:\n%q", n, got)
 	}
@@ -116,7 +131,8 @@ func TestCollapseSpaces(t *testing.T) {
 }
 
 func TestHyphens(t *testing.T) {
-	text := "The sol- diers wait. More soldiers come.\n\nA self- portrait of the portrait painter, in a quarter-\nmile line.\n"
+	text := "The sol- diers wait. More soldiers come.\n\n" +
+		"A self- portrait of the portrait painter, in a quarter-\nmile line.\n"
 	got, n := fix1(t, text, preset(t, "join-hyphens"))
 	want := "The soldiers wait. More soldiers come.\n\nA self-portrait of the portrait painter, in a quarter-mile line.\n"
 	if got != want || n != 2 {
@@ -126,24 +142,27 @@ func TestHyphens(t *testing.T) {
 
 func TestNarration(t *testing.T) {
 	text := "Pia at the window.\n\n\"She was nine when the kite\nflew away.\"\n\nShe turns.\n"
-	got, _ := fix1(t, text, rules.Correction{Pattern: "\"<text>", Cue: "NARRATOR (V.O.)"})
-	if want := "Pia at the window.\n\nNARRATOR (V.O.)\n\"She was nine when the kite\nflew away.\"\n\nShe turns.\n"; got != want {
+	got, _ := fix1(t, text, rules.Correction{Pattern: "\"<text>", Cue: narrator})
+	if want := "Pia at the window.\n\nNARRATOR (V.O.)\n" +
+		"\"She was nine when the kite\nflew away.\"\n\nShe turns.\n"; got != want {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestVoiceOverCue(t *testing.T) {
 	text := ".VOICE OVER\n\n\"One.\"\n\nRain.\n\n.VOICE OVER\n\n\"Two.\"\n\n.VOICE OVER\n\"Three.\"\n"
-	c := rules.Correction{On: []string{"scene"}, Pattern: "VOICE OVER", Result: "NARRATOR (V.O.)", Element: "cue"}
+	c := rules.Correction{On: []string{lex.TypeScene}, Pattern: "VOICE OVER", Result: narrator, Element: "cue"}
 	got, n := fix1(t, text, c)
-	if want := "NARRATOR (V.O.)\n\"One.\"\n\nRain.\n\nNARRATOR (V.O.)\n\"Two.\"\n\nNARRATOR (V.O.)\n\"Three.\"\n"; got != want || n != 3 {
+	if want := "NARRATOR (V.O.)\n\"One.\"\n\n" +
+		"Rain.\n\nNARRATOR (V.O.)\n\"Two.\"\n\nNARRATOR (V.O.)\n\"Three.\"\n"; got != want || n != 3 {
 		t.Errorf("got %d %q", n, got)
 	}
 }
 
 func TestShots(t *testing.T) {
 	text := "A RED FLAG—\n\n—waves.\n\n17 A GLASS OF WATER—\n\n—full.\n"
-	got, _ := fix1(t, text, rules.Correction{Pattern: "<number> <CAPITALS>—", Result: "<CAPITALS> #<number>#", Element: "scene"})
+	got, _ := fix1(t, text, rules.Correction{Pattern: "<number> <CAPITALS>—",
+		Result: "<CAPITALS> #<number>#", Element: lex.TypeScene})
 	if !strings.Contains(got, "\n.A GLASS OF WATER #17#\n") || !strings.HasPrefix(got, "A RED FLAG—\n") {
 		t.Errorf("got %q", got)
 	}
@@ -169,7 +188,7 @@ func TestBadRegexp(t *testing.T) {
 	if err := (rules.Correction{Pattern: "x"}).Validate(); err == nil {
 		t.Error("a correction that does nothing")
 	}
-	if err := (rules.Correction{Drop: true, Case: "upper"}).Validate(); err == nil {
+	if err := (rules.Correction{Drop: true, Case: rules.CaseUpper}).Validate(); err == nil {
 		t.Error("Drop with another action")
 	}
 	if err := (rules.Correction{On: []string{"nonsense"}, Drop: true}).Validate(); err == nil {
@@ -178,10 +197,13 @@ func TestBadRegexp(t *testing.T) {
 }
 
 func TestRemoveEmphasis(t *testing.T) {
-	text := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\n> _CUT TO:_\n\n**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\n> _DISSOLVE TO:_\n\n_FADE OUT._\n"
-	under := rules.Correction{On: []string{"transition", "action"}, Pattern: "<CAPITALS>", Emphasis: "underline", RemoveEmphasis: "underline"}
+	text := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\n> _CUT TO:_\n\n" +
+		"**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\n> _DISSOLVE TO:_\n\n_FADE OUT._\n"
+	under := rules.Correction{On: []string{"transition", lex.TypeAction},
+		Pattern: "<CAPITALS>", Emphasis: rules.EmphasisUnderline, RemoveEmphasis: rules.EmphasisUnderline}
 	got, n := fix1(t, text, under)
-	want := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\nCUT TO:\n\n**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\nDISSOLVE TO:\n\nFADE OUT.\n"
+	want := "**INT. HOUSE - DAY**\n\nPia waits, *very* still.\n\nCUT TO:\n\n" +
+		"**EXT. GARDEN - NIGHT**\n\nThe 2\\*4 _plank_.\n\nDISSOLVE TO:\n\nFADE OUT.\n"
 	if got != want || n != 3 {
 		t.Fatalf("got %d changes:\n%q\nwant\n%q", n, got, want)
 	}
@@ -197,12 +219,12 @@ func TestRemoveEmphasis(t *testing.T) {
 	for in, want := range map[string]string{
 		"Pia waits, *very* still.": "Pia waits, very still.",
 		"The 2\\*4 _plank_.":       "The 2*4 plank.", // reads the same: no escape needed
-		"_**CUT TO:**_":            "CUT TO:",
+		"_**CUT TO:**_":            cutTo,
 		"***Loud*** and **bold**":  "Loud and bold",
 		"snake * case * stays":     "snake * case * stays",
 		"_A_ line [[a _note_]]":    "A line [[a _note_]]",
 	} {
-		if got := RemoveEmphasis(in, "all"); got != want {
+		if got := RemoveEmphasis(in, rules.RemoveAll); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
@@ -211,11 +233,11 @@ func TestRemoveEmphasis(t *testing.T) {
 		"***bold italic***": "***bold italic***",
 		"*a* _b_":           "*a* b",
 	} {
-		if got := RemoveEmphasis(in, "underline"); got != want {
+		if got := RemoveEmphasis(in, rules.EmphasisUnderline); got != want {
 			t.Errorf("underline %q: %q, want %q", in, got, want)
 		}
 	}
-	if got := RemoveEmphasis("***bold italic***", "italic"); got != "**bold italic**" {
+	if got := RemoveEmphasis("***bold italic***", rules.EmphasisItalic); got != "**bold italic**" {
 		t.Errorf("italic off: %q", got)
 	}
 }
@@ -225,13 +247,15 @@ func TestRemoveEmphasis(t *testing.T) {
 // the end blocks; and one that matches nothing the whole text.
 func TestUntouchedLinesStay(t *testing.T) {
 	text := "Title: Mess\nAuthor: Me\n\n.flashback   [[note]]\n\n!SHOUTING IN ACTION\n\nBOB ^\nHi.\n\n" +
-		"ANNA\n(quietly)\n_Hello_  there.\n\n/* old\nscene 12\n*/\n\n>  THE END  <\n\nscene 12 - int. hall\n\n   indented action\n\n" +
+		"ANNA\n(quietly)\n_Hello_  there.\n\n/* old\nscene 12\n*/\n\n>  THE END  <\n\n" +
+		"scene 12 - int. hall\n\n   indented action\n\n" +
 		"@mcGREGOR\nYes.\n\n/* Fix-Up\nheading: Scene <number> - <text>\n*/\n"
 	same, res, err := CorrectText(text, en, rules.Correction{Pattern: "Nothing like this", Drop: true})
 	if err != nil || same != text || len(res.Changes) != 0 {
 		t.Fatalf("a correction that matches nothing changed the text: %v\n%s", err, same)
 	}
-	got, n := fix1(t, text, rules.Correction{Pattern: "scene <number> - <text>", Result: "<text> #<number>#", Case: "upper", Element: "scene"})
+	got, n := fix1(t, text, rules.Correction{Pattern: "scene <number> - <text>",
+		Result: numberedResult, Case: rules.CaseUpper, Element: lex.TypeScene})
 	if n != 1 {
 		t.Fatalf("%d changes:\n%s", n, got)
 	}
@@ -257,7 +281,8 @@ func TestTextChanges(t *testing.T) {
 		t.Fatal(err, res)
 	}
 	c := res.Changes[0]
-	if c.Line != 2 || strings.Join(c.Before, "|") != "THE GUARD(quietly)" || strings.Join(c.After, "|") != "THE GUARD|(quietly)" {
+	if c.Line != 2 || strings.Join(c.Before, "|") != "THE GUARD(quietly)" ||
+		strings.Join(c.After, "|") != "THE GUARD|(quietly)" {
 		t.Errorf("%+v", c)
 	}
 	if len(res.Matched) != 1 || res.Matched[0] != 2 {
@@ -278,36 +303,46 @@ func TestApplyRows(t *testing.T) {
 	if err != nil || len(res) != 1 || len(res[0].Changes) != 2 {
 		t.Fatalf("%v %+v", err, res)
 	}
-	if out[0].Contents != "INT. HOUSE - DAY" || out[4].Contents != "CUT TO:" || out[4].Revision != "Blue" || out[2].Element != "Shot" {
+	if out[0].Contents != "INT. HOUSE - DAY" || out[4].Contents != cutTo ||
+		out[4].Revision != "Blue" || out[2].Element != "Shot" {
 		t.Errorf("%+v", out)
 	}
 	// a type of another program's goes when the element changes
-	out, _, _ = Apply(out, nil, []rules.Correction{{On: []string{"action"}, Element: "scene", Case: "upper"}}, EnvOf(en))
+	toScene := rules.Correction{On: []string{lex.TypeAction}, Element: lex.TypeScene, Case: rules.CaseUpper}
+	out, _, err = Apply(out, nil, []rules.Correction{toScene}, EnvOf(en))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if out[2].Type != lex.TypeScene || out[2].Element != "" || out[2].Contents != "ANNA WAITS." {
 		t.Errorf("%+v", out[2])
 	}
 }
 
 func TestLegacyRules(t *testing.T) {
-	block := "heading: Scene <number> - <text> → <text> #<number>#\ndrop: /^\\*/ \\d+$/\njoin: <unfinished>\nemphasis: > _<text>_ <\nsplit cue: <NAME>(<text>)\nnarration: \"<text> → NARRATOR (V.O.)\"\nnot a rule\n"
+	block := "heading: Scene <number> - <text> → <text> #<number>#\ndrop: /^\\*/ \\d+$/\n" +
+		"join: <unfinished>\nemphasis: > _<text>_ <\nsplit cue: <NAME>(<text>)\n" +
+		"narration: \"<text> → NARRATOR (V.O.)\"\nnot a rule\n"
 	keys, cs, err := rules.ScriptCorrections(block)
 	if err != nil || len(cs) != 6 || len(keys) != 6 {
 		t.Fatalf("%v %d %v", err, len(cs), keys)
 	}
-	if c := cs[0]; c.Element != "scene" || c.Case != "upper" || c.Result != "<text> #<number>#" || c.Pattern != "Scene <number> - <text>" {
+	if c := cs[0]; c.Element != lex.TypeScene || c.Case != rules.CaseUpper ||
+		c.Result != numberedResult || c.Pattern != scenePattern {
 		t.Errorf("heading: %+v", c)
 	}
 	if c := cs[1]; !c.Drop || c.Regexp != `^\*/ \d+$` {
 		t.Errorf("drop: %+v", c)
 	}
-	if c := cs[3]; c.Emphasis != "underline" || c.RemoveEmphasis != "all" || c.Pattern != "<text>" || len(c.On) != 1 || c.On[0] != "center" {
+	if c := cs[3]; c.Emphasis != rules.EmphasisUnderline || c.RemoveEmphasis != rules.RemoveAll || c.Pattern != "<text>" ||
+		len(c.On) != 1 || c.On[0] != "center" {
 		t.Errorf("emphasis: %+v", c)
 	}
-	if c := cs[4]; c.Split != "paren" || c.Element != "speaker" {
+	if c := cs[4]; c.Split != rules.SplitParen || c.Element != lex.TypeSpeaker {
 		t.Errorf("split cue: %+v", c)
 	}
 	out, res, err := CorrectTextAll("Scene 2 - ext. yard\n\nRain on the\n\nroof.\n", en, keys, cs)
-	if err != nil || out != "EXT. YARD #2#\n\nRain on the roof.\n" || len(res[0].Changes) != 1 || len(res[2].Changes) != 1 {
+	if err != nil || out != "EXT. YARD #2#\n\nRain on the roof.\n" ||
+		len(res[0].Changes) != 1 || len(res[2].Changes) != 1 {
 		t.Errorf("applied: %v %q", err, out)
 	}
 	// written back as TOML, read the same
@@ -350,7 +385,7 @@ func TestWords(t *testing.T) {
 }
 
 func TestInverts(t *testing.T) {
-	set := rules.Set{"paren": {Join: rules.JoinAfter}, "speaker": {}}
+	set := rules.Set{lex.TypeParen: {Join: rules.JoinAfter}, lex.TypeSpeaker: {}}
 	if got := rules.CorrectionsInverting(set, rules.CorrectionPresets()); len(got) != 1 || got[0] != "paren-own-line" {
 		t.Errorf("%v", got)
 	}
@@ -382,7 +417,8 @@ func TestScriptBlockNoNotes(t *testing.T) {
 		t.Fatalf("%v\n%s", err, b)
 	}
 	keys, back, err := rules.ScriptCorrections(b)
-	if err != nil || len(back) != 3 || keys[2] != "3" || back[1].Split != "paren" || back[2].Join != "blank" {
+	if err != nil || len(back) != 3 || keys[2] != "3" ||
+		back[1].Split != rules.SplitParen || back[2].Join != rules.JoinBlank {
 		t.Errorf("%v %v %+v", err, keys, back)
 	}
 }

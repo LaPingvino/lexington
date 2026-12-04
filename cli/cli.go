@@ -621,13 +621,19 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.To, "to", "",
 		"Output file type. Choose from "+formatKeys(false)+", or external formats requiring other programs: "+
 			formatKeys(true)+".")
-	fs.StringVar(&st.o.Fix, "fix", "", "Corrections to apply to the script, as a comma list, in that order: the presets and your own in the settings file "+
-		"(-corrections lists them), or script for the corrections a Fountain script keeps in its Fix-Up block. Each matches lines by their element, "+
-		"a pattern or an emphasis, and says what to make of them; a Fountain script written as Fountain keeps every line they do not change.")
-	fs.StringVar(&st.o.Fixes, "fixes", "", "A file of corrections ([Corrections.name] tables as in the settings file, or [[Correction]]s): all of them applied, "+
-		"in its order, or with -fix the ones it names.")
-	fs.BoolVar(&st.o.DryRun, "dryrun", false, "With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff.")
-	fs.BoolVar(&st.corrections, "corrections", false, "List the corrections for -fix (the presets and your own), each in plain words.")
+	fs.StringVar(&st.o.Fix, "fix", "",
+		"Corrections to apply to the script, as a comma list, in that order: the presets and your own in the settings file "+
+			"(-corrections lists them), or script for the corrections a Fountain script keeps in its Fix-Up block. "+
+			"Each matches lines by their element, "+
+			"a pattern or an emphasis, and says what to make of them; "+
+			"a Fountain script written as Fountain keeps every line they do not change.")
+	fs.StringVar(&st.o.Fixes, "fixes", "",
+		"A file of corrections ([Corrections.name] tables as in the settings file, or [[Correction]]s): "+
+			"all of them applied, in its order, or with -fix the ones it names.")
+	fs.BoolVar(&st.o.DryRun, "dryrun", false,
+		"With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff.")
+	fs.BoolVar(&st.corrections, "corrections", false,
+		"List the corrections for -fix (the presets and your own), each in plain words.")
 	fs.BoolVar(&st.o.Lint, "lint", false, "Run the Fountain linter on the input file")
 	fs.BoolVar(&st.o.Loose, "loose", false,
 		"Read Fountain as Lexington before 1.19 did: a scene word starts a heading anywhere, capitals after action are a name, any line ending in \" TO:\" is a transition, a line of spaces ends a speech.")
@@ -670,7 +676,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"When a parenthetical both sides of dual dialogue have at the same place in the middle is one across both columns: never (the default), speaker (only when both sides have the same name) or always. "+
 			"The PDF prints it once, at the parenthetical's indent; a PDF read gives such a one, across both columns, to both sides.")
 	fs.BoolVar(&st.o.SideParen, "sideparen", false,
-		"With -dualnames: keep an opening parenthetical only one side has over that side's column. By default it prints once in the middle, under the name, like one both sides have.")
+		"With -dualnames: keep an opening parenthetical only one side has over that side's column. "+
+			"By default it prints once in the middle, under the name, like one both sides have.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,
@@ -882,20 +889,9 @@ func convert(ctx context.Context, o Options) error {
 	} else if o.KeepLoose {
 		return keepLoose(o, conf, in)
 	} else if fixing(o) && o.From == internal.FormatFountain {
-		data, err := io.ReadAll(in)
-		if err != nil {
+		var done bool
+		if fixText, done, err = fixFountainInput(o, conf, in); err != nil || done {
 			return err
-		}
-		fixText = string(data)
-		if fixAsText(o) {
-			fixed, done, err := fixFountain(o, conf, fixText)
-			if err != nil || done {
-				return err
-			}
-			if o.To == internal.FormatFountain {
-				return writeFixed(o, fixed)
-			}
-			fixText = fixed
 		}
 		in = strings.NewReader(fixText)
 	}
@@ -910,12 +906,11 @@ func convert(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	if fixing(o) && !(o.From == internal.FormatFountain && fixAsText(o)) {
-		fixed, done, err := fixRows(o, conf, screenplay, fixText)
-		if err != nil || done {
+	if fixing(o) && (o.From != internal.FormatFountain || !fixAsText(o)) {
+		var done bool
+		if screenplay, done, err = fixRows(o, conf, screenplay, fixText); err != nil || done {
 			return err
 		}
-		screenplay = fixed
 	}
 	if len(sets) == 0 {
 		sets = usedSets(screenplay, seq)

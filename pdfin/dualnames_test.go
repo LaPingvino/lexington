@@ -42,7 +42,8 @@ Grandpa!
 		src := fmt.Sprintf(c.tmpl, c.right)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "translation.pdf")
-		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}).Write(nil, orig); err != nil {
+		w := &pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}
+		if err := w.Write(nil, orig); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadFile(file)
@@ -168,7 +169,8 @@ Dominik takes the phone back.
 		src := fmt.Sprintf(tmpl, c.left, c.eo, c.right, c.en, c.tail, c.ext)
 		orig := fountain.Parse(scenes, strings.NewReader(src))
 		file := filepath.Join(t.TempDir(), "short.pdf")
-		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}).Write(nil, orig); err != nil {
+		w := &pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true, SideParen: true}
+		if err := w.Write(nil, orig); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadFile(file)

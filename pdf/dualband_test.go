@@ -8,20 +8,28 @@ import (
 	"github.com/LaPingvino/lexington/pdf"
 )
 
+// The colour styles and the scope the band test draws in, and names and
+// a speech its script has.
+const (
+	styleBackground, styleMarker, scopeBlock = "background", "marker", "block"
+	nameAnna, nameBob, textHi                = "ANNA", "BOB", "Hi."
+)
+
 // TestDualDialogueUnderTheBlockBand: with colours as a background or a
 // marker over the whole block (-colorstyle background|marker -colorscope
 // block), the band or marker of a coloured scene covers its dual dialogue
 // too, the name printed once included (-dualnames); a scene without a
 // colour gets none.
 func TestDualDialogueUnderTheBlockBand(t *testing.T) {
-	script := "INT. ROOM - DAY [[color blue]]\n\nAnna waits.\n\nBOB\n(IN ESPERANTO)\nSaluton.\n\nBOB ^\n(IN ESPERANTO)\nHello.\n\nANNA\nHi.\n\nAnna leaves.\n\n" +
+	script := "INT. ROOM - DAY [[color blue]]\n\nAnna waits.\n\nBOB\n(IN ESPERANTO)\nSaluton.\n\n" +
+		"BOB ^\n(IN ESPERANTO)\nHello.\n\nANNA\nHi.\n\nAnna leaves.\n\n" +
 		"EXT. YARD - DAY\n\nCAT\nMeow.\n\nDOG ^\nWoof.\n"
 	for _, c := range []struct {
 		style string
 		dual  bool
-	}{{"background", false}, {"background", true}, {"marker", false}, {"marker", true}} {
+	}{{styleBackground, false}, {styleBackground, true}, {styleMarker, false}, {styleMarker, true}} {
 		dual := c.dual
-		d := whole(t, drawer(t, script, cli.Options{ColorStyle: c.style, ColorScope: "block", DualNames: dual}))
+		d := whole(t, drawer(t, script, cli.Options{ColorStyle: c.style, ColorScope: scopeBlock, DualNames: dual}))
 		for _, p := range d.Pages {
 			var bands []pdf.Box
 			for _, m := range p.Marks {
@@ -44,7 +52,7 @@ func TestDualDialogueUnderTheBlockBand(t *testing.T) {
 				}
 				w := strings.TrimSpace(tx.Text)
 				switch w {
-				case "Anna waits.", "BOB", "Saluton.", "(IN ESPERANTO)", "Hello.", "ANNA", "Hi.", "Anna leaves.":
+				case "Anna waits.", nameBob, "Saluton.", "(IN ESPERANTO)", "Hello.", nameAnna, textHi, "Anna leaves.":
 					if !under(tx) {
 						t.Errorf("%s, dualnames %v: %q is not under the scene's colour", c.style, dual, w)
 					}

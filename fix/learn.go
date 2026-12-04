@@ -31,6 +31,15 @@ var (
 	voiceOver    = regexp.MustCompile(`^(?i)(voice[ -]?over|v\.?o\.?|narrat(or|ion)|narrador|rakontanto)$`)
 )
 
+// The parts of a pattern Propose and Learn write themselves.
+const (
+	partNumber     = "<number>"
+	partUnfinished = "<unfinished>"
+	partText       = "<text>"
+	numberTail     = " #<number>#"
+	narrator       = "NARRATOR (V.O.)"
+)
+
 // Propose is the correction a row of s suggests for every row like it:
 // the pattern its text fits, in plain words, on its element, and what is
 // likely to be made of such rows. It is a suggestion to look at and
@@ -44,116 +53,53 @@ func Propose(row lex.Line, s lex.Screenplay) rules.Correction {
 		c.On = []string{row.Type}
 	}
 	upper := text == strings.ToUpper(text) && hasUpper(text)
-	repeats := 0
-	for _, r := range s {
-		if r.Type == row.Type && Text(r) == text {
-			repeats++
-		}
-	}
+	repeats := repeatsOf(row.Type, text, s)
 	tail := ""
 	if m := trailingNum.FindString(text); m != "" && !onlyNumber.MatchString(text) {
-		tail = " #<number>#"
+		tail = numberTail
 		text = strings.TrimSpace(strings.TrimSuffix(text, m))
 	}
-	heading := func(p, result string) {
-		c.Pattern, c.Result, c.Element, c.Case = p, result, "scene", "upper"
-	}
 	switch {
-	case hasEmphasis(row.Contents, "any"):
+	case hasEmphasis(row.Contents, rules.EmphasisAny):
 		// a line with emphasis (an import's underlined transitions, its
 		// bold headings): every line so, the emphasis taken off
-		c.Emphasis, c.RemoveEmphasis = emphasisKind(row.Contents), "all"
+		c.Emphasis, c.RemoveEmphasis = emphasisKind(row.Contents), rules.RemoveAll
 	case text == "":
-		c.Pattern, c.Join = "<unfinished>", "blank"
+		c.Pattern, c.Join = partUnfinished, rules.JoinBlank
 	case onlyNumber.MatchString(text):
-		p := "<number>"
-		if strings.HasSuffix(text, ".") {
-			p += "."
-		}
-		if strings.HasPrefix(text, "(") {
-			p = "(" + p + ")"
-		}
-		c.Pattern, c.Drop = p, true
+		c.Pattern, c.Drop = numberPattern(text), true
 	case spaceRun.MatchString(text):
-		c.Pattern, c.Spaces = "<text><spaces><text>", "collapse"
+		c.Pattern, c.Spaces = "<text><spaces><text>", rules.SpacesCollapse
 	case upper && transitionTo.MatchString(text):
-		c.Pattern, c.Element = "<CAPITALS> TO:", "trans"
+		c.Pattern, c.Element = "<CAPITALS> TO:", lex.TypeTrans
 	case pageWord.MatchString(text):
-		c.Pattern, c.Drop = strings.Fields(text)[0]+" <number>", true
+		c.Pattern, c.Drop = strings.Fields(text)[0]+" "+partNumber, true
 	case keywordNum.MatchString(text) && !intExtFirst.MatchString(text):
-		// "Scene 6 - int. day -": the word and the number, then anything
-		m := keywordNum.FindStringSubmatch(text)
-		p := m[1] + " <number>"
-		if m[3] != "" {
-			p += " " + m[3]
-		}
-		if m[4] != "" {
-			heading(p+" <text>"+tail, "<text> #<number>#")
-		} else {
-			heading(p+tail, "")
-		}
+		p, result := keywordHeading(text, tail)
+		asHeading(&c, p, result)
 	case numberFirst.MatchString(text) && hasLetter(text):
-		m := numberFirst.FindStringSubmatch(text)
-		rest, sep := m[3], strings.TrimSpace(m[2])
-		p := "<number>" + sep + " "
-		if im := intExtFirst.FindStringSubmatch(rest); im != nil {
-			// "3. EXT – STREET – DAY": the number, the scene word, the rest
-			p += "<int/ext>"
-			if d := strings.TrimSpace(im[2]); d != "" {
-				p += " " + d
-			}
-			heading(strings.TrimSpace(p+" <text>")+tail, "<int/ext> <text> #<number>#")
-		} else if rest == strings.ToUpper(rest) && hasUpper(rest) {
-			// "39 A GLASS OF BEER—": a numbered shot
-			heading(strings.TrimSpace(p+"<CAPITALS>"+endPunct.FindString(rest))+tail, "<CAPITALS> #<number>#")
-		} else {
-			heading(strings.TrimSpace(p+"<text>")+tail, "<text> #<number>#")
-		}
+		p, result := numberedHeading(text, tail)
+		asHeading(&c, p, result)
 	case intExtFirst.MatchString(text):
-		im := intExtFirst.FindStringSubmatch(text)
-		p := "<int/ext>"
-		if d := strings.TrimSpace(im[2]); d != "" {
-			p += " " + d
-		}
-		heading(p+" <text>"+tail, "")
+		asHeading(&c, intExtPattern(text)+" "+partText+tail, "")
 	case quotedStart.MatchString(text) && !upper:
 		// a quoted speech without a cue: narration
-		c.Pattern, c.Cue = string([]rune(text)[:1])+"<text>", "NARRATOR (V.O.)"
+		c.Pattern, c.Cue = string([]rune(text)[:1])+partText, narrator
 	case parenAtEnd.MatchString(text) && len([]rune(text)) <= 60:
-		m := parenAtEnd.FindStringSubmatch(text)
-		name, gap, inside := strings.TrimSpace(m[1]), m[2], m[3]
-		switch {
-		case name == "" && inside == strings.ToUpper(inside) && hasUpper(inside):
-			c.Pattern, c.Drop = text, true // "(MORE)", "(CONT'D)": page furniture
-		case name == "":
-			c.Pattern, c.Join = "<unfinished>", "blank"
-		case name == strings.ToUpper(name) && hasUpper(name):
-			c.Pattern, c.Split, c.Element = "<NAME>"+gap+"(<text>)", "paren", "speaker"
-		case nameLike.MatchString(name):
-			c.Pattern, c.Split, c.Element, c.Case = "<Name>"+gap+"(<text>)", "paren", "speaker", "upper"
-		default:
-			c.Pattern, c.Join = "<unfinished>", "blank"
-		}
+		proposeParen(&c, text)
 	case upper && repeats >= 3:
-		// the same line over and over: "VOICE OVER", "CONTINUED"
-		c.Pattern, c.Drop = text, true
-		if len([]rune(text)) <= 30 && !strings.ContainsAny(text, ".:") {
-			c.Drop, c.Element = false, "speaker"
-			if voiceOver.MatchString(text) {
-				c.Result = "NARRATOR (V.O.)"
-			}
-		}
+		proposeRepeated(&c, text)
 	case upper && len([]rune(text)) <= 30 && !strings.ContainsAny(text, ".!?,:") && endPunct.FindString(text) == "":
-		c.Pattern, c.Element = "<NAME>", "speaker" // a name in capitals, alone
+		c.Pattern, c.Element = "<NAME>", lex.TypeSpeaker // a name in capitals, alone
 	case upper:
 		// a line in capitals: a shot ("A FRENCH GUN—"), or a heading of another kind
-		heading("<CAPITALS>"+endPunct.FindString(text)+tail, "")
+		asHeading(&c, "<CAPITALS>"+endPunct.FindString(text)+tail, "")
 	case nameLike.MatchString(text) && len(strings.Fields(text)) <= 4:
-		c.Pattern, c.Element, c.Case = "<Name>", "speaker", "upper"
+		c.Pattern, c.Element, c.Case = "<Name>", lex.TypeSpeaker, rules.CaseUpper
 	case unfinished(text):
-		c.Pattern, c.Join = "<unfinished>", "blank"
+		c.Pattern, c.Join = partUnfinished, rules.JoinBlank
 	default:
-		c.Join = "hyphens"
+		c.Join = rules.JoinHyphens
 	}
 	if e, _ := rules.CorrectionElement(c.Element); e == row.Type {
 		c.Element = "" // what it is already
@@ -161,11 +107,119 @@ func Propose(row lex.Line, s lex.Screenplay) rules.Correction {
 	return c
 }
 
+// repeatsOf is how many rows of s are of that type with that text.
+func repeatsOf(typ, text string, s lex.Screenplay) int {
+	n := 0
+	for _, r := range s {
+		if r.Type == typ && Text(r) == text {
+			n++
+		}
+	}
+	return n
+}
+
+// intExtPattern is the pattern of the scene word a heading starts with
+// and what follows it ("INT. –"), the rest of the text left out.
+func intExtPattern(text string) string {
+	im := intExtFirst.FindStringSubmatch(text)
+	p := "<int/ext>"
+	if d := strings.TrimSpace(im[2]); d != "" {
+		p += " " + d
+	}
+	return p
+}
+
+// asHeading makes c one that makes a heading in capitals of the lines
+// like the pattern p, rewritten as result.
+func asHeading(c *rules.Correction, p, result string) {
+	c.Pattern, c.Result, c.Element, c.Case = p, result, lex.TypeScene, rules.CaseUpper
+}
+
+// numberPattern is the pattern of a line that is a number alone: "12.",
+// "(12)".
+func numberPattern(text string) string {
+	p := partNumber
+	if strings.HasSuffix(text, ".") {
+		p += "."
+	}
+	if strings.HasPrefix(text, "(") {
+		p = "(" + p + ")"
+	}
+	return p
+}
+
+// keywordHeading is the pattern of a heading that starts with a word and
+// a number, "Scene 6 - int. day -" (the word and the number, then
+// anything), and its result; tail is the scene number at its end.
+func keywordHeading(text, tail string) (pattern, result string) {
+	m := keywordNum.FindStringSubmatch(text)
+	p := m[1] + " " + partNumber
+	if m[3] != "" {
+		p += " " + m[3]
+	}
+	if m[4] != "" {
+		return p + " " + partText + tail, partText + numberTail
+	}
+	return p + tail, ""
+}
+
+// numberedHeading is the pattern of a heading that starts with a number,
+// and its result; tail is the scene number at its end.
+func numberedHeading(text, tail string) (pattern, result string) {
+	m := numberFirst.FindStringSubmatch(text)
+	rest, sep := m[3], strings.TrimSpace(m[2])
+	p := partNumber + sep + " "
+	if intExtFirst.MatchString(rest) {
+		// "3. EXT – STREET – DAY": the number, the scene word, the rest
+		p += intExtPattern(rest)
+		return strings.TrimSpace(p+" "+partText) + tail, "<int/ext> " + partText + numberTail
+	}
+	if rest == strings.ToUpper(rest) && hasUpper(rest) {
+		// "39 A GLASS OF BEER—": a numbered shot
+		return strings.TrimSpace(p+"<CAPITALS>"+endPunct.FindString(rest)) + tail, "<CAPITALS>" + numberTail
+	}
+	return strings.TrimSpace(p+partText) + tail, partText + numberTail
+}
+
+// proposeParen is what Propose makes of a line with a parenthetical at
+// its end: a name glued to it a cue, page furniture dropped, the rest
+// joined.
+func proposeParen(c *rules.Correction, text string) {
+	m := parenAtEnd.FindStringSubmatch(text)
+	name, gap, inside := strings.TrimSpace(m[1]), m[2], m[3]
+	switch {
+	case name == "" && inside == strings.ToUpper(inside) && hasUpper(inside):
+		c.Pattern, c.Drop = text, true // "(MORE)", "(CONT'D)": page furniture
+	case name == "":
+		c.Pattern, c.Join = partUnfinished, rules.JoinBlank
+	case name == strings.ToUpper(name) && hasUpper(name):
+		c.Pattern, c.Split, c.Element = "<NAME>"+gap+"("+partText+")", rules.SplitParen, lex.TypeSpeaker
+	case nameLike.MatchString(name):
+		c.Pattern, c.Split, c.Element, c.Case = "<Name>"+gap+"("+partText+")", rules.SplitParen, lex.TypeSpeaker,
+			rules.CaseUpper
+	default:
+		c.Pattern, c.Join = partUnfinished, rules.JoinBlank
+	}
+}
+
+// proposeRepeated is what Propose makes of a line in capitals the script
+// has over and over ("VOICE OVER", "CONTINUED"): a cue if it can be one,
+// else dropped.
+func proposeRepeated(c *rules.Correction, text string) {
+	c.Pattern, c.Drop = text, true
+	if len([]rune(text)) <= 30 && !strings.ContainsAny(text, ".:") {
+		c.Drop, c.Element = false, lex.TypeSpeaker
+		if voiceOver.MatchString(text) {
+			c.Result = narrator
+		}
+	}
+}
+
 // emphasisKind is the emphasis s has: underline if it has underlining,
 // else bold, italic; any for a mix.
 func emphasisKind(s string) string {
 	var kinds []string
-	for _, k := range []string{"underline", "bold", "italic"} {
+	for _, k := range []string{rules.EmphasisUnderline, rules.EmphasisBold, rules.EmphasisItalic} {
 		if hasEmphasis(s, k) {
 			kinds = append(kinds, k)
 		}
@@ -173,7 +227,7 @@ func emphasisKind(s string) string {
 	if len(kinds) == 1 {
 		return kinds[0]
 	}
-	return "any"
+	return rules.EmphasisAny
 }
 
 func hasUpper(s string) bool  { return strings.IndexFunc(s, unicode.IsUpper) >= 0 }
@@ -196,18 +250,13 @@ func unfinished(s string) bool {
 // again in the new text, so that "Scene 3 - int. hall" made "INT. HALL
 // #3#" is the Result "<text> #<number>#" in capitals.
 func Learn(before lex.Line, after lex.Screenplay, env Env) (rules.Correction, bool) {
-	var kept lex.Screenplay // the rows with text
-	for _, r := range after {
-		if bodyType(r.Type) && strings.TrimSpace(r.Contents) != "" {
-			kept = append(kept, r)
-		}
-	}
+	kept := withText(after)
 	p := Propose(before, nil)
 	c := rules.Correction{On: p.On, Pattern: p.Pattern, Emphasis: p.Emphasis}
 	if len(kept) == 0 || c.Emphasis != "" && hasEmphasis(kept[0].Contents, c.Emphasis) {
 		c.Emphasis = "" // kept: not what the lines have in common
 	}
-	if c.Emphasis == "" && (c.Pattern == "" || c.Pattern == "<unfinished>" || c.Pattern == "<text>") {
+	if c.Emphasis == "" && (c.Pattern == "" || c.Pattern == partUnfinished || c.Pattern == partText) {
 		c.Pattern = literalPattern(Text(before))
 	}
 	if len(kept) == 0 {
@@ -217,7 +266,38 @@ func Learn(before lex.Line, after lex.Screenplay, env Env) (rules.Correction, bo
 	if t := kept[0].Type; t != before.Type {
 		c.Element = t
 	}
-	// what of the actions that change the text without a Result does it
+	if try, ok := learnTextActions(c, before, kept, env); ok {
+		return try, true
+	}
+	// a Result made of the pattern's parts, in their case
+	g, ok := newMatcherOK(c, before)
+	if !ok {
+		return c, false
+	}
+	if best, ok := learnResult(c, g, before, kept, env); ok {
+		return best, true
+	}
+	// one text for all: only the lines that read as this one
+	c.Pattern, c.Emphasis = literalPattern(Text(before)), ""
+	c.Result = Text(kept[0])
+	return c, reproduces(c, before, kept, env)
+}
+
+// withText are the rows of rs with text.
+func withText(rs lex.Screenplay) lex.Screenplay {
+	var out lex.Screenplay
+	for _, r := range rs {
+		if bodyType(r.Type) && strings.TrimSpace(r.Contents) != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// learnTextActions is c with the actions that change the text without a
+// Result (textActions) that make of before the rows kept, the fewest;
+// ok false if none do.
+func learnTextActions(c rules.Correction, before lex.Line, kept lex.Screenplay, env Env) (rules.Correction, bool) {
 	for _, cand := range textActions(len(kept) > 1) {
 		try := c
 		try.RemoveEmphasis, try.Spaces, try.Split, try.Case = cand[0], cand[1], cand[2], cand[3]
@@ -228,40 +308,41 @@ func Learn(before lex.Line, after lex.Screenplay, env Env) (rules.Correction, bo
 			return try, true
 		}
 	}
-	// a Result made of the pattern's parts, in their case
-	g, ok := newMatcherOK(c, before)
-	if !ok {
-		return c, false
-	}
-	// the one that puts in the most parts
+	return c, false
+}
+
+// learnResult is c with a Result made of its pattern's parts (what they
+// hold in before: g), in their case, that makes of before the rows kept:
+// the one that puts in the most parts; ok false if none puts in any.
+func learnResult(c rules.Correction, g map[string]string, before lex.Line, kept lex.Screenplay,
+	env Env) (rules.Correction, bool) {
 	best, parts := rules.Correction{}, -1
-	for _, cs := range []string{"", "upper", "lower", "title"} {
+	for _, cs := range append([]string{""}, rules.CorrectionCases...) {
 		try := c
 		try.Case = cs
 		try.Result = resultFrom(kept[0], g, cs)
 		n := strings.Count(try.Result, "<")
-		splits := []string{""}
-		if len(kept) > 1 {
-			splits = []string{"paren", "colon"}
-		}
-		for _, sp := range splits {
+		for _, sp := range splitsFor(len(kept) > 1) {
 			try.Split = sp
 			if n > parts && reproduces(try, before, kept, env) {
 				best, parts = try, n
 			}
 		}
 	}
-	if parts > 0 {
-		return best, true
+	return best, parts > 0
+}
+
+// splitsFor are the Splits to try: none, or with more than one row
+// made of the line, each.
+func splitsFor(more bool) []string {
+	if more {
+		return rules.CorrectionSplits
 	}
-	// one text for all: only the lines that read as this one
-	c.Pattern, c.Emphasis = literalPattern(Text(before)), ""
-	c.Result = Text(kept[0])
-	return c, reproduces(c, before, kept, env)
+	return []string{""}
 }
 
 // literalPattern is text as a pattern of itself, its numbers parts.
-func literalPattern(text string) string { return digits.ReplaceAllString(text, "<number>") }
+func literalPattern(text string) string { return digits.ReplaceAllString(text, partNumber) }
 
 var digits = regexp.MustCompile(`\d+[A-Za-z]?\b`)
 
@@ -269,13 +350,9 @@ var digits = regexp.MustCompile(`\d+[A-Za-z]?\b`)
 // and Case to try, the fewest first.
 func textActions(split bool) [][4]string {
 	var out [][4]string
-	splits := []string{""}
-	if split {
-		splits = []string{"paren", "colon"}
-	}
 	for _, rm := range append([]string{""}, rules.CorrectionRemoves...) {
-		for _, sp := range []string{"", "collapse"} {
-			for _, sl := range splits {
+		for _, sp := range []string{"", rules.SpacesCollapse} {
+			for _, sl := range splitsFor(split) {
 				for _, cs := range append([]string{""}, rules.CorrectionCases...) {
 					out = append(out, [4]string{rm, sp, sl, cs})
 				}
@@ -312,7 +389,7 @@ func resultFrom(row lex.Line, g map[string]string, cs string) string {
 	t := Text(row)
 	names := make([]string, 0, len(g))
 	for n, v := range g {
-		if n != "line" && strings.TrimSpace(v) != "" {
+		if n != wholeLine && strings.TrimSpace(v) != "" {
 			names = append(names, n)
 		}
 	}

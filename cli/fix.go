@@ -36,65 +36,88 @@ func fixing(o Options) bool { return o.Fix != "" || o.Fixes != "" }
 // file's own, then the presets; "script" is the script's own (its
 // Fix-Up block: text, the Fountain input).
 func fixList(o Options, conf rules.TOMLConf, text string, fountainIn bool) ([]string, []rules.Correction, error) {
-	var fileKeys []string
-	var fileCs []rules.Correction
-	if o.Fixes != "" {
-		data, err := os.ReadFile(o.Fixes)
-		if err != nil {
-			return nil, nil, fmt.Errorf("-fixes: %w", err)
-		}
-		fileKeys, fileCs, err = rules.DecodeCorrections(string(data))
-		if err != nil {
-			return nil, nil, fmt.Errorf("-fixes %s: %w", o.Fixes, err)
-		}
-		if o.Fix == "" {
-			return fileKeys, fileCs, nil
-		}
+	fileKeys, fileCs, err := fixesFile(o.Fixes)
+	if err != nil {
+		return nil, nil, err
+	}
+	if o.Fixes != "" && o.Fix == "" {
+		return fileKeys, fileCs, nil
 	}
 	var keys []string
 	var cs []rules.Correction
 	for _, name := range strings.Split(o.Fix, ",") {
 		name = strings.TrimSpace(name)
-		if name == "" {
+		var k []string
+		var c []rules.Correction
+		switch name {
+		case "":
 			continue
+		case ScriptFixes:
+			k, c, err = scriptFixList(text, fountainIn)
+		default:
+			k, c, err = namedFix(name, conf, fileKeys, fileCs)
 		}
-		if name == ScriptFixes {
-			if !fountainIn {
-				return nil, nil, fmt.Errorf("-fix %s: only a Fountain script keeps corrections of its own", ScriptFixes)
-			}
-			k, own, err := scriptFixes(text)
-			if err != nil {
-				return nil, nil, err
-			}
-			if len(own) == 0 {
-				log.Printf("-fix %s: the script keeps no corrections of its own (a /* %s */ block)", ScriptFixes, fountain.EndFixUp)
-			}
-			for i := range k {
-				k[i] = ScriptFixes + ":" + k[i]
-			}
-			keys, cs = append(keys, k...), append(cs, own...)
-			continue
+		if err != nil {
+			return nil, nil, err
 		}
-		found := false
-		for i, k := range fileKeys {
-			if k == name {
-				keys, cs, found = append(keys, k), append(cs, fileCs[i]), true
-				break
-			}
-		}
-		if found {
-			continue
-		}
-		c, ok := conf.Correction(name)
-		if !ok {
-			return nil, nil, fmt.Errorf("-fix: no correction %q (-corrections lists them)", name)
-		}
-		if err := c.Validate(); err != nil {
-			return nil, nil, fmt.Errorf("-fix %s: %w", name, err)
-		}
-		keys, cs = append(keys, name), append(cs, c)
+		keys, cs = append(keys, k...), append(cs, c...)
 	}
 	return keys, cs, nil
+}
+
+// fixesFile are the corrections of -fixes' file (none if path is ""),
+// and their keys.
+func fixesFile(path string) ([]string, []rules.Correction, error) {
+	if path == "" {
+		return nil, nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("-fixes: %w", err)
+	}
+	keys, cs, err := rules.DecodeCorrections(string(data))
+	if err != nil {
+		return nil, nil, fmt.Errorf("-fixes %s: %w", path, err)
+	}
+	return keys, cs, nil
+}
+
+// scriptFixList is what -fix script asks for: the corrections the
+// Fountain input (text) keeps, their keys "script:1"….
+func scriptFixList(text string, fountainIn bool) ([]string, []rules.Correction, error) {
+	if !fountainIn {
+		return nil, nil, fmt.Errorf("-fix %s: only a Fountain script keeps corrections of its own", ScriptFixes)
+	}
+	keys, own, err := scriptFixes(text)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(own) == 0 {
+		log.Printf("-fix %s: the script keeps no corrections of its own (a /* %s */ block)", ScriptFixes, fountain.EndFixUp)
+	}
+	for i := range keys {
+		keys[i] = ScriptFixes + ":" + keys[i]
+	}
+	return keys, own, nil
+}
+
+// namedFix is the correction -fix names: -fixes' file's (fileKeys,
+// fileCs), else the settings file's own, else a preset.
+func namedFix(name string, conf rules.TOMLConf, fileKeys []string,
+	fileCs []rules.Correction) ([]string, []rules.Correction, error) {
+	for i, k := range fileKeys {
+		if k == name {
+			return []string{k}, []rules.Correction{fileCs[i]}, nil
+		}
+	}
+	c, ok := conf.Correction(name)
+	if !ok {
+		return nil, nil, fmt.Errorf("-fix: no correction %q (-corrections lists them)", name)
+	}
+	if err := c.Validate(); err != nil {
+		return nil, nil, fmt.Errorf("-fix %s: %w", name, err)
+	}
+	return []string{name}, []rules.Correction{c}, nil
 }
 
 // scriptFixes are the corrections a Fountain text keeps in its Fix-Up
@@ -148,6 +171,28 @@ func fixFountain(o Options, conf rules.TOMLConf, text string) (out string, done 
 	}
 	logFixes(textCounts(res))
 	return out, false, nil
+}
+
+// fixFountainInput reads the Fountain input (in) for o's corrections:
+// its text, corrected as text when fixAsText says so; done when that is
+// all there is to do (a -dryrun's report, or Fountain written out).
+func fixFountainInput(o Options, conf rules.TOMLConf, in io.Reader) (text string, done bool, err error) {
+	data, err := io.ReadAll(in)
+	if err != nil {
+		return "", true, err
+	}
+	text = string(data)
+	if !fixAsText(o) {
+		return text, false, nil
+	}
+	fixed, done, err := fixFountain(o, conf, text)
+	if err != nil || done {
+		return "", true, err
+	}
+	if o.To == internal.FormatFountain {
+		return "", true, writeFixed(o, fixed)
+	}
+	return fixed, false, nil
 }
 
 // fixRows applies o's corrections to a script's rows; with -dryrun it
@@ -228,7 +273,8 @@ func counts(w io.Writer, name string, cs []fixCount) {
 		width = max(width, len(c.key))
 	}
 	for _, c := range cs {
-		fmt.Fprintf(w, "%-*s  %s, %s\n", width, c.key, plural(c.matched, "line matches", "lines match"), plural(c.changed, "change", "changes"))
+		fmt.Fprintf(w, "%-*s  %s, %s\n", width, c.key,
+			plural(c.matched, "line matches", "lines match"), plural(c.changed, "change", "changes"))
 	}
 }
 

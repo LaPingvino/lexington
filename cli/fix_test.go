@@ -9,14 +9,19 @@ import (
 	"testing"
 )
 
-const fixScript = "Title: The Kite\n\nScene 3 - int. kitchen, morning\n\nPia waits by the\n\nwindow.\n\n12.\n\nTHE GUARD(quietly)\nWho goes there?\n\n" +
+const fixScript = "Title: The Kite\n\nScene 3 - int. kitchen, morning\n\nPia waits by the\n\nwindow.\n\n12.\n\n" +
+	"THE GUARD(quietly)\nWho goes there?\n\n" +
 	"> _CUT TO:_\n\nScene 4 - ext. yard\n\nRain.\n\n/* Fix-Up\nheading: Scene <number> - <text> → <text> #<number>#\n*/\n"
+
+// flagConfig is the settings file's flag; hiddenFile a hidden file
+// batchDir has, which a batch leaves alone.
+const flagConfig, hiddenFile = "-config", ".hidden.fountain"
 
 // fixRun runs the command line on args (the settings file none), its
 // -dryrun report in the string.
 func fixRun(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	args = append([]string{"-config", filepath.Join(t.TempDir(), "none.toml")}, args...)
+	args = append([]string{flagConfig, filepath.Join(t.TempDir(), "none.toml")}, args...)
 	o, ok, err := parseFlags(args)
 	if err != nil || !ok {
 		t.Fatalf("parseFlags(%q): %v", args, err)
@@ -40,13 +45,14 @@ func writeTemp(t *testing.T, name, text string) string {
 // corrections change, and no other.
 func TestFixInPlace(t *testing.T) {
 	p := writeTemp(t, "kite.fountain", fixScript)
-	if _, err := fixRun(t, "-fix", "split-glued-cues,drop-page-numbers,join-blank,remove-underlines", "-i", p, "-o", p); err != nil {
+	if _, err := fixRun(t, "-fix", "split-glued-cues,drop-page-numbers,join-blank,remove-underlines",
+		flagIn, p, flagOut, p); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(p)
+	got := readFile(t, p)
 	want := strings.NewReplacer("Pia waits by the\n\nwindow.\n\n12.\n\n", "Pia waits by the window.\n\n",
 		"THE GUARD(quietly)\n", "THE GUARD\n(quietly)\n", "> _CUT TO:_", "CUT TO:").Replace(fixScript)
-	if string(got) != want {
+	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -55,18 +61,21 @@ func TestFixInPlace(t *testing.T) {
 func TestFixDryRun(t *testing.T) {
 	p := writeTemp(t, "kite.fountain", fixScript)
 	out := filepath.Join(filepath.Dir(p), "out.fountain")
-	report, err := fixRun(t, "-fix", "drop-page-numbers,split-glued-cues,drop-more-contd", "-dryrun", "-i", p, "-o", out)
+	report, err := fixRun(t, "-fix", "drop-page-numbers,split-glued-cues,drop-more-contd", "-dryrun",
+		flagIn, p, flagOut, out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("a dry run wrote its output")
 	}
-	if got, _ := os.ReadFile(p); string(got) != fixScript {
+	if got := readFile(t, p); got != fixScript {
 		t.Error("a dry run changed its input")
 	}
-	for _, want := range []string{"== " + p + "\n", "drop-page-numbers  1 line matches, 1 change\n", "drop-more-contd    0 lines match, 0 changes\n",
-		"@@ -9,2 +9,0 @@ drop-page-numbers\n-12.\n-\n", "@@ -9,1 +9,2 @@ split-glued-cues\n-THE GUARD(quietly)\n+THE GUARD\n+(quietly)\n"} {
+	for _, want := range []string{"== " + p + "\n", "drop-page-numbers  1 line matches, 1 change\n",
+		"drop-more-contd    0 lines match, 0 changes\n",
+		"@@ -9,2 +9,0 @@ drop-page-numbers\n-12.\n-\n",
+		"@@ -9,1 +9,2 @@ split-glued-cues\n-THE GUARD(quietly)\n+THE GUARD\n+(quietly)\n"} {
 		if !strings.Contains(report, want) {
 			t.Errorf("no %q in\n%s", want, report)
 		}
@@ -76,18 +85,20 @@ func TestFixDryRun(t *testing.T) {
 // -fix script: the script's own corrections, an old one-line rule too.
 func TestFixScriptsOwn(t *testing.T) {
 	p := writeTemp(t, "kite.fountain", fixScript)
-	report, err := fixRun(t, "-fix", "script", "-dryrun", "-i", p)
+	report, err := fixRun(t, "-fix", "script", "-dryrun", flagIn, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(report, "script:1  2 lines match, 2 changes") || !strings.Contains(report, "+INT. KITCHEN, MORNING #3#\n") {
+	if !strings.Contains(report, "script:1  2 lines match, 2 changes") ||
+		!strings.Contains(report, "+INT. KITCHEN, MORNING #3#\n") {
 		t.Errorf("%s", report)
 	}
 	fdx := writeTemp(t, "two.fdx", batchFDX)
-	if _, err := fixRun(t, "-fix", "script", "-i", fdx, "-o", filepath.Join(t.TempDir(), "x.fountain")); err == nil {
+	if _, err := fixRun(t, "-fix", "script", flagIn, fdx, flagOut, filepath.Join(t.TempDir(), "x.fountain")); err == nil {
 		t.Error("an FDX's own corrections")
 	}
-	if _, err := fixRun(t, "-fix", "no-such-thing", "-i", p, "-o", filepath.Join(t.TempDir(), "x.fountain")); err == nil ||
+	if _, err := fixRun(t, "-fix", "no-such-thing", flagIn, p,
+		flagOut, filepath.Join(t.TempDir(), "x.fountain")); err == nil ||
 		!strings.Contains(err.Error(), "-corrections") {
 		t.Errorf("an unknown correction: %v", err)
 	}
@@ -108,19 +119,19 @@ Pattern = "Rain."
 Result = "Rain falls."
 `)
 	p := writeTemp(t, "kite.fountain", fixScript)
-	report, err := fixRun(t, "-fixes", fixes, "-dryrun", "-i", p)
+	report, err := fixRun(t, "-fixes", fixes, "-dryrun", flagIn, p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(report, "headings  2 lines match, 2 changes\nrain      1 line matches, 1 change\n") {
 		t.Errorf("%s", report)
 	}
-	report, err = fixRun(t, "-fixes", fixes, "-fix", "rain,collapse-spaces", "-dryrun", "-i", p)
+	report, err = fixRun(t, "-fixes", fixes, "-fix", "rain,collapse-spaces", "-dryrun", flagIn, p)
 	if err != nil || strings.Contains(report, "headings") || !strings.Contains(report, "collapse-spaces") {
 		t.Errorf("%v\n%s", err, report)
 	}
 	bad := writeTemp(t, "bad.toml", "[Corrections.x]\nPatern = \"x\"\nDrop = true\n")
-	if _, err := fixRun(t, "-fixes", bad, "-dryrun", "-i", p); err == nil {
+	if _, err := fixRun(t, "-fixes", bad, "-dryrun", flagIn, p); err == nil {
 		t.Error("a misspelt field")
 	}
 }
@@ -136,16 +147,18 @@ func TestFixRows(t *testing.T) {
 <Paragraph Type="Scene Heading"><Text Style="Underline">EXT. ROCKS - DAWN</Text></Paragraph>
 </Content></FinalDraft>
 `)
-	report, err := fixRun(t, "-fix", "remove-underlines", "-dryrun", "-i", fdx)
-	if err != nil || !strings.Contains(report, "remove-underlines  2 lines match, 2 changes") || !strings.Contains(report, "-trans: _CUT TO:_\n+trans: CUT TO:\n") {
+	report, err := fixRun(t, "-fix", "remove-underlines", "-dryrun", flagIn, fdx)
+	if err != nil ||
+		!strings.Contains(report, "remove-underlines  2 lines match, 2 changes") ||
+		!strings.Contains(report, "-trans: _CUT TO:_\n+trans: CUT TO:\n") {
 		t.Fatalf("%v\n%s", err, report)
 	}
 	out := filepath.Join(t.TempDir(), "u.fountain")
-	if _, err := fixRun(t, "-fix", "remove-underlines", "-i", fdx, "-o", out); err != nil {
+	if _, err := fixRun(t, "-fix", "remove-underlines", flagIn, fdx, flagOut, out); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := os.ReadFile(out)
-	if strings.Contains(string(got), "_") || !strings.Contains(string(got), "CUT TO:") {
+	got := readFile(t, out)
+	if strings.Contains(got, "_") || !strings.Contains(got, "CUT TO:") {
 		t.Errorf("%s", got)
 	}
 }
@@ -153,7 +166,8 @@ func TestFixRows(t *testing.T) {
 // A dry run over many files: each one's report, nothing written, no -o.
 func TestFixDryRunBatch(t *testing.T) {
 	dir := batchDir(t)
-	o, ok, err := parseFlags([]string{"-config", filepath.Join(t.TempDir(), "none.toml"), "-fix", "headings-capitals", "-dryrun", "-i", dir})
+	o, ok, err := parseFlags([]string{flagConfig, filepath.Join(t.TempDir(), "none.toml"),
+		"-fix", "headings-capitals", "-dryrun", flagIn, dir})
 	if err != nil || !ok || !isBatch(o) {
 		t.Fatalf("%v %v", ok, err)
 	}
@@ -163,12 +177,16 @@ func TestFixDryRunBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sum.Converted) != 3 || !strings.Contains(report.String(), "one.fountain\nheadings-capitals  1 line matches, 0 changes") {
+	if len(sum.Converted) != 3 ||
+		!strings.Contains(report.String(), "one.fountain\nheadings-capitals  1 line matches, 0 changes") {
 		t.Errorf("%+v\n%s", sum, report.String())
 	}
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") && e.Name() != ".hidden.fountain" {
+		if strings.HasPrefix(e.Name(), ".") && e.Name() != hiddenFile {
 			t.Errorf("left %s", e.Name())
 		}
 	}
@@ -179,20 +197,20 @@ func TestFixDryRunBatch(t *testing.T) {
 func TestFixBundle(t *testing.T) {
 	p := writeTemp(t, "kite.fountain", fixScript)
 	out := filepath.Join(filepath.Dir(p), "kite.textbundle")
-	if _, err := fixRun(t, "-fix", "split-glued-cues", "-dryrun", "-i", p, "-o", out); err != nil {
+	if _, err := fixRun(t, "-fix", "split-glued-cues", "-dryrun", flagIn, p, flagOut, out); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("a dry run wrote the bundle")
 	}
-	if _, err := fixRun(t, "-fix", "split-glued-cues", "-i", p, "-o", out); err != nil {
+	if _, err := fixRun(t, "-fix", "split-glued-cues", flagIn, p, flagOut, out); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(out, "text.fountain"))
 	if err != nil || !strings.Contains(string(data), "THE GUARD\n(quietly)\n") {
 		t.Errorf("%v\n%s", err, data)
 	}
-	if _, err := fixRun(t, "-dryrun", "-i", p, "-o", filepath.Join(t.TempDir(), "x.fountain")); err == nil {
+	if _, err := fixRun(t, "-dryrun", flagIn, p, flagOut, filepath.Join(t.TempDir(), "x.fountain")); err == nil {
 		t.Error("-dryrun without -fix")
 	}
 }

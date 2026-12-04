@@ -54,34 +54,17 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 		}
 	}
 	var edits []fountain.RowEdit
-	shift := 0 // how many more lines the text has after the edits so far
 	for _, ch := range changes {
 		from, to, ok := rowLines(rows, ch.From, ch.To, len(lines))
 		if !ok || len(edits) > 0 && from < edits[len(edits)-1].To {
 			continue
 		}
-		// the rows on the same lines that the change does not take in
-		// are written again as they are
-		// (a row of no text of its own on a line with one, as the
-		// title page's end or a centred line's blank after it, is none)
-		after := lex.Screenplay{}
-		for k := ch.From - 1; k >= 0 && rows[k].Source-1 >= from; k-- {
-			if ownLine(rows, k) {
-				after = append(lex.Screenplay{rows[k]}, after...)
-			}
-		}
-		after = append(after, ch.After...)
-		for k := ch.To; k < len(rows) && rows[k].Source-1 < to; k++ {
-			if ownLine(rows, k) {
-				after = append(after, rows[k])
-			}
-		}
-		if hasDual(after) || hasDual(rows[ch.From:ch.To]) {
+		e, ok := rowEdit(rows, ch, from, to)
+		if !ok {
 			continue
 		}
-		edits = append(edits, fountain.RowEdit{From: from, To: to, Rows: after})
+		edits = append(edits, e)
 		res.Changes = append(res.Changes, TextChange{Line: from, Before: lines[from:to]})
-		shift += fountain.SplicedLines(after) - (to - from)
 	}
 	if len(edits) == 0 {
 		return text, res, nil
@@ -89,7 +72,7 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 	out := fountain.Splice(body, lang, edits)
 	// the changes' lines as the text has them now
 	now := strings.Split(out, "\n")
-	shift = 0
+	shift := 0 // how many more lines the text has after the edits so far
 	for k, e := range edits {
 		n := fountain.SplicedLines(e.Rows)
 		at := e.From + shift
@@ -99,6 +82,31 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 		shift += n - (e.To - e.From)
 	}
 	return out + tail, res, nil
+}
+
+// rowEdit is the edit of lines [from, to) of the text that makes the
+// change ch to its rows: the rows on the same lines that the change does
+// not take in written again as they are (a row of no text of its own on
+// a line with one, as the title page's end or a centred line's blank
+// after it, is none). ok false for a change that would take dual
+// dialogue apart.
+func rowEdit(rows lex.Screenplay, ch Change, from, to int) (fountain.RowEdit, bool) {
+	after := lex.Screenplay{}
+	for k := ch.From - 1; k >= 0 && rows[k].Source-1 >= from; k-- {
+		if ownLine(rows, k) {
+			after = append(lex.Screenplay{rows[k]}, after...)
+		}
+	}
+	after = append(after, ch.After...)
+	for k := ch.To; k < len(rows) && rows[k].Source-1 < to; k++ {
+		if ownLine(rows, k) {
+			after = append(after, rows[k])
+		}
+	}
+	if hasDual(after) || hasDual(rows[ch.From:ch.To]) {
+		return fountain.RowEdit{}, false
+	}
+	return fountain.RowEdit{From: from, To: to, Rows: after}, true
 }
 
 // Rows are the rows of a Fountain text's body (not its end blocks) as
@@ -195,7 +203,8 @@ func hasDual(rs lex.Screenplay) bool {
 // CorrectTextAll is text with the corrections applied one after the
 // other (CorrectText), and what each did. keys name them in the results
 // (none: "1", "2"…).
-func CorrectTextAll(text string, lang rules.Language, keys []string, cs []rules.Correction) (string, []TextResult, error) {
+func CorrectTextAll(text string, lang rules.Language, keys []string,
+	cs []rules.Correction) (string, []TextResult, error) {
 	var out []TextResult
 	for k, c := range cs {
 		key := fmt.Sprint(k + 1)

@@ -50,11 +50,14 @@ func TestPlanDualNames(t *testing.T) {
 		}
 	}
 	side := &Tree{dualNames: true, sideParen: true}
-	if p := side.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")}, {sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 ||
+	if p := side.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")},
+		{sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 ||
 		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) {
-		t.Errorf("SideParen: common %q, labels %q %q; want the parenthetical over the left column", p.common, texts(p.labels[0]), texts(p.labels[1]))
+		t.Errorf("SideParen: common %q, labels %q %q; want the parenthetical over the left column",
+			p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
-	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), pa("(softly)"), dlg("Saluton.")}, {sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 {
+	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), pa("(softly)"), dlg("Saluton.")},
+		{sp("BIZIMA"), dlg("Hello.")}}); len(p.common) != 0 {
 		t.Errorf("two parentheticals on one side: common %q; want them over their column", p.common)
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); !p.plain() {

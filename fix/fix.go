@@ -74,6 +74,9 @@ func bodyType(t string) bool { return slices.Contains(rules.CorrectionElements, 
 // marks (and escapes), trimmed.
 func Text(row lex.Line) string { return strings.TrimSpace(lex.Unstyled(row.Contents)) }
 
+// wholeLine is the name of the part that is a row's whole text.
+const wholeLine = "line"
+
 // match is what the row's parts hold, by name ("line" its whole text),
 // and whether it matches.
 func (m matcher) match(row lex.Line) (map[string]string, bool) {
@@ -87,7 +90,7 @@ func (m matcher) match(row lex.Line) (map[string]string, bool) {
 		return nil, false
 	}
 	text := Text(row)
-	g := map[string]string{"line": text}
+	g := map[string]string{wholeLine: text}
 	if m.re == nil {
 		return g, true
 	}
@@ -126,7 +129,7 @@ func Changes(s lex.Screenplay, c rules.Correction, env Env) ([]int, []Change, er
 		return nil, nil, err
 	}
 	a := applier{m: m, s: s, env: env}
-	if c.Join == "hyphens" {
+	if c.Join == rules.JoinHyphens {
 		a.words = wordCounts(s)
 	}
 	var matched []int
@@ -198,29 +201,15 @@ func blankRow(r lex.Line) bool { return r.Type == lex.TypeEmpty }
 var emptyRow = lex.Line{Type: lex.TypeEmpty}
 
 // change is what the correction makes of the row i it matched (its parts
-// g), and whether it changes it.
-//
-//nolint:gocyclo // one step an action
+// g), and whether it changes it: its actions done in their order (Drop
+// alone, or Result … Cue, Join), then the blank lines the rows made need.
 func (a applier) change(i int, g map[string]string) (Change, bool) {
 	c, s := a.m.c, a.s
-	ch := Change{From: i, To: i + 1}
+	if c.Drop && c.Does() == rules.DoesDrop {
+		return a.drop(i), true
+	}
 	cur := s[i]
 	oldType := cur.Type
-	if c.Drop && c.Does() == "drop" {
-		// one blank line left where the line was between two
-		rest := i + 1
-		for rest < len(s) && blankRow(s[rest]) {
-			rest++
-		}
-		switch {
-		case (i == 0 || blankRow(s[i-1]) || !bodyType(s[i-1].Type)) && i+1 < len(s) && blankRow(s[i+1]) && rest < len(s):
-			ch.To = i + 2
-		case i > 0 && blankRow(s[i-1]) && rest == len(s):
-			ch.From = i - 1 // the last line: the blank line before it too
-		}
-		ch.Before = s[ch.From:ch.To]
-		return ch, true
-	}
 	if c.Result != "" {
 		cur.Contents = Fill(c.Result, g)
 	}
@@ -230,25 +219,8 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 	if c.Spaces != "" {
 		cur.Contents = collapseSpaces(cur.Contents)
 	}
-	// split: the part put on a line of its own, and what it is
-	var split []lex.Line
-	splitKind := ""
-	switch c.Split {
-	case "paren":
-		if m := gluedParen.FindStringSubmatch(cur.Contents); m != nil && !cueExtension.MatchString(strings.TrimSpace(m[2])) {
-			cur.Contents = strings.TrimSpace(m[1])
-			split = append(split, lex.Line{Type: cur.Type, Contents: "(" + strings.TrimSpace(m[2]) + ")"})
-			splitKind = lex.TypeParen
-		}
-	case "colon":
-		if before, after, ok := strings.Cut(cur.Contents, ":"); ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
-			cur.Contents = strings.TrimSpace(before)
-			split = append(split, lex.Line{Type: cur.Type, Contents: strings.TrimSpace(after)})
-			splitKind = lex.TypeDialog
-		}
-	}
+	cur, split, splitKind := splitOff(cur, c.Split)
 	cur.Contents = WithCase(cur.Contents, c.Case)
-	to := i + 1 // the first row after what the change takes in
 	if c.Element != "" {
 		cur.Type, _ = rules.CorrectionElement(c.Element)
 	}
@@ -258,83 +230,169 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 	if cur.Type == lex.TypeScene {
 		cur.Contents = headingWord(cur.Contents)
 	}
-	after := lex.Screenplay{}
-	var speech lex.Screenplay
+	after, to := a.retyped(cur, oldType, split, splitKind, i+1)
+	if c.Cue != "" {
+		after, to = a.underCue(lex.Line{Type: lex.TypeSpeaker, Contents: Fill(c.Cue, g)}, after, to)
+	}
+	switch c.Join {
+	case rules.JoinLines:
+		to = a.joinLines(after, to)
+	case rules.JoinBlank:
+		to = a.joinBlank(after, to)
+	case rules.JoinHyphens:
+		to = a.joinHyphens(after, to)
+	}
+	return Change{From: i, To: to, Before: s[i:to], After: a.paragraphs(after, i, to)}, true
+}
+
+// drop is the change that takes row i out: one blank line left where it
+// was between two.
+func (a applier) drop(i int) Change {
+	s := a.s
+	ch := Change{From: i, To: i + 1}
+	rest := i + 1
+	for rest < len(s) && blankRow(s[rest]) {
+		rest++
+	}
 	switch {
-	case cur.Type == lex.TypeSpeaker:
+	case (i == 0 || blankRow(s[i-1]) || !bodyType(s[i-1].Type)) && i+1 < len(s) && blankRow(s[i+1]) && rest < len(s):
+		ch.To = i + 2
+	case i > 0 && blankRow(s[i-1]) && rest == len(s):
+		ch.From = i - 1 // the last line: the blank line before it too
+	}
+	ch.Before = s[ch.From:ch.To]
+	return ch
+}
+
+// splitOff is cur with the part Split (how) puts on a line of its own
+// taken off, that part, and what it is (none: cur as it is).
+func splitOff(cur lex.Line, how string) (lex.Line, []lex.Line, string) {
+	switch how {
+	case rules.SplitParen:
+		m := gluedParen.FindStringSubmatch(cur.Contents)
+		if m != nil && !cueExtension.MatchString(strings.TrimSpace(m[2])) {
+			cur.Contents = strings.TrimSpace(m[1])
+			return cur, []lex.Line{{Type: cur.Type, Contents: "(" + strings.TrimSpace(m[2]) + ")"}}, lex.TypeParen
+		}
+	case rules.SplitColon:
+		before, after, ok := strings.Cut(cur.Contents, ":")
+		if ok && strings.TrimSpace(before) != "" && strings.TrimSpace(after) != "" {
+			cur.Contents = strings.TrimSpace(before)
+			return cur, []lex.Line{{Type: cur.Type, Contents: strings.TrimSpace(after)}}, lex.TypeDialog
+		}
+	}
+	return cur, nil, ""
+}
+
+// retyped are the rows the changed row cur (oldType before) and the part
+// split off it make, with the speech a cue made takes in (the split part
+// as splitKind) or a cue made something else gives up as action, from
+// row to; and the first row after them.
+func (a applier) retyped(cur lex.Line, oldType string, split []lex.Line, splitKind string,
+	to int) (lex.Screenplay, int) {
+	s := a.s
+	after := lex.Screenplay{}
+	if cur.Type == lex.TypeSpeaker {
 		for k := range split {
 			split[k].Type = splitKind
 		}
 		after = append(append(after, cur), split...)
 		if oldType != lex.TypeSpeaker {
 			// made a cue: the lines under it its speech
+			var speech lex.Screenplay
 			speech, to = a.speechUnder(to, allParens(split))
 			after = append(after, speech...)
 		}
-	default:
-		for k := range split {
-			split[k].Type = cur.Type
-		}
-		after = append(after, cur)
-		after = append(after, split...)
-		if oldType == lex.TypeSpeaker {
-			// a cue no more: its speech is action
-			for to < len(s) && (s[to].Type == lex.TypeDialog || s[to].Type == lex.TypeParen) {
-				r := s[to]
-				r.Type, r.Element = lex.TypeAction, ""
-				after = append(after, r)
-				to++
-			}
-		}
+		return after, to
 	}
-	if c.Cue != "" {
-		cue := lex.Line{Type: lex.TypeSpeaker, Contents: Fill(c.Cue, g)}
-		// the line and the rest of its paragraph the speech
-		var sp lex.Screenplay
-		for _, r := range after {
-			sp = append(sp, asSpeech(r))
-		}
-		for to < len(s) && bodyType(s[to].Type) && !blankRow(s[to]) && s[to].Type != lex.TypeScene && s[to].Type != lex.TypeSpeaker {
-			sp = append(sp, asSpeech(s[to]))
+	for k := range split {
+		split[k].Type = cur.Type
+	}
+	after = append(after, cur)
+	after = append(after, split...)
+	if oldType == lex.TypeSpeaker {
+		// a cue no more: its speech is action
+		for to < len(s) && (s[to].Type == lex.TypeDialog || s[to].Type == lex.TypeParen) {
+			r := s[to]
+			r.Type, r.Element = lex.TypeAction, ""
+			after = append(after, r)
 			to++
 		}
-		after = append(lex.Screenplay{cue}, sp...)
 	}
-	switch c.Join {
-	case "lines":
-		last := &after[len(after)-1]
-		for to < len(s) && s[to].Type == last.Type && !blankRow(s[to]) {
-			last.Contents = strings.TrimRight(last.Contents, " \t") + " " + strings.TrimSpace(s[to].Contents)
-			to++
-		}
-	case "blank":
-		last := &after[len(after)-1]
-		for {
-			k := to
-			for k < len(s) && blankRow(s[k]) {
-				k++
-			}
-			if k == to || k >= len(s) || s[k].Type != last.Type || !bodyType(s[k].Type) || !startsLower(s[k].Contents) {
-				break
-			}
-			last.Contents = strings.TrimRight(last.Contents, " \t") + " " + strings.TrimSpace(s[k].Contents)
-			to = k + 1
-			// again while it still matches, and only from a paragraph's last line
-			if _, ok := a.m.match(*last); !ok || to < len(s) && !blankRow(s[to]) {
-				break
-			}
-		}
-	case "hyphens":
-		last := &after[len(after)-1]
-		t := last.Contents
-		for to < len(s) && s[to].Type == last.Type && hyphenEnd.MatchString(t) && startsLower(s[to].Contents) {
-			t = strings.TrimRight(t, " \t") + "\x00" + strings.TrimSpace(s[to].Contents)
-			to++
-		}
-		last.Contents = dehyphenate(strings.ReplaceAll(t, "\x00", " "), a.words)
+	return after, to
+}
+
+// underCue are the rows after under the cue, as its speech with the rest
+// of their paragraph from row to; and the first row after them.
+func (a applier) underCue(cue lex.Line, after lex.Screenplay, to int) (lex.Screenplay, int) {
+	s := a.s
+	var sp lex.Screenplay
+	for _, r := range after {
+		sp = append(sp, asSpeech(r))
 	}
-	// a heading, a transition, a section a paragraph of its own; a cue
-	// after a blank line
+	for to < len(s) && bodyType(s[to].Type) && !blankRow(s[to]) &&
+		s[to].Type != lex.TypeScene && s[to].Type != lex.TypeSpeaker {
+		sp = append(sp, asSpeech(s[to]))
+		to++
+	}
+	return append(lex.Screenplay{cue}, sp...), to
+}
+
+// joinLines joins the lines of the paragraph from row to into the last
+// of after; it is the first row after them.
+func (a applier) joinLines(after lex.Screenplay, to int) int {
+	s := a.s
+	last := &after[len(after)-1]
+	for to < len(s) && s[to].Type == last.Type && !blankRow(s[to]) {
+		last.Contents = strings.TrimRight(last.Contents, " \t") + " " + strings.TrimSpace(s[to].Contents)
+		to++
+	}
+	return to
+}
+
+// joinBlank joins to the last of after the next paragraph of its element
+// across the blank lines from row to, where it goes on in small letters,
+// again while it still matches; it is the first row after what it took.
+func (a applier) joinBlank(after lex.Screenplay, to int) int {
+	s := a.s
+	last := &after[len(after)-1]
+	for {
+		k := to
+		for k < len(s) && blankRow(s[k]) {
+			k++
+		}
+		if k == to || k >= len(s) || s[k].Type != last.Type || !bodyType(s[k].Type) || !startsLower(s[k].Contents) {
+			return to
+		}
+		last.Contents = strings.TrimRight(last.Contents, " \t") + " " + strings.TrimSpace(s[k].Contents)
+		to = k + 1
+		// again while it still matches, and only from a paragraph's last line
+		if _, ok := a.m.match(*last); !ok || to < len(s) && !blankRow(s[to]) {
+			return to
+		}
+	}
+}
+
+// joinHyphens joins to the last of after the lines from row to while it
+// ends in a word broken by a hyphen, the broken words joined; it is the
+// first row after them.
+func (a applier) joinHyphens(after lex.Screenplay, to int) int {
+	s := a.s
+	last := &after[len(after)-1]
+	t := last.Contents
+	for to < len(s) && s[to].Type == last.Type && hyphenEnd.MatchString(t) && startsLower(s[to].Contents) {
+		t = strings.TrimRight(t, " \t") + "\x00" + strings.TrimSpace(s[to].Contents)
+		to++
+	}
+	last.Contents = dehyphenate(strings.ReplaceAll(t, "\x00", " "), a.words)
+	return to
+}
+
+// paragraphs are the rows after that take the place of rows [i, to),
+// with the blank lines they need: a heading, a transition, a section a
+// paragraph of its own; a cue after a blank line.
+func (a applier) paragraphs(after lex.Screenplay, i, to int) lex.Screenplay {
+	s := a.s
 	first := after[0].Type
 	if (first == lex.TypeScene || first == lex.TypeTrans || first == lex.TypeSpeaker || first == lex.TypeSection) &&
 		i > 0 && !blankRow(s[i-1]) && s[i-1].Type != lex.TypeNewPage && bodyType(s[i-1].Type) {
@@ -344,10 +402,7 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 		to < len(s) && !blankRow(s[to]) && bodyType(s[to].Type) {
 		after = append(after, emptyRow)
 	}
-	ch.To = to
-	ch.Before = s[ch.From:ch.To]
-	ch.After = after
-	return ch, true
+	return after
 }
 
 // speechUnder is the speech under a cue whose next row is at: the rows
@@ -371,7 +426,8 @@ func (a applier) speechUnder(at int, pullUp bool) (lex.Screenplay, int) {
 		for k < len(s) && blankRow(s[k]) {
 			k++
 		}
-		if k > j && k < len(s) && (s[k].Type == lex.TypeAction || s[k].Type == lex.TypeCenter) && !allParens(lex.Screenplay{s[k]}) {
+		if k > j && k < len(s) && (s[k].Type == lex.TypeAction || s[k].Type == lex.TypeCenter) &&
+			!allParens(lex.Screenplay{s[k]}) {
 			j = k
 			take()
 		}
@@ -428,7 +484,7 @@ func Fill(template string, g map[string]string) string {
 	out := template
 	for _, n := range names {
 		v := g[n]
-		if n != "line" {
+		if n != wholeLine {
 			v = strings.Trim(v, " -–—:,;")
 		}
 		out = strings.ReplaceAll(out, "<"+n+">", v)
@@ -444,11 +500,11 @@ func WithCase(s, c string) string {
 	}
 	return outsideNotes(s, func(t string) string {
 		switch c {
-		case "upper":
+		case rules.CaseUpper:
 			return strings.ToUpper(t)
-		case "lower":
+		case rules.CaseLower:
 			return strings.ToLower(t)
-		case "title":
+		case rules.CaseTitle:
 			rs := []rune(strings.ToLower(t))
 			start := true
 			for k, r := range rs {
@@ -494,15 +550,15 @@ func hasEmphasis(s, kind string) bool {
 			continue
 		}
 		switch kind {
-		case "underline":
+		case rules.EmphasisUnderline:
 			if sp.Underline {
 				return true
 			}
-		case "bold":
+		case rules.EmphasisBold:
 			if sp.Bold {
 				return true
 			}
-		case "italic":
+		case rules.EmphasisItalic:
 			if sp.Italic {
 				return true
 			}
@@ -531,11 +587,11 @@ func RemoveEmphasis(s, kind string) string {
 		for _, sp := range spans {
 			was := sp
 			switch kind {
-			case "underline":
+			case rules.EmphasisUnderline:
 				sp.Underline = false
-			case "bold":
+			case rules.EmphasisBold:
 				sp.Bold = false
-			case "italic":
+			case rules.EmphasisItalic:
 				sp.Italic = false
 			default:
 				sp.Underline, sp.Bold, sp.Italic = false, false, false
@@ -560,7 +616,8 @@ func collapseSpaces(s string) string {
 }
 
 // cueExtension: a parenthetical that belongs with the name (V.O.).
-var cueExtension = regexp.MustCompile(`^(?i)(v\.?\s?o\.?|o\.?\s?s\.?|o\.?\s?c\.?|cont['’]?d\.?|cont\.?|off|on phone|filtered|pre-?lap)$`)
+var cueExtension = regexp.MustCompile(`^(?i)(v\.?\s?o\.?|o\.?\s?s\.?|o\.?\s?c\.?|cont['’]?d\.?|cont\.?|` +
+	`off|on phone|filtered|pre-?lap)$`)
 
 // gluedParen is text with a parenthetical at its end: "THE WOMAN(very calmly)".
 var gluedParen = regexp.MustCompile(`^(.*?\S)\s*\(([^()]*)\)\s*$`)
@@ -663,7 +720,8 @@ func wordCounts(s lex.Screenplay) map[string]int {
 // and transitions so (fdx.FormatOf), and a writer who wants them gone
 // changes the format (or takes the standard one) instead. Sorted.
 func FormatEmphasis(set rules.Set, c rules.Correction) []string {
-	letters := map[string]string{"underline": "u", "bold": "b", "italic": "i", "all": "ubi"}[c.RemoveEmphasis]
+	letters := map[string]string{rules.EmphasisUnderline: "u", rules.EmphasisBold: "b", rules.EmphasisItalic: "i",
+		rules.RemoveAll: "ubi"}[c.RemoveEmphasis]
 	if letters == "" {
 		return nil
 	}

@@ -26,15 +26,22 @@ func TestPropose(t *testing.T) {
 		text, line string
 		want       rules.Correction
 	}{
-		{"Scene 3 - int. kitchen, morning\n\nPia.\n", "Scene 3", rules.Correction{On: []string{"action"}, Pattern: "Scene <number> - <text>",
-			Result: "<text> #<number>#", Element: "scene", Case: "upper"}},
-		{"3. EXT – MARKET SQUARE – DAY\n\nCROWDS.\n", "MARKET", rules.Correction{On: []string{"action"}, Pattern: "<number>. <int/ext> – <text>",
-			Result: "<int/ext> <text> #<number>#", Element: "scene", Case: "upper"}},
-		{"Rain.\n\nTHE GUARD(quietly)\nWho?\n", "GUARD", rules.Correction{On: []string{"speaker"}, Pattern: "<NAME>(<text>)", Split: "paren"}},
-		{"Pia waits.\n\n12.\n\nShe runs.\n", "12", rules.Correction{On: []string{"action"}, Pattern: "<number>.", Drop: true}},
-		{"Pia.\n\n> _CUT TO:_\n\nRain.\n", "CUT", rules.Correction{On: []string{"trans"}, Emphasis: "underline", RemoveEmphasis: "all"}},
-		{"The clock ticks\n\nslowly.\n", "clock", rules.Correction{On: []string{"action"}, Pattern: "<unfinished>", Join: "blank"}},
-		{"Pia at the window.\n\n\"She was nine.\"\n", "nine", rules.Correction{On: []string{"action"}, Pattern: "\"<text>", Cue: "NARRATOR (V.O.)"}},
+		{"Scene 3 - int. kitchen, morning\n\nPia.\n", "Scene 3",
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: scenePattern,
+				Result: numberedResult, Element: lex.TypeScene, Case: rules.CaseUpper}},
+		{"3. EXT – MARKET SQUARE – DAY\n\nCROWDS.\n", "MARKET",
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: "<number>. <int/ext> – <text>",
+				Result: "<int/ext> <text> #<number>#", Element: lex.TypeScene, Case: rules.CaseUpper}},
+		{"Rain.\n\nTHE GUARD(quietly)\nWho?\n", "GUARD",
+			rules.Correction{On: []string{lex.TypeSpeaker}, Pattern: "<NAME>(<text>)", Split: rules.SplitParen}},
+		{"Pia waits.\n\n12.\n\nShe runs.\n", "12",
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: "<number>.", Drop: true}},
+		{"Pia.\n\n> _CUT TO:_\n\nRain.\n", "CUT",
+			rules.Correction{On: []string{lex.TypeTrans}, Emphasis: rules.EmphasisUnderline, RemoveEmphasis: rules.RemoveAll}},
+		{"The clock ticks\n\nslowly.\n", "clock",
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: "<unfinished>", Join: rules.JoinBlank}},
+		{"Pia at the window.\n\n\"She was nine.\"\n", "nine",
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: "\"<text>", Cue: narrator}},
 	} {
 		row, rows := rowAt(t, c.text, c.line)
 		if got := Propose(row, rows); got.Words() != c.want.Words() {
@@ -51,22 +58,25 @@ func TestLearn(t *testing.T) {
 		want   rules.Correction
 	}{
 		// a heading with its number, written by hand
-		{"Scene 3 - int. hall", lex.Screenplay{{Type: "scene", Contents: "INT. HALL #3#"}},
-			rules.Correction{On: []string{"action"}, Pattern: "Scene <number> - <text>", Result: "<text> #<number>#", Case: "upper", Element: "scene"}},
+		{"Scene 3 - int. hall", lex.Screenplay{{Type: lex.TypeScene, Contents: "INT. HALL #3#"}},
+			rules.Correction{On: []string{lex.TypeAction}, Pattern: scenePattern,
+				Result: numberedResult, Case: rules.CaseUpper, Element: lex.TypeScene}},
 		// a glued cue split
-		{"THE GUARD(quietly)", lex.Screenplay{{Type: "speaker", Contents: "THE GUARD"}, {Type: "paren", Contents: "(quietly)"}},
-			rules.Correction{On: []string{"speaker"}, Pattern: "<NAME>(<text>)", Split: "paren"}},
+		{"THE GUARD(quietly)", lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "THE GUARD"},
+			{Type: lex.TypeParen, Contents: "(quietly)"}},
+			rules.Correction{On: []string{lex.TypeSpeaker}, Pattern: "<NAME>(<text>)", Split: rules.SplitParen}},
 		// an underlined transition, its underlining taken off
-		{"> _CUT TO:_", lex.Screenplay{{Type: "trans", Contents: "CUT TO:"}},
-			rules.Correction{On: []string{"trans"}, Emphasis: "underline", RemoveEmphasis: "underline"}},
+		{"> _CUT TO:_", lex.Screenplay{{Type: lex.TypeTrans, Contents: cutTo}},
+			rules.Correction{On: []string{lex.TypeTrans}, Emphasis: rules.EmphasisUnderline,
+				RemoveEmphasis: rules.EmphasisUnderline}},
 		// a page number taken out
-		{"12.", nil, rules.Correction{On: []string{"action"}, Pattern: "<number>.", Drop: true}},
+		{"12.", nil, rules.Correction{On: []string{lex.TypeAction}, Pattern: "<number>.", Drop: true}},
 		// the same words, another text
-		{".VOICE OVER", lex.Screenplay{{Type: "speaker", Contents: "NARRATOR (V.O.)"}},
-			rules.Correction{On: []string{"scene"}, Pattern: "VOICE OVER", Result: "NARRATOR (V.O.)", Element: "speaker"}},
+		{".VOICE OVER", lex.Screenplay{{Type: lex.TypeSpeaker, Contents: narrator}},
+			rules.Correction{On: []string{lex.TypeScene}, Pattern: "VOICE OVER", Result: narrator, Element: lex.TypeSpeaker}},
 	} {
 		text := "Rain.\n\n" + c.before + "\nWho?\n"
-		if c.after == nil || c.after[0].Type != "speaker" {
+		if c.after == nil || c.after[0].Type != lex.TypeSpeaker {
 			text = "Rain.\n\n" + c.before + "\n\nWho?\n"
 		}
 		row, _ := rowAt(t, text, strings.Trim(c.before, "._> ")[:2])
