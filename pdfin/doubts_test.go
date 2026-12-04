@@ -323,3 +323,18 @@ func TestDoubtOpenerBoth(t *testing.T) {
 		t.Errorf("applied:\n%s", got)
 	}
 }
+
+// A page that ends early (a forced page break) is no paragraph cut by it.
+func TestPageCutAfterForcedBreak(t *testing.T) {
+	const step = 1.0 / 6
+	var page1 []line
+	for y := 1.0; y < 9.5; y += 2 * step {
+		page1 = append(page1, ln(1, y, at(1.5, "The tide comes in and the tide goes out again.")))
+	}
+	page2 := []line{ln(2, 1.0, at(1.5, "The boats rock in the harbour and the old crane swings over the"))}
+	page3 := []line{ln(3, 1.0, at(1.5, "quay, where a fisherman counts his nets."))}
+	got := kinds(noted(t, [][]line{page1, page2, page3}, 8.5))
+	if !strings.Contains(got, "newpage") {
+		t.Errorf("no forced page break:\n%s", got)
+	}
+}

@@ -503,7 +503,8 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		}
 		// a paragraph cut by the page break: joined where it clearly goes
 		// on, in doubt where it may
-		if cut >= 0 && t == cutType && out[cut].Type == t && !bk.on() && !nr.on() && !lay.flush &&
+		// (not after a forced page break: prev is none)
+		if cut >= 0 && prev != nil && cut < len(out) && t == cutType && out[cut].Type == t && !bk.on() && !nr.on() && !lay.flush &&
 			math.Abs(l.x()-prev.x()) < 0.1 && (len(out) == cut+1 || len(out) == cut+2 && out[cut+1].Type == lex.TypeEmpty) {
 			switch pageCut(out[cut].Contents, text, *prev, edges.of(prev.x())) {
 			case cutJoin:

@@ -634,7 +634,7 @@ func parenCaseDoubts(out lex.Screenplay, smallParens int) {
 func parenOpenDoubts(out lex.Screenplay) {
 	for k := range out {
 		c := strings.TrimSpace(lex.StripNotes(out[k].Contents))
-		if out[k].Type != lex.TypeParen || !strings.HasPrefix(c, "(") || !openParen(c) {
+		if out[k].Type != lex.TypeParen || !strings.HasPrefix(c, "(") || !openParen(c) || scattered(c) {
 			continue
 		}
 		if k+1 < len(out) && out[k+1].Type == lex.TypeParen {
@@ -645,10 +645,39 @@ func parenOpenDoubts(out lex.Screenplay) {
 				continue
 			}
 		}
+		// the speech under it closing it ("(suddenly -" / "quite sharp) Go."):
+		// what comes before its bracket the parenthetical's
+		if k+1 < len(out) && out[k+1].Type == lex.TypeDialog {
+			n := strings.TrimSpace(lex.StripNotes(out[k+1].Contents))
+			if e := strings.Index(n, ")"); e > 0 && !strings.Contains(n[:e], "(") && !scattered(n[:e]) {
+				alt := lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n[:e+1])}}
+				if rest := strings.TrimSpace(n[e+1:]); rest != "" {
+					alt = append(alt, lex.Line{Type: lex.TypeDialog, Contents: rest})
+				}
+				rowsDoubt(out, k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the speech under it closing it: it may go on there", alt)
+				continue
+			}
+		}
 		ws := strings.Fields(c)
-		if last := ws[len(ws)-1]; len(ws) > 1 && !strings.Contains(out[k].Contents, "[[") {
+		r, _ := utf8.DecodeLastRuneInString(c)
+		if last := ws[len(ws)-1]; len(ws) > 1 && unicode.IsLetter(r) && !strings.Contains(out[k].Contents, "[[") {
 			doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenOpen, Reason: "a parenthetical not closed; it may end here",
 				Reading: last, Alternatives: []string{last + ")"}})
 		}
 	}
+}
+
+// scattered: text is letters strewn apart rather than words ("r s M k S
+// o"), a text layer read in the wrong order: no doubt about it is worth
+// a note.
+func scattered(text string) bool {
+	ws := strings.Fields(strings.Trim(text, "() "))
+	if len(ws) == 0 {
+		return true
+	}
+	n := 0
+	for _, w := range ws {
+		n += letters(w)
+	}
+	return n < 3 || float64(n)/float64(len(ws)) < 2.5
 }
