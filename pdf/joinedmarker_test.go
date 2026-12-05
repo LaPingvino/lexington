@@ -25,8 +25,9 @@ func TestJoinedRowUnderTheBlockMarker(t *testing.T) {
 	d.Join = rules.JoinIndent
 	set["dialog"] = d
 	conf.Elements["joined"] = set
-	script := "INT. ROOM - DAY [[color blue]]\n\nAnna waits.\n\nBOB\nSaluton.\n\nANNA\nHi.\n\nCAT ^\nMeow.\n"
-	dr := whole(t, drawer(t, script, cli.Options{Conf: &conf, Elements: "joined", ColorStyle: styleMarker, ColorScope: scopeBlock}))
+	script := "INT. ROOM - DAY [[color blue]]\n\nAnna waits.\n\nBOB\nSaluton.\n\nANNA\nHi.\n\nCAT ^\nPurr.\n"
+	o := cli.Options{Conf: &conf, Elements: "joined", ColorStyle: styleMarker, ColorScope: scopeBlock}
+	dr := whole(t, drawer(t, script, o))
 	for _, p := range dr.Pages {
 		var marks []pdf.Box
 		for _, m := range p.Marks {
@@ -40,7 +41,7 @@ func TestJoinedRowUnderTheBlockMarker(t *testing.T) {
 				continue
 			}
 			switch w := strings.TrimSpace(tx.Text); w {
-			case "Saluton.", "Hi.", "Meow.":
+			case "Saluton.", textHi, "Purr.":
 				under := false
 				for _, b := range marks {
 					if tx.Y > b.Y && tx.Y <= b.Y+b.H+1 && tx.X >= b.X-1 && tx.X+tx.Width <= b.X+b.W+1 {

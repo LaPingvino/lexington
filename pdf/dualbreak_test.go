@@ -13,9 +13,9 @@ import (
 func TestDualDialogueOverAPageBreak(t *testing.T) {
 	s := lex.Screenplay{
 		{Type: lex.TypeScene, Contents: "INT. ROOM - DAY"}, {Type: lex.TypeEmpty},
-		{Type: lex.TypeDualOpen}, {Type: lex.TypeSpeaker, Contents: "ANNA"}, {Type: lex.TypeDialog, Contents: "First."},
+		{Type: lex.TypeDualOpen}, {Type: lex.TypeSpeaker, Contents: nameAnna}, {Type: lex.TypeDialog, Contents: "First."},
 		{Type: lex.TypeNewPage}, {Type: lex.TypeDialog, Contents: "Second."},
-		{Type: lex.TypeDualNext}, {Type: lex.TypeSpeaker, Contents: "BOB"}, {Type: lex.TypeDialog, Contents: "Third."},
+		{Type: lex.TypeDualNext}, {Type: lex.TypeSpeaker, Contents: nameBob}, {Type: lex.TypeDialog, Contents: "Third."},
 		{Type: lex.TypeDualClose},
 	}
 	seen := map[string]int{}

@@ -728,23 +728,32 @@ func (t Tree) piecesColor(f rules.Format, pieces []joinPiece, color string, head
 	})
 }
 
-// colorBehind draws the marker of a line's colour behind its text, its
-// lines (boxes: each one's left and width) put on the spans it was
-// printed on, or a heading's background across its format's width (see
-// headingColor).
-func (t Tree) colorBehind(f rules.Format, color string, heading bool, spans []span, boxes func() [][2]float64) {
-	if !t.Rules.ShowsColors() || len(spans) == 0 {
-		return
+// behind is the style and colour drawn behind a line of a colour (a
+// heading's or not), if any: a marker, or a heading's background.
+func (t Tree) behind(color string, heading bool) (lex.ColorStyle, [3]uint8, bool) {
+	if !t.Rules.ShowsColors() {
+		return "", [3]uint8{}, false
 	}
 	sch := t.Rules.ColorScheme()
 	style := sch.Style
 	c, ok := lex.ColorFor(style, color)
 	switch {
 	case !ok:
-		return
 	case style == lex.ColorMarker && (heading || sch.Block):
+		return style, c, true
 	case style == lex.ColorBackground && heading && !sch.Block:
-	default:
+		return style, c, true
+	}
+	return "", [3]uint8{}, false
+}
+
+// colorBehind draws the marker of a line's colour behind its text, its
+// lines (boxes: each one's left and width) put on the spans it was
+// printed on, or a heading's background across its format's width (see
+// headingColor).
+func (t Tree) colorBehind(f rules.Format, color string, heading bool, spans []span, boxes func() [][2]float64) {
+	style, c, ok := t.behind(color, heading)
+	if !ok || len(spans) == 0 {
 		return
 	}
 	pdf := t.PDF
