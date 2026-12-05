@@ -1500,6 +1500,9 @@ func actionMargin(ls []line) float64 {
 // the most common gap, or half of it if that is common too (then the
 // most common gap is a blank line).
 func lineStep(ls []line) float64 {
+	if len(ls) > 0 && ls[0].typed {
+		return textStep // a text's: known, however few its lines
+	}
 	counts := map[int]int{} // gaps in hundredths of an inch
 	for i := 1; i < len(ls); i++ {
 		if g := ls[i].Y - ls[i-1].Y; ls[i].Page == ls[i-1].Page && g > 0.08 && g < 0.6 {

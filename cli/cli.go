@@ -1633,11 +1633,12 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 	case "celtx":
 		s, err := readCeltx(o, input)
 		return s, nil, err
-	case internal.FormatPDF:
-		// a PDF is read at random places, so it is read whole first
+	case internal.FormatPDF, formatText:
+		// a PDF is read at random places, so it is read whole first (a
+		// screenplay set out as text is read as a PDF's lines are)
 		data, err := io.ReadAll(input)
 		if err != nil {
-			return nil, nil, fmt.Errorf("could not read the PDF: %w", err)
+			return nil, nil, fmt.Errorf("could not read the %s: %w", strings.ToUpper(o.From), err)
 		}
 		opts := pdfin.Options{Scenes: conf.Scenes(o.SceneIn), Extensions: conf.Language(cmpOr(o.SceneIn, "en")).Extensions,
 			RevisionOrder: cmpOr(o.RevisionOrder, conf.RevisionOrder)}
@@ -1648,6 +1649,9 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		}
 		opts.ParenMerge = merge
 		opts.ImportNotes = o.ImportNotes
+		if o.From == formatText {
+			return readText(data, opts)
+		}
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {
@@ -1670,6 +1674,20 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		return s, sets, nil
 	}
 	return nil, nil, fmt.Errorf("%s is not a valid input type", o.From)
+}
+
+// readText reads a screenplay set out as text: a typescript's, a web
+// page's (a script archive's).
+func readText(data []byte, opts pdfin.Options) (lex.Screenplay, []lex.RevisionSet, error) {
+	read := pdfin.ReadText
+	if pdfin.IsHTML(data) {
+		read = pdfin.ReadHTML
+	}
+	s, sets, err := read(data, opts)
+	if err != nil {
+		return nil, nil, fmt.Errorf("could not read the script: %w", err)
+	}
+	return s, sets, nil
 }
 
 // lint reports the linter's findings; it reports whether it ran.

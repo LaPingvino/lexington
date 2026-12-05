@@ -165,6 +165,7 @@ func TestSniff(t *testing.T) {
 		"fdx":    `<?xml version="1.0"?><FinalDraft DocumentType="Script">`,
 		"osf":    `<?xml version="1.0"?>` + "\n" + `<document type="Open Screenplay Format document" version="40">`,
 		"":       "INT. HALL - DAY\n\nJohn walks.",
+		"text":   "\n<!-- saved -->\n<html><head><title>T</title></head><body><pre>\tINT. HALL - DAY",
 	} {
 		if got := Sniff([]byte(head)); got != want {
 			t.Errorf("Sniff(%.20q) = %q, want %q", head, got, want)
@@ -180,7 +181,7 @@ func TestInputs(t *testing.T) {
 		}
 	}
 	for _, f := range Inputs {
-		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" {
+		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" || f.Key == formatText {
 			continue
 		}
 		if _, ok := FormatFor(f.Key); !ok {

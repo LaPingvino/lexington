@@ -80,6 +80,7 @@ type line struct {
 	numberAt float64 // where a scene number before the heading stood
 	wordsAt  float64 // where a heading's words stand, its number in the same run
 	ocr      bool    // read by OCR, with its misreadings
+	typed    bool    // a text's line, set out in Courier's lines (text.go)
 	scanned  bool    // a scanned page's text layer (an OCR's)
 	// revised: a revision's mark (*) stood in the right margin; set: the
 	// revision set it is in

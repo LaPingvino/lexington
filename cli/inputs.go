@@ -16,6 +16,7 @@ import (
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/osf"
+	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -45,7 +46,13 @@ var Inputs = []InputFormat{
 	{Key: "kitsp", Name: "KIT Scenarist", Exts: []string{".kitsp"}},
 	{Key: "celtx", Name: "Celtx", Exts: []string{".celtx"}},
 	{Key: internal.FormatLex, Name: "Lexington's own (lex)", Exts: []string{".lex"}},
+	// a typescript's .txt (by its content: a .txt is Fountain unless it is
+	// set out as on paper) or a web page's script (a script archive's)
+	{Key: formatText, Name: "Screenplay as text (.txt, web page)", Exts: []string{".html", ".htm"}},
 }
+
+// formatText is a screenplay set out as text, read as a PDF's lines are.
+const formatText = "text"
 
 // InputFor is the input format a file's name has, by its extension.
 func InputFor(name string) (InputFormat, bool) {
@@ -102,6 +109,8 @@ func Sniff(head []byte) string {
 		return internal.FormatFDX
 	case bytes.Contains(head, []byte(osf.DocumentType)):
 		return "osf"
+	case pdfin.IsHTML(head):
+		return formatText // a web page's script
 	}
 	return ""
 }
@@ -127,6 +136,8 @@ func sniffInput(o *Options) error {
 	}
 	if k := Sniff(data); k != "" {
 		o.From = k
+	} else if pdfin.LaidOut(data) {
+		o.From = formatText // a typescript set out as on paper, not Fountain
 	} else if o.From != "" && !inputKey(o.From) {
 		o.From = internal.FormatFountain // a .txt, or a name of another's
 	}

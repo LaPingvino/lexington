@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Screenplays set out as text: a script archive's web page, a typescript's `.txt`** (`-from text`;
+  `lexington script.html out.fountain`, `lexington script.txt out.fountain`). Read as a PDF's lines are, by the
+  same reading (`pdfin.ReadText`, `pdfin.ReadHTML`): each character placed where Courier 12 prints it, its tabs
+  at stops of 8 (of 4 where lines typed with tabs and spaces line up only so), so the indents tell action,
+  speech, parentheticals, names and transitions apart, and `-importnotes`, the doubts and the fixes of PDF
+  import apply. Page breaks are the text's form feeds, its rules of dashes and its page numbers, and (MORE);
+  a speech going on after NAME (CONT'D) is one speech, page numbers and (MORE)/CONTINUED go, scene numbers on
+  both sides, a revision's mark at the right and dual dialogue typed side by side are read as in a PDF; a
+  title page that runs on into the script ends at its first heading, FADE IN or line at the action's margin,
+  its lines centred as typed. A web page's `<pre>` blocks are the script (all of them, in order; the head,
+  scripts, styles, comments and all around them gone), its entities decoded; `<b>` around a whole name or
+  heading is bold, as print's (a heading in bold or underlined capitals is one), bold, italics and underlining
+  of words Fountain's emphasis (`<u>never</u>` → `_never_`). A page without `<pre>` is read by its paragraphs,
+  set where their class or id says they print (`slug`, `act`, `speaker`, `dia`, `paren`, `trans`, and
+  Lexington's own HTML's names, dual dialogue's table side by side), wrapped as on paper. Text is UTF-8,
+  UTF-16 (by its byte order mark) or Windows-1252.
+- **A `.txt` is read as text set out as on paper when it is one** (a dozen short names in capitals at least,
+  well in from the action), else as Fountain as before; `.html` and `.htm` are read so (a Celtx script's
+  HTML still as Celtx's).
+
 ## [1.75.0] - 2026-12-05
 
 ### Added
