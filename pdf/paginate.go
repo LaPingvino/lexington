@@ -447,10 +447,9 @@ walk:
 		if p.Widows || afterKeep {
 			least = 2
 		}
-		within := func(o int) bool { return o >= least && (!p.Widows || paraLen-o >= 2) }
 		// before the row
 		switch {
-		case paraOff > 0 && !within(paraOff):
+		case paraOff > 0 && (paraOff < least || p.Widows && paraLen-paraOff < 2):
 		case p.Keep && (prevKeep || r.Type == lex.TypeTrans):
 		case inSpeech && p.More:
 			if used+1 <= room {
@@ -460,22 +459,9 @@ walk:
 			consider(breakAt{row: j}, inSpeech && p.Keep)
 		}
 		// in the row (also when it fits: a transition after it may need
-		// some of it to go over with it)
-		switch {
-		case r.Type == lex.TypePicture: // a picture is never broken
-		case r.Continued != "": // a row with others on its line: as each may break (joinedBreaks)
-			t.joinedBreaks(r, j, used, room, speech, paraOff, paraLen, afterKeep, consider)
-		case p.Keep && unbreakable(r.Type):
-		case inSpeech && p.More && r.Type == lex.TypeDialog:
-			t.speechBreaks(r, j, used, room, speech, used+h > room, func(k, rest int) bool {
-				return paraOff+k >= least && (!p.Widows || paraLen-paraOff-h+rest >= 2)
-			}, consider)
-		default:
-			for m := 1; m < h && used+m <= room; m++ {
-				if within(paraOff + m) {
-					consider(breakAt{row: j, lines: m}, inSpeech && p.Keep)
-				}
-			}
+		// some of it to go over with it); a picture is never broken
+		if r.Type != lex.TypePicture {
+			t.rowBreaks(r, j, used, room, speech, paraOff, paraLen, afterKeep, consider)
 		}
 		if used += h; used > room {
 			break
@@ -494,22 +480,6 @@ walk:
 		return rows, blocks
 	}
 	return t.breakPage(rows, blocks, *b)
-}
-
-// speechBreaks considers the breaks in a speech's dialogue: after its
-// sentences with (MORE) below them, where ok says the lines before the
-// break (k) and after it in the row (rest) may break; else, as a last
-// resort, between its words (when the row overflows the page).
-func (t *Tree) speechBreaks(r lex.Line, j, used, room int, speech string, overflows bool, ok func(k, rest int) bool, consider func(breakAt, bool)) {
-	text := r.Contents
-	cutsIn(text, overflows, func(at int, last bool) bool {
-		k := t.height(r.Type, strings.TrimSpace(text[:at]))
-		if used+k+1 > room || !ok(k, t.height(r.Type, strings.TrimSpace(text[at:]))) {
-			return false
-		}
-		consider(breakAt{row: j, at: at, more: true, speaker: speech}, last)
-		return true
-	})
 }
 
 // cutsIn tries the places a speech may break in text (try, at the byte
@@ -557,18 +527,20 @@ func cuts(text string) (sentences, words []int) {
 	return sentences, words
 }
 
-// joinedBreaks considers the breaks within a row with rows on its line
-// (rules.Format.Join), row j, as the rules of the elements on the lines
-// around each say: between two lines where every element printed over
-// both may break there (it flows, and is no heading, name, parenthetical
-// or transition with Keep; it keeps its first lines with an element that
-// keeps with the next before it, and two with Widows, and two after with
-// Widows), and between two elements where the one above does not keep
-// with the next nor the one below is a transition (Keep). A speech in it
-// (the speech on its name's line, NAME: text) breaks as a speech does:
-// with More after a sentence, (MORE) under it and the name again over
-// its rest (breakPage); else, with Keep, only when nothing else can.
-func (t *Tree) joinedBreaks(r lex.Line, j, used, room int, speech string, paraOff, paraLen int, afterKeep bool, consider func(breakAt, bool)) {
+// rowBreaks considers the breaks within row j, as the rules of the
+// elements on the lines around each say (a row with rows on its line,
+// rules.Format.Join, as each of them may break): between two lines
+// where every element printed over both may break there (no heading,
+// name, parenthetical or transition with Keep, no speech with More; it
+// keeps its first lines with an element that keeps with the next before
+// it, and two with Widows, and two after with Widows; the row's own
+// element counted in its paragraph), and between two elements where the
+// one above does not keep with the next nor the one below is a
+// transition (Keep). A speech breaks with More after a sentence, (MORE)
+// under it and the name again over its rest (breakPage); between its
+// words only when the row overflows the page and no sentence can; else,
+// with Keep, only when nothing else can.
+func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, paraLen int, afterKeep bool, consider func(breakAt, bool)) {
 	p := t.pagination
 	parts := t.joinedParts(r)
 	h := t.rowHeight(r)
@@ -599,7 +571,7 @@ func (t *Tree) joinedBreaks(r lex.Line, j, used, room int, speech string, paraOf
 				if k == 0 {
 					before, after = before+paraOff, after+paraLen-paraOff-h
 				}
-				if !flows(pt.typ) || p.Keep && unbreakable(pt.typ) || talks(k) && p.More ||
+				if p.Keep && unbreakable(pt.typ) || talks(k) && p.More ||
 					before < least(k) || p.Widows && after < 2 {
 					ok = false
 				}
@@ -629,7 +601,11 @@ func (t *Tree) joinedBreaks(r lex.Line, j, used, room int, speech string, paraOf
 			if k == 0 {
 				mine += paraOff
 			}
-			if used+n+1 > room || mine < least(k) || p.Widows && t.height(lex.TypeDialog, rest.Contents) < 2 {
+			after := t.height(lex.TypeDialog, rest.Contents) // the speech's lines after the break
+			if k == 0 {
+				after += paraLen - paraOff - h
+			}
+			if used+n+1 > room || mine < least(k) || p.Widows && after < 2 {
 				return false
 			}
 			consider(breakAt{row: j, at: at, part: k, more: true, speaker: name}, last)

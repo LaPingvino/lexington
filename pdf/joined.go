@@ -173,12 +173,13 @@ type joinPart struct {
 	first, last int
 }
 
-// joinedParts are a joined row's elements and their lines on the page
-// (a row printed as one text, flat: its own element's, on all of them).
+// joinedParts are a row's elements (its own, then those joined on its
+// line) and their lines on the page (a row alone, or printed as one
+// text, flat: its own element's, on all of them).
 func (t *Tree) joinedParts(row lex.Line) []joinPart {
 	parts := []joinPart{{typ: row.Type, text: row.Contents, first: -1, last: -1}}
-	if t.flat(row, t.pageBox()) {
-		parts[0].first, parts[0].last = 0, t.joinedHeight(row, t.pageBox())-1
+	if row.Continued == "" || t.flat(row, t.pageBox()) {
+		parts[0].first, parts[0].last = 0, t.rowHeight(row)-1
 		return parts
 	}
 	for _, c := range row.Joined() {
