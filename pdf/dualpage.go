@@ -2,7 +2,6 @@ package pdf
 
 import (
 	"cmp"
-	"math"
 	"sort"
 	"strings"
 
@@ -34,6 +33,9 @@ import (
 type dualPiece struct {
 	row  lex.Line
 	cols [2][]lex.Line
+	// cut: the columns go on on the next page; marks: (MORE) under the
+	// columns that go on, on one line
+	cut, marks bool
 }
 
 // shared: the piece is a row both columns share.
@@ -250,12 +252,17 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 	return true
 }
 
-// printDual prints a dual dialogue's plan from where the PDF is, its
-// columns width wide printed by column (the rows of column c from y; the
-// y it ends at), breaking the page where it fills up (see above).
+// dualPages are a dual dialogue's pieces page by page, as they print
+// from where the PDF is (room lines left on the page, fresh: nothing on
+// it yet; next lines on each page after a break): the first page's
+// empty when it goes over whole (too little room for its head and a
+// speech's first lines, dualStarts). A page that the dialogue goes on
+// from ends with (MORE) under each column that goes on and has rows on
+// it (a piece of marks); the next starts with the head again (dualAgain:
+// what of it the column has printed), as ordinary pieces.
 //
 //nolint:gocyclo,funlen // one walk down the pages, piece by piece
-func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
+func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) [][]dualPiece {
 	pieces := t.pieces(p)
 	more := t.pagination.More
 	reserve := 0 // the line a (MORE) takes
@@ -267,18 +274,12 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 	firstCols := firstColumns(pieces)
 	var shown [2]int   // how many of each column's head rows are printed
 	var onPage [2]bool // each column has rows on the page
-
-	// the page's foot: the PDF breaks no page within the columns
-	auto, margin := t.PDF.GetAutoPageBreak()
-	t.PDF.SetAutoPageBreak(false, margin)
-	defer t.PDF.SetAutoPageBreak(auto, margin)
-	_, pageH := t.PDF.GetPageSize()
-	y := t.PDF.GetY()
-	room := func() int { return int(math.Floor((pageH - margin - y + 1e-6) / lineHeight)) }
+	y := 0             // the lines used on the page
 	// all of it on what is left of the page: printed as it is
-	whole := t.piecesHeight(pieces, width) <= room()
-	fresh := t.atTop() // nothing on the page yet: what does not fit goes anyway
-	printed := false   // something of the dialogue printed: a break gets (MORE)
+	whole := t.piecesHeight(pieces, width) <= room
+	printed := false // something of the dialogue printed: a break gets (MORE)
+	pages := [][]dualPiece{nil}
+	add := func(pc dualPiece) { pages[len(pages)-1] = append(pages[len(pages)-1], pc) }
 	// goesOn: column c has rows in the pieces from k on
 	goesOn := func(k, c int) bool {
 		for _, pc := range pieces[k:] {
@@ -288,41 +289,32 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 		}
 		return false
 	}
-	// newPage breaks the page, the columns at ends: (MORE) under each that
-	// goes on (cont), on one line, and its head again on the next page
-	newPage := func(cont [2]bool, ends [2]float64) {
+	// newPage breaks the page: (MORE) under each column that goes on
+	// (cont), and its head again on the next page
+	newPage := func(cont [2]bool) {
 		marks := more && printed
-		bottom := y
 		if marks {
-			at := y
+			m := dualPiece{marks: true}
 			for c := range 2 {
 				if cont[c] && onPage[c] {
-					at = max(at, ends[c])
+					m.cols[c] = []lex.Line{{Type: lex.TypeSpeaker, Contents: t.more()}}
 				}
 			}
-			for c := range 2 {
-				if cont[c] && onPage[c] {
-					ends[c] = column([]lex.Line{{Type: lex.TypeSpeaker, Contents: t.more()}}, c, at)
-				}
+			if len(m.cols[0])+len(m.cols[1]) > 0 {
+				add(m)
 			}
 		}
-		for c := range 2 {
-			bottom = max(bottom, ends[c])
-		}
-		t.PDF.SetY(bottom)
-		if t.printing != nil {
-			t.printing.cut(t.PDF)
-		}
-		t.breaking(true, bottom) // a (CONTINUED) under the columns
-		t.PDF.AddPage()
-		y, fresh, onPage = t.PDF.GetY(), true, [2]bool{}
+		pages = append(pages, nil)
+		room, y, fresh, onPage = next, 0, true, [2]bool{}
 		if !marks {
 			return
 		}
 		for _, pc := range againShared {
-			y += t.printShared(pc.row, y)
+			add(pc)
+			y += t.rowHeight(pc.row)
 		}
-		next := y
+		var again dualPiece
+		h := 0
 		for c := range 2 {
 			// what of its head the column printed (not a name it has yet
 			// to print, over its rest)
@@ -333,15 +325,19 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 				}
 			}
 			if cont[c] && len(rows) > 0 {
-				next, onPage[c] = max(next, column(rows, c, y)), true
+				again.cols[c], onPage[c] = rows, true
+				h = max(h, t.columnHeight(rows, width))
 			}
 		}
-		y = next
+		if h > 0 {
+			add(again)
+			y += h
+		}
 	}
 	// too little room for its head and a speech's first lines: it goes
 	// over whole to the next page, from where it breaks as it must
-	if !whole && !fresh && !t.dualStarts(p, width, room()) {
-		newPage([2]bool{}, [2]float64{y, y})
+	if !whole && !fresh && !t.dualStarts(p, width, room) {
+		newPage([2]bool{})
 	}
 	for k, pc := range pieces {
 		later := k+1 < len(pieces)
@@ -350,16 +346,17 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 			if later {
 				need += 1 + reserve
 			}
-			if !whole && need > room() && !fresh {
-				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, [2]float64{y, y})
+			if !whole && need > room-y && !fresh {
+				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)})
 			}
-			y += t.printShared(pc.row, y)
+			add(pc)
+			y += t.rowHeight(pc.row)
 			fresh, printed = false, true
 			continue
 		}
 		cols := pc.cols
 		for {
-			r := room()
+			r := room - y
 			var fit, rest [2][]lex.Line
 			for c := range 2 {
 				h := t.columnHeight(cols[c], width)
@@ -381,10 +378,11 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 			// go on on the next
 			lone := !fresh && (len(cols[0]) > 0 && len(fit[0]) == 0 || len(cols[1]) > 0 && len(fit[1]) == 0)
 			if len(fit[0])+len(fit[1]) == 0 || lone {
-				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, [2]float64{y, y})
+				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)})
 				continue
 			}
-			ends := [2]float64{column(fit[0], 0, y), column(fit[1], 1, y)}
+			cut := len(rest[0])+len(rest[1]) > 0
+			add(dualPiece{cols: fit, cut: cut})
 			fresh, printed = false, true
 			for c := range 2 {
 				onPage[c] = onPage[c] || len(fit[c]) > 0
@@ -393,15 +391,68 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 					shown[c] = min(len(head[c]), len(pc.cols[c])-len(rest[c]))
 				}
 			}
-			if len(rest[0])+len(rest[1]) == 0 {
-				y = max(ends[0], ends[1])
+			if !cut {
+				y += max(t.columnHeight(fit[0], width), t.columnHeight(fit[1], width))
 				break
 			}
-			newPage([2]bool{len(rest[0]) > 0 || later && goesOn(k+1, 0), len(rest[1]) > 0 || later && goesOn(k+1, 1)}, ends)
+			newPage([2]bool{len(rest[0]) > 0 || later && goesOn(k+1, 0), len(rest[1]) > 0 || later && goesOn(k+1, 1)})
 			cols = rest
 		}
 	}
-	t.PDF.SetY(y)
+	return pages
+}
+
+// printDual prints a dual dialogue's plan from where the PDF is, its
+// columns width wide printed by column (the rows of column c from y; the
+// y it ends at), page by page as dualPages has it: the columns of a
+// piece from the same line, the next piece under the longer of them, a
+// piece of marks under the columns that go on, the page broken under
+// all of it.
+func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
+	// the page's foot: the PDF breaks no page within the columns
+	auto, margin := t.PDF.GetAutoPageBreak()
+	t.PDF.SetAutoPageBreak(false, margin)
+	defer t.PDF.SetAutoPageBreak(auto, margin)
+	next := t.pageRoom()
+	if t.continueds && t.state().inScene { // (the next page's CONTINUED:)
+		next -= 2
+	}
+	y := t.PDF.GetY()
+	ends := [2]float64{y, y} // where each column is
+	for n, page := range t.dualPages(p, width, t.room(), next, t.atTop()) {
+		if n > 0 {
+			bottom := max(ends[0], ends[1])
+			t.PDF.SetY(bottom)
+			t.newPageAt(true, bottom) // a (CONTINUED) under the columns
+			y = t.PDF.GetY()
+			ends = [2]float64{y, y}
+		}
+		for _, pc := range page {
+			at := max(ends[0], ends[1])
+			switch {
+			case pc.shared():
+				at += t.printShared(pc.row, at)
+				ends = [2]float64{at, at}
+				continue
+			case pc.marks: // on one line, under the columns that go on
+				at = 0
+				for c := range 2 {
+					if len(pc.cols[c]) > 0 {
+						at = max(at, ends[c])
+					}
+				}
+			}
+			for c := range 2 {
+				if len(pc.cols[c]) > 0 || !pc.marks {
+					ends[c] = column(pc.cols[c], c, at)
+				}
+			}
+			if !pc.cut && !pc.marks {
+				ends[0], ends[1] = max(ends[0], ends[1]), max(ends[0], ends[1])
+			}
+		}
+	}
+	t.PDF.SetY(max(ends[0], ends[1]))
 }
 
 // fitColumn parts a column's rows into those that fit in room lines and
