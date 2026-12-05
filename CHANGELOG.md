@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.76.0] - 2026-12-05
+
 ### Added
 - **Screenplays set out as text: a script archive's web page, a typescript's `.txt`** (`-from text`; `lexington
   script.html out.fountain`, `lexington script.txt out.fountain`). Read as a PDF's lines are, by the same reading
