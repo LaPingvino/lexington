@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.75.0] - 2026-12-05
+
 ### Added
 - **`-dualcontd` (settings file `DualContd`): what dual dialogue broken over pages has again under NAME
   (CONT'D).** `name`, the name only (the strict standard); `labels` (the default), also the labels the cues'
@@ -50,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an opening parenthetical that fills a narrow column's row stays the speech's opener; a column's
   parenthetical beside the other column's speech no longer ends the columns; a revision's mark beside a
   name ("JILLY   •") is no second name of dual dialogue.
+
+- **PDF pages laid out about three times faster**: each speech's cuts and each text's wrap are worked out once
+  per render instead of again for every row before it on the page (`Lines` on a 185-page feature: 2.4 s to
+  0.7 s). The pages are the same.
 
 - **`pdf.PDFWriter.Lines`: the script's lines page by page as the PDF prints them** (`layout.Line`, each with
   its `Row` on the page), for a program that draws pages or counts them itself: the PDF's own pagination, so
