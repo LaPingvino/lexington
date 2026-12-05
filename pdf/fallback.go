@@ -128,7 +128,7 @@ func fontSum(data []byte) [32]byte {
 	}
 	key := addr{unsafe.SliceData(data), len(data)}
 	if s, ok := fontSums.Load(key); ok {
-		return s.(summed).sum
+		return s.(summed).sum //nolint:errcheck // fontSums holds summed values only
 	}
 	sum := sha256.Sum256(data)
 	if _, known := glyphTests.Load(sum); !known { // (a file read again: its address is not kept, nor the bytes with it)

@@ -98,7 +98,8 @@ func (t *Tree) layText(typ, number string, f rules.Format, text string, spans []
 // layWrapped records text printed in a format from left, width wide, in
 // a column of dual dialogue or none: its lines as wrapped, put on the
 // spans it filled, as many on each as it holds.
-func (t *Tree) layWrapped(typ, number string, f rules.Format, text string, left, width float64, column int, spans []span) {
+func (t *Tree) layWrapped(typ, number string, f rules.Format, text string,
+	left, width float64, column int, spans []span) {
 	if t.laid == nil {
 		return
 	}

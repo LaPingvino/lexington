@@ -21,11 +21,14 @@ func TestDoubtsRoundTrip(t *testing.T) {
 	start := lex.Doubt{Kind: lex.DoubtSentenceCase, Reason: "capital as the other column has one",
 		Reading: "Well", Alternatives: []string{"well"}}
 	heading := lex.Doubt{Kind: lex.DoubtHeading, Reason: "a centred line with no speech under it", Rows: true,
-		Reading:      lex.RowsText(lex.Screenplay{{Type: lex.TypeCenter, Contents: "INTERMISSION"}, {Type: lex.TypeCenter, Contents: "(Over music)"}}),
-		Alternatives: []string{lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "INTERMISSION"}, {Type: lex.TypeParen, Contents: "(Over music)"}})}}
+		Reading: lex.RowsText(lex.Screenplay{{Type: lex.TypeCenter, Contents: "INTERMISSION"},
+			{Type: lex.TypeCenter, Contents: "(Over music)"}}),
+		Alternatives: []string{lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "INTERMISSION"},
+			{Type: lex.TypeParen, Contents: "(Over music)"}})}}
 	labels := lex.Doubt{Kind: lex.DoubtLabels, Reason: "two labels over the columns, read as extensions", Rows: true,
-		Reading:      lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "OLGA (IN DUTCH) ^"}}),
-		Alternatives: []string{lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "OLGA ^"}, {Type: lex.TypeParen, Contents: "(IN DUTCH)"}})}}
+		Reading: lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "OLGA (IN DUTCH) ^"}}),
+		Alternatives: []string{lex.RowsText(lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "OLGA ^"},
+			{Type: lex.TypeParen, Contents: "(IN DUTCH)"}})}}
 	two := lex.Doubt{Kind: lex.DoubtTwoSpeakers, Reason: "one name over two columns", Reading: "PIM AND POM",
 		Alternatives: []string{"POM"}}
 	join := lex.Doubt{Kind: lex.DoubtPageJoin, Reason: "a paragraph ends at a page's foot without a full stop",
@@ -95,9 +98,11 @@ func TestDoubtsRoundTrip(t *testing.T) {
 	}{
 		{lex.DoubtProperNoun, 0, "Rain falls on the Martian ship.", nil},
 		{lex.DoubtPageJoin, 0, "barks at the corner Then it stops.", nil},
-		{lex.DoubtHeading, 0, "", lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "INTERMISSION"}, {Type: lex.TypeParen, Contents: "(Over music)"}}},
+		{lex.DoubtHeading, 0, "", lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "INTERMISSION"},
+			{Type: lex.TypeParen, Contents: "(Over music)"}}},
 		{lex.DoubtSentenceCase, 0, "well, here we are.", nil},
-		{lex.DoubtLabels, 0, "", lex.Screenplay{{Type: lex.TypeDualNext}, {Type: lex.TypeSpeaker, Contents: "OLGA"}, {Type: lex.TypeParen, Contents: "(IN DUTCH)"}, {Type: lex.TypeDialog, Contents: "Nou, hier zijn we dan."}}},
+		{lex.DoubtLabels, 0, "", lex.Screenplay{{Type: lex.TypeDualNext}, {Type: lex.TypeSpeaker, Contents: "OLGA"},
+			{Type: lex.TypeParen, Contents: "(IN DUTCH)"}, {Type: lex.TypeDialog, Contents: "Nou, hier zijn we dan."}}},
 		{lex.DoubtTwoSpeakers, 0, "", lex.Screenplay{{Type: lex.TypeDualNext}, {Type: lex.TypeSpeaker, Contents: "POM"}}},
 		{lex.DoubtNameVariant, 1, "The sign says OLGA\nNEW", nil},
 	} {
@@ -179,7 +184,8 @@ func TestDoubtsNotes(t *testing.T) {
 // Doubts of one group are taken one by one: one left out keeps its line
 // and its note.
 func TestApplyDoubtsSelective(t *testing.T) {
-	d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case", Reading: "martian", Alternatives: []string{"Martian"}}
+	d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case",
+		Reading: "martian", Alternatives: []string{"Martian"}}
 	p := lex.Doubt{Kind: lex.DoubtParenCase, Scope: "speeches", Reason: "parentheticals are in lower case",
 		Reading: "(In martian)", Alternatives: []string{"(in martian)", "(IN MARTIAN)"}}
 	text := "INT. DOCK - NIGHT\n\nA martian [[" + d.Note() + "]] ship lands.\n\n" +

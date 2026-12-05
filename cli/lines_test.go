@@ -23,7 +23,8 @@ func TestLinesAsThePDF(t *testing.T) {
 	for i := range 40 {
 		fmt.Fprintf(&b, "INT. ROOM %d - DAY\n\nThey talk at once.\n\n", i)
 		for range 3 {
-			b.WriteString("ANNA (ENGLISH)\nI said it first, and I will say it again until you hear it.\n\nANNA (ESPERANTO) ^\nMi diris gxin unue, kaj mi diros gxin denove gxis vi auxdos.\n\n")
+			b.WriteString("ANNA (ENGLISH)\nI said it first, and I will say it again until you hear it.\n\n" +
+				"ANNA (ESPERANTO) ^\nMi diris gxin unue, kaj mi diros gxin denove gxis vi auxdos.\n\n")
 		}
 	}
 	s := fountain.Parse(nil, strings.NewReader(b.String()))

@@ -53,10 +53,12 @@ func ConfFields() []Field {
 			"over that side's column, as -sideparen does. " +
 			"By default it prints once in the middle, under the name, like one both sides have " +
 			"(a scan rarely tells which side it stood over)."},
-		{Key: "DualContd", Kind: "choice", Choices: []string{"name", "labels", "parens"}, Doc: "What a dual dialogue broken over pages has again " +
-			"over its columns' rest, under NAME (CONT'D), when -dualcontd is not given: name (the name only, the strict standard), labels (the default: " +
-			"the name and the labels its cue extensions put over the columns) or parens (also the opening parentheticals both sides had). " +
-			"A stage direction one side had never comes back; a PDF read drops what repeats the head, whichever was printed."},
+		{Key: "DualContd", Kind: "choice", Choices: []string{"name", "labels", "parens"}, Doc: "What a dual dialogue " +
+			"broken over pages has again over its columns' rest, under NAME (CONT'D), when -dualcontd is not given: " +
+			"name (the name only, the strict standard), labels (the default: " +
+			"the name and the labels its cue extensions put over the columns) or parens (also the opening parentheticals both " +
+			"sides had). A stage direction one side had never comes back; a PDF read drops what repeats the head, " +
+			"whichever was printed."},
 		{Key: "Corrections", Kind: "tables", Doc: "Corrections of one's own, by key: " +
 			"rules that set an imported script right " +
 			"(what lines they match: elements, a pattern or a regular expression, an emphasis; what they do to them), " +
@@ -138,7 +140,11 @@ func FormatFields() []Field {
 		{Key: "Postfix", Kind: "text", Doc: "Printed after the line's text (\":\" after a comic's speaker)."},
 		{Key: "Caps", Kind: "bool", Doc: "Printed in capitals, whatever case the script has it in (a multi-camera script's action)."},
 		{Key: "Spacing", Kind: "number", Doc: "The space from one of its lines to the next, in lines: 1 single (0 too), 2 double (a sitcom's dialogue), 1.5. In the PDF, DOCX and ODT."},
-		{Key: "Join", Kind: "choice", Choices: []string{"", "after", "indent", "right"}, Doc: "On the line of the element before it (To): after its text, after Separator (NAME (softly), NAME: text); at its own Left on that line (indent); or at the line's right (right: a transition at the end of the action, a heading's time). Its next lines wrap at its own margins; in dual dialogue's columns at the dual element's (whose own Join, if any, goes first). Empty: a line of its own."},
+		{Key: "Join", Kind: "choice", Choices: []string{"", "after", "indent", "right"}, Doc: "On the line of the element " +
+			"before it (To): after its text, after Separator (NAME (softly), NAME: text); " +
+			"at its own Left on that line (indent); or at the line's right (right: " +
+			"a transition at the end of the action, a heading's time). Its next lines wrap at its own margins; " +
+			"in dual dialogue's columns at the dual element's (whose own Join, if any, goes first). Empty: a line of its own."},
 		{Key: "Separator", Kind: "text", Doc: "Between the two on the line with Join after (a space if empty; \": \" for NAME: text)."},
 		{Key: "To", Kind: "text", Doc: "The element Join continues (speaker, action, ...); empty: the one it follows in a script (a parenthetical and dialogue the cue, a transition the action, time the heading)."},
 		{Key: "Number", Kind: "text", Doc: "For scene: each heading's number printed before it as this pattern makes it (\"%s/\": 12/INT-…), the headings without one numbered in order; empty: in the margins."},

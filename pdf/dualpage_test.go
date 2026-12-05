@@ -205,7 +205,8 @@ func TestDualDialogueTallerThanAPageStartsWhereItStands(t *testing.T) {
 		// started there
 		over, stays := false, false
 		for lines := 20; lines <= 27; lines++ {
-			d := renderDual(t, "INT. HALL - DAY\n\n"+filler(lines)+"INT. KITCHEN - DAY\n\n"+dual, pdf.PDFWriter{DualNames: c.names})
+			script := "INT. HALL - DAY\n\n" + filler(lines) + "INT. KITCHEN - DAY\n\n" + dual
+			d := renderDual(t, script, pdf.PDFWriter{DualNames: c.names})
 			at, texts := tokens(d)
 			if at["L01"].page == texts["INT. HALL - DAY"][0] {
 				stays = true
@@ -231,7 +232,8 @@ func TestDualDialogueTallerThanAPageStartsWhereItStands(t *testing.T) {
 			}
 		}
 		if !over || !stays {
-			t.Errorf("%s: over to the next page %v, started on the page %v; want both as the room left changes", c.name, over, stays)
+			t.Errorf("%s: over to the next page %v, started on the page %v; want both as the room left changes",
+				c.name, over, stays)
 		}
 	}
 }
@@ -256,7 +258,8 @@ func TestDualDialogueContinuesWithItsHead(t *testing.T) {
 	}{
 		{"name once, name", shared, true, lex.DualContdName, []string{"NELA (CONT'D)"}},
 		{"name once, labels", shared, true, "", []string{"NELA (CONT'D)", "(Esperanto)", "(English)"}},
-		{"name once, parens", shared, true, lex.DualContdParens, []string{"NELA (CONT'D)", "(voiceover)", "(Esperanto)", "(English)"}},
+		{"name once, parens", shared, true, lex.DualContdParens,
+			[]string{"NELA (CONT'D)", "(voiceover)", "(Esperanto)", "(English)"}},
 		{"two names, labels", two, false, lex.DualContdLabels, []string{"IVO (CONT'D)", "PIM (CONT'D)"}},
 		{"two names, parens", two, false, lex.DualContdParens, []string{"IVO (CONT'D)", "PIM (CONT'D)", "(softly)"}},
 	} {
@@ -264,7 +267,8 @@ func TestDualDialogueContinuesWithItsHead(t *testing.T) {
 		for i := 1; i <= 60; i++ {
 			l = append(l, fmt.Sprintf("L%02d the kettle sings again.", i))
 			// a row of the right column cut only whole: its emphasis
-			r = append(r, fmt.Sprintf("R%02d *the window fogs over again and again, the steam curling up past the lamp and on.*", i))
+			r = append(r, fmt.Sprintf("R%02d *the window fogs over again and again, "+
+				"the steam curling up past the lamp and on.*", i))
 		}
 		src := "INT. KITCHEN - DAY\n\n" + c.sides.left + "\n" + strings.Join(l, "\n") + "\n\n" +
 			c.sides.right + "\n" + strings.Join(r, "\n") + "\n"

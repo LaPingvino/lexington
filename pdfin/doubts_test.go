@@ -127,7 +127,8 @@ func TestDoubtProperNoun(t *testing.T) {
 	if strings.Join(words, " ") != "zephyr german" {
 		t.Fatalf("doubts on %v, want zephyr german:\n%s", words, text)
 	}
-	if got := applied(t, text, lex.DoubtProperNoun); !strings.Contains(got, "the crew of the Zephyr shouts in German at the gulls.") {
+	got := applied(t, text, lex.DoubtProperNoun)
+	if !strings.Contains(got, "the crew of the Zephyr shouts in German at the gulls.") {
 		t.Errorf("applied:\n%s", got)
 	}
 }
@@ -144,15 +145,17 @@ func TestDoubtPageJoin(t *testing.T) {
 			ln(page, y+2*step, at(1.5, last)),
 		}
 	}
+	joined := "action: The boats rock in the harbour and the old crane swings slowly over the quay, " +
+		"where a fisherman counts his nets " // para's first lines
 	for _, c := range []struct {
 		name, last, next string
 		want             string // the rows after
 		doubt            bool
 	}{
 		{"clear", "and a gull waits beside him for the scraps of the", "morning catch.",
-			"action: The boats rock in the harbour and the old crane swings slowly over the quay, where a fisherman counts his nets and a gull waits beside him for the scraps of the morning catch.", false},
+			joined + "and a gull waits beside him for the scraps of the morning catch.", false},
 		{"unclear", "and a gull waits beside him for the scraps from Harbour", "Master Quill stares.",
-			"action: The boats rock in the harbour and the old crane swings slowly over the quay, where a fisherman counts his nets and a gull waits beside him for the scraps from Harbour Master Quill stares.", true},
+			joined + "and a gull waits beside him for the scraps from Harbour Master Quill stares.", true},
 		{"ended", "and a gull waits beside him for the scraps of fish.", "Night falls.", "", false},
 	} {
 		page1 := []line{ln(1, 1.0, at(1.5, "EXT. HARBOUR - DAY"))}
@@ -187,7 +190,8 @@ func TestDoubtLabels(t *testing.T) {
 		left, right string
 		want        []string // rows of the text with the alternatives taken
 	}{
-		{"(In Dutch)", "(In English)", []string{"speaker: TESSA", "paren: (In Dutch)", "speaker: TESSA", "paren: (In English)"}},
+		{"(In Dutch)", "(In English)",
+			[]string{"speaker: TESSA", "paren: (In Dutch)", "speaker: TESSA", "paren: (In English)"}},
 		{"(in dutch)", "(in english)", []string{"speaker: TESSA (IN DUTCH)", "speaker: TESSA (IN ENGLISH)"}},
 	} {
 		page := bilingual(
@@ -260,8 +264,10 @@ func TestDoubtTwoSpeakersAndVariants(t *testing.T) {
 	if count(ds, lex.DoubtTwoSpeakers) != 2 || count(ds, lex.DoubtNameVariant) != 1 {
 		t.Fatalf("doubts %+v in\n%s", ds, text)
 	}
-	got := kinds(fountain.Parse(scenes, strings.NewReader(applied(t, applied(t, text, lex.DoubtTwoSpeakers), lex.DoubtNameVariant))))
-	for _, w := range []string{"speaker: MILO\ndialog: Bonan nokton.", "speaker: TESSA\ndialog: Good night.", "speaker: MILO\ndialog: Sleep well"} {
+	taken := applied(t, applied(t, text, lex.DoubtTwoSpeakers), lex.DoubtNameVariant)
+	got := kinds(fountain.Parse(scenes, strings.NewReader(taken)))
+	for _, w := range []string{"speaker: MILO\ndialog: Bonan nokton.", "speaker: TESSA\ndialog: Good night.",
+		"speaker: MILO\ndialog: Sleep well"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, got)
 		}
@@ -284,16 +290,18 @@ func TestDoubtTwoSpeakersAndVariants(t *testing.T) {
 // never closed is in doubt too.
 func TestDoubtParens(t *testing.T) {
 	const step = 1.0 / 6
-	page := []line{ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")), ln(1, 1.0+2*step, at(1.5, "Anna waits by the door and Ben comes in."))}
+	page := []line{ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")),
+		ln(1, 1.0+2*step, at(1.5, "Anna waits by the door and Ben comes in."))}
 	y := 1.0 + 2*step
 	for _, p := range []string{"(In Dutch)", "(Softly)", "(smiling)", "(To Ben)", "(I'm sorry)", "(PUZZLED, TO BEN)"} {
 		y += 2 * step
-		page = append(page, ln(1, y, at(3.7, "ANNA")), ln(1, y+step, sc(at(3.1, p))), ln(1, y+2*step, at(2.5, "Hello there.")),
-			ln(1, y+4*step, at(1.5, "Ben nods.")))
+		page = append(page, ln(1, y, at(3.7, "ANNA")), ln(1, y+step, sc(at(3.1, p))),
+			ln(1, y+2*step, at(2.5, "Hello there.")), ln(1, y+4*step, at(1.5, "Ben nods.")))
 		y += 4 * step
 	}
 	y += 2 * step
-	page = append(page, ln(1, y, at(3.7, "BEN")), ln(1, y+step, sc(at(3.1, "(without looking"))), ln(1, y+2*step, at(2.5, "Bye.")))
+	page = append(page, ln(1, y, at(3.7, "BEN")), ln(1, y+step, sc(at(3.1, "(without looking"))),
+		ln(1, y+2*step, at(2.5, "Bye.")))
 	s := noted(t, [][]line{page}, 8.5)
 	ds, text := doubtsOf(t, s)
 	if count(ds, lex.DoubtParenCase) != 4 || count(ds, lex.DoubtParenOpen) != 1 || !strings.Contains(text, "(In Dutch)") {
@@ -306,7 +314,8 @@ func TestDoubtParens(t *testing.T) {
 		}
 	}
 	got := applied(t, applied(t, text, lex.DoubtParenOpen), lex.DoubtParenCase)
-	for _, w := range []string{"(in Dutch)\nHello there.", "(softly)", "(smiling)", "(to Ben)", "(I'm sorry)", "(puzzled, to Ben)", "(without looking)\nBye."} {
+	for _, w := range []string{"(in Dutch)\nHello there.", "(softly)", "(smiling)", "(to Ben)", "(I'm sorry)",
+		"(puzzled, to Ben)", "(without looking)\nBye."} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, got)
 		}

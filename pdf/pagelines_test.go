@@ -1,16 +1,15 @@
 package pdf_test
 
 import (
+	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
-
-	"fmt"
-	"github.com/LaPingvino/lexington/cli"
-	"math/rand"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/layout"
 	"github.com/LaPingvino/lexington/lex"
@@ -208,9 +207,9 @@ func TestLinesArePages(t *testing.T) {
 				contd := []lex.DualContd{lex.DualContdName, lex.DualContdLabels, lex.DualContdParens}[n%3]
 				pg := []string{"", "keep+widows"}[n%2]
 				n++
-				runs = append(runs, run{fmt.Sprintf("dual %d names=%v merge=%s contd=%s pagination=%q", seed, names, merge, contd, pg),
-					src, pdf.PDFWriter{Elements: withRules(rules.Default, pg, nil), DualNames: names, ParenMerge: merge,
-						DualContd: contd, SideParen: seed == 2}})
+				name := fmt.Sprintf("dual %d names=%v merge=%s contd=%s pagination=%q", seed, names, merge, contd, pg)
+				runs = append(runs, run{name, src, pdf.PDFWriter{Elements: withRules(rules.Default, pg, nil), DualNames: names,
+					ParenMerge: merge, DualContd: contd, SideParen: seed == 2}})
 			}
 		}
 		for _, pg := range []string{"", "keep+widows", "keep", "none"} {
@@ -301,7 +300,8 @@ func TestJoinedRowsBreak(t *testing.T) {
 	if foot.Text() != "(MORE)" || !strings.HasPrefix(top.Text(), "ANNA (CONT'D):") || len(strings.Fields(top.Text())) < 4 {
 		t.Errorf("speech on the name's line broken as %q / %q", foot.Text(), top.Text())
 	}
-	if first := pages[0][len(pages[0])-2]; first.Type != lex.TypeSpeaker || !strings.HasSuffix(strings.TrimSpace(first.Text()), ".") {
+	first := pages[0][len(pages[0])-2]
+	if first.Type != lex.TypeSpeaker || !strings.HasSuffix(strings.TrimSpace(first.Text()), ".") {
 		t.Errorf("the speech's part above the break ends %q", first.Text())
 	}
 
@@ -321,7 +321,8 @@ func TestJoinedRowsBreak(t *testing.T) {
 		}
 	}
 	if cut < 1 || pages[1][0].Type != lex.TypeAction || pages[1][cut].Type != lex.TypeAction {
-		t.Errorf("the action's last lines with its transition on the next page: %q %q", pages[1][0].Text(), pages[1][1].Text())
+		t.Errorf("the action's last lines with its transition on the next page: %q %q",
+			pages[1][0].Text(), pages[1][1].Text())
 	}
 
 	// in the columns: the parenthetical on the name's line, a column
@@ -341,7 +342,8 @@ func TestJoinedRowsBreak(t *testing.T) {
 	}
 	// (NAME (CONT'D) (softly) is wider than the column: the
 	// parenthetical on the next line, at its indent)
-	want := []string{"IVO (softly)", "PIM (softly)", "(MORE)", "(MORE)", "IVO (CONT'D)", "(softly)", "PIM (CONT'D)", "(softly)"}
+	want := []string{"IVO (softly)", "PIM (softly)", "(MORE)", "(MORE)", // the page's foot
+		"IVO (CONT'D)", "(softly)", "PIM (CONT'D)", "(softly)"} // the next one's top
 	if len(heads) < len(want) || !slices.Equal(heads[:len(want)], want) {
 		t.Errorf("the columns' heads %q, want %q", heads, want)
 	}
@@ -404,7 +406,8 @@ Join = "right"
 				}
 				resumable++
 				end := min(i+2, len(all.Pages))
-				d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > all.Pages[end-1].Number }})
+				last := all.Pages[end-1].Number
+				d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > last }})
 				if err != nil {
 					t.Fatalf("from page %d: %v", from.Page, err)
 				}

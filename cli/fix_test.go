@@ -235,11 +235,12 @@ func TestFixFromDoubt(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, report)
 		}
 	}
-	if _, err := fixRun(t, "-fix", "script", flagIn, p, flagOut, p); err != nil {
+	if _, err = fixRun(t, "-fix", "script", flagIn, p, flagOut, p); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, p); strings.Count(got, "FUHRMANN\n") != 2 || !strings.Contains(got, "FUHRMANN (V.O.)\n") ||
-		!strings.Contains(got, "FURHMANNS\n") || !strings.Contains(got, "YOUNG FURHMANN\n") || !strings.Contains(got, "Anna sees FURHMANN.") {
+		!strings.Contains(got, "FURHMANNS\n") || !strings.Contains(got, "YOUNG FURHMANN\n") ||
+		!strings.Contains(got, "Anna sees FURHMANN.") {
 		t.Errorf("corrected:\n%s", got)
 	}
 	// as rows, from a .lex the same correction in a file of one's own

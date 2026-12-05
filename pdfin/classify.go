@@ -312,9 +312,9 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 					}
 					place[e] = openerSide(src, cols, pg)
 				}
-				head, place, exts, lab := columnLabels(head, place, k, owner[:i], body, cols)
+				head, place, lab := columnLabels(head, place, k, owner[:i], body, cols)
 				rowsInserted(owner, ds, k, 1) // its open mark goes before the name
-				out = append(out[:k], translationDual(head, sides, place, exts, ds, k)...)
+				out = append(out[:k], translationDual(head, sides, place, lab.exts, ds, k)...)
 				labelDoubts(out, k, lab, ds)
 				speechStarts(out, k, b, ds)
 				for ; assigned < j; assigned++ {
@@ -406,9 +406,8 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		// ("FUHRMANN" / "No caption." / "(In German) Take off..."); or
 		// under the name's parenthetical, the speech after a blank line (not
 		// on a scan, whose text layer's gaps say little)
-		if t == lex.TypeAction && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen && speechHead(out) >= 0 && !l.scanned && !l.ocr) &&
-			prev != nil && l.Page == prev.Page &&
-			l.Y-prev.Y <= 1.5*step && l.note {
+		if t == lex.TypeAction && l.note && prev != nil && l.Page == prev.Page && l.Y-prev.Y <= 1.5*step &&
+			(prevType == lex.TypeSpeaker || prevType == lex.TypeParen && speechHead(out) >= 0 && !l.scanned && !l.ocr) {
 			t, text = lex.TypeParen, "("+text+")"
 		}
 		// a parenthetical in small capitals is read as typed ("(smiles)"),
@@ -467,9 +466,10 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		// a name too long for its line, wrapped at the right margin (a
 		// narrow page's: "CHIEF OF TRANSLATION" / "SECTOR"; its first line
 		// read as a name or, with no speech right under it, as action)
-		if near && t == lex.TypeSpeaker && math.Abs(l.x()-prev.x()) < 0.1 && wrapped(*prev, text, right) &&
-			prev.end() >= right-0.6 && len(strings.Fields(text)) <= 3 && !sentenceIn(text) &&
-			(prevType == lex.TypeSpeaker || prevType == lex.TypeAction && prev.upper() && out[len(out)-1].Contents == prev.text()) {
+		if near && t == lex.TypeSpeaker && math.Abs(l.x()-prev.x()) < 0.1 &&
+			wrapped(*prev, text, right) && prev.end() >= right-0.6 && len(strings.Fields(text)) <= 3 && !sentenceIn(text) &&
+			(prevType == lex.TypeSpeaker ||
+				prevType == lex.TypeAction && prev.upper() && out[len(out)-1].Contents == prev.text()) {
 			out[len(out)-1].Type = lex.TypeSpeaker
 			out[len(out)-1].Contents += " " + text
 			prevType, prev = lex.TypeSpeaker, &body[i]
@@ -479,18 +479,20 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		// or where its next word would not have fitted on its line (a
 		// narrow page's: "… FROM DOMINIK AND" / "ZAMENHOF"), the line under
 		// it read as action or as a heading of no scene word of its own
-		if near && prevType == lex.TypeScene && (t == lex.TypeAction || t == lex.TypeScene && !scene.MatchString(text) && !l.numbered) &&
-			math.Abs(l.x()-prev.x()) < 0.1 && text == strings.ToUpper(text) {
+		if near && prevType == lex.TypeScene && math.Abs(l.x()-prev.x()) < 0.1 && text == strings.ToUpper(text) &&
+			(t == lex.TypeAction || t == lex.TypeScene && !scene.MatchString(text) && !l.numbered) {
 			h := out[len(out)-1].Contents
 			num := ""
 			if k := strings.LastIndex(h, " #"); k >= 0 && strings.HasSuffix(h, "#") {
 				h, num = h[:k], h[k:]
 			}
-			// (not after "--": a shot's words running on); where the next
-			// word would not have fitted, only with the evidence of a wrap
-			// (headingWrap), a note offering the join where some of it lacks
+			// (not after "--": a shot's words running on; nor a "(" after a
+			// ")"); where the next word would not have fitted, only with the
+			// evidence of a wrap (headingWrap), a note offering the join
+			// where some of it lacks
 			wrap, doubtful := false, false
-			if !strings.HasSuffix(h, "--") && !(strings.HasSuffix(h, ")") && strings.HasPrefix(text, "(")) && wrapped(*prev, text, right) {
+			apart := strings.HasSuffix(h, "--") || strings.HasSuffix(h, ")") && strings.HasPrefix(text, "(")
+			if !apart && wrapped(*prev, text, right) {
 				wrap, doubtful = headingWrap(body, i, *prev, text, right, step)
 			}
 			if doubtful {
@@ -514,8 +516,9 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		// a paragraph cut by the page break: joined where it clearly goes
 		// on, in doubt where it may
 		// (not after a forced page break: prev is none)
-		if cut >= 0 && prev != nil && cut < len(out) && t == cutType && out[cut].Type == t && !bk.on() && !nr.on() && !lay.flush &&
-			math.Abs(l.x()-prev.x()) < 0.1 && (len(out) == cut+1 || len(out) == cut+2 && out[cut+1].Type == lex.TypeEmpty) {
+		if cut >= 0 && cut < len(out) && t == cutType && out[cut].Type == t &&
+			(len(out) == cut+1 || len(out) == cut+2 && out[cut+1].Type == lex.TypeEmpty) &&
+			prev != nil && math.Abs(l.x()-prev.x()) < 0.1 && !bk.on() && !nr.on() && !lay.flush {
 			switch pageCut(out[cut].Contents, text, *prev, edges.of(prev.x())) {
 			case cutJoin:
 				out = out[:cut+1]
@@ -812,15 +815,11 @@ func wrapped(prev line, text string, right float64) bool {
 // with no sentence of its own; else in doubt (doubtful: kept apart, a
 // note offers the join).
 func headingWrap(body []line, i int, prev line, text string, right, step float64) (wrap, doubtful bool) {
-	l := body[i]
 	if letters(text) < 2 && !yearLine.MatchString(text) {
 		return false, false // (a number of its own: a scene's, a page's; a year goes on: "(1955)")
 	}
-	if i+1 < len(body) {
-		n := body[i+1]
-		if n.Page == l.Page && n.Y-l.Y <= 1.5*step && math.Abs(n.x()-l.x()) < 0.1 && n.upper() && l.end() >= right-0.6 {
-			return false, false
-		}
+	if capsGoOn(body, i, right, step) {
+		return false, false
 	}
 	if prev.end() < right-0.6 {
 		return false, false // (a line short of the margin did not wrap)
@@ -839,12 +838,24 @@ func headingWrap(body []line, i int, prev line, text string, right, step float64
 	return false, true
 }
 
+// capsGoOn: line i of body is full to the margin (right) and a line in
+// capitals goes on under it, at its indent: a paragraph in capitals (a
+// shot's action).
+func capsGoOn(body []line, i int, right, step float64) bool {
+	if i+1 >= len(body) {
+		return false
+	}
+	l, n := body[i], body[i+1]
+	return n.Page == l.Page && n.Y-l.Y <= 1.5*step && math.Abs(n.x()-l.x()) < 0.1 && n.upper() && l.end() >= right-0.6
+}
+
 // yearLine is a line of a year only: "1973", "(1955)".
 var yearLine = regexp.MustCompile(`^\(?\d{4}\)?$`)
 
 // timeOfDay is a heading's time after a dash ("POLAND - AFTERNOON",
 // "- DAY (1940)").
-var timeOfDay = regexp.MustCompile(`(^|\s)[-–—]+\s*(DAY|NIGHT|MORNING|AFTERNOON|EVENING|DUSK|DAWN|SUNSET|SUNRISE|LATER|CONTINUOUS|(A FEW )?MOMENTS LATER)\b`)
+var timeOfDay = regexp.MustCompile(`(^|\s)[-–—]+\s*` +
+	`(DAY|NIGHT|MORNING|AFTERNOON|EVENING|DUSK|DAWN|SUNSET|SUNRISE|LATER|CONTINUOUS|(A FEW )?MOMENTS LATER)\b`)
 
 // sentenceIn: text has a sentence of its own: a word and a full stop, a
 // question or exclamation mark, followed by more ("RAMBO. IS IT") or at

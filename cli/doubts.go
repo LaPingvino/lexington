@@ -45,8 +45,8 @@ func doubtsCommand(o Options, conf rules.TOMLConf, in io.Reader) error {
 		for _, k := range sortedKeys(take) {
 			d := ds[k]
 			fmt.Fprintf(w, "%d. line %d, %s: %s\n", k+1, d.Line, d.Group(), change(d.Reading, d.Alternatives[take[k]]))
-			if _, err := fountain.ApplyDoubt(text, lang, d, take[k]); err != nil {
-				fmt.Fprintf(w, "   (cannot: %v)\n", err)
+			if _, applyErr := fountain.ApplyDoubt(text, lang, d, take[k]); applyErr != nil {
+				fmt.Fprintf(w, "   (cannot: %v)\n", applyErr)
 			}
 		}
 		return nil

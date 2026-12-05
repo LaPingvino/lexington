@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -156,21 +157,11 @@ func (s Set) ColumnJoinFormat(key string) Format {
 // rows each row out holds. The rows' own Continued are kept: rows joined
 // already join no further but by what they end with.
 func (s Set) join(rows lex.Screenplay, column bool) (lex.Screenplay, []int) {
-	joining := false
-	for k, f := range s {
-		if f.Join != "" && !f.Hide && k != KeyTime.String() {
-			joining = true
-		}
-	}
-	counts := make([]int, len(rows))
-	for i := range counts {
-		counts[i] = 1
-	}
-	if !joining {
-		return rows, counts
+	if !s.joining() {
+		return rows, slices.Repeat([]int{1}, len(rows))
 	}
 	out := make(lex.Screenplay, 0, len(rows))
-	counts = counts[:0]
+	counts := make([]int, 0, len(rows))
 	dual := false
 	anchor := -1 // the row of out the next may join: its last printed one
 	for _, l := range rows {
@@ -185,18 +176,7 @@ func (s Set) join(rows lex.Screenplay, column bool) (lex.Screenplay, []int) {
 			f, ok = s.ColumnJoinFormat(string(l.Type)), true
 		}
 		if ok && f.Join != "" && !f.Hide && (column || !dual) && anchor >= 0 && s.joins(out, anchor, string(l.Type), f.To) {
-			// the blank lines between them go
-			for len(out) > anchor+1 {
-				out, counts[anchor] = out[:len(out)-1], counts[anchor]+counts[len(counts)-1]
-				counts = counts[:len(counts)-1]
-			}
-			for _, c := range append(lex.Screenplay{{Type: l.Type, Contents: l.Contents}}, l.Joined()...) {
-				out[anchor].Continue(c.Type, c.Contents)
-			}
-			if out[anchor].Revision == "" {
-				out[anchor].Revision = l.Revision
-			}
-			counts[anchor]++
+			out, counts = continueOn(out, counts, anchor, l)
 			continue
 		}
 		out = append(out, l)
@@ -209,6 +189,35 @@ func (s Set) join(rows lex.Screenplay, column bool) (lex.Screenplay, []int) {
 			anchor = len(out) - 1
 		}
 	}
+	return out, counts
+}
+
+// joining reports whether any element of the set Joins the one before
+// it (KeyTime, a heading's time, aside).
+func (s Set) joining() bool {
+	for k, f := range s {
+		if f.Join != "" && !f.Hide && k != KeyTime.String() {
+			return true
+		}
+	}
+	return false
+}
+
+// continueOn folds the row l into out[anchor], the row it joins: the
+// blank lines between them go (their counts to the anchor's), and l with
+// the rows joined on it already continue the anchor's line.
+func continueOn(out lex.Screenplay, counts []int, anchor int, l lex.Line) (lex.Screenplay, []int) {
+	for len(out) > anchor+1 {
+		out, counts[anchor] = out[:len(out)-1], counts[anchor]+counts[len(counts)-1]
+		counts = counts[:len(counts)-1]
+	}
+	for _, c := range append(lex.Screenplay{{Type: l.Type, Contents: l.Contents}}, l.Joined()...) {
+		out[anchor].Continue(c.Type, c.Contents)
+	}
+	if out[anchor].Revision == "" {
+		out[anchor].Revision = l.Revision
+	}
+	counts[anchor]++
 	return out, counts
 }
 

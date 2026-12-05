@@ -379,21 +379,17 @@ func (b colBlock) lines() [2]lex.Screenplay {
 // i (or the one after it, a left column that starts a line higher) is no
 // row of two columns.
 func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock, bool) {
-	margin, step := pg.margin, pg.step
+	step := pg.step
 	b := colBlock{sides: [2]side{newSide(), newSide()}}
 	colX, found := columnStart(ls, i, pg)
 	if !found {
 		return b, false
 	}
-	leftX := 0.0 // where the left column's lines start
 	j := i
 	for ; j < len(ls); j++ {
 		l := ls[j]
-		if j > i && l.Page != ls[j-1].Page {
-			break
-		}
-		near := j == i || l.Y-ls[j-1].Y <= 1.5*step
-		if j > i && !near && l.Y-ls[j-1].Y > 2.6*step {
+		near, ended := blockGap(ls, i, j, step)
+		if ended {
 			break
 		}
 		// a parenthetical across both columns, with rows after it
@@ -419,17 +415,8 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock
 		if !near && !both && !paragraphAt(ls, j, colX, pg) {
 			break
 		}
-		if len(left) > 0 {
-			if leftX == 0 || left[0].X < leftX {
-				leftX = left[0].X
-			}
-			if !both && left[0].X-margin >= nameFrom-0.05 {
-				break // a name, or what stands in the middle
-			}
-			b.sides[0].add(left, l.Y, step)
-		}
-		if len(right) > 0 {
-			b.sides[1].add(right, l.Y, step)
+		if !b.addRow(left, right, l.Y, pg) {
+			break
 		}
 	}
 	if len(b.sides[0].lines) == 0 || len(b.sides[1].lines) == 0 {
@@ -437,8 +424,40 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock
 	}
 	b.sides[0].openers()
 	b.sides[1].openers()
-	b.end, b.cols = j, [2]float64{leftX, colX}
+	b.end, b.cols[1] = j, colX
 	return b, true
+}
+
+// blockGap is how line j of a block of columns from line i stands to
+// the line above it: near (a line under it, or j the first), or ended
+// (on another page, or under more than a blank line: the block is over).
+func blockGap(ls []line, i, j int, step float64) (near, ended bool) {
+	if j == i {
+		return true, false
+	}
+	gap := ls[j].Y - ls[j-1].Y
+	return gap <= 1.5*step, ls[j].Page != ls[j-1].Page || gap > 2.6*step
+}
+
+// addRow puts the runs of a row's left and right columns (one may have
+// none) at y on the sides, the left column's start (cols[0]) the
+// leftmost so far; false, and the row left out, where only the left
+// column has runs and they stand where a name does (or what stands in
+// the middle): the block is over.
+func (b *colBlock) addRow(left, right []run, y float64, pg page) bool {
+	if len(left) > 0 {
+		if b.cols[0] == 0 || left[0].X < b.cols[0] {
+			b.cols[0] = left[0].X
+		}
+		if len(right) == 0 && left[0].X-pg.margin >= nameFrom-0.05 {
+			return false
+		}
+		b.sides[0].add(left, y, pg.step)
+	}
+	if len(right) > 0 {
+		b.sides[1].add(right, y, pg.step)
+	}
+	return true
 }
 
 // oneColumn reads one column of dual dialogue going on alone at a
@@ -921,8 +940,10 @@ func dualGoesOn(ls []line, i int, out lex.Screenplay, owner []int, pg page) (int
 		return i, -1, 0
 	}
 	sides := [2]lex.Screenplay{out[open+1 : next], out[next+1 : end]}
-	if len(sides[0]) == 0 || len(sides[1]) == 0 || sides[0][0].Type != lex.TypeSpeaker || sides[1][0].Type != lex.TypeSpeaker {
-		return i, -1, 0
+	for _, side := range sides { // each starting with its name
+		if len(side) == 0 || side[0].Type != lex.TypeSpeaker {
+			return i, -1, 0
+		}
 	}
 	names := map[string]bool{baseName(sides[0][0].Contents): true, baseName(sides[1][0].Contents): true}
 	for _, p := range pieces(ls[i]) {
@@ -1067,8 +1088,8 @@ func repeatedHead(ls []line, i int, h *dualHead, step float64) int {
 // "(V.O.)"), are the two sides' cue extensions, as the writer made them
 // labels; others are each side's opening parenthetical. (A script's
 // two openers of that kind, one each side, read back as extensions.)
-func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []line, cols [2]float64) (lex.Screenplay, []int, [2][]string, labelPairs) {
-	var exts [2][]string
+func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []line, cols [2]float64) (
+	lex.Screenplay, []int, labelPairs) {
 	var lab labelPairs
 	outHead, outPlace := lex.Screenplay{head[0]}, []int{place[0]}
 	for e := 1; e < len(head); e++ {
@@ -1078,37 +1099,51 @@ func columnLabels(head lex.Screenplay, place []int, k int, owner []int, ls []lin
 				src = append(src, ls[a])
 			}
 		}
-		if head[e].Type == lex.TypeParen && len(src) == 1 {
-			if left, right, ok := splitRow(src[0], cols[1]); ok && len(left) > 0 && len(right) > 0 {
-				pair := [2]string{joinRuns(left), joinRuns(right)}
-				if parenLine(pair[0]) && parenLine(pair[1]) {
-					if extLabel(pair[0]) && extLabel(pair[1]) {
-						for c := range 2 {
-							exts[c] = append(exts[c], strings.TrimSpace(pair[c][1:len(pair[c])-1]))
-						}
-						lab.ext++
-						continue
+		if head[e].Type == lex.TypeParen {
+			if pair, ok := parenPair(src, cols[1]); ok {
+				if extLabel(pair[0]) && extLabel(pair[1]) {
+					for c := range 2 {
+						lab.exts[c] = append(lab.exts[c], strings.TrimSpace(pair[c][1:len(pair[c])-1]))
 					}
-					if shortLabel(pair[0]) && shortLabel(pair[1]) {
-						lab.openers = append(lab.openers, pair)
-					}
-					outHead = append(outHead, lex.Line{Type: lex.TypeParen, Contents: pair[0]}, lex.Line{Type: lex.TypeParen, Contents: pair[1]})
-					outPlace = append(outPlace, onLeft, onRight)
 					continue
 				}
+				if shortLabel(pair[0]) && shortLabel(pair[1]) {
+					lab.openers = append(lab.openers, pair)
+				}
+				for c := range 2 {
+					outHead = append(outHead, lex.Line{Type: lex.TypeParen, Contents: pair[c]})
+				}
+				outPlace = append(outPlace, onLeft, onRight)
+				continue
 			}
 		}
 		outHead, outPlace = append(outHead, head[e]), append(outPlace, place[e])
 	}
-	return outHead, outPlace, exts, lab
+	return outHead, outPlace, lab
+}
+
+// parenPair is the two parentheticals side by side, one over each column
+// (the right one starting at colX), that a row of a speech's head was
+// printed as (its lines src): one line with a parenthetical on either
+// side.
+func parenPair(src []line, colX float64) ([2]string, bool) {
+	if len(src) != 1 {
+		return [2]string{}, false
+	}
+	left, right, ok := splitRow(src[0], colX)
+	if !ok || len(left) == 0 || len(right) == 0 {
+		return [2]string{}, false
+	}
+	pair := [2]string{joinRuns(left), joinRuns(right)}
+	return pair, parenLine(pair[0]) && parenLine(pair[1])
 }
 
 // labelPairs are the rows of two short parentheticals over a speech's
-// columns that columnLabels read: how many as the names' extensions,
-// and those it read as each side's opener that are short enough to be
-// extensions too.
+// columns that columnLabels read: the names' extensions (each side's,
+// one of each pair), and those it read as each side's opener that are
+// short enough to be extensions too.
 type labelPairs struct {
-	ext     int
+	exts    [2][]string
 	openers [][2]string
 }
 
@@ -1125,13 +1160,7 @@ func shortLabel(p string) bool {
 // dialogue opens at k in out.
 func labelDoubts(out lex.Screenplay, k int, lab labelPairs, ds doubts) {
 	dual := out[k:]
-	var cues [2]int
-	for j, c := 1, 0; j < len(dual) && c < 2; j++ {
-		if dual[j].Type == lex.TypeSpeaker && (j == 1 || dual[j-1].Type == lex.TypeDualNext) {
-			cues[c] = j
-			c++
-		}
-	}
+	cues := dualCues(dual)
 	if cues[1] == 0 {
 		return
 	}
@@ -1142,7 +1171,7 @@ func labelDoubts(out lex.Screenplay, k int, lab labelPairs, ds doubts) {
 		}
 		name := dual[j].Contents
 		switch {
-		case lab.ext == 1:
+		case len(lab.exts[0]) == 1:
 			base, ext, ok := strings.Cut(name, " (")
 			if !ok || strings.Contains(ext, "(") {
 				continue
@@ -1150,7 +1179,7 @@ func labelDoubts(out lex.Screenplay, k int, lab labelPairs, ds doubts) {
 			ds.rows(k+j, 1, lex.DoubtLabels,
 				"two short labels over the columns, read as the names' extensions; they may open the speeches",
 				lex.Screenplay{{Type: lex.TypeSpeaker, Contents: base + hat}, {Type: lex.TypeParen, Contents: "(" + ext}})
-		case lab.ext == 0 && len(lab.openers) == 1 && j+1 < len(dual) && dual[j+1].Type == lex.TypeParen &&
+		case len(lab.exts[0]) == 0 && len(lab.openers) == 1 && j+1 < len(dual) && dual[j+1].Type == lex.TypeParen &&
 			dual[j+1].Contents == lab.openers[0][c] && !strings.Contains(name, "("):
 			p := strings.TrimSpace(lab.openers[0][c])
 			ds.rows(k+j, 2, lex.DoubtLabels,
@@ -1158,6 +1187,20 @@ func labelDoubts(out lex.Screenplay, k int, lab labelPairs, ds doubts) {
 				lex.Screenplay{{Type: lex.TypeSpeaker, Contents: name + " " + strings.ToUpper(p) + hat}})
 		}
 	}
+}
+
+// dualCues are the rows of dual dialogue's (from its opening mark) two
+// names, the first and the one after the mark between the columns; 0
+// for one not found.
+func dualCues(dual lex.Screenplay) [2]int {
+	var cues [2]int
+	for j, c := 1, 0; j < len(dual) && c < 2; j++ {
+		if dual[j].Type == lex.TypeSpeaker && (j == 1 || dual[j-1].Type == lex.TypeDualNext) {
+			cues[c] = j
+			c++
+		}
+	}
+	return cues
 }
 
 // extLabel: a parenthetical that reads as a cue's extension: a word or

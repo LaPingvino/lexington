@@ -291,8 +291,10 @@ func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]headRow) {
 	}
 	first := p.dualHead()
 	both := 1 // the name, and the openers both columns start with
-	for mode == lex.DualContdParens && both < len(first[0]) && both < len(first[1]) && sameParen(first[0][both], first[1][both]) {
-		both++
+	if mode == lex.DualContdParens {
+		for both < min(len(first[0]), len(first[1])) && sameParen(first[0][both], first[1][both]) {
+			both++
+		}
 	}
 	for c := range 2 {
 		for k, r := range first[c][:min(both, len(first[c]))] {
@@ -323,9 +325,12 @@ func (p dualPlan) dualHead() [2][]lex.Line {
 	}
 	var head [2][]lex.Line
 	for c := range 2 {
-		k := 0
-		for k < len(first[c]) && (k == 0 && first[c][k].Type == lex.TypeSpeaker || k > 0 && first[c][k].Type == lex.TypeParen) {
-			k++
+		k := 0 // the name, then the parentheticals under it
+		if len(first[c]) > 0 && first[c][0].Type == lex.TypeSpeaker {
+			k = 1
+			for k < len(first[c]) && first[c][k].Type == lex.TypeParen {
+				k++
+			}
 		}
 		head[c] = first[c][:k]
 	}

@@ -101,17 +101,8 @@ func withoutNote(text string, d lex.Doubt) (before, after string) {
 // applyRows puts the rows alt in place of the rows doubt d's reading.
 func applyRows(text string, lang rules.Language, d lex.Doubt, alt string) (string, error) {
 	want := lex.DoubtRows(d.Reading)
-	rows := ParseLinesIn(lang, strings.NewReader(text))
 	note := text[d.At+2 : d.End-2]
-	var got []lex.Line
-	for _, r := range rows {
-		if r.IsDualDialogueMarker() || len(got) == 0 && (r.Source != d.Line || !strings.Contains(r.Contents, "[["+note+"]]")) {
-			continue
-		}
-		if got = append(got, r); len(got) == len(want) {
-			break
-		}
-	}
+	got := noteRows(ParseLinesIn(lang, strings.NewReader(text)), d.Line, note, len(want))
 	if len(got) != len(want) || len(want) == 0 {
 		return "", ErrStale
 	}
@@ -138,6 +129,25 @@ func applyRows(text string, lang rules.Language, d lex.Doubt, alt string) (strin
 	last := got[len(got)-1]
 	from, to := got[0].Source-1, last.Source+strings.Count(last.Contents, "\n")
 	return Splice(text, lang, []RowEdit{{From: from, To: to, Rows: repl}}), nil
+}
+
+// noteRows are n rows of rows from the one on line with the note
+// [[note]] on it (dual dialogue's marks not counted): fewer where rows
+// end, none without that row.
+func noteRows(rows lex.Screenplay, line int, note string, n int) []lex.Line {
+	var got []lex.Line
+	for _, r := range rows {
+		if r.IsDualDialogueMarker() {
+			continue
+		}
+		if len(got) == 0 && (r.Source != line || !strings.Contains(r.Contents, "[["+note+"]]")) {
+			continue
+		}
+		if got = append(got, r); len(got) == n {
+			break
+		}
+	}
+	return got
 }
 
 // rowText is a row's text as a rows doubt compares it: without its notes,

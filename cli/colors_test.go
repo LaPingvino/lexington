@@ -466,7 +466,10 @@ func colorBarsBesideText(t *testing.T, k int) {
 		if got := Main(context.Background(), append(append([]string{"-i", in, "-o", out}, conf...), flags...)); got != 0 {
 			t.Fatalf("exit %d", got)
 		}
-		data, _ := os.ReadFile(out)
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
 		lines, bars := pdfPages(t, data)
 		for p := range lines {
 			for _, r := range bars[p] {

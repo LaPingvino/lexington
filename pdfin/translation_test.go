@@ -415,7 +415,8 @@ func TestSmallCapitalsSentenceStart(t *testing.T) {
 	for _, d := range ds {
 		words = append(words, d.Kind+" "+d.Reading)
 	}
-	if strings.Join(words, ", ") != "sentence-case subscribers, sentence-case even, sentence-case then, sentence-case they" {
+	if strings.Join(words, ", ") != "sentence-case subscribers, sentence-case even, "+
+		"sentence-case then, sentence-case they" {
 		t.Errorf("doubts: %s\n%s", strings.Join(words, ", "), text)
 	}
 	plain := "Bizima steals the phone. subscribers call from all over the World! " +

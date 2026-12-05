@@ -32,7 +32,8 @@ func (ds doubts) add(k int, d lex.Doubt) {
 // dialogue's marks not counted), which writeDoubts reads as they are
 // then; alts the rows they may be instead.
 func (ds doubts) rows(k, n int, kind, reason string, alts ...lex.Screenplay) {
-	d := lex.Doubt{Kind: kind, Reason: reason, Rows: true, Reading: lex.RowsText(slices.Repeat(lex.Screenplay{{Type: lex.TypeEmpty}}, n))}
+	blank := slices.Repeat(lex.Screenplay{{Type: lex.TypeEmpty}}, n) // (only their number is read)
+	d := lex.Doubt{Kind: kind, Reason: reason, Rows: true, Reading: lex.RowsText(blank)}
 	for _, a := range alts {
 		d.Alternatives = append(d.Alternatives, lex.RowsText(a))
 	}
@@ -67,17 +68,11 @@ func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 		if len(ds[k]) == 0 {
 			continue
 		}
-		type place struct {
-			at    int
-			note  string
-			start int // where its reading starts on the row (-1: a rows doubt's, or over rows)
-		}
-		var ps []place
+		var ps []notePlace
 		c := s[k].Contents
 		taken := map[string]int{} // a reading's places taken so far, by where the last ended
 		for _, d := range ds[k] {
 			d.Alternatives = slices.Clone(d.Alternatives)
-			ok := true
 			if d.Rows {
 				rows, ok := rowsFrom(s, k, len(lex.DoubtRows(d.Reading)))
 				if !ok {
@@ -87,17 +82,19 @@ func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 				for a := range d.Alternatives {
 					d.Alternatives[a] = strings.ReplaceAll(d.Alternatives[a], wrapMark, " ")
 				}
-				ps = append(ps, place{len(c), " [[" + d.Note() + "]]", -1})
+				ps = append(ps, notePlace{len(c), " [[" + d.Note() + "]]", -1})
 				continue
 			}
 			if d.Kind == lex.DoubtPageJoin {
-				if d.Reading, d.Alternatives, ok = cutReading(s, k); !ok {
+				reading, alts, ok := cutReading(s, k)
+				if !ok {
 					continue
 				}
+				d.Reading, d.Alternatives = reading, alts
 			}
 			last := d.Reading[strings.LastIndex(d.Reading, "\n")+1:]
 			if last == "" {
-				ps = append(ps, place{0, "[[" + d.Note() + "]] ", -1})
+				ps = append(ps, notePlace{0, "[[" + d.Note() + "]] ", -1})
 				continue
 			}
 			at := lex.WordAt(c, last, taken[last])
@@ -108,22 +105,9 @@ func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 				continue
 			}
 			taken[last] = at + len(last)
-			ps = append(ps, place{at + len(last), " [[" + d.Note() + "]]", at})
+			ps = append(ps, notePlace{at + len(last), " [[" + d.Note() + "]]", at})
 		}
-		// readings that overlap: the longest kept ("(In german)" over its
-		// "german"; one word read twice, once)
-		sort.SliceStable(ps, func(a, b int) bool { return ps[a].at-ps[a].start > ps[b].at-ps[b].start })
-		var kept []place
-		for _, p := range ps {
-			over := false
-			for _, q := range kept {
-				over = over || p.start >= 0 && q.start >= 0 && p.start < q.at && q.start < p.at
-			}
-			if !over {
-				kept = append(kept, p)
-			}
-		}
-		ps = kept
+		ps = longestKept(ps)
 		sort.SliceStable(ps, func(a, b int) bool { return ps[a].at > ps[b].at })
 		for _, p := range ps {
 			c = c[:p.at] + p.note + c[p.at:]
@@ -131,6 +115,31 @@ func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 		s[k].Contents = c
 	}
 	return s
+}
+
+// notePlace is where a doubt's note goes on its row (writeDoubts).
+type notePlace struct {
+	at    int
+	note  string
+	start int // where its reading starts on the row (-1: a rows doubt's, or over rows)
+}
+
+// longestKept are the places ps of a row's notes but for those whose
+// readings overlap a longer one's ("(In german)" over its "german"; one
+// word read twice, once), the longest first.
+func longestKept(ps []notePlace) []notePlace {
+	sort.SliceStable(ps, func(a, b int) bool { return ps[a].at-ps[a].start > ps[b].at-ps[b].start })
+	var kept []notePlace
+	for _, p := range ps {
+		over := false
+		for _, q := range kept {
+			over = over || p.start >= 0 && q.start >= 0 && p.start < q.at && q.start < p.at
+		}
+		if !over {
+			kept = append(kept, p)
+		}
+	}
+	return kept
 }
 
 // rowsFrom are n rows of s from k on, dual dialogue's marks passed over,
@@ -142,7 +151,8 @@ func rowsFrom(s lex.Screenplay, k, n int) (lex.Screenplay, bool) {
 		if s[j].IsDualDialogueMarker() {
 			continue
 		}
-		r := lex.Line{Type: s[j].Type, Contents: strings.TrimSpace(lex.StripNotes(strings.ReplaceAll(s[j].Contents, wrapMark, " ")))}
+		text := strings.ReplaceAll(s[j].Contents, wrapMark, " ")
+		r := lex.Line{Type: s[j].Type, Contents: strings.TrimSpace(lex.StripNotes(text))}
 		if r.Type == lex.TypeSpeaker && j > 0 && s[j-1].Type == lex.TypeDualNext {
 			r.Contents += " ^"
 		}
@@ -227,27 +237,7 @@ func midSentence(text string) bool {
 // gives each of body's lines the row it went into.
 func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 	cc := countCases(body)
-	small := map[int]map[string]bool{} // a row's words read from small capitals
-	for a, k := range owner {
-		if k < 0 || k >= len(out) {
-			continue
-		}
-		for _, r := range body[a].Runs {
-			if !r.SmallCaps {
-				continue
-			}
-			for _, w := range wordRe.FindAllString(r.Text, -1) {
-				if w != strings.ToLower(w) || utf8.RuneCountInString(w) < 3 {
-					continue
-				}
-				if small[k] == nil {
-					small[k] = map[string]bool{}
-				}
-				small[k][w] = true
-			}
-		}
-	}
-	for k, ws := range small {
+	for k, ws := range smallWords(body, owner, len(out)) {
 		switch out[k].Type {
 		case lex.TypeAction, lex.TypeDialog, lex.TypeParen:
 		default:
@@ -274,6 +264,33 @@ func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 			}
 		}
 	}
+}
+
+// smallWords are the words in lower case, of three letters and more,
+// that body's lines read from small capitals, by the row of the n rows
+// each line went into (owner).
+func smallWords(body []line, owner []int, n int) map[int]map[string]bool {
+	small := map[int]map[string]bool{}
+	for a, k := range owner {
+		if k < 0 || k >= n {
+			continue
+		}
+		for _, r := range body[a].Runs {
+			if !r.SmallCaps {
+				continue
+			}
+			for _, w := range wordRe.FindAllString(r.Text, -1) {
+				if w != strings.ToLower(w) || utf8.RuneCountInString(w) < 3 {
+					continue
+				}
+				if small[k] == nil {
+					small[k] = map[string]bool{}
+				}
+				small[k][w] = true
+			}
+		}
+	}
+	return small
 }
 
 // twoSpeakers records the dual dialogue of one name in two columns whose
@@ -332,29 +349,7 @@ func nameVariants(out lex.Screenplay, ds doubts) {
 			count[baseName(r.Contents)]++
 		}
 	}
-	names := make([]string, 0, len(count))
-	for n := range count {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	to := map[string]string{}
-	for _, rare := range names {
-		best := ""
-		for _, n := range names {
-			if n == rare || count[n] <= count[rare] {
-				continue
-			}
-			same := strings.EqualFold(n, rare) || !plural(n, rare) &&
-				(count[rare] <= 2 && count[n] >= 3*count[rare] && utf8.RuneCountInString(rare) >= 5 &&
-					!strings.EqualFold(n, rare) && oneEdit(strings.ToUpper(n), strings.ToUpper(rare)))
-			if same && (best == "" || count[n] > count[best]) {
-				best = n
-			}
-		}
-		if best != "" {
-			to[rare] = best
-		}
-	}
+	to := variantsOf(count)
 	for k := range out {
 		if out[k].Type != lex.TypeSpeaker {
 			continue
@@ -370,6 +365,41 @@ func nameVariants(out lex.Screenplay, ds doubts) {
 	}
 }
 
+// variantsOf are, of the names counted (their speeches), those that may
+// be a more used one (nameVariants), each with that one: the most used
+// if several.
+func variantsOf(count map[string]int) map[string]string {
+	names := make([]string, 0, len(count))
+	for n := range count {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	to := map[string]string{}
+	for _, rare := range names {
+		best := ""
+		for _, n := range names {
+			if n != rare && count[n] > count[rare] && mayBe(rare, n, count) && (best == "" || count[n] > count[best]) {
+				best = n
+			}
+		}
+		if best != "" {
+			to[rare] = best
+		}
+	}
+	return to
+}
+
+// mayBe: the name rare, used less than n (count has their speeches), may
+// be n: the same in another case, or one letter off it where rare is
+// used once or twice, n three times as often and more.
+func mayBe(rare, n string, count map[string]int) bool {
+	if strings.EqualFold(n, rare) {
+		return true
+	}
+	return !plural(n, rare) && count[rare] <= 2 && count[n] >= 3*count[rare] && utf8.RuneCountInString(rare) >= 5 &&
+		oneEdit(strings.ToUpper(n), strings.ToUpper(rare))
+}
+
 // plural: a and b are one name and its plural ("GUARD", "GUARDS"; "MAN",
 // "MEN"): other people.
 func plural(a, b string) bool {
@@ -377,7 +407,8 @@ func plural(a, b string) bool {
 	if len(a) < len(b) {
 		a, b = b, a
 	}
-	return a == b+"S" || a == b+"ES" || strings.HasSuffix(a, "MEN") && strings.HasSuffix(b, "MAN") && a[:len(a)-3] == b[:len(b)-3]
+	men := strings.HasSuffix(a, "MEN") && strings.HasSuffix(b, "MAN") && a[:len(a)-3] == b[:len(b)-3]
+	return a == b+"S" || a == b+"ES" || men
 }
 
 // oneEdit: a and b are one letter apart: one more or less, another, or
@@ -442,7 +473,7 @@ func pageCut(before, text string, prev line, right float64) cutKind {
 	dash := strings.ContainsRune("-–—", r)
 	soft := r == ',' || joiningWords[strings.ToLower(lastWord)]
 	switch {
-	case full && (lower || soft || dash && lower):
+	case full && (lower || soft):
 		return cutJoin
 	case dash && !lower:
 		return cutApart // "He sees --" / "Anna.": a dash on purpose
@@ -532,7 +563,7 @@ var speechWord = regexp.MustCompile(`\p{L}+(?:['’-]\p{L}+)*`)
 func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[string]int, ds doubts) {
 	end := k + 1
 	if out[k].Type == lex.TypeSpeaker {
-		for end < len(out) && !(out[end].Type == lex.TypeEmpty || out[end].Type == lex.TypeDualClose) {
+		for end < len(out) && out[end].Type != lex.TypeEmpty && out[end].Type != lex.TypeDualClose {
 			end++
 		}
 	}
@@ -594,19 +625,7 @@ func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool
 		case lex.TypeDualClose:
 			dual = false
 		}
-		c := strings.TrimSpace(out[k].Contents)
-		if n := strings.Index(c, "[["); n >= 0 {
-			c = strings.TrimSpace(c[:n])
-		}
-		p := ""
-		switch {
-		case out[k].Type == lex.TypeParen && strings.HasPrefix(c, "("):
-			p = c
-		case out[k].Type == lex.TypeDialog && strings.HasPrefix(c, "("):
-			if e := strings.Index(c, ")"); e > 0 {
-				p = c[:e+1]
-			}
-		}
+		p := openingParen(out[k])
 		// (one not closed: its doubt first, lex.DoubtParenOpen)
 		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLetter) || lex.WordAt(out[k].Contents, p, 0) < 0 {
 			continue
@@ -625,6 +644,27 @@ func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool
 		}
 		ds.add(k, lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: alts, Reason: reason})
 	}
+}
+
+// openingParen is the parenthetical row r is, or opens with (a speech
+// starting with one), without the notes after it; "" if none.
+func openingParen(r lex.Line) string {
+	c := strings.TrimSpace(r.Contents)
+	if n := strings.Index(c, "[["); n >= 0 {
+		c = strings.TrimSpace(c[:n])
+	}
+	if !strings.HasPrefix(c, "(") {
+		return ""
+	}
+	switch r.Type {
+	case lex.TypeParen:
+		return c
+	case lex.TypeDialog:
+		if e := strings.Index(c, ")"); e > 0 {
+			return c[:e+1]
+		}
+	}
+	return ""
 }
 
 // keptWords are the words (in lower case) a parenthetical keeps their
@@ -715,25 +755,9 @@ func parenOpenDoubts(out lex.Screenplay, ds doubts) {
 		if out[k].Type != lex.TypeParen || !strings.HasPrefix(c, "(") || !openParen(c) || scattered(c) {
 			continue
 		}
-		if k+1 < len(out) && out[k+1].Type == lex.TypeParen {
-			n := strings.TrimSpace(lex.StripNotes(out[k+1].Contents))
-			if !strings.HasPrefix(n, "(") && strings.HasSuffix(n, ")") {
-				ds.rows(k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the next row closing it: they may be one",
-					lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n)}})
-				continue
-			}
-		}
-		// the speech under it closing it ("(suddenly -" / "quite sharp) Go."):
-		// what comes before its bracket the parenthetical's
-		if k+1 < len(out) && out[k+1].Type == lex.TypeDialog {
-			n := strings.TrimSpace(lex.StripNotes(out[k+1].Contents))
-			if e := strings.Index(n, ")"); e > 0 && !strings.Contains(n[:e], "(") && !scattered(n[:e]) {
-				alt := lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n[:e+1])}}
-				if rest := strings.TrimSpace(n[e+1:]); rest != "" {
-					alt = append(alt, lex.Line{Type: lex.TypeDialog, Contents: rest})
-				}
-				ds.rows(k, 2, lex.DoubtParenOpen,
-					"a parenthetical not closed, the speech under it closing it: it may go on there", alt)
+		if k+1 < len(out) {
+			if alt, reason := closedUnder(c, out[k+1]); alt != nil {
+				ds.rows(k, 2, lex.DoubtParenOpen, reason, alt)
 				continue
 			}
 		}
@@ -744,6 +768,31 @@ func parenOpenDoubts(out lex.Screenplay, ds doubts) {
 				Reading: last, Alternatives: []string{last + ")"}})
 		}
 	}
+}
+
+// closedUnder is what the parenthetical c, not closed, and the row
+// under it may be instead, and why: one parenthetical, the row a
+// parenthetical's rest; or the speech under it closing it ("(suddenly
+// -" / "quite sharp) Go."), what comes before its bracket the
+// parenthetical's. Nil when the row closes nothing.
+func closedUnder(c string, next lex.Line) (lex.Screenplay, string) {
+	n := strings.TrimSpace(lex.StripNotes(next.Contents))
+	switch next.Type {
+	case lex.TypeParen:
+		if !strings.HasPrefix(n, "(") && strings.HasSuffix(n, ")") {
+			return lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n)}},
+				"a parenthetical not closed, the next row closing it: they may be one"
+		}
+	case lex.TypeDialog:
+		if e := strings.Index(n, ")"); e > 0 && !strings.Contains(n[:e], "(") && !scattered(n[:e]) {
+			alt := lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n[:e+1])}}
+			if rest := strings.TrimSpace(n[e+1:]); rest != "" {
+				alt = append(alt, lex.Line{Type: lex.TypeDialog, Contents: rest})
+			}
+			return alt, "a parenthetical not closed, the speech under it closing it: it may go on there"
+		}
+	}
+	return nil, ""
 }
 
 // scattered: text is letters strewn apart rather than words ("r s M k S

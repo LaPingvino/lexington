@@ -666,8 +666,15 @@ func JoinPhrases(ps []Phrase, tr func(string) string) string {
 }
 
 func isMatchPhrase(format string) bool {
-	return strings.HasPrefix(format, "On ") || strings.HasPrefix(format, "matching ") ||
-		strings.HasPrefix(format, "like ") || format == textWords || format == wordWords || slices.Contains(slices.Collect(maps.Values(emphasisWords)), format)
+	for _, p := range []string{"On ", "matching ", "like "} {
+		if strings.HasPrefix(format, p) {
+			return true
+		}
+	}
+	if format == textWords || format == wordWords {
+		return true
+	}
+	return slices.Contains(slices.Collect(maps.Values(emphasisWords)), format)
 }
 
 // --- the same-line formats ---
