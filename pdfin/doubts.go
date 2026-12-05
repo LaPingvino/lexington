@@ -753,7 +753,8 @@ func parenOpenDoubts(out lex.Screenplay, ds doubts) {
 				if rest := strings.TrimSpace(n[e+1:]); rest != "" {
 					alt = append(alt, lex.Line{Type: lex.TypeDialog, Contents: rest})
 				}
-				ds.rows(k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the speech under it closing it: it may go on there", alt)
+				ds.rows(k, 2, lex.DoubtParenOpen,
+					"a parenthetical not closed, the speech under it closing it: it may go on there", alt)
 				continue
 			}
 		}

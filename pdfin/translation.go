@@ -321,7 +321,8 @@ func (s *side) add(rs []run, y, step float64) {
 	default:
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeDialog, Contents: text})
 	}
-	s.at = append(s.at, colLine{x: rs[0].X, end: end, rows: 1, small: s.lines[n].Type == lex.TypeDialog && rs[0].SmallFirst})
+	small := s.lines[n].Type == lex.TypeDialog && rs[0].SmallFirst
+	s.at = append(s.at, colLine{x: rs[0].X, end: end, rows: 1, small: small})
 	s.lastY = y
 }
 
@@ -527,7 +528,8 @@ func openerSide(ls []line, cols [2]float64, pg page) int {
 // head's parentheticals on the side place gives it (onLeft, onRight,
 // onBoth; nil: the first side). Its doubts go on ds as its rows will
 // stand in out, from at on.
-func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int, exts [2][]string, ds doubts, at int) lex.Screenplay {
+func translationDual(head lex.Screenplay, sides [2]lex.Screenplay, place []int, exts [2][]string,
+	ds doubts, at int) lex.Screenplay {
 	var own [2]lex.Screenplay
 	for k, h := range head[1:] {
 		if h.Type == lex.TypeEmpty {
@@ -793,7 +795,8 @@ func continueSide(out lex.Screenplay, at int, s side, cut bool, owner []int, ds 
 	} else {
 		rowsInserted(owner, ds, at, len(lines))
 		if s.at[0].small && last.Type == lex.TypeDialog && fullStop(last.Contents) {
-			smallStart(ds, at, lines[0].Contents, "small capitals hide the case; typed in lower case after a sentence's end on the page before")
+			smallStart(ds, at, lines[0].Contents,
+				"small capitals hide the case; typed in lower case after a sentence's end on the page before")
 		}
 	}
 	return slices.Insert(out, at, lines...)
