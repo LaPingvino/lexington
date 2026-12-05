@@ -778,8 +778,9 @@ func (t Tree) colorBehind(f rules.Format, color string, heading bool, spans []sp
 func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int) bool {
 	switch row.Type {
 	case "newpage":
-		if t.DualDialogue {
+		if t.DualDialogue { // printed up to here, the rest after the page break
 			t.flushDualDialogue()
+			t.DualBuffer = [2][]lex.Line{}
 		}
 		*block = ""
 		t.PDF.AddPage()
