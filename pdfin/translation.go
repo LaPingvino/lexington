@@ -275,20 +275,27 @@ func across(l line, colX float64, pg page) bool {
 }
 
 // side is a column's text as it is read: its lines (dialogue and
-// parentheticals), where its text was last (-1 none), and the lines that
-// start with a small capital read in lower case (run.SmallFirst).
+// parentheticals) and where each stands (at, one for each), where its
+// text was last (-1 none), and how far the column's rows reach
+// (openers).
 type side struct {
 	lines lex.Screenplay
+	at    []colLine
 	lastY float64
-	small map[int]bool
-	// each line's first row's start, its last row's end and its rows; and
-	// how far the column's rows reach (openers)
-	x, end []float64
-	rows   []int
-	reach  float64
+	reach float64
 }
 
-func newSide() side { return side{lastY: -1, small: map[int]bool{}} }
+// colLine is where a line of a column stands: its first row's start,
+// its last row's end, its rows (none for a line across the column); and
+// whether it is speech that starts with a small capital read in lower
+// case (run.SmallFirst).
+type colLine struct {
+	x, end float64
+	rows   int
+	small  bool
+}
+
+func newSide() side { return side{lastY: -1} }
 
 // add puts a row's runs of the column, at y, on the side: a
 // parenthetical, the line before it goes on (a wrapped line), or a
@@ -307,15 +314,14 @@ func (s *side) add(rs []run, y, step float64) {
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
 	case n > 0 && s.lastY >= 0 && y-s.lastY <= 1.5*step && (s.lines[n-1].Type == lex.TypeDialog || open):
 		s.lines[n-1].Contents = joinWrapped(s.lines[n-1].Contents, text)
-		s.end[n-1], s.rows[n-1], s.lastY = end, s.rows[n-1]+1, y
+		s.at[n-1].end, s.at[n-1].rows, s.lastY = end, s.at[n-1].rows+1, y
 		return
 	case parenStart(text):
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
 	default:
-		s.small[n] = rs[0].SmallFirst
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeDialog, Contents: text})
 	}
-	s.x, s.end, s.rows = append(s.x, rs[0].X), append(s.end, end), append(s.rows, 1)
+	s.at = append(s.at, colLine{x: rs[0].X, end: end, rows: 1, small: s.lines[n].Type == lex.TypeDialog && rs[0].SmallFirst})
 	s.lastY = y
 }
 
@@ -323,7 +329,7 @@ func (s *side) add(rs []run, y, step float64) {
 // not the column's own).
 func (s *side) put(l lex.Line) {
 	s.lines = append(s.lines, l)
-	s.x, s.end, s.rows = append(s.x, -1), append(s.end, -1), append(s.rows, 0)
+	s.at = append(s.at, colLine{x: -1, end: -1})
 }
 
 // openers joins each parenthetical that opens a speech on its line
@@ -334,34 +340,21 @@ func (s *side) put(l lex.Line) {
 func (s *side) openers() {
 	for k := len(s.lines) - 2; k >= 0; k-- {
 		p, d := s.lines[k], s.lines[k+1]
-		if p.Type != lex.TypeParen || d.Type != lex.TypeDialog || s.rows[k] != 1 || !parenLine(p.Contents) ||
-			math.Abs(s.x[k]-s.x[k+1]) > 0.05 {
+		if p.Type != lex.TypeParen || d.Type != lex.TypeDialog || s.at[k].rows != 1 || !parenLine(p.Contents) ||
+			math.Abs(s.at[k].x-s.at[k+1].x) > 0.05 {
 			continue
 		}
 		n, f := utf8.RuneCountInString(p.Contents), strings.Fields(d.Contents)
 		if n == 0 || len(f) == 0 {
 			continue
 		}
-		cw := (s.end[k] - s.x[k]) / float64(n)
-		if s.end[k]+cw*float64(1+utf8.RuneCountInString(f[0])) <= s.reach+cw/2 {
+		cw := (s.at[k].end - s.at[k].x) / float64(n)
+		if s.at[k].end+cw*float64(1+utf8.RuneCountInString(f[0])) <= s.reach+cw/2 {
 			continue // (the word would have fitted: a line of its own)
 		}
 		s.lines[k] = lex.Line{Type: lex.TypeDialog, Contents: p.Contents + " " + d.Contents}
-		s.lines = slices.Delete(s.lines, k+1, k+2)
-		s.end[k], s.rows[k] = s.end[k+1], s.rows[k+1]+1
-		s.x, s.end, s.rows = slices.Delete(s.x, k+1, k+2), slices.Delete(s.end, k+1, k+2), slices.Delete(s.rows, k+1, k+2)
-		small := map[int]bool{}
-		for i, v := range s.small {
-			switch {
-			case i == k+1:
-				small[k] = v
-			case i > k+1:
-				small[i-1] = v
-			case i != k:
-				small[i] = v
-			}
-		}
-		s.small = small
+		s.at[k] = colLine{x: s.at[k].x, end: s.at[k+1].end, rows: s.at[k+1].rows + 1, small: s.at[k+1].small}
+		s.lines, s.at = slices.Delete(s.lines, k+1, k+2), slices.Delete(s.at, k+1, k+2)
 	}
 }
 
@@ -799,7 +792,7 @@ func continueSide(out lex.Screenplay, at int, s side, cut bool, owner []int, ds 
 		rowsInserted(owner, ds, at, len(lines))
 	} else {
 		rowsInserted(owner, ds, at, len(lines))
-		if s.small[0] && last.Type == lex.TypeDialog && fullStop(last.Contents) {
+		if s.at[0].small && last.Type == lex.TypeDialog && fullStop(last.Contents) {
 			smallStart(ds, at, lines[0].Contents, "small capitals hide the case; typed in lower case after a sentence's end on the page before")
 		}
 	}
@@ -833,7 +826,7 @@ func speechStarts(out lex.Screenplay, k int, b colBlock, ds doubts) {
 	}
 	for c := range 2 {
 		e, o := at[c], at[1-c]
-		if e < 0 || o < 0 || !b.sides[c].small[e] {
+		if e < 0 || o < 0 || !b.sides[c].at[e].small {
 			continue
 		}
 		reason := "small capitals hide the case; the speech starts in lower case as typed"
