@@ -1213,6 +1213,7 @@ func readyToPrint(o *Options, conf rules.TOMLConf, screenplay lex.Screenplay) (l
 // with o's settings (its filters, locked pages, title page, pictures,
 // colours and pagination), for what counts that PDF's pages and lines.
 func pdfPrinted(screenplay lex.Screenplay, o Options) (*pdf.PDFWriter, lex.Screenplay, error) {
+	o.To, o.Output = internal.FormatPDF, "" // (what filter and the rest do for a PDF)
 	setDefaults(&o)
 	conf := confOf(o)
 	if _, ok := conf.Elements[o.Elements]; !ok {

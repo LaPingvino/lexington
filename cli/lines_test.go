@@ -12,6 +12,7 @@ import (
 
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/lexington/report"
 )
 
 // Lines lay a script out as Write's PDF prints it: as many pages, the
@@ -90,5 +91,13 @@ func TestPagesWithPictures(t *testing.T) {
 	}
 	if len(pages) != len(d.Pages) || len(d.Pages) < 3 {
 		t.Errorf("Pages counts %d pages, the PDF has %d", len(pages), len(d.Pages))
+	}
+	// a report's scenes on the pages the PDF prints them on
+	r, err := Report(s, o, report.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := r.Scenes[len(r.Scenes)-1].Page; last < len(d.Pages)-1 {
+		t.Errorf("the report has the last scene on page %d of %d", last, len(d.Pages))
 	}
 }
