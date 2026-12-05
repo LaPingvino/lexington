@@ -52,6 +52,22 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+// classified reads the pages as classify does, in the first revision
+// order, a parenthetical across columns never merged, without the
+// doubts.
+func classified(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
+	s, _ := classifiedRevisions(pages, width, scene, exts, lex.RevisionSequences[0], lex.ParenMergeNever)
+	return s
+}
+
+// classifiedRevisions reads the pages as classify does, without the
+// doubts.
+func classifiedRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
+	s, _, sets := classify(pages, width, scene, exts, seq, merge)
+	return s, sets
+}
+
 func ln(page int, y float64, runs ...run) line { return line{Page: page, Y: y, Runs: runs} }
 func at(x float64, text string) run {
 	return run{X: x, End: x + 0.1*float64(len([]rune(text))), Text: text}
@@ -76,7 +92,7 @@ func TestPageBreaks(t *testing.T) {
 		ln(2, 1.0+step, at(2.5, "for this biscuit.")),
 		ln(2, 1.0+3*step, at(1.5, "She eats it.")),
 	}
-	s := classify([][]line{page1, page2}, 8.5, scenePrefix, nil)
+	s := classified([][]line{page1, page2}, 8.5, scenePrefix, nil)
 	var got []string
 	for _, l := range s {
 		got = append(got, string(l.Type)+": "+l.Contents)
@@ -141,7 +157,7 @@ func TestFinalDraftPageBreaks(t *testing.T) {
 		ln(4, 1.0+2*step, at(1.75, "Quiet.")),
 	}
 	var got []string
-	for _, l := range classify([][]line{page1, page2, page3, page4}, 8.5, scenePrefix, nil) {
+	for _, l := range classified([][]line{page1, page2, page3, page4}, 8.5, scenePrefix, nil) {
 		row := string(l.Type) + ": " + l.Contents
 		if l.Revision != "" {
 			row += " {" + l.Revision + "}"
@@ -197,7 +213,7 @@ func TestNumberedLinesAreScenes(t *testing.T) {
 		ln(1, 1.0+8*step, at(3.5, "IN")),
 	}
 	var got []string
-	for _, l := range classify([][]line{page}, 8.5, scenePrefix, nil) {
+	for _, l := range classified([][]line{page}, 8.5, scenePrefix, nil) {
 		if l.Type == lex.TypeScene {
 			got = append(got, l.Contents)
 		}
@@ -429,7 +445,7 @@ speaker: VOICE OVER
 dialog: "Nobody ever did."
 scene: THE YARD #13#
 action: Rain.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -456,7 +472,7 @@ speaker: TOMAS
 dialog: Home.
 scene: EXT – MARKET in OLD TOWN – DAY #3#
 action: CROWDS.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -478,7 +494,7 @@ func TestHardBreaksAndHyphens(t *testing.T) {
 	want := `action: The returned soldiers wait in line with their bas- kets, as soldiers do, in the cold of the smoke-filled morning. The smoke is filled with ash.
 action: Doctor
 action: That little girl needs bread and something warm to drink.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -499,7 +515,7 @@ action: THE DOOR OPENS SLOWLY AND THE WIND COMES IN FROM THE GARDEN.
 speaker: MIRA
 paren: (SMILES)
 dialog: Close it, please, it is cold.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -513,7 +529,7 @@ func TestShotIsNoCue(t *testing.T) {
 		ln(1, 1.0+2*step, at(2.5, "A RED FLAG")),
 		ln(1, 1.0+3*step, at(2.5, "—waving against a white sky.")),
 	}
-	for _, l := range classify([][]line{page}, 8.5, scenePrefix, nil) {
+	for _, l := range classified([][]line{page}, 8.5, scenePrefix, nil) {
 		if l.Type == lex.TypeSpeaker {
 			t.Errorf("a cue: %q", l.Contents)
 		}
@@ -557,12 +573,12 @@ func TestTheEnd(t *testing.T) {
 		ln(1, 1.0+4*step, at(1.0, "90"), at(1.5, "THE END"), at(7.5, "90")),
 	}
 	want := "action: Pia waves.\ntrans: FADE OUT:\ncenter: THE END"
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	page[2] = ln(1, 1.0+4*step, at(3.9, "THE END."))
 	want = "action: Pia waves.\ntrans: FADE OUT:\ncenter: THE END"
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("unnumbered, got:\n%s", got)
 	}
 }
@@ -628,9 +644,9 @@ func TestNamesAtTheMargin(t *testing.T) {
 		}
 		gap()
 	}
-	s := classify([][]line{page}, 8.5, scenePrefix, nil)
+	s := classified([][]line{page}, 8.5, scenePrefix, nil)
 	// a few headings in capitals over paragraphs a little in are no names
-	few := classify([][]line{page[:12]}, 8.5, scenePrefix, nil)
+	few := classified([][]line{page[:12]}, 8.5, scenePrefix, nil)
 	for _, l := range few {
 		if l.Type == lex.TypeSpeaker {
 			t.Errorf("a name in a few lines: %q", l.Contents)
@@ -669,7 +685,7 @@ func TestContdThenBlankLine(t *testing.T) {
 		ln(2, 1.0, at(3.7, "ANNA (CONT'D)")),
 		ln(2, 1.0+2*step, at(2.5, "We have work to do.")),
 	}
-	got := kinds(classify([][]line{page1, page2}, 8.5, scenePrefix, nil))
+	got := kinds(classified([][]line{page1, page2}, 8.5, scenePrefix, nil))
 	want := "scene: INT. HOUSE - DAY\naction: Anna sits. She waits.\nspeaker: ANNA\ndialog: Put together a team. We have work to do."
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)

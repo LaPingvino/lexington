@@ -56,7 +56,7 @@ dialog: Stand up, boy.
 speaker: FUHRMANN
 paren: (No caption.)
 dialog: (In German) Take off your watch.`
-	if got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
+	if got := trimmed(kinds(classified([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -111,7 +111,7 @@ dualspeaker_next:
 speaker: ADELE
 dialog: That’s great!
 dualspeaker_close: `
-	if got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
+	if got := trimmed(kinds(classified([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -144,7 +144,7 @@ func TestTranslationParenMerge(t *testing.T) {
 		merge lex.ParenMerge
 		both  int
 	}{{lex.ParenMergeNever, 1}, {lex.ParenMergeSpeaker, 2}, {lex.ParenMergeAlways, 2}} {
-		s, _ := classifyRevisions([][]line{page}, 8.27, scenePrefix, nil, lex.RevisionSequences[0], c.merge)
+		s, _ := classifiedRevisions([][]line{page}, 8.27, scenePrefix, nil, lex.RevisionSequences[0], c.merge)
 		if n := strings.Count(kinds(s), "paren: (TO IMAGES OF THE CROWD)"); n != c.both {
 			t.Errorf("%s: the parenthetical %d times, want %d:\n%s", c.merge, n, c.both, kinds(s))
 		}
@@ -248,7 +248,7 @@ func TestBoldCentredNames(t *testing.T) {
 	add(2, at(2.0, "Yeah, almost like a pro."))
 	add(2, at(1.2, "They go."))
 	turn()
-	got := trimmed(kinds(classify(pages, 8.27, scenePrefix, nil)))
+	got := trimmed(kinds(classified(pages, 8.27, scenePrefix, nil)))
 	for _, w := range []string{"speaker: Dr. Javal\ndialog: Ho, jes.", "speaker: DOMINIK\nparen: (Laughs)\ndialog: Yeah, almost like a pro."} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in:\n%s", w, got)
@@ -468,7 +468,7 @@ dialog: He is a friend of hers.
 dialog: You surely had friends before that.
 dualspeaker_close:
 action: Adele leaves.`
-	if got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
+	if got := trimmed(kinds(classified([][]line{page}, 8.27, scenePrefix, nil))); got != trimmed(want) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -498,7 +498,7 @@ paren: (CALLS TO THE SHADOW)
 paren: (No caption.)
 dialog: (In German) Over here, quickly!
 action: Oskar turns away.`
-	if got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil))); !strings.Contains(got, want) {
+	if got := trimmed(kinds(classified([][]line{page}, 8.27, scenePrefix, nil))); !strings.Contains(got, want) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

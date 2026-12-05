@@ -28,29 +28,16 @@ const (
 	nameTo       = 3.2
 )
 
-// classify turns the pages' lines into a screenplay.
-func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
-	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0], lex.ParenMergeNever)
-	return s
-}
-
-// classifyRevisions turns the pages' lines into a screenplay, and names
-// the revision sets: the title page's list, the pages' headers (taken out
-// of the text), and the set of each line with a mark (its page's header's,
-// else the latest set; when the PDF names none, the first after White in
-// the order seq). merge is when a parenthetical centred across a speech's
-// two columns goes to both sides (translationBlock).
-func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
-	s, _, sets := classifyDoubts(pages, width, scene, exts, seq, merge)
-	return s, sets
-}
-
-// classifyDoubts is classifyRevisions with the readings in doubt
-// recorded on the rows (doubts.go).
+// classify turns the pages' lines into a screenplay, with the readings
+// in doubt recorded by row (doubts.go), and names the revision sets: the
+// title page's list, the pages' headers (taken out of the text), and the
+// set of each line with a mark (its page's header's, else the latest
+// set; when the PDF names none, the first after White in the order seq).
+// merge is when a parenthetical centred across a speech's two columns
+// goes to both sides (translationBlock).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
 	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, doubts, []lex.RevisionSet) {
 	var out lex.Screenplay
 	ds := doubts{}

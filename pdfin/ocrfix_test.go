@@ -49,7 +49,7 @@ center: THE END`
 		}
 		ls := hocrLines(2, string(h), 150)
 		// FADE IN: aside, which a page of its own reads as a heading's
-		got := kinds(classify([][]line{ls[1:]}, 8.5, scenePrefix, nil))
+		got := kinds(classified([][]line{ls[1:]}, 8.5, scenePrefix, nil))
 		if w := strings.Replace(want, "%s", c.she, 1); got != w {
 			t.Errorf("%s:\n%s\nwant:\n%s", c.file, got, w)
 		}
@@ -113,7 +113,7 @@ speaker: MIRA (on phone)
 dialog: Good. Stay there.
 speaker: TOMAS (VO)
 dialog: I will.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -145,7 +145,7 @@ speaker: MIRA
 dialog: Nothing on the radio for an hour, and the tide turns soon. We wait here, by the boats.
 dialog: Past the breakwater.
 dialog: Engine's gone quiet.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
