@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"unicode"
+	"unsafe"
 
 	gofont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/font/sfnt"
@@ -91,7 +92,7 @@ var (
 // hasGlyph is a font file's glyph test, made once for a file and safe
 // for use by several goroutines.
 func hasGlyph(data []byte) func(rune) bool {
-	sum := sha256.Sum256(data)
+	sum := fontSum(data)
 	if f, ok := glyphTests.Load(sum); ok {
 		return f.(func(rune) bool)
 	}
@@ -109,6 +110,33 @@ func hasGlyph(data []byte) func(rune) bool {
 	return g.(func(rune) bool)
 }
 
+// fontSums are font files' SHA-256 sums by their bytes' address (with
+// the bytes, so that the address stays theirs): the embedded fonts are
+// summed once, not on each page drawn.
+var fontSums sync.Map
+
+type summed struct {
+	sum  [32]byte
+	data []byte
+}
+
+// fontSum is a font file's SHA-256, its bytes taken as unchanging.
+func fontSum(data []byte) [32]byte {
+	type addr struct {
+		p *byte
+		n int
+	}
+	key := addr{unsafe.SliceData(data), len(data)}
+	if s, ok := fontSums.Load(key); ok {
+		return s.(summed).sum
+	}
+	sum := sha256.Sum256(data)
+	if _, known := glyphTests.Load(sum); !known { // (a file read again: its address is not kept, nor the bytes with it)
+		fontSums.Store(key, summed{sum, data})
+	}
+	return sum
+}
+
 // withFallback is a TrueType font file with glyphs added for those of
 // runes it lacks: each from a font on the computer that has it (bold
 // ones for a bold style), an empty one if none has; base itself if it
@@ -120,7 +148,7 @@ func withFallback(base []byte, style string, runes []rune, lang string) []byte {
 	if len(want) == 0 {
 		return base
 	}
-	sum := sha256.Sum256(base)
+	sum := fontSum(base)
 	key := fmt.Sprintf("%x/%s/%s/%s", sum[:8], style, lang, string(want))
 	fallbackMu.Lock()
 	defer fallbackMu.Unlock()

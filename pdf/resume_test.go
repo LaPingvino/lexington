@@ -181,6 +181,7 @@ func sameStart(a, b pdf.PageStart) bool {
 func TestResumeDrawsTheSamePages(t *testing.T) {
 	for _, c := range resumeCases() {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			draw := drawer(t, c.text, c.o)
 			all := whole(t, draw)
 			resumable := 0
@@ -309,6 +310,7 @@ func TestReflowIsTheWholeDrawing(t *testing.T) {
 		{"feature-a4-line", featureScript(6, 60), cli.Options{Page: "a4", ColorStyle: "line"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			r := rand.New(rand.NewPCG(9, uint64(len(c.text))))
 			text := c.text
 			d := whole(t, drawer(t, text, c.o))
@@ -485,6 +487,7 @@ func TestReflowFollowsAColour(t *testing.T) {
 		{ColorStyle: "background", ColorScope: "block"},
 	} {
 		t.Run(o.ColorStyle, func(t *testing.T) {
+			t.Parallel()
 			text := colourful(12, 80)
 			d := whole(t, drawer(t, text, o))
 			lines := strings.Split(text, "\n")

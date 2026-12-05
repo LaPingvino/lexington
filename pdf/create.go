@@ -142,7 +142,10 @@ type Tree struct {
 	pagination rules.Pagination
 	foot       float64 // the page's bottom margin, while a row's break raises it (0: none)
 	heights    map[[2]string]int
-	measure    *measuring // where the scenes are printed, when measured (Measure)
+	cutFits    map[cutKey]cutLines // (cutFit)
+	textCuts   map[string][2][]int // a speech's cuts (cutsIn)
+	wraps      map[wrapKey][]int   // texts wrapped (wrapSpans)
+	measure    *measuring          // where the scenes are printed, when measured (Measure)
 	revs       *lex.Revisions
 	revising   *revising // the revised rows as printed (revs set)
 	lock       *lex.PageLock

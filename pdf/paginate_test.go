@@ -192,27 +192,36 @@ func TestPagination(t *testing.T) {
 			scale = 8.27 / 8.5
 		}
 		for name, subject := range subjects {
-			hit := false // whether the subject was at a page's foot once
-			for pad := 40; pad <= 56; pad++ {
-				pages := printedPages(t, script(pad, subject), rules.Default, page)
-				for _, b := range badBreaks(pages, scale) {
-					t.Errorf("%s, %s, %d lines before: %s", page, name, pad, b)
-				}
-				if name == "dual" {
-					for p, pg := range pages {
-						for _, l := range pg {
-							if strings.Contains(l.Text, "Fine.") && (len(pg) == 0 || !strings.Contains(pg[0].Text+strings.Join(texts(pg), "|"), "ANNA")) {
-								t.Errorf("%s, dual, %d lines before: page %d has BOB's line without the names", page, pad, p+1)
-							}
-						}
+			t.Run(page+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				paginates(t, page, scale, name, subject)
+			})
+		}
+	}
+}
+
+// paginates checks the subject printed at every line of a page's foot
+// (TestPagination).
+func paginates(t *testing.T, page string, scale float64, name string, subject lex.Screenplay) {
+	hit := false // whether the subject was at a page's foot once
+	for pad := 40; pad <= 56; pad++ {
+		pages := printedPages(t, script(pad, subject), rules.Default, page)
+		for _, b := range badBreaks(pages, scale) {
+			t.Errorf("%d lines before: %s", pad, b)
+		}
+		if name == "dual" {
+			for p, pg := range pages {
+				for _, l := range pg {
+					if strings.Contains(l.Text, "Fine.") && (len(pg) == 0 || !strings.Contains(pg[0].Text+strings.Join(texts(pg), "|"), "ANNA")) {
+						t.Errorf("%d lines before: page %d has BOB's line without the names", pad, p+1)
 					}
 				}
-				hit = hit || len(pages) > 0 && moved(pages, page)
-			}
-			if !hit {
-				t.Errorf("%s, %s: never at a page's foot", page, name)
 			}
 		}
+		hit = hit || len(pages) > 0 && moved(pages, page)
+	}
+	if !hit {
+		t.Error("never at a page's foot")
 	}
 }
 
@@ -255,20 +264,23 @@ func TestPaginationOff(t *testing.T) {
 		{rules.Pagination{Widows: true}, "scene", map[string]bool{"ends with": true, "line on page": false}},
 		{rules.Pagination{Keep: true, Widows: true}, "paren", map[string]bool{"ends with": false, "(MORE)": false}},
 	} {
-		set := rules.Default.WithPagination(tc.p)
-		got := map[string]bool{}
-		for pad := 40; pad <= 56; pad++ {
-			for _, b := range badBreaks(printedPages(t, script(pad, subjects[tc.subject]), set, ""), 1) {
-				for words := range tc.want {
-					got[words] = got[words] || strings.Contains(b, words)
+		t.Run(fmt.Sprintf("%s/%s", tc.p, tc.subject), func(t *testing.T) {
+			t.Parallel()
+			set := rules.Default.WithPagination(tc.p)
+			got := map[string]bool{}
+			for pad := 40; pad <= 56; pad++ {
+				for _, b := range badBreaks(printedPages(t, script(pad, subjects[tc.subject]), set, ""), 1) {
+					for words := range tc.want {
+						got[words] = got[words] || strings.Contains(b, words)
+					}
 				}
 			}
-		}
-		for words, want := range tc.want {
-			if got[words] != want {
-				t.Errorf("%s, %s: %q %v, want %v", tc.p, tc.subject, words, got[words], want)
+			for words, want := range tc.want {
+				if got[words] != want {
+					t.Errorf("%q %v, want %v", words, got[words], want)
+				}
 			}
-		}
+		})
 	}
 }
 

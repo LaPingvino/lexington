@@ -37,8 +37,9 @@ jobs:
         run: GOOS=js GOARCH=wasm go vet ./cmd/lexington-web
 
       - name: Run tests
-        # the pdf package takes some 10 minutes under -race (Courier Badi 1.105+:
-        # four times the glyphs to code and shape)
+        # the pdf package takes some 11 minutes under -race on four cores
+        # (its slow tests run their cases in parallel; each PDF parses
+        # Courier Badi's four styles in gofpdf, which -race makes slow)
         run: go test -race -timeout 25m -coverprofile=coverage.out ./...
 
       - name: Upload coverage to Codecov
