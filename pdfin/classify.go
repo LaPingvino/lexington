@@ -1346,10 +1346,22 @@ func nameLike(text string) bool {
 		!strings.HasSuffix(name, "—") && !strings.HasSuffix(name, "–")
 }
 
-// inSpeechEnd: a line that looks like a name but ends a sentence ("NO!").
+// inSpeechEnd: a line that looks like a name but ends a sentence ("NO!"),
+// not on initials' full stop ("J.D.", "VOICE OVER P.A.").
 func inSpeechEnd(text string) bool {
+	if f := strings.Fields(text); len(f) > 0 && len(f) <= 4 && initials.MatchString(f[len(f)-1]) &&
+		f[len(f)-1] != "P.O.V." {
+		return false
+	}
+	return stopped(text)
+}
+
+// stopped: the text ends as a sentence does, on initials' stop too.
+func stopped(text string) bool {
 	return strings.HasSuffix(text, "!") || strings.HasSuffix(text, "?") || strings.HasSuffix(text, ".")
 }
+
+var initials = regexp.MustCompile(`^(\p{Lu}\.){2,}$`)
 
 func centred(l line, left, right float64) bool {
 	return math.Abs((l.x()-left)-(right-l.end())) < 0.3
@@ -1897,7 +1909,7 @@ func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 	mid := width / 2
 	// (a letter, not a revision's mark beside the name: "JILLY   •")
 	name := func(t string) bool {
-		return t == strings.ToUpper(t) && strings.ContainsFunc(t, unicode.IsLetter) && !inSpeechEnd(t)
+		return t == strings.ToUpper(t) && strings.ContainsFunc(t, unicode.IsLetter) && !stopped(t)
 	}
 	// (not a heading and its scene number: "#78A#")
 	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) ||

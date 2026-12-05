@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   well in from the action), else as Fountain as before; `.html` and `.htm` are read so (a Celtx script's
   HTML still as Celtx's).
 
+### Fixed
+- **PDF (and text) import: a name of initials is a name** ("K.T.", "VOICE OVER P.A.", "NURSE V.O."), not
+  a sentence's end that made it and its speech action; **and CUT TO / DISSOLVE TO without their colon, set at
+  the right, are transitions**. 65 scripts of the 585-PDF test set read better for it (some 650 names and 170
+  transitions; a sample of the changes read through).
+
 ## [1.75.0] - 2026-12-05
 
 ### Added

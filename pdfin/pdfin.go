@@ -680,7 +680,8 @@ var (
 	// a comma for the full stop: as OCR often reads it
 	scenePrefix = regexp.MustCompile(`^(INT|EXT|EST|INT\.?/EXT|EXT\.?/INT|I/E)[ .,]`)
 	ocrComma    = regexp.MustCompile(`^(INT|EXT|EST|I/E),`)
-	transition  = regexp.MustCompile(`(TO:|TO BLACK\.|OUT\.|IN:)$`)
+	// (and a typescript's CUT TO without its colon)
+	transition = regexp.MustCompile(`(TO:|TO BLACK\.|OUT\.|IN:|\b(CUT|DISSOLVE|BACK|WIPE) TO\.?)$`)
 	// "Written by", "Written and Directed by", "Original screenplay by"
 	creditLine = regexp.MustCompile(`(?i)^(((original|final|revised) )?(written|directed|screenplay|teleplay|story|adapted|created|produced)` +
 		`(,? (and|&) (written|directed|produced|screenplay))*( for the screen)? by|by|an? .* by):?$`)

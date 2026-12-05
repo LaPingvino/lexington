@@ -456,3 +456,56 @@ func TestHTMLRows(t *testing.T) {
 		t.Error("IsHTML")
 	}
 }
+
+// A name of initials ends on a full stop and is a name all the same
+// ("K.T.", "VOICE OVER P.A."), not a sentence's end; a typescript's
+// CUT TO, set at the right without its colon, is a transition.
+func TestInitialsAndBareCutTo(t *testing.T) {
+	src := `
+               INT. BAKERY - NIGHT
+
+               Wren counts the trays, flour to her elbows, the oven
+               ticking as it cools.
+
+                                     WREN
+                         Twelve trays. There were
+                         thirteen this morning.
+
+                                     K.T.
+                         Maybe the oven ate one.
+
+                                     VOICE OVER P.A.
+                         The market closes in ten minutes.
+
+                                                         CUT TO
+
+               EXT. MARKET SQUARE - DAY
+
+               The stalls are empty.
+`
+	s, _, err := ReadText([]byte(src), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `INT. BAKERY - NIGHT
+
+Wren counts the trays, flour to her elbows, the oven ticking as it cools.
+
+WREN
+Twelve trays. There were thirteen this morning.
+
+K.T.
+Maybe the oven ate one.
+
+VOICE OVER P.A.
+The market closes in ten minutes.
+
+> CUT TO
+
+EXT. MARKET SQUARE - DAY
+
+The stalls are empty.`
+	if got := fountainOf(t, s); got != want {
+		t.Errorf("read:\n%s\n\nwant:\n%s", got, want)
+	}
+}
