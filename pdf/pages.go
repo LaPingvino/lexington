@@ -42,9 +42,11 @@ const typeLock = "_lock"
 // rowInfo is what is known of a row while rendering: its colour block,
 // and where it came from in the screenplay (origin: its row in t.F, -1 for
 // a row the writer put in; word: the word of that row it starts at, for
-// the rest of a row broken in two).
+// the rest of a row broken in two; lines, on a locked page's row: its
+// page starts after so many lines of the row after it, 0 at it).
 type rowInfo struct {
 	block, origin, word int
+	lines               int
 }
 
 func rowInfos(rows []lex.Line) []rowInfo {
@@ -120,6 +122,9 @@ func (t *Tree) pageBegins() {
 	t.PDF.SetY(y)
 	if t.printing != nil { // a text going on here goes on from y
 		t.printing.at(t.PDF, y)
+	}
+	if t.lockNext != "" { // a locked page that starts within a row
+		s.locks[t.PDF.PageNo()], t.lockNext = t.lockNext, ""
 	}
 }
 
@@ -309,6 +314,17 @@ func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []
 			info = append(append(slices.Clone(info[:r]), atInfo...), info[r+1:]...)
 			continue
 		}
+		if row.Continued != "" && t.flat(row, t.pageBox()) {
+			// a row printed as one text (right to left, centred): broken
+			// after its line n as it prints, as the pagination breaks it
+			// (its rest would print at its own margins)
+			if n := t.flatLine(row, w); n > 0 {
+				rows = slices.Insert(slices.Clone(rows), r, lock)
+				info = slices.Insert(slices.Clone(info), r, rowInfo{block: info[r].block, origin: -1, lines: n})
+				continue
+			}
+			within = false
+		}
 		if !within { // before the row, and the blank lines and sections in front of it
 			k := r
 			for k > 0 && (rows[k-1].Type == lex.TypeEmpty || rows[k-1].Type == lex.TypeSection ||
@@ -334,12 +350,8 @@ func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []
 // the byte of that part's text it starts at (0: the part from its start,
 // on a line of its own). within false: at the row's start, or where the
 // row cannot be cut as it printed (a part that would print a prefix or a
-// postfix it did not have; a joined row printed as one text, right to
-// left or centred, whose rest would print at its own margins).
+// postfix it did not have).
 func (t *Tree) wordPlace(row lex.Line, w int) (part, at int, within bool) {
-	if row.Continued != "" && t.flat(row, t.pageBox()) {
-		return 0, 0, false
-	}
 	parts := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
 	for k, p := range parts {
 		n := len(strings.Fields(lex.PageText(p)))
@@ -355,6 +367,22 @@ func (t *Tree) wordPlace(row lex.Line, w int) (part, at int, within bool) {
 		return k, lex.WordOffset(p.Contents, w), true
 	}
 	return 0, 0, false
+}
+
+// flatLine is the line of a joined row printed as one text (flatIn)
+// that its word w (lex.PageFields) starts, as wordAtLine counts them; 0
+// for none (w at its start, a row printed otherwise, a word within a
+// line).
+func (t *Tree) flatLine(row lex.Line, w int) int {
+	if w == 0 || row.Continued == "" || !t.flat(row, t.pageBox()) {
+		return 0
+	}
+	for n := 1; n < t.rowHeight(row); n++ {
+		if t.wordAtLine(row, n) == w {
+			return n
+		}
+	}
+	return 0
 }
 
 // dualLock is a locked page that starts within a dual dialogue: at a

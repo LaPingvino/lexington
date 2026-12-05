@@ -151,6 +151,7 @@ type Tree struct {
 	// (of F) they start in: the page breaks in the dialogue there
 	// (dualStops)
 	dualLocks  map[int][]dualLock
+	lockNext   string // the locked page the next page begun is (a row broken for it: breakAfter)
 	continueds bool
 	dualNames  bool           // PDFWriter.DualNames
 	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
@@ -442,6 +443,11 @@ func (t *Tree) Render() {
 			t.newPage(true)
 			continue
 		case typeLock:
+			if n := info[i].lines; n > 0 && !t.atTop() && n <= t.room() {
+				t.breakAfter(n) // within the row after it, as it prints
+				t.lockNext = row.Contents
+				continue
+			}
 			if !t.atTop() {
 				t.newPage(!headingAhead(rows, i+1))
 			}

@@ -683,12 +683,19 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 	case b.lines == 0:
 		t.newPage(!headingAhead(rows, i))
 	default:
-		// the row breaks after b.lines lines: the page's foot raised to
-		// there until it breaks (Render's page break function puts it back)
-		_, h := t.PDF.GetPageSize()
-		_, margin := t.PDF.GetAutoPageBreak()
-		t.foot = margin
-		t.PDF.SetAutoPageBreak(true, h-(t.PDF.GetY()+float64(b.lines)*lineHeight+0.001))
+		t.breakAfter(b.lines)
 	}
 	return rows, blocks
+}
+
+// breakAfter breaks the page after n lines of the row about to print:
+// the page's foot raised to there until it breaks (Render's page break
+// function puts it back).
+func (t *Tree) breakAfter(n int) {
+	_, h := t.PDF.GetPageSize()
+	_, margin := t.PDF.GetAutoPageBreak()
+	if t.foot == 0 { // (not raised already)
+		t.foot = margin
+	}
+	t.PDF.SetAutoPageBreak(true, h-(t.PDF.GetY()+float64(n)*lineHeight+0.001))
 }
