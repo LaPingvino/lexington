@@ -197,6 +197,9 @@ func TestLinesArePages(t *testing.T) {
 	}
 	var runs []run
 	for seed := int64(1); seed <= 3; seed++ {
+		if testing.Short() && seed > 2 { // (each setting once, parentheticals at the side with seed 2)
+			break
+		}
 		src := dualScript(seed)
 		n := 0
 		for _, names := range []bool{false, true} {
@@ -218,37 +221,44 @@ func TestLinesArePages(t *testing.T) {
 		runs = append(runs, run{fmt.Sprintf("sitcom %d", seed), joinedScript(seed), pdf.PDFWriter{Elements: sitcom.Elements}})
 	}
 	for _, r := range runs {
-		s := parse(r.script)
-		laid, drawn, lines := pageWords(t, r.w, s)
-		if len(laid) != len(drawn) {
-			t.Errorf("%s: %d pages laid, %d printed", r.name, len(laid), len(drawn))
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			linesArePages(t, r.w, parse(r.script))
+		})
+	}
+}
+
+// linesArePages checks the lines w lays out for s against the PDF it
+// prints (TestLinesArePages).
+func linesArePages(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) {
+	laid, drawn, lines := pageWords(t, w, s)
+	if len(laid) != len(drawn) {
+		t.Fatalf("%d pages laid, %d printed", len(laid), len(drawn))
+	}
+	for p := range laid {
+		a, b := slices.Clone(laid[p]), slices.Clone(drawn[p])
+		slices.Sort(a)
+		slices.Sort(b)
+		if !slices.Equal(a, b) {
+			t.Errorf("page %d laid %q\nprinted %q", p+1, laid[p], drawn[p])
+			break
+		}
+	}
+	page, seen := 0, map[[3]int]bool{}
+	for _, l := range lines {
+		if l.PageBreak {
+			page++
 			continue
 		}
-		for p := range laid {
-			a, b := slices.Clone(laid[p]), slices.Clone(drawn[p])
-			slices.Sort(a)
-			slices.Sort(b)
-			if !slices.Equal(a, b) {
-				t.Errorf("%s: page %d laid %q\nprinted %q", r.name, p+1, laid[p], drawn[p])
-				break
-			}
+		if l.Block != "" {
+			continue
 		}
-		page, seen := 0, map[[3]int]bool{}
-		for _, l := range lines {
-			if l.PageBreak {
-				page++
-				continue
-			}
-			if l.Block != "" {
-				continue
-			}
-			key := [3]int{page, l.Column, l.Row}
-			if seen[key] || l.Row < 0 || l.Row >= 55 {
-				t.Errorf("%s: page %d column %d row %d: %q (twice, or off the page)", r.name, page, l.Column, l.Row, l.Text())
-				break
-			}
-			seen[key] = true
+		key := [3]int{page, l.Column, l.Row}
+		if seen[key] || l.Row < 0 || l.Row >= 55 {
+			t.Errorf("page %d column %d row %d: %q (twice, or off the page)", page, l.Column, l.Row, l.Text())
+			break
 		}
+		seen[key] = true
 	}
 }
 
@@ -369,38 +379,58 @@ Join = "right"
 		text.WriteString(joinedScript(seed))
 	}
 	for _, pg := range []string{"", "keep+widows"} {
-		draw := drawer(t, text.String(), cli.Options{FormatDir: dir, Elements: "radiojoin", Pagination: pg})
-		all := whole(t, draw)
-		joined := 0 // the name again with its speech on its line
-		for _, p := range all.Pages {
-			for k, m := range p.Marks {
-				if x, ok := m.(pdf.Text); ok && strings.HasSuffix(x.Text, "(CONT'D):") && k+1 < len(p.Marks) {
-					if y, ok := p.Marks[k+1].(pdf.Text); ok && y.Y == x.Y {
-						joined++
+		t.Run(fmt.Sprintf("pagination %q", pg), func(t *testing.T) {
+			t.Parallel()
+			draw := drawer(t, text.String(), cli.Options{FormatDir: dir, Elements: "radiojoin", Pagination: pg})
+			all := whole(t, draw)
+			joined := 0 // the name again with its speech on its line
+			for _, p := range all.Pages {
+				for k, m := range p.Marks {
+					if x, ok := m.(pdf.Text); ok && strings.HasSuffix(x.Text, "(CONT'D):") && k+1 < len(p.Marks) {
+						if y, ok := p.Marks[k+1].(pdf.Text); ok && y.Y == x.Y {
+							joined++
+						}
 					}
 				}
 			}
-		}
-		if joined == 0 && pg == "" { // (with More)
-			t.Errorf("pagination %q: no speech broken with its name again on its line", pg)
-		}
-		resumable := 0
-		for i := 1; i < len(all.Pages); i++ {
-			from := all.Pages[i].Start
-			if !from.Resumable() {
-				continue
+			if joined == 0 && pg == "" { // (with More)
+				t.Errorf("pagination %q: no speech broken with its name again on its line", pg)
 			}
-			resumable++
-			end := min(i+2, len(all.Pages))
-			d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > all.Pages[end-1].Number }})
-			if err != nil {
-				t.Fatalf("from page %d: %v", from.Page, err)
+			resumable := 0
+			for i := 1; i < len(all.Pages); i++ {
+				from := all.Pages[i].Start
+				if !from.Resumable() {
+					continue
+				}
+				resumable++
+				end := min(i+2, len(all.Pages))
+				d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > all.Pages[end-1].Number }})
+				if err != nil {
+					t.Fatalf("from page %d: %v", from.Page, err)
+				}
+				samePages(t, fmt.Sprintf("pagination %q from page %d", pg, from.Page), d.Pages, all.Pages[i:end])
 			}
-			samePages(t, fmt.Sprintf("pagination %q from page %d", pg, from.Page), d.Pages, all.Pages[i:end])
+			t.Logf("pagination %q: %d pages, %d resumable", pg, len(all.Pages), resumable)
+			if resumable < len(all.Pages)/2 {
+				t.Errorf("only %d of %d pages can be drawn from", resumable, len(all.Pages))
+			}
+		})
+	}
+}
+
+// BenchmarkLines: a feature's lines laid out as the PDF prints them (a
+// program's page count, its pages drawn itself).
+func BenchmarkLines(b *testing.B) {
+	s := parse(featureScript(1, 250))
+	w := &pdf.PDFWriter{}
+	pages := 1
+	for _, l := range w.Lines(s) {
+		if l.PageBreak {
+			pages++
 		}
-		t.Logf("pagination %q: %d pages, %d resumable", pg, len(all.Pages), resumable)
-		if resumable < len(all.Pages)/2 {
-			t.Errorf("only %d of %d pages can be drawn from", resumable, len(all.Pages))
-		}
+	}
+	b.Logf("%d pages", pages)
+	for b.Loop() {
+		w.Lines(s)
 	}
 }

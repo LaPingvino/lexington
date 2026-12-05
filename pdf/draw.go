@@ -332,13 +332,20 @@ func (r *Recorder) AddUTF8FontFromBytes(family, style string, b []byte) {
 	}
 }
 
+// noLines and noUpperLines take underline and strikeout out of a font's
+// style (made once: SetFont is called for every piece of text measured).
+var (
+	noLines      = strings.NewReplacer("U", "", "u", "", "S", "", "s", "")
+	noUpperLines = strings.NewReplacer("U", "", "S", "")
+)
+
 func (r *Recorder) SetFont(family, style string, size float64) {
 	if len(r.pending) > 0 {
 		f := family
 		if f == "" {
 			f = r.family
 		}
-		key := fontKey(f, strings.NewReplacer("U", "", "u", "", "S", "", "s", "").Replace(style))
+		key := fontKey(f, noLines.Replace(style))
 		if l, ok := r.pending[key]; ok {
 			delete(r.pending, key)
 			r.Fpdf.AddUTF8FontFromBytes(l.family, l.style, bytes.Clone(l.b))
@@ -356,7 +363,7 @@ func (r *Recorder) SetFont(family, style string, size float64) {
 	}
 	style = strings.ToUpper(style)
 	r.underline = strings.Contains(style, "U")
-	style = strings.NewReplacer("U", "", "S", "").Replace(style)
+	style = noUpperLines.Replace(style)
 	if style == "IB" {
 		style = "BI"
 	}

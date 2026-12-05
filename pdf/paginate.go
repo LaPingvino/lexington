@@ -156,6 +156,10 @@ func (t *Tree) wrapSpans(f rules.Format, fontName string, spans []lex.Span, widt
 		return s, []int{0}
 	}
 	t.PDF.SetFont(fontName, f.Style, f.Size)
+	key := wrapKey{fontName, f.Style, f.Size, s, width, t.PDF.GetCellMargin(), core}
+	if starts, ok := t.wraps[key]; ok { // (a text is measured again and again as the page is planned)
+		return s, slices.Clone(starts)
+	}
 	var chars []string // as MultiCell takes them: runes, or bytes in a standard font
 	if fontName == "Helvetica" || fontName == "Times" {
 		for i := 0; i < len(s); i++ {
@@ -177,7 +181,20 @@ func (t *Tree) wrapSpans(f rules.Format, fontName string, spans []lex.Span, widt
 	for k, i := range starts {
 		starts[k] = offsets[i]
 	}
+	if t.wraps == nil {
+		t.wraps = map[wrapKey][]int{}
+	}
+	t.wraps[key] = slices.Clone(starts)
 	return s, starts
+}
+
+// wrapKey is what a text's wrapping depends on (wrapSpans).
+type wrapKey struct {
+	font, style string
+	size        float64
+	text        string
+	width, cell float64 // (the cell margin, 0 where a line is printed piece by piece)
+	core        bool
 }
 
 // breaks are the chars each line starts at, of chars wrapped in width
@@ -499,8 +516,16 @@ walk:
 // the rest starts, last for a break only when nothing else breaks):
 // after its sentences; when none does and the text overflows the page,
 // between its words.
-func cutsIn(text string, overflows bool, try func(at int, last bool) bool) {
-	sentences, words := cuts(text)
+func (t *Tree) cutsIn(text string, overflows bool, try func(at int, last bool) bool) {
+	c, ok := t.textCuts[text]
+	if !ok {
+		c[0], c[1] = cuts(text)
+		if t.textCuts == nil {
+			t.textCuts = map[string][2][]int{}
+		}
+		t.textCuts[text] = c
+	}
+	sentences, words := c[0], c[1]
 	found := false
 	for _, at := range sentences {
 		if try(at, false) {
@@ -609,16 +634,14 @@ func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, 
 		if pt.typ != lex.TypeDialog || !talks(k) {
 			continue
 		}
-		cutsIn(pt.text, used+h > room, func(at int, last bool) bool {
-			first, rest := t.splitJoined(r, k, at)
-			n := t.rowHeight(first)
-			fp := t.joinedParts(first)
-			mine := fp[len(fp)-1].last - fp[len(fp)-1].first + 1 // the speech's lines above the break
+		if used+2 > room {
+			break // no cut leaves a line of it and (MORE) on the page
+		}
+		t.cutsIn(pt.text, used+h > room, func(at int, last bool) bool {
+			c := t.cutFit(r, k, at)
+			n, mine, after := c.n, c.mine, c.after
 			if k == 0 {
 				mine += paraOff
-			}
-			after := t.height(lex.TypeDialog, rest.Contents) // the speech's lines after the break
-			if k == 0 {
 				after += paraLen - paraOff - h
 			}
 			if used+n+1 > room || mine < least(k) || p.Widows && after < 2 {
@@ -628,6 +651,38 @@ func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, 
 			return true
 		})
 	}
+}
+
+// cutKey is a row cut in its part k at byte at (splitJoined).
+type cutKey struct {
+	typ, contents, continued string
+	k, at                    int
+}
+
+// cutLines are a cut's lines: the row's up to the cut (n), the speech's
+// among them, and the speech's after it.
+type cutLines struct{ n, mine, after int }
+
+// cutFit is how row r cut in its part k at byte at prints (cutLines),
+// counted once: the page's walk (paginate) comes past each cut again
+// from every row before it on the page.
+func (t *Tree) cutFit(r lex.Line, k, at int) cutLines {
+	key := cutKey{r.Type, r.Contents, r.Continued, k, at}
+	if c, ok := t.cutFits[key]; ok {
+		return c
+	}
+	first, rest := t.splitJoined(r, k, at)
+	fp := t.joinedParts(first)
+	c := cutLines{
+		n:     t.rowHeight(first),
+		mine:  fp[len(fp)-1].last - fp[len(fp)-1].first + 1,
+		after: t.height(lex.TypeDialog, rest.Contents),
+	}
+	if t.cutFits == nil {
+		t.cutFits = map[cutKey]cutLines{}
+	}
+	t.cutFits[key] = c
+	return c
 }
 
 // breakSpeech breaks a speech in its row r (in: where it is from), at

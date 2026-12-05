@@ -86,19 +86,21 @@ func TestExternalFormats(t *testing.T) {
 			t.Logf("%s: %s is not installed", f.Key, f.Needs)
 			continue
 		}
-		out := filepath.Join(dir, "barn-"+f.Key+"."+f.Extension())
-		o := Options{Input: in, Output: out, To: f.Key, ConfigFile: filepath.Join(dir, "none.toml")}
-		if err := Convert(context.Background(), o); err != nil {
-			if calibreBroken(f.Key, err) {
-				t.Logf("%s: this Calibre's own PDB writer fails (%v)", f.Key, err)
-				continue
+		t.Run(f.Key, func(t *testing.T) {
+			t.Parallel() // (the programs are slow to start: Calibre, LaTeX)
+			out := filepath.Join(dir, "barn-"+f.Key+"."+f.Extension())
+			o := Options{Input: in, Output: out, To: f.Key, ConfigFile: filepath.Join(dir, "none.toml")}
+			if err := Convert(context.Background(), o); err != nil {
+				if calibreBroken(f.Key, err) {
+					t.Logf("this Calibre's own PDB writer fails (%v)", err)
+					return
+				}
+				t.Fatal(err)
 			}
-			t.Errorf("%s: %v", f.Key, err)
-			continue
-		}
-		if data, err := os.ReadFile(out); err != nil || len(data) == 0 {
-			t.Errorf("%s: %d bytes, %v", f.Key, len(data), err)
-		}
+			if data, err := os.ReadFile(out); err != nil || len(data) == 0 {
+				t.Errorf("%d bytes, %v", len(data), err)
+			}
+		})
 	}
 }
 

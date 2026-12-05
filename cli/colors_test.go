@@ -426,48 +426,60 @@ func pdfPages(t *testing.T, b []byte) (lines [][]float64, bars [][][3]float64) {
 // a stub beside nothing at a page's top or foot). Scripts with the
 // boundaries at every line of the page.
 func TestColorBarsBesideText(t *testing.T) {
+	for k := 0; k < 56; k++ {
+		if testing.Short() && k%5 != 0 && k < 50 { // (every line of the page's foot, every fifth above it)
+			continue
+		}
+		t.Run(fmt.Sprint(k), func(t *testing.T) {
+			t.Parallel()
+			colorBarsBesideText(t, k)
+		})
+	}
+}
+
+// colorBarsBesideText checks the bars of blocks after k lines
+// (TestColorBarsBesideText).
+func colorBarsBesideText(t *testing.T, k int) {
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "t.fountain"), filepath.Join(dir, "t.pdf")
 	conf := []string{"-config", filepath.Join(dir, "none.toml")}
 	// a line's cell: from 9.54pt above its baseline to 2.34pt below
 	const above, below, slack = 9.54, 2.34, 0.5
-	for k := 0; k < 56; k++ {
-		var b strings.Builder
-		b.WriteString("INT. LEAD - DAY\n\n")
-		for i := 0; i < k; i++ {
-			b.WriteString("Pad.\n")
+	var b strings.Builder
+	b.WriteString("INT. LEAD - DAY\n\n")
+	for i := 0; i < k; i++ {
+		b.WriteString("Pad.\n")
+	}
+	b.WriteString("\nINT. BLUE - DAY [[blue]]\n\n")
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&b, "Blue line %d.\n\n", i)
+	}
+	b.WriteString("\n\nINT. PLAIN - DAY\n\nPlain.\n\n# Part [[green]]\n\n\n\nINT. GREEN - DAY [[green]]\n\n")
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&b, "Green line %d.\n\n", i)
+	}
+	b.WriteString("\n\nINT. END - DAY\n\nThe end.\n")
+	if err := os.WriteFile(in, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range [][]string{{"-colors"}, {"-colortint"}} {
+		if got := Main(context.Background(), append(append([]string{"-i", in, "-o", out}, conf...), flags...)); got != 0 {
+			t.Fatalf("exit %d", got)
 		}
-		b.WriteString("\nINT. BLUE - DAY [[blue]]\n\n")
-		for i := 0; i < 20; i++ {
-			fmt.Fprintf(&b, "Blue line %d.\n\n", i)
-		}
-		b.WriteString("\n\nINT. PLAIN - DAY\n\nPlain.\n\n# Part [[green]]\n\n\n\nINT. GREEN - DAY [[green]]\n\n")
-		for i := 0; i < 20; i++ {
-			fmt.Fprintf(&b, "Green line %d.\n\n", i)
-		}
-		b.WriteString("\n\nINT. END - DAY\n\nThe end.\n")
-		if err := os.WriteFile(in, []byte(b.String()), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		for _, flags := range [][]string{{"-colors"}, {"-colortint"}} {
-			if got := Main(context.Background(), append(append([]string{"-i", in, "-o", out}, conf...), flags...)); got != 0 {
-				t.Fatalf("exit %d", got)
-			}
-			data, _ := os.ReadFile(out)
-			lines, bars := pdfPages(t, data)
-			for p := range lines {
-				for _, r := range bars[p] {
-					top, bottom := r[0], r[1]
-					lo, hi, n := 1e9, -1e9, 0 // the baselines beside it
-					for _, y := range lines[p] {
-						if y-below < top && y+above > bottom {
-							lo, hi, n = min(lo, y), max(hi, y), n+1
-						}
+		data, _ := os.ReadFile(out)
+		lines, bars := pdfPages(t, data)
+		for p := range lines {
+			for _, r := range bars[p] {
+				top, bottom := r[0], r[1]
+				lo, hi, n := 1e9, -1e9, 0 // the baselines beside it
+				for _, y := range lines[p] {
+					if y-below < top && y+above > bottom {
+						lo, hi, n = min(lo, y), max(hi, y), n+1
 					}
-					if n == 0 || top > hi+above+slack || bottom < lo-below-slack {
-						t.Errorf("%d lines before, %q, page %d: a bar from %.2f to %.2f beside %d lines of text from %.2f to %.2f",
-							k, flags, p+1, top, bottom, n, hi+above, lo-below)
-					}
+				}
+				if n == 0 || top > hi+above+slack || bottom < lo-below-slack {
+					t.Errorf("%d lines before, %q, page %d: a bar from %.2f to %.2f beside %d lines of text from %.2f to %.2f",
+						k, flags, p+1, top, bottom, n, hi+above, lo-below)
 				}
 			}
 		}

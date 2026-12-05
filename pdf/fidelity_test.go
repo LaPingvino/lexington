@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -197,6 +198,7 @@ func TestRecorderKeepsThePDF(t *testing.T) {
 	pdf.FixDate()
 	for _, c := range drawnCases(t) {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			plain, _ := c.draw(t, false)
 			recorded, d := c.draw(t, true)
 			if !bytes.Equal(plain, recorded) {
@@ -220,9 +222,12 @@ func TestDrawingLooksLikeThePDF(t *testing.T) {
 	if _, err := exec.LookPath("pdftoppm"); err != nil {
 		t.Skip("no pdftoppm")
 	}
+	var mu sync.Mutex
 	worst := 1.0
+	t.Cleanup(func() { t.Logf("worst page's score: %.4f", worst) }) // (after the cases, which run in parallel)
 	for _, c := range drawnCases(t) {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			data, d := c.draw(t, true)
 			shots := pdftoppm(t, data)
 			if len(shots) != len(d.Pages) {
@@ -238,7 +243,9 @@ func TestDrawingLooksLikeThePDF(t *testing.T) {
 					}
 					continue
 				}
+				mu.Lock()
 				worst = min(worst, m.score())
+				mu.Unlock()
 				if !m.ok() {
 					saveFailure(t, c.name, i, got, want)
 					t.Errorf("page %d: %v", i+1, m)
@@ -246,7 +253,6 @@ func TestDrawingLooksLikeThePDF(t *testing.T) {
 			}
 		})
 	}
-	t.Logf("worst page's score: %.4f", worst)
 }
 
 // The comparison sees a difference: a line moved by 0.05in, a run left

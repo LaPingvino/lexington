@@ -32,7 +32,9 @@ jobs:
         run: go mod download
 
       - name: Run tests
-        run: go test ./...
+        # a package's tests take a few minutes at most (pdf the longest);
+        # the default 10 minutes would leave a slow runner little room
+        run: go test -timeout 20m ./...
 
       - name: Set binary name
         id: binary

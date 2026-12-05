@@ -284,6 +284,9 @@ func TestLockKeepsInventedPages(t *testing.T) {
 	// line with its speech on it, printed as one text from the right)
 	scripts := map[string]string{"rtl": inventedRTL(10)}
 	for seed := int64(1); seed <= 4; seed++ {
+		if testing.Short() && seed > 2 { // (a script with a title page, one without)
+			break
+		}
 		scripts[fmt.Sprintf("seed%d", seed)] = inventedScript(seed, 10)
 	}
 	for name, src := range scripts {

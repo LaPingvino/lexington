@@ -3,6 +3,7 @@ package pdf
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/lexington/font"
@@ -27,11 +28,13 @@ type fonts struct {
 	data      map[string][]byte          // a file font's name to its regular face, name/style to a style's
 	runes     []rune                     // the script's characters, for a file font's fallback glyphs
 	lang      string                     // the script's language, for them (PDFWriter.Language)
+	spanned   map[[2]string]spannedText  // texts taken into spans (spans)
 }
 
 func newFonts(pdf Drawer, runes []rune, lang string) *fonts {
 	return &fonts{pdf: pdf, translate: pdf.UnicodeTranslatorFromDescriptor(""),
-		files: map[string]string{}, has: map[string]func(rune) bool{}, data: map[string][]byte{}, runes: runes, lang: lang}
+		files: map[string]string{}, has: map[string]func(rune) bool{}, data: map[string][]byte{}, runes: runes, lang: lang,
+		spanned: map[[2]string]spannedText{}}
 }
 
 // compose is text as the (embedded or file) font name prints it: Hebrew
@@ -117,32 +120,47 @@ var core = map[string]string{
 // font is the PDF font for a Font setting and the text as that font
 // needs it.
 func (f *fonts) font(setting, text string) (string, string) {
+	name := f.fontName(setting, text)
+	switch {
+	case f == nil:
+		return name, text
+	case name == "Helvetica" || name == "Times":
+		return name, f.translate(text)
+	}
+	return name, f.compose(name, text)
+}
+
+// fontName is the font text prints in for a setting (font).
+func (f *fonts) fontName(setting, text string) string {
 	if f == nil {
-		return font.CourierPrimeName, text
+		return font.CourierPrimeName
 	}
 	if name, ok := core[strings.ToLower(strings.TrimSpace(setting))]; ok {
 		if !cp1252(text) {
-			return font.CourierPrimeName, f.compose(font.CourierPrimeName, text)
+			return font.CourierPrimeName
 		}
-		return name, f.translate(text)
+		return name
 	}
 	if ext := strings.ToLower(filepath.Ext(setting)); ext == ".ttf" || ext == ".otf" {
 		if name := f.file(setting); name != "" {
-			return name, f.compose(name, text)
+			return name
 		}
 	}
-	name := font.GetFontName(setting)
-	return name, f.compose(name, text)
+	return font.GetFontName(setting)
 }
 
 // spans are a text's emphasis (lex.Emphasis), each span's text as the
 // font for the setting needs it, and that font.
 func (f *fonts) spans(setting, text string) (string, []lex.Span) {
-	spans := lex.Emphasis(text)
-	name, _ := f.font(setting, lex.Unstyled(text))
 	if f == nil {
-		return name, spans
+		return f.fontName(setting, ""), lex.Emphasis(text)
 	}
+	key := [2]string{setting, text}
+	if s, ok := f.spanned[key]; ok { // (a row's text is measured and printed more than once)
+		return s.name, slices.Clone(s.spans)
+	}
+	spans := lex.Emphasis(text)
+	name := f.fontName(setting, lex.Unstyled(text))
 	for i := range spans {
 		if name == "Helvetica" || name == "Times" {
 			spans[i].Text = f.translate(spans[i].Text)
@@ -150,7 +168,14 @@ func (f *fonts) spans(setting, text string) (string, []lex.Span) {
 			spans[i].Text = f.compose(name, spans[i].Text)
 		}
 	}
+	f.spanned[key] = spannedText{name, slices.Clone(spans)}
 	return name, spans
+}
+
+// spannedText is a text taken into its spans in its font (fonts.spans).
+type spannedText struct {
+	name  string
+	spans []lex.Span
 }
 
 // file registers a font file and its style siblings; "" if unreadable.
