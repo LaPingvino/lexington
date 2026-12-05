@@ -86,7 +86,7 @@ func TestPagesWithPictures(t *testing.T) {
 	var d pdf.Drawing
 	w := o
 	w.To, w.Output, w.Record = "pdf", filepath.Join(t.TempDir(), "t.pdf"), &d
-	if err := Write(context.Background(), s, w); err != nil {
+	if err = Write(context.Background(), s, w); err != nil {
 		t.Fatal(err)
 	}
 	if len(pages) != len(d.Pages) || len(d.Pages) < 3 {
