@@ -197,10 +197,8 @@ func TestSmallCapitals(t *testing.T) {
 	word(1, "Arial", 12.0, "A", 9.4, "B")
 	smallCapitals(len(gs), func(i int) (float64, float64, float64, string, string) {
 		return gs[i].x, 1, gs[i].size, gs[i].s, gs[i].font
-	}, func(i int, full float64, lower bool) {
-		if lower {
-			gs[i].s = strings.ToLower(gs[i].s)
-		}
+	}, func(i int, full float64) {
+		gs[i].s = strings.ToLower(gs[i].s)
 		gs[i].size = full
 	})
 	var b strings.Builder

@@ -847,8 +847,9 @@ func smallStart(ds doubts, k int, text, reason string) {
 }
 
 // fullStop: text ends with a full stop, a question or an exclamation
-// mark, as smallCapitals has a sentence end before a small capital: not
-// an ellipsis, a closing quote, an initial or an abbreviation ("etc.").
+// mark, a sentence's end a small capital after it starts a sentence
+// from: not an ellipsis, a closing quote, an initial or an abbreviation
+// ("etc.").
 func fullStop(text string) bool {
 	ws := strings.Fields(text)
 	if len(ws) == 0 {
@@ -865,6 +866,10 @@ func fullStop(text string) bool {
 	initial := len([]rune(word)) == 1 && letters(word) == 1
 	return word != "" && !initial && !strings.Contains(word, ".") && !abbreviation[word]
 }
+
+// abbreviation: words a full stop after does not end a sentence.
+var abbreviation = map[string]bool{"etc": true, "vs": true, "cf": true, "dr": true, "mr": true, "mrs": true,
+	"ms": true, "st": true, "prof": true, "sr": true, "jr": true}
 
 // sentenceEnd: text ends a sentence (its full stop, question or
 // exclamation mark, a quote or bracket closed after it or not).

@@ -514,8 +514,8 @@ func cutReading(s lex.Screenplay, k int) (string, []string, bool) {
 
 // sentenceDoubts records the words read in lower case from small
 // capitals that start a sentence (after a full stop, a question or
-// exclamation mark on their line or the line above, as smallCapitals'
-// sentenceStart has it): typed so, the print shows no capital; a note
+// exclamation mark on their line or the line above, as fullStop has
+// it): typed so, the print shows no capital; a note
 // offers one. A word of a speech in two columns goes on its side's
 // row.
 func sentenceDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {

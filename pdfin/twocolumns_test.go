@@ -246,7 +246,7 @@ func TestSmallCapsAtPageTop(t *testing.T) {
 	}
 }
 
-// A full stop before a small capital, as smallCapitals has it: not an
+// A full stop before a small capital, as fullStop has it: not an
 // ellipsis, a closing quote, an initial or an abbreviation.
 func TestFullStop(t *testing.T) {
 	for text, want := range map[string]bool{
