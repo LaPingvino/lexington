@@ -1974,6 +1974,9 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 			}
 		}
 	}
+	if speeches(ls, width) >= 2 {
+		return nil, false // a page of talk, its names centred enough to pass for a title
+	}
 	out := lex.Screenplay{{Type: lex.TypeTitlePage}}
 	// the centred lines in the upper half are the title, the credit and
 	// the author, in that order; the rest are details. With a credit line
@@ -2029,6 +2032,25 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 		return nil, false
 	}
 	return append(out, lex.Line{Type: lex.TypeNewPage}), true
+}
+
+// speeches is how many names over their speeches a page has: a short
+// line in capitals, the line right under it not in capitals, not centred
+// (a title's credit is) and further left by the usual step from a name
+// to its speech (half an inch to two).
+func speeches(ls []line, width float64) int {
+	step := lineStep(ls)
+	n := 0
+	for i := 0; i+1 < len(ls); i++ {
+		l, u := ls[i], ls[i+1]
+		if u.Page != l.Page || u.Y-l.Y > 1.5*step || !l.upper() || u.upper() || !nameLike(cueName(l.text())) {
+			continue
+		}
+		if d := l.x() - u.x(); d >= 0.5 && d <= 2.0 && math.Abs((u.x()+u.end())/2-width/2) >= 0.6 {
+			n++
+		}
+	}
+	return n
 }
 
 // detailKey is the title page's key of a line below the title and author.

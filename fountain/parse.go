@@ -69,10 +69,13 @@ func CheckCrow(row string) (bool, string, string) {
 		crow = true
 		el = "trans"
 	}
-	if strings.HasPrefix(row, ">") && strings.HasSuffix(row, "<") {
+	inner := strings.TrimPrefix(row, ">")
+	if strings.HasPrefix(row, ">") && strings.HasSuffix(row, "<") && len(row) > 1 {
 		el = "center"
+		inner = strings.TrimSuffix(inner, "<")
 	}
-	return crow, el, strings.Trim(row, ">< ")
+	// the marks only: one > (and one <), the text's own kept ("><THE END<")
+	return crow, el, strings.TrimSpace(inner)
 }
 
 // CheckEqual determines if a row is a synopsis or a page break.
@@ -97,6 +100,26 @@ func CheckSection(row string) (bool, string, string) {
 	}
 	return section, "section", row
 }
+
+// Escaped is a line whose first character, a mark of Fountain's, is
+// escaped with a backslash (as Markdown escapes its marks, and Fountain
+// its emphasis): "\#3 on the list" is the text "#3 on the list", in a
+// speech its dialogue, where a speech's line has no force mark of its
+// own. The marks: . ! @ ~ = # > and /* (a boneyard). ok false for any
+// other line ("\*" is emphasis's escape, kept as it is).
+func Escaped(row string) (string, bool) {
+	if len(row) < 2 || row[0] != '\\' {
+		return "", false
+	}
+	if strings.ContainsRune(escapable, rune(row[1])) || strings.HasPrefix(row[1:], "/*") {
+		return row[1:], true
+	}
+	return "", false
+}
+
+// escapable are the marks a line's first character can be escaped from
+// (Escaped), but for /*.
+const escapable = ".!@~=#>"
 
 // CheckForce determines if a row is a forced type (e.g., @speaker, ~lyrics, !action).
 func CheckForce(row string) (bool, string, string) {
@@ -217,6 +240,14 @@ func parse(lang rules.Language, file io.Reader, lines, loose bool) (out lex.Scre
 		out:       make(lex.Screenplay, 0),
 	}
 
+	// the last line that closes a boneyard: one opened after it never is,
+	// and is no boneyard but text ("/* not yet" a line of action)
+	lastClose := -1
+	for k, r := range toParse {
+		if strings.Contains(r, "*/") {
+			lastClose = k
+		}
+	}
 	stamped, from := 0, 0 // the rows given their line so far; the line being read
 	stamp := func() {
 		if !lines {
@@ -248,8 +279,11 @@ func parse(lang rules.Language, file io.Reader, lines, loose bool) (out lex.Scre
 
 		// Fountain's boneyard: lines from one starting with /* up to the
 		// one with */ are kept as they are (for writing Fountain again)
-		// but not printed: the "boneyard" type has no rule, so it is hidden
-		if state.inBoneyard || strings.HasPrefix(trimmedSpaceRow, "/*") {
+		// but not printed: the "boneyard" type has no rule, so it is
+		// hidden. A /* that no */ closes opens none.
+		opens := strings.HasPrefix(trimmedSpaceRow, "/*") &&
+			(strings.Contains(trimmedSpaceRow[2:], "*/") || i < lastClose)
+		if state.inBoneyard || opens {
 			if !state.inBoneyard {
 				state.inBoneyard = !strings.Contains(trimmedSpaceRow[2:], "*/")
 			} else {
@@ -589,6 +623,14 @@ func (state *ParseState) parseLine(originalRow, row, trimmedSpaceRow string) (le
 		currentLine.Type = lex.TypeEmpty
 		currentLine.Contents = ""
 		return currentLine, false
+	}
+
+	// a mark escaped: the text as it is, in a speech or the action
+	if text, ok := Escaped(originalRow); ok {
+		if state.inDialogueContext {
+			return lex.Line{Type: lex.TypeDialog, Contents: strings.TrimSpace(text)}, false
+		}
+		return lex.Line{Type: lex.TypeAction, Contents: strings.TrimSpace(text)}, false
 	}
 
 	// Check forced types first
