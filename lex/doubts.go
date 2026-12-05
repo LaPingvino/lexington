@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // An importer's doubts: where a reader of another format (pdfin) chose
@@ -225,3 +227,31 @@ func (d Doubt) Group() string {
 	}
 	return d.Kind
 }
+
+// WordAt is where word is in s from byte from on, as a word (no letter
+// or digit right before or after it) and not inside a note; -1 if
+// nowhere. It is where a word's doubt stands (a proper noun's, a name
+// variant's), and where a correction of that word (rules.Correction's
+// Word) finds it.
+func WordAt(s, word string, from int) int {
+	if word == "" {
+		return -1
+	}
+	for from <= len(s) {
+		i := strings.Index(s[from:], word)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		before, _ := utf8.DecodeLastRuneInString(s[:i])
+		after, _ := utf8.DecodeRuneInString(s[i+len(word):])
+		inNote := strings.LastIndex(s[:i], "[[") > strings.LastIndex(s[:i], "]]")
+		if !alnum(before) && !alnum(after) && !inNote {
+			return i
+		}
+		from = i + 1
+	}
+	return -1
+}
+
+func alnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

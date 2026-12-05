@@ -187,8 +187,10 @@ It is a rule, not a guess, and it works on elements, not raw lines:
 - what it **matches**: the elements (`On = ["action"]`), what the text is
   like in plain words with parts (`Pattern = "Scene <number> - <text>"`;
   `<number>`, `<int/ext>`, `<CAPITALS>`, `<NAME>`, `<Name>`, `<unfinished>`,
-  `<spaces>`, `<text>`) or a `Regexp`, and an `Emphasis` (underline, bold,
-  italic, any);
+  `<spaces>`, `<text>`) or a `Regexp`, or exactly as written: the whole
+  `Text` (`"FURHMANN"`) or a `Word` wherever it stands as a word
+  (`"esperanto"`, whose `Result` and `Case` then rewrite the word only),
+  and an `Emphasis` (underline, bold, italic, any);
 - what it **does**, in this order: `Result` rewrites the text from the
   parts (`"<text> #<number>#"`), `RemoveEmphasis`, `Spaces = "collapse"`,
   `Split` (a parenthetical at its end, or what follows a colon, onto a

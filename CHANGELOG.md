@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `labels`, `heading`, `two-speakers`, `opener-both`, `paren-open`, `page-join`, `name-variant`, `wrap-join`.
 - **`-doubts`**: `list` lists a Fountain script's import notes by group, numbered; `-doubts 3,7:2` takes those
   and only those (`-dryrun` says what each would change).
+- **Corrections match exactly**: `Text`, an element's whole text as written (`On = ["cue"]`, `Text = "FURHMANN"`),
+  or `Word`, a word as written wherever it stands as a word (no letter or digit beside it, not in a note), whose
+  `Result` and `Case` then rewrite that word only, each place, the rest of the line kept. The line's import
+  notes come along (a reading with the word rewritten as the text is, so that it still applies; one this
+  settles taken out). `fix.FromDoubt` makes an import note's choice such a rule for all like it, scoped by
+  its kind: a name variant on the cues of that name (`Text`), a proper noun everywhere, a parenthetical's case on parentheticals and the
+  speech they open (none for a choice that holds for its place only), kept as any correction is (the script's
+  Fix-Up block) to apply again after a re-import.
 
 ### Changed
 - **PDF read: small capitals are read as typed.** A small capital at a sentence's start, a speech's first word
@@ -53,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   printed once with the parenthetical both sides have on its line, and again so over a column's rest.
 
 ### Fixed
+- **PDF read: a script of talk only** (short speeches back to back, no line of action) no longer has every name
+  read as action ("!FUHRMANN"): where nearly every paragraph at the margin found stands under a name, that
+  margin is the speech's, and the action's is where the headings stand left of it (else an inch further left).
 - **Rows joined on one line break over pages** as their elements' rules say, instead of always going over
   whole: a speech on its name's line after a sentence, (MORE) under it and NAME (CONT'D) with the rest on its
   line; a long action with its transition at its end between its lines, the transition with the last; never
