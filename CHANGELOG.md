@@ -30,8 +30,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   laid-out `<pre>` or text, or a dozen paragraphs classed as names or speech), never Lexington's own HTML
   export, which now names its generator (`<meta name="generator" content="Lexington">`; one from before is
   known by its markup); a single export named on the command line still reads.
+- **One model of a script's names** (`lex.Names`, `lex.NamesOf`): which words a script writes as names, from its
+  own evidence — a capital inside a sentence twice or more, a language's, people's, faith's, month's or day's
+  name, or a pair with such a name set off from its sentence ("his daughters, Lidia and zofia, died") — and
+  never in lower case where the case shows. `Recase` sets a text in capitals, lower case, sentence or title
+  case with those names spelled as the script spells them and "I" kept, for case commands. PDF import's
+  proper-noun notes, its parentheticals' case notes and its heading notes use it.
 
 ### Fixed
+- **`-importnotes` in small capitals: a name paired with a known one is offered its capital** ("Lidia and
+  zofia" → Zofia), the note saying so; **a name with no speech read as a heading is offered as a name only
+  where the script shows it is a character's** (introduced in capitals in the action, or every word of it a
+  name or a speaking character's), no longer because a parenthetical follows it (CREDITS, BEFORE FINAL CREDITS).
 - **PDF (and text) import: a name of initials is a name** ("K.T.", "VOICE OVER P.A.", "NURSE V.O."), not
   a sentence's end that made it and its speech action; **and CUT TO / DISSOLVE TO without their colon, set at
   the right, are transitions**. 65 scripts of the 585-PDF test set read better for it (some 650 names and 170

@@ -554,9 +554,10 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	out = muteCues(out, body, owner, margin, width-1.0, pg.paren, ds)
 	out = colourScenes(dehyphenate(out), body, owner)
 	wrapNoteDoubts(out, owner, wrapNotes, ds)
-	properDoubts(out, body, owner, ds)
+	known := namesOf(out, body, owner)
+	properDoubts(out, known, body, owner, ds)
 	sentenceDoubts(out, body, owner, ds)
-	parenCaseDoubts(out, body, smallParens, 2*capsParens > parens, ds)
+	parenCaseDoubts(out, known, smallParens, 2*capsParens > parens, ds)
 	parenOpenDoubts(out, ds)
 	twoSpeakers(out, ds)
 	nameVariants(out, ds)
@@ -2237,6 +2238,7 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 		ps.src[k] = append(ps.src[k], body[a])
 	}
 	speaks := speakers(out)
+	names := namesOf(out, body, owner)
 	dual := false
 	var blanks []int // where a blank line goes in
 	for k := 0; k < len(out); k++ {
@@ -2259,7 +2261,9 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 		if out[k].Type == lex.TypeCenter {
 			as = "a heading"
 		}
-		ds.rows(k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a name", was)
+		if why, ok := names.Character(was[0].Contents); ok {
+			ds.rows(k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a character's: "+why, was)
+		}
 		if e < len(out) && out[e].Type != lex.TypeEmpty && out[e].Type != lex.TypeNewPage {
 			blanks = append(blanks, e)
 		}

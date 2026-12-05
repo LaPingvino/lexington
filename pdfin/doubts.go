@@ -168,75 +168,85 @@ func firstWord(text string) string {
 }
 
 // Small capitals hide a word's case (smallcaps.go): a word read in lower
-// case from them may be a name ("jews", "german", "esperanto"). It is in
-// doubt where the script has it with a capital inside a sentence
-// elsewhere, or is a name of a language, a people or a faith, a month or
-// a day (properWords); and never in lower case outside small capitals
-// (a case on purpose).
+// case from them may be a name ("jews", "german", "zofia"). It is in
+// doubt where the script's evidence makes it a name (lex.Names): written
+// with a capital inside a sentence elsewhere, a name of a language, a
+// people or a faith, a month or a day, or joined to such a name ("Lidia
+// and zofia"); and never in lower case outside small capitals (a case on
+// purpose).
 
-// properWords are lower-case words that English writes with a capital
-// (not "march", "may" or "august", words of their own too).
-var properWords = map[string]bool{}
-
-func init() {
-	for _, w := range strings.Fields(`
-		english german french dutch polish russian spanish italian portuguese czech hungarian
-		greek turkish arabic hebrew yiddish chinese japanese korean hindi swedish danish norwegian
-		finnish ukrainian romanian latin esperanto ido volapük african american european asian
-		british irish scottish swiss austrian belgian israeli palestinian congolese brazilian
-		mexican canadian australian indian egyptian iranian persian
-		jew jews jewish christian christians christianity muslim muslims islam islamic catholic
-		catholics protestant protestants buddhist hindu bahá'í nazi nazis nazism communist
-		europe africa america asia australia
-		january february april june july september october november december
-		monday tuesday wednesday thursday friday saturday sunday god`) {
-		properWords[w] = true
-	}
-}
-
-// caseCounts are how a script writes its words, by the word in lower
-// case: with a capital inside a sentence (not at its start, not in
-// capitals throughout), and in lower case outside small capitals.
-type caseCounts struct{ capital, lower map[string]int }
-
-// countCases counts the words of the lines' runs: in small capitals only
-// those that show their capital.
-func countCases(body []line) caseCounts {
-	cc := caseCounts{capital: map[string]int{}, lower: map[string]int{}}
-	for _, l := range body {
-		for _, r := range l.Runs {
-			for _, m := range wordRe.FindAllStringIndex(r.Text, -1) {
-				w := r.Text[m[0]:m[1]]
-				first, n := utf8.DecodeRuneInString(w)
-				rest := w[n:]
-				switch {
-				case unicode.IsUpper(first) && rest != "" && rest == strings.ToLower(rest) && midSentence(r.Text[:m[0]]):
-					cc.capital[strings.ToLower(w)]++
-				case unicode.IsLower(first) && !r.SmallCaps:
-					cc.lower[w]++
-				}
+// namesOf are the names script out writes (lex.Names), from the lines of
+// its body as printed: small capitals hide the case of a word in lower
+// case. A cue is counted as a speaking character's (lex.Names.AddCue),
+// not as a line (its extension on it is no introduction of the name in
+// capitals): owner gives each line its row (nil: none known).
+func namesOf(out lex.Screenplay, body []line, owner []int) *lex.Names {
+	names := lex.NewNames()
+	name := ""
+	for _, l := range out {
+		switch l.Type {
+		case lex.TypeSpeaker:
+			name = l.Contents
+		case lex.TypeDialog:
+			if name != "" {
+				names.AddCue(name)
 			}
+			name = ""
+		case lex.TypeParen, lex.TypeEmpty, lex.TypeNewPage, lex.TypeDualNext:
+		default:
+			name = ""
 		}
 	}
-	return cc
+	// a paragraph's lines together (wrapped over lines: "Lidia and" /
+	// "zofia, died"), but its columns apart (two languages side by
+	// side); a line with no row on its own
+	var spans []lex.CaseSpan
+	for a, l := range body {
+		row := -1
+		if a < len(owner) {
+			row = owner[a]
+		}
+		if row >= 0 && row < len(out) && out[row].Type == lex.TypeSpeaker &&
+			strings.HasPrefix(strings.TrimSpace(l.text()), lex.CueName(out[row].Contents)) {
+			continue // (the cue's own line; a dual dialogue's speech may go to its cue's row)
+		}
+		for i, r := range l.Runs {
+			if i > 0 && r.X-l.Runs[i-1].End > columnGap {
+				names.Add(spans...) // (another column's)
+				spans = spans[:0]
+			}
+			spans = append(spans, lex.CaseSpan{Text: r.Text, Hidden: r.SmallCaps})
+		}
+		if !sameParagraph(out, owner, a) {
+			names.Add(spans...)
+			spans = spans[:0]
+		}
+	}
+	return names
 }
 
-// midSentence: a word after text (on its run) is inside a sentence: a
-// word before it, no sentence's end or colon, quote or dash between.
-func midSentence(text string) bool {
-	t := strings.TrimRight(text, " ")
-	if t == "" || !strings.ContainsFunc(t, unicode.IsLetter) {
+// sameParagraph: body's line a+1 goes on with line a's paragraph (by
+// their rows, owner): the same row, or the next one of the same kind (a
+// paragraph's lines read as two rows of action).
+func sameParagraph(out lex.Screenplay, owner []int, a int) bool {
+	if a+1 >= len(owner) {
 		return false
 	}
-	r, _ := utf8.DecodeLastRuneInString(t)
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == ','
+	k, next := owner[a], owner[a+1]
+	if k < 0 || k >= len(out) {
+		return false
+	}
+	return next == k || next == k+1 && out[next].Type == out[k].Type && out[k].Type != lex.TypeSpeaker
 }
+
+// columnGap is a gap between two runs of a line, in inches, that sets
+// two columns apart, not two words.
+const columnGap = 0.5
 
 // properDoubts records the words of out's speech and action read in
 // lower case from small capitals that may be names (see above): owner
 // gives each of body's lines the row it went into.
-func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
-	cc := countCases(body)
+func properDoubts(out lex.Screenplay, names *lex.Names, body []line, owner []int, ds doubts) {
 	for k, ws := range smallWords(body, owner, len(out)) {
 		switch out[k].Type {
 		case lex.TypeAction, lex.TypeDialog, lex.TypeParen:
@@ -249,16 +259,11 @@ func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 		}
 		sort.Strings(words)
 		for _, w := range words {
-			reason := ""
-			switch {
-			case cc.capital[w] >= 2 && cc.lower[w] == 0:
-				reason = "small capitals hide the case; the script writes " + capitalFirst(w) + " elsewhere"
-			case properWords[w] && cc.lower[w] == 0: // (written so elsewhere: on purpose)
-				reason = "small capitals hide the case; a name of a language, people or faith, a month or a day"
-			default:
+			g, ok := names.Guess(w)
+			if !ok {
 				continue
 			}
-			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: reason, Reading: w, Alternatives: []string{capitalFirst(w)}}
+			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case; " + g.Reason, Reading: w, Alternatives: []string{g.Spelling}}
 			for at := lex.WordAt(out[k].Contents, w, 0); at >= 0; at = lex.WordAt(out[k].Contents, w, at+len(w)) {
 				ds.add(k, d)
 			}
@@ -612,11 +617,11 @@ func sentenceAt(text string, at int) bool {
 // alternative. In a speech's two columns (scope "dual-columns") and in
 // other speeches ("speeches") apart: a script may type them otherwise
 // there.
-func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool, ds doubts) {
+func parenCaseDoubts(out lex.Screenplay, names *lex.Names, smallParens int, caps bool, ds doubts) {
 	if smallParens < 3 {
 		return
 	}
-	keep := keptWords(out, body)
+	keep := keptWords(out, names)
 	dual := false
 	for k := range out {
 		switch out[k].Type {
@@ -668,21 +673,19 @@ func openingParen(r lex.Line) string {
 }
 
 // keptWords are the words (in lower case) a parenthetical keeps their
-// capital in: the script's names, the words it writes with a capital
-// inside a sentence and never in lower case (countCases), and the names
-// of languages, peoples and the like (properWords).
-func keptWords(out lex.Screenplay, body []line) func(w string) bool {
-	cc := countCases(body)
-	names := map[string]bool{}
+// capital in: the words of the script's cues and its names (namesOf).
+func keptWords(out lex.Screenplay, names *lex.Names) func(w string) bool {
+	cues := map[string]bool{}
 	for _, r := range out {
 		if r.Type == lex.TypeSpeaker {
 			for _, w := range speechWord.FindAllString(baseName(contd.ReplaceAllString(r.Contents, "")), -1) {
-				names[strings.ToLower(w)] = true
+				cues[strings.ToLower(w)] = true
 			}
 		}
 	}
 	return func(w string) bool {
-		return names[w] || properWords[w] || cc.capital[w] >= 2 && cc.lower[w] == 0
+		_, name := names.Guess(w)
+		return cues[w] || name
 	}
 }
 

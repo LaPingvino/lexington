@@ -108,7 +108,8 @@ func TestDoubtSentenceCase(t *testing.T) {
 
 // A word read in lower case from small capitals is in doubt where the
 // script writes it with a capital inside sentences elsewhere and never
-// in lower case, or where it is a language's name; others are not.
+// in lower case, where it is a language's name, or where it is paired
+// with a name ("Oona and vreni", over a line's end); others are not.
 func TestDoubtProperNoun(t *testing.T) {
 	const step = 1.0 / 6
 	page := []line{
@@ -116,6 +117,9 @@ func TestDoubtProperNoun(t *testing.T) {
 		ln(1, 1.0+2*step, sc(at(1.5, "the crew of the zephyr shouts in german at the gulls."))),
 		ln(1, 1.0+4*step, at(1.5, "Later the Zephyr sails and the Zephyr sinks; the gulls stay.")),
 		ln(1, 1.0+6*step, at(1.5, "Gulls are no gulls on the Zephyr.")),
+		ln(1, 1.0+8*step, sc(at(1.5, "Two of the crew, Oona and"))),
+		ln(1, 1.0+9*step, sc(at(1.5, "vreni, wave back while the door opens and Oona waits."))),
+		ln(1, 1.0+11*step, at(1.5, "The gulls sit by Oona, and then by Oona again.")),
 	}
 	ds, text := doubtsOf(t, noted(t, [][]line{page}, 8.5))
 	var words []string
@@ -124,12 +128,17 @@ func TestDoubtProperNoun(t *testing.T) {
 			words = append(words, d.Reading)
 		}
 	}
-	if strings.Join(words, " ") != "zephyr german" {
-		t.Fatalf("doubts on %v, want zephyr german:\n%s", words, text)
+	if strings.Join(words, " ") != "zephyr german vreni" {
+		t.Fatalf("doubts on %v, want zephyr german vreni:\n%s", words, text)
 	}
-	got := applied(t, text, lex.DoubtProperNoun)
-	if !strings.Contains(got, "the crew of the Zephyr shouts in German at the gulls.") {
-		t.Errorf("applied:\n%s", got)
+	if !strings.Contains(text, "“Oona and vreni” (the script writes Oona elsewhere)") {
+		t.Errorf("no evidence for vreni in\n%s", text)
+	}
+	got := strings.Join(strings.Fields(applied(t, text, lex.DoubtProperNoun)), " ")
+	for _, want := range []string{"the crew of the Zephyr shouts in German at the gulls.", "Two of the crew, Oona and Vreni, wave"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
 	}
 }
 
@@ -221,27 +230,49 @@ func TestDoubtLabels(t *testing.T) {
 // mid is a run centred between the margins of a page 8.5" wide.
 func mid(text string) run { return at(4.5-0.05*float64(len([]rune(text))), text) }
 
-// A name with no speech under it, read as a heading, may be a name.
+// A name with no speech under it is read as a heading; it may be a
+// name only where the script shows it is a character's (introduced in
+// capitals in the action), not because a parenthetical follows it.
 func TestDoubtHeading(t *testing.T) {
 	const step = 1.0 / 6
-	page := []line{
-		ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")),
-		ln(1, 1.0+2*step, at(1.5, "The lights go down over the long and empty hall, row after row.")),
-		ln(1, 1.0+4*step, mid("INTERMISSION")),
-		ln(1, 1.0+5*step, mid("(over a slow waltz)")),
-		ln(1, 1.0+7*step, at(1.5, "The lights come up again over the long hall, and the seats fill.")),
-		ln(1, 1.0+8*step, at(1.5, "Somebody coughs at the back of the hall, and then everyone does.")),
-		ln(1, 1.0+10*step, at(3.7, "ANNA")),
-		ln(1, 1.0+11*step, at(2.5, "Shh.")),
-	}
-	s := noted(t, [][]line{page}, 8.5)
-	ds, text := doubtsOf(t, s)
-	if count(ds, lex.DoubtHeading) != 1 {
-		t.Fatalf("doubts %+v in\n%s", ds, text)
-	}
-	got := kinds(fountain.Parse(scenes, strings.NewReader(applied(t, text, lex.DoubtHeading))))
-	if !strings.Contains(got, "speaker: INTERMISSION\nparen: (over a slow waltz)\n") {
-		t.Errorf("applied:\n%s", got)
+	for _, intro := range []bool{false, true} {
+		first := "The lights go down over the long and empty hall, row after row."
+		if intro {
+			first = "The lights go down. THE USHER waits by the long and empty hall."
+		}
+		name := "INTERMISSION"
+		if intro {
+			name = "THE USHER"
+		}
+		page := []line{
+			ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")),
+			ln(1, 1.0+2*step, at(1.5, first)),
+			ln(1, 1.0+4*step, mid(name)),
+			ln(1, 1.0+5*step, mid("(over a slow waltz)")),
+			ln(1, 1.0+7*step, at(1.5, "The lights come up again over the long hall, and the seats fill.")),
+			ln(1, 1.0+8*step, at(1.5, "Somebody coughs at the back of the hall, and then everyone does.")),
+			ln(1, 1.0+10*step, at(3.7, "ANNA")),
+			ln(1, 1.0+11*step, at(2.5, "Shh.")),
+		}
+		s := noted(t, [][]line{page}, 8.5)
+		ds, text := doubtsOf(t, s)
+		if !strings.Contains(text, ">"+name) {
+			t.Fatalf("%s not read as a heading:\n%s", name, text)
+		}
+		want := 0
+		if intro {
+			want = 1
+		}
+		if count(ds, lex.DoubtHeading) != want {
+			t.Fatalf("%s: doubts %+v in\n%s", name, ds, text)
+		}
+		if !intro {
+			continue
+		}
+		got := kinds(fountain.Parse(scenes, strings.NewReader(applied(t, text, lex.DoubtHeading))))
+		if !strings.Contains(got, "speaker: THE USHER\nparen: (over a slow waltz)\n") {
+			t.Errorf("applied:\n%s", got)
+		}
 	}
 }
 
