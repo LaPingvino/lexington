@@ -529,20 +529,7 @@ func actionColumn(ls []textLine) int {
 func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 	base := actionColumn(ls)
 	ls = typescript(pageBreaks(ls, base), base)
-	minCol, ends := base, []int{}
-	for _, l := range ls {
-		if !l.blank {
-			minCol = min(minCol, l.runs[0].col)
-			ends = append(ends, l.runs[len(l.runs)-1].end)
-		}
-	}
-	left := math.Max(textMargin, float64(base-minCol)*charWidth+0.5)
-	sort.Ints(ends)
-	width := 8.5
-	if len(ends) > 0 {
-		reach := ends[len(ends)*98/100]
-		width = math.Max(width, left+float64(reach-base)*charWidth+1.0)
-	}
+	left, width := textGeometry(ls, base)
 	x := func(col int) float64 { return left + float64(col-base)*charWidth }
 	var pages [][]line
 	var page []line
@@ -565,17 +552,7 @@ func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 			flush()
 		}
 		if !l.blank {
-			p := len(pages) + 1
-			ln := line{Page: p, Y: textTop + float64(row)*textStep, typed: true}
-			for _, r := range l.runs {
-				ln.Runs = append(ln.Runs, run{X: x(r.col), End: x(r.end), Text: r.text, Bold: r.bold, Size: 12})
-			}
-			if l.number != "" {
-				end := ln.Runs[len(ln.Runs)-1].End
-				ln.Runs = append(ln.Runs, run{X: end, End: end, Text: "#" + l.number + "#", Size: 12})
-				ln.numbered = true
-			}
-			page = append(page, ln)
+			page = append(page, typedLine(l, len(pages)+1, row, x))
 			if len(pages) == 0 {
 				centred = append(centred, l.centred || each)
 				cs := make([]string, len(l.runs))
@@ -590,21 +567,66 @@ func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 		}
 	}
 	flush()
-	if len(pages) >= 2 && len(pages[0]) <= 30 { // a title page's letter-spaced title
-		for i, cs := range closed {
-			for k, c := range cs {
-				if c != "" && k < len(pages[0][i].Runs) {
-					pages[0][i].Runs[k].Text = c
-				}
-			}
-		}
-	}
+	closeTitle(pages, closed)
 	if proseFirst(pages, x(base), scene) {
 		centred = make([]bool, len(pages[0]))
 	}
 	pages = runningFoot(pages)
 	centreTitle(pages, x(base), width, centred)
 	return pages, width
+}
+
+// textGeometry is where the action's column prints (left, in inches)
+// and how wide a page must be for the text's lines as typed: Letter's
+// 8.5", or wider for the lines that reach past it (all but the 2%
+// furthest).
+func textGeometry(ls []textLine, base int) (left, width float64) {
+	minCol, ends := base, []int{}
+	for _, l := range ls {
+		if !l.blank {
+			minCol = min(minCol, l.runs[0].col)
+			ends = append(ends, l.runs[len(l.runs)-1].end)
+		}
+	}
+	left = math.Max(textMargin, float64(base-minCol)*charWidth+0.5)
+	sort.Ints(ends)
+	width = 8.5
+	if len(ends) > 0 {
+		reach := ends[len(ends)*98/100]
+		width = math.Max(width, left+float64(reach-base)*charWidth+1.0)
+	}
+	return left, width
+}
+
+// typedLine is a text line placed on page p at row as Courier 12 prints
+// it, its scene number (if any) a last run.
+func typedLine(l textLine, p, row int, x func(int) float64) line {
+	ln := line{Page: p, Y: textTop + float64(row)*textStep, typed: true}
+	for _, r := range l.runs {
+		ln.Runs = append(ln.Runs, run{X: x(r.col), End: x(r.end), Text: r.text, Bold: r.bold, Size: 12})
+	}
+	if l.number != "" {
+		end := ln.Runs[len(ln.Runs)-1].End
+		ln.Runs = append(ln.Runs, run{X: end, End: end, Text: "#" + l.number + "#", Size: 12})
+		ln.numbered = true
+	}
+	return ln
+}
+
+// closeTitle closes up a title page's letter-spaced title: the first
+// page's runs take their closed-up texts where there is a title page
+// (a short first page before the script).
+func closeTitle(pages [][]line, closed [][]string) {
+	if len(pages) < 2 || len(pages[0]) > 30 {
+		return
+	}
+	for i, cs := range closed {
+		for k, c := range cs {
+			if c != "" && k < len(pages[0][i].Runs) {
+				pages[0][i].Runs[k].Text = c
+			}
+		}
+	}
 }
 
 // titleEnd is where a title page ends that no break ends (-1 for
