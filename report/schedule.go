@@ -2,16 +2,17 @@ package report
 
 import (
 	"fmt"
-	"github.com/LaPingvino/lexington/font"
-	"github.com/LaPingvino/lexington/lex"
-	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/rules"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/LaPingvino/lexington/font"
+	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // The shooting schedule's reports: the strips (a scene each, coloured by

@@ -189,7 +189,6 @@ type Recorder struct {
 	utf8               map[string]bool
 	drawing            Drawing
 	upos, uthick       map[string]float64 // underline position and thickness, in 1/1000 em
-	cp1252             func(string) string
 	defaultW, defaultH float64
 	// lazy: a font file is read into gofpdf when it is first set (a
 	// drawing made again from a page uses few of them; no PDF is made of

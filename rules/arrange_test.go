@@ -150,9 +150,11 @@ func TestJoinColumn(t *testing.T) {
 		"dualdialog": {Left: 1.0},
 	}
 	rows := lex.Screenplay{{Type: lex.TypeSpeaker, Contents: "IVO"}, {Type: lex.TypeParen, Contents: "(low)"},
-		{Type: lex.TypeDialog, Contents: "Hi."}, {Type: lex.TypeParen, Contents: "(beat)"}, {Type: lex.TypeDialog, Contents: "Bye."}}
+		{Type: lex.TypeDialog, Contents: "Hi."},
+		{Type: lex.TypeParen, Contents: "(beat)"}, {Type: lex.TypeDialog, Contents: "Bye."}}
 	out, counts := set.JoinColumn(rows)
-	if len(out) != 4 || out[0].Continued == "" || out[0].Joined()[0].Contents != "(low)" || counts[0] != 2 || counts[1] != 1 {
+	if len(out) != 4 || out[0].Continued == "" || out[0].Joined()[0].Contents != "(low)" ||
+		counts[0] != 2 || counts[1] != 1 {
 		t.Errorf("joined %+v %v", out, counts)
 	}
 	set["dualparen"] = Format{Left: 1.3, Join: JoinRight}
@@ -163,7 +165,8 @@ func TestJoinColumn(t *testing.T) {
 	if f := set.ColumnJoinFormat("dialog"); f.Join != JoinAfter || f.Separator != ": " || f.Left != 1.0 {
 		t.Errorf("the element's Join in the column: %+v", f)
 	}
-	if got := set.JoinRows(rows); len(got) != 4 || got[0].Continued == "" { // (the speech joins the name, not its parenthetical)
+	// (the speech joins the name, not its parenthetical)
+	if got := set.JoinRows(rows); len(got) != 4 || got[0].Continued == "" {
 		t.Errorf("JoinRows %+v", got)
 	}
 }

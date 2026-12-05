@@ -74,7 +74,7 @@ Grandpa!
 	two := strings.Replace(tmpl, "(IN ESPERANTO)\n", "(IN ESPERANTO)\n(TO IMAGES OF THE AIRPORT)\n", 1)
 	orig = fountain.Parse(scenes, strings.NewReader(fmt.Sprintf(two, "")))
 	file = filepath.Join(t.TempDir(), "two.pdf")
-	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
+	if err = (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default, DualNames: true}).Write(nil, orig); err != nil {
 		t.Fatal(err)
 	}
 	if got, err = ReadFile(file); err != nil {

@@ -18,7 +18,8 @@ import (
 // transition or a centred line not in capitals, which the reading puts
 // in capitals.)
 func TestEscapedRoundTrip(t *testing.T) {
-	starts := []string{".", "..", "!", "@", "~", "=", "#", ">", "<", "/*", "*/", "[[x]] ", "===", "^", "(", "INT. ", "CUT TO:"}
+	starts := []string{".", "..", "!", "@", "~", "=", "#", ">", "<", "/*", "*/", "[[x]] ", "===", "^", "(", // marks
+		"INT. ", "CUT TO:"} // and words
 	var cases []lex.Screenplay
 	speech := func(cue, dialog string) lex.Screenplay {
 		return lex.Screenplay{{Type: lex.TypeSpeaker, Contents: cue}, {Type: lex.TypeDialog, Contents: dialog}}

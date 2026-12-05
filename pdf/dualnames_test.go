@@ -57,13 +57,17 @@ func TestPlanDualNames(t *testing.T) {
 			p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), pa("(softly)"), dlg("Saluton.")},
-		{sp("BIZIMA"), dlg("Hello.")}}); !reflect.DeepEqual(p.common, []string{"(IN ESPERANTO)", "(softly)"}) || len(p.labels[0]) != 0 {
-		t.Errorf("two parentheticals on one side: common %q, labels %q; want both in the middle", p.common, texts(p.labels[0]))
+		{sp("BIZIMA"), dlg("Hello.")}}); !reflect.DeepEqual(p.common, []string{"(IN ESPERANTO)", "(softly)"}) ||
+		len(p.labels[0]) != 0 {
+		t.Errorf("two parentheticals on one side: common %q, labels %q; want both in the middle",
+			p.common, texts(p.labels[0]))
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("BIZIMA"), pa("(IN ESPERANTO)"), dlg("Saluton.")},
 		{sp("BIZIMA"), pa("(IN ENGLISH)"), dlg("Hello.")}}); len(p.common) != 0 ||
-		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) || !reflect.DeepEqual(texts(p.labels[1]), []string{"(IN ENGLISH)"}) {
-		t.Errorf("each side its own: common %q, labels %q %q; want each over its column", p.common, texts(p.labels[0]), texts(p.labels[1]))
+		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) ||
+		!reflect.DeepEqual(texts(p.labels[1]), []string{"(IN ENGLISH)"}) {
+		t.Errorf("each side its own: common %q, labels %q %q; want each over its column",
+			p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
 	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); p.shared ||
 		len(p.merged) > 0 {

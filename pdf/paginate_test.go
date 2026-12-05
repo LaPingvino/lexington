@@ -212,7 +212,8 @@ func paginates(t *testing.T, page string, scale float64, name string, subject le
 		if name == "dual" {
 			for p, pg := range pages {
 				for _, l := range pg {
-					if strings.Contains(l.Text, "Fine.") && (len(pg) == 0 || !strings.Contains(pg[0].Text+strings.Join(texts(pg), "|"), "ANNA")) {
+					names := len(pg) > 0 && strings.Contains(pg[0].Text+strings.Join(texts(pg), "|"), "ANNA")
+					if strings.Contains(l.Text, "Fine.") && !names {
 						t.Errorf("%d lines before: page %d has BOB's line without the names", pad, p+1)
 					}
 				}

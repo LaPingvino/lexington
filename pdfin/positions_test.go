@@ -432,7 +432,8 @@ func TestDoubledPageNumber(t *testing.T) {
 		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
 		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
 	}
-	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != "scene: INT. HALL - DAY\naction: Ada waits by the door." {
+	want := "scene: INT. HALL - DAY\naction: Ada waits by the door."
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s", got)
 	}
 }

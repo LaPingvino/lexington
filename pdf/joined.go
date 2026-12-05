@@ -139,31 +139,43 @@ func (t *Tree) joinedPieces(row lex.Line, box joinBox) ([]joinPiece, int) {
 			}
 			end += sepWidth
 		}
-		// the first line from end, the next at its own margins
-		first := t.wrapLines(cf, cfont, cspans, right-end)
-		if len(first) == 0 {
-			continue
-		}
-		// (a word that does not fit is broken within by the wrap: its
-		// first line then ends within a word)
-		full, n := spansText(cspans), len(spansText(first[0]))
-		whole := n >= len(full) || full[n] == ' ' || full[n] == '\n'
-		if end > cleft && (right-end < space || strings.TrimSpace(spansText(first[0])) == "" || !whole) {
-			// not even a word fits: on a line of its own
-			line++
-			end = cleft
-			first = t.wrapLines(cf, cfont, cspans, right-end)
-		}
-		out = append(out, joinPiece{line: line, x: end, f: cf, font: cfont, spans: first[0], part: part})
-		end += t.spansWidth(cf, cfont, first[0])
-		rest := restAfter(cspans, len(spansText(first[0])))
-		for _, l := range t.wrapLines(cf, cfont, rest, right-cleft) {
-			line++
-			out = append(out, joinPiece{line: line, x: cleft, f: cf, font: cfont, spans: l, part: part})
-			end = cleft + t.spansWidth(cf, cfont, l)
-		}
+		text := joinPiece{line: line, x: end, f: cf, font: cfont, spans: cspans, part: part}
+		var flowed []joinPiece
+		flowed, line, end = t.flow(text, cleft, right, space)
+		out = append(out, flowed...)
 	}
 	return out, line + 1
+}
+
+// flow lays the text p.spans out from p.x on p.line, within right, its
+// next lines at left (a joined row's own margin): its pieces, and the
+// line and x it ends at. When not even its first word fits after p.x (a
+// space being space wide), it starts on a line of its own at left.
+func (t *Tree) flow(p joinPiece, left, right, space float64) ([]joinPiece, int, float64) {
+	text := p.spans
+	first := t.wrapLines(p.f, p.font, text, right-p.x)
+	if len(first) == 0 {
+		return nil, p.line, p.x
+	}
+	// (a word that does not fit is broken within by the wrap: its
+	// first line then ends within a word)
+	full, n := spansText(text), len(spansText(first[0]))
+	whole := n >= len(full) || full[n] == ' ' || full[n] == '\n'
+	if p.x > left && (right-p.x < space || strings.TrimSpace(spansText(first[0])) == "" || !whole) {
+		p.line++
+		p.x = left
+		first = t.wrapLines(p.f, p.font, text, right-p.x)
+	}
+	p.spans = first[0]
+	out := []joinPiece{p}
+	end := p.x + t.spansWidth(p.f, p.font, first[0])
+	for _, l := range t.wrapLines(p.f, p.font, restAfter(text, len(spansText(first[0]))), right-left) {
+		p.line++
+		p.x, p.spans = left, l
+		out = append(out, p)
+		end = left + t.spansWidth(p.f, p.font, l)
+	}
+	return out, p.line, end
 }
 
 // joinPart is an element of a joined row (0 the row's own, then its

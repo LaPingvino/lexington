@@ -3,9 +3,10 @@ package pdfin
 import (
 	"bytes"
 	"fmt"
-	"github.com/LaPingvino/lexington/lex"
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 // colouredLine is a line of a content stream at x, y (points) in a fill

@@ -463,13 +463,6 @@ func inkNear(ink [][]bool, x, y int) bool {
 
 func spread(r, g, b int) int { return max(r, g, b) - min(r, g, b) }
 
-func abs(a int) int {
-	if a < 0 {
-		return -a
-	}
-	return a
-}
-
 // saveFailure keeps both pages of a failure, under $LEXINGTON_FIDELITY.
 func saveFailure(t *testing.T, name string, i int, got, want image.Image) {
 	dir := os.Getenv("LEXINGTON_FIDELITY")

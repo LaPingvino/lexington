@@ -66,7 +66,8 @@ func TestRevisionSets(t *testing.T) {
 		ln(3, 0.5, at(7.0, "3.")),
 		ln(3, 1.0, at(1.5, "She eats."), at(7.78, "*")),
 	}
-	s, sets := classifiedRevisions([][]line{title, page2, page3}, 8.5, scenePrefix, nil, lex.RevisionSequences[0], lex.ParenMergeNever)
+	wga := lex.RevisionSequences[0]
+	s, sets := classifiedRevisions([][]line{title, page2, page3}, 8.5, scenePrefix, nil, wga, lex.ParenMergeNever)
 	var got []string
 	for _, l := range s {
 		row := string(l.Type) + ": " + l.Contents
@@ -99,20 +100,21 @@ func TestRevisionSets(t *testing.T) {
 	}
 
 	// without a list or a header: the placeholder, Blue, among the sets
-	s, sets = classifiedRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, lex.RevisionSequences[0], lex.ParenMergeNever)
+	s, sets = classifiedRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, wga, lex.ParenMergeNever)
 	if s[len(s)-1].Revision != "Blue" || len(sets) != 1 || sets[0].Name != "Blue" {
 		t.Errorf("placeholder: %+v, sets %+v", s, sets)
 	}
 	// an order of one's own: its colour named in a header
 	studio := lex.RevisionSequence{Key: "studio", Colors: []string{"White", "Puce"}, Rounds: lex.RoundWords["Second"]}
 	puce := append([]line{ln(2, 0.5, at(1.0, "SHOW - Puce Revisions - 1/2/08"), at(7.0, "2."))}, page2[1:]...)
-	if s, sets = classifiedRevisions([][]line{puce, page3}, 8.5, scenePrefix, nil, studio, lex.ParenMergeNever); s[len(s)-3].Revision != "Puce" ||
-		s[len(s)-1].Revision != "Puce" || len(sets) != 1 {
+	s, sets = classifiedRevisions([][]line{puce, page3}, 8.5, scenePrefix, nil, studio, lex.ParenMergeNever)
+	if s[len(s)-3].Revision != "Puce" || s[len(s)-1].Revision != "Puce" || len(sets) != 1 {
 		t.Errorf("Puce: %+v, sets %+v", s, sets)
 	}
 	// in the BBC's order, Pink
 	bbc, _ := lex.RevisionSequenceOf("bbc")
-	if s, _ = classifiedRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, bbc, lex.ParenMergeNever); s[len(s)-1].Revision != "Pink" {
+	s, _ = classifiedRevisions([][]line{page2[1:], page3}, 8.5, scenePrefix, nil, bbc, lex.ParenMergeNever)
+	if s[len(s)-1].Revision != "Pink" {
 		t.Errorf("BBC placeholder: %q", s[len(s)-1].Revision)
 	}
 }

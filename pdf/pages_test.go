@@ -172,9 +172,6 @@ func extras(tag string, n int) string {
 	return b.String()
 }
 
-const extra = "Something new happens here, and it goes on for a while: the windows rattle, the door opens " +
-	"by itself and a cold wind comes in from the garden, where nothing has grown for years.\n\n"
-
 func TestLockedPageGrows(t *testing.T) {
 	src := lockedSource(14)
 	lock := lockOf(t, parseLocked(src), false)

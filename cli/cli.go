@@ -691,15 +691,19 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"By default it prints once in the middle, under the name, like one both sides have.")
 	fs.BoolVar(&st.o.ImportNotes, "importnotes", false,
 		"Reading a PDF, write the readings it was in doubt about into the script as notes, each with what else it may be: "+
-			"[[import KIND: REASON — \"READING\" → \"ALTERNATIVE\"]] (a word in small capitals that may be a name, a paragraph a page break may have cut, a name a letter off another...). "+
-			"Off by default: the notes are for a program that lists them and applies the choice (Accolade); elsewhere they are clutter in the text.")
+			"[[import KIND: REASON — \"READING\" → \"ALTERNATIVE\"]] (a word in small capitals that may be a name, "+
+			"a paragraph a page break may have cut, a name a letter off another...). "+
+			"Off by default: the notes are for a program that lists them and applies the choice (Accolade); "+
+			"elsewhere they are clutter in the text.")
 	fs.StringVar(&st.o.Doubts, "doubts", "",
 		"The import notes (-importnotes) of a Fountain script: list lists them by group, numbered; "+
-			"numbers (3,7:2, :2 a note's second alternative) take those, and only those, and write the script (-dryrun: say what each would change).")
+			"numbers (3,7:2, :2 a note's second alternative) take those, and only those, and write the script (-dryrun: "+
+			"say what each would change).")
 	fs.StringVar(&st.o.DualContd, "dualcontd", "",
-		"What dual dialogue broken over pages has again over its columns' rest, under NAME (CONT'D): name (the name only, the strict standard), "+
-			"labels (the default: the name and the labels over the columns, from the cues' extensions) or parens (also the opening parentheticals both sides had). "+
-			"A stage direction one side had never comes back.")
+		"What dual dialogue broken over pages has again over its columns' rest, under NAME (CONT'D): "+
+			"name (the name only, the strict standard), labels (the default: "+
+			"the name and the labels over the columns, from the cues' extensions) or parens (also the opening parentheticals "+
+			"both sides had). A stage direction one side had never comes back.")
 	fs.BoolVar(&st.o.MergeOmitted, "mergeomitted", false,
 		"Print a run of OMITTED scenes as one heading, 12-14 OMITTED (not in FDX, Fountain or lex, which keep one a number).")
 	fs.BoolVar(&st.o.SceneLengths, "lengths", false,

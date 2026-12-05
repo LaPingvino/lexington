@@ -212,7 +212,7 @@ func (b Breakdown) SheetColumns() []Column {
 func (b Breakdown) SheetTable(sheets []Sheet) Table {
 	t := Table{Kind: KindSheets, Title: "Breakdown", Columns: b.SheetColumns()}
 	for _, sh := range sheets {
-		row := []Cell{num(sh.Order), Cell{Text: sh.ID(), Value: float64(sh.Order)}, text(sh.Place), text(sh.Location),
+		row := []Cell{num(sh.Order), {Text: sh.ID(), Value: float64(sh.Order)}, text(sh.Place), text(sh.Location),
 			text(sh.Time), page(sh.Page), num(int(sh.Eighths)), length(sh.Eighths), text(sh.Synopsis), list(sh.Cast)}
 		for _, col := range t.Columns[len(row):] {
 			var names []string
@@ -317,7 +317,7 @@ func (r Report) ElementTable(b Breakdown) Table {
 			castNo = num(numbers[it.name])
 		}
 		t.Rows = append(t.Rows, []Cell{text(it.cat), text(it.name), castNo, num(len(it.scenes)), list(it.scenes),
-			num(int(it.eighths)), length(it.eighths), Cell{Text: it.first, Value: float64(sceneOrder[it.first])},
+			num(int(it.eighths)), length(it.eighths), {Text: it.first, Value: float64(sceneOrder[it.first])},
 			page(it.firstPage)})
 	}
 	return t

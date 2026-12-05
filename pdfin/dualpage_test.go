@@ -14,11 +14,13 @@ import (
 
 // longSpeech is n sentences of invented speech, in Esperanto or English.
 func longSpeech(eo bool, n int) string {
-	en := []string{"The kettle sings on the stove and the window fogs over again.", "Nobody in the house remembers who first put it there.",
+	en := []string{"The kettle sings on the stove and the window fogs over again.",
+		"Nobody in the house remembers who first put it there.",
 		"We wait for the bus that never comes on Sundays.", "My aunt counts the spoons twice before she sleeps.",
 		"The river is higher than last spring, and colder."}
 	if eo {
-		en = []string{"La kaldrono kantas sur la forno kaj la fenestro denove nebuliĝas.", "Neniu en la domo memoras, kiu unue metis ĝin tien.",
+		en = []string{"La kaldrono kantas sur la forno kaj la fenestro denove nebuliĝas.",
+			"Neniu en la domo memoras, kiu unue metis ĝin tien.",
 			"Ni atendas la buson, kiu neniam venas dimanĉe.", "Mia onklino kalkulas la kulerojn dufoje antaŭ ol dormi.",
 			"La rivero estas pli alta ol la lastan printempon, kaj pli malvarma."}
 	}

@@ -158,9 +158,7 @@ func ParseDoubt(note string) (Doubt, error) {
 	if !ok {
 		return Doubt{}, ErrNoDoubt
 	}
-	if r, ok := strings.CutPrefix(rest, "rows "); ok {
-		d.Rows, rest = true, r
-	}
+	rest, d.Rows = strings.CutPrefix(rest, "rows ")
 	var err error
 	if d.Reading, rest, err = unquoteNote(rest); err != nil {
 		return Doubt{}, ErrNoDoubt
@@ -208,7 +206,7 @@ func DoubtRows(s string) Screenplay {
 // alternative (without the last line's end).
 func RowsText(rows Screenplay) string {
 	var b bytes.Buffer
-	_ = (&LexWriter{}).Write(&b, rows)
+	_ = (&LexWriter{}).Write(&b, rows) //nolint:errcheck // a bytes.Buffer never fails a write
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
