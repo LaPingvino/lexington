@@ -2,11 +2,10 @@ package office
 
 import (
 	"regexp"
-
-	"github.com/LaPingvino/lexington/lex"
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 )
 

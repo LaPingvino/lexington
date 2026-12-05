@@ -445,25 +445,6 @@ func (state *WriteState) writeScene(line lex.Line) error {
 	return err
 }
 
-// afterBlank tells whether what is written so far ends with a blank line,
-// or is nothing yet.
-func (state *WriteState) afterBlank() bool {
-	t, ok := state.writer.(*tailWriter)
-	return !ok || len(t.tail) == 0 || t.blank()
-}
-
-// isSceneSupported tells whether contents start with a scene word, in
-// any case, as the parser reads them (Dialect.Heading).
-func (state *WriteState) isSceneSupported(contents string) bool {
-	upper := strings.ToUpper(strings.TrimSpace(contents))
-	for _, prefix := range state.config {
-		if StartsScene(upper, strings.ToUpper(prefix)) {
-			return true
-		}
-	}
-	return false
-}
-
 func (state *WriteState) writeLyrics(line lex.Line) error {
 	_, err := fmt.Fprintf(state.writer, "~%s\n", line.Contents)
 	return err

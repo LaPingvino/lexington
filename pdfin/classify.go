@@ -979,13 +979,6 @@ func dehyphenate(s lex.Screenplay) lex.Screenplay {
 // wordRe is a word: letters, with hyphens inside or at its end.
 var wordRe = regexp.MustCompile(`\p{L}+(?:-\p{L}*)*`)
 
-func pageOf(l *line) int {
-	if l == nil {
-		return 0
-	}
-	return l.Page
-}
-
 // blankAcrossPages: whether a blank line separates the last element of a
 // page from the first of the next.
 func blankAcrossPages(prev lex.ElementType, l line, margin float64) bool {
