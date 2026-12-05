@@ -64,6 +64,10 @@ const (
 	// DoubtOpenerBoth: an opening parenthetical centred over a speech's
 	// two columns, given to both sides; it may be the left one's only.
 	DoubtOpenerBoth = "opener-both"
+	// DoubtWrapJoin: a heading's line full to the margin and the line
+	// under it kept apart, where the second may be the first's wrapped
+	// rest; the alternative is the two as one heading.
+	DoubtWrapJoin = "wrap-join"
 	// DoubtParenOpen: a parenthetical never closed: it may go on in the
 	// row after it, or end where it does.
 	DoubtParenOpen = "paren-open"

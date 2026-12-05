@@ -130,6 +130,9 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 	edges := rightEdges(body, step)
 	// how far the action's lines reach: the right margin a line wraps at
 	right := lineReach(body).of(margin)
+	// heading lines that may have wrapped, kept apart: the heading's line
+	// and the next, by their index in body (wrapNoteDoubts)
+	var wrapNotes [][2]int
 	// the step between two lines: a speech's own, where its lines are set
 	// further apart than the action's
 	sstep := speechStep(body, margin, step)
@@ -491,6 +494,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		// narrow page's: "CHIEF OF TRANSLATION" / "SECTOR"; its first line
 		// read as a name or, with no speech right under it, as action)
 		if near && t == lex.TypeSpeaker && math.Abs(l.x()-prev.x()) < 0.1 && wrapped(*prev, text, right) &&
+			prev.end() >= right-0.6 && len(strings.Fields(text)) <= 3 && !sentenceIn(text) &&
 			(prevType == lex.TypeSpeaker || prevType == lex.TypeAction && prev.upper() && out[len(out)-1].Contents == prev.text()) {
 			out[len(out)-1].Type = lex.TypeSpeaker
 			out[len(out)-1].Contents += " " + text
@@ -508,9 +512,17 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 			if k := strings.LastIndex(h, " #"); k >= 0 && strings.HasSuffix(h, "#") {
 				h, num = h[:k], h[k:]
 			}
-			// (not after "--": a shot's words running on)
-			if strings.HasSuffix(h, ",") || strings.HasSuffix(h, " -") || strings.HasSuffix(h, " –") ||
-				!strings.HasSuffix(h, "--") && !(strings.HasSuffix(h, ")") && strings.HasPrefix(text, "(")) && wrapped(*prev, text, right) {
+			// (not after "--": a shot's words running on); where the next
+			// word would not have fitted, only with the evidence of a wrap
+			// (headingWrap), a note offering the join where some of it lacks
+			wrap, doubtful := false, false
+			if !strings.HasSuffix(h, "--") && !(strings.HasSuffix(h, ")") && strings.HasPrefix(text, "(")) && wrapped(*prev, text, right) {
+				wrap, doubtful = headingWrap(body, i, *prev, text, right, step)
+			}
+			if doubtful {
+				wrapNotes = append(wrapNotes, [2]int{i - 1, i})
+			}
+			if strings.HasSuffix(h, ",") || strings.HasSuffix(h, " -") || strings.HasSuffix(h, " –") || wrap {
 				if num != "" { // the scene number in the margin of the line it wrapped to
 					text = strings.TrimSuffix(text, " "+strings.Trim(num, " #"))
 				}
@@ -561,6 +573,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 	own(len(body))
 	out = muteCues(out, body, owner, margin, width-1.0, pg.paren)
 	out = colourScenes(dehyphenate(out), body, owner)
+	wrapNoteDoubts(out, body, owner, wrapNotes)
 	properDoubts(out, body, owner)
 	sentenceDoubts(out, body, owner)
 	parenCaseDoubts(out, body, smallParens, 2*capsParens > parens)
@@ -811,6 +824,97 @@ func wrapped(prev line, text string, right float64) bool {
 	cw := (prev.end() - prev.x()) / float64(n) // a character's width
 	return prev.end()+cw*float64(1+w) > right+cw/2
 }
+
+// headingWrap is whether line i, under the heading's line prev whose
+// next word it starts would not have fitted there, is the heading's
+// wrapped rest. Never where the heading's line stops short of the margin
+// (right), line i is a number of its own, or line i is itself full with
+// a line in capitals under it (a paragraph in capitals going on: a shot's
+// action). Joined (wrap) where line i is short (three words or fewer, or
+// half its length) or plainly going on ("- DAY", "POLAND - AFTERNOON"),
+// with no sentence of its own; else in doubt (doubtful: kept apart, a
+// note offers the join).
+func headingWrap(body []line, i int, prev line, text string, right, step float64) (wrap, doubtful bool) {
+	l := body[i]
+	if letters(text) < 2 && !yearLine.MatchString(text) {
+		return false, false // (a number of its own: a scene's, a page's; a year goes on: "(1955)")
+	}
+	if i+1 < len(body) {
+		n := body[i+1]
+		if n.Page == l.Page && n.Y-l.Y <= 1.5*step && math.Abs(n.x()-l.x()) < 0.1 && n.upper() && l.end() >= right-0.6 {
+			return false, false
+		}
+	}
+	if prev.end() < right-0.6 {
+		return false, false // (a line short of the margin did not wrap)
+	}
+	goesOn := strings.HasPrefix(text, "-") || strings.HasPrefix(text, "–") || timeOfDay.MatchString(text)
+	ws := 0 // (words, not dashes)
+	for _, w := range strings.Fields(text) {
+		if letters(w) > 0 {
+			ws++
+		}
+	}
+	short := ws <= 3 || 2*utf8.RuneCountInString(text) <= utf8.RuneCountInString(prev.text())
+	if (short || goesOn) && !sentenceIn(text) {
+		return true, false
+	}
+	return false, true
+}
+
+// yearLine is a line of a year only: "1973", "(1955)".
+var yearLine = regexp.MustCompile(`^\(?\d{4}\)?$`)
+
+// timeOfDay is a heading's time after a dash ("POLAND - AFTERNOON",
+// "- DAY (1940)").
+var timeOfDay = regexp.MustCompile(`(^|\s)[-–—]+\s*(DAY|NIGHT|MORNING|AFTERNOON|EVENING|DUSK|DAWN|SUNSET|SUNRISE|LATER|CONTINUOUS|(A FEW )?MOMENTS LATER)\b`)
+
+// sentenceIn: text has a sentence of its own: a word and a full stop, a
+// question or exclamation mark, followed by more ("RAMBO. IS IT") or at
+// the end of three words or more ("HOLDING A MOP."); not an abbreviation
+// ("ST. LOUIS").
+func sentenceIn(text string) bool {
+	ws := strings.Fields(text)
+	for k, w := range ws {
+		r, _ := utf8.DecodeLastRuneInString(w)
+		if !strings.ContainsRune(".!?", r) || letters(w) < 2 {
+			continue
+		}
+		if r != '.' || k == len(ws)-1 && len(ws) >= 3 || k < len(ws)-1 && letters(w) >= 4 {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapNoteDoubts records on each heading kept apart from a line under it
+// that may be its wrapped rest (headingWrap's doubtful; pairs of body
+// lines) a note offering the two as one heading.
+func wrapNoteDoubts(out lex.Screenplay, body []line, owner []int, pairs [][2]int) {
+	for _, p := range pairs {
+		k, j := owner[p[0]], owner[p[1]]
+		if j != k+1 || j >= len(out) || out[k].Type != lex.TypeScene ||
+			out[j].Type != lex.TypeAction && out[j].Type != lex.TypeScene || p[1]+1 < len(owner) && owner[p[1]+1] == j {
+			continue // (the line went into a row with more)
+		}
+		rowsDoubt(out, k, 2, lex.DoubtWrapJoin, "a heading's line full to the margin; the line under it may be its rest",
+			lex.Screenplay{{Type: lex.TypeScene, Contents: joinHeading(out[k].Contents, out[j].Contents)}})
+	}
+}
+
+// joinHeading is heading h with text after its words: before its scene
+// number and its notes and colour ("INT. HALL - #3# [[Blue]]").
+func joinHeading(h, text string) string {
+	core, tail := h, ""
+	if m := headingTail.FindStringIndex(h); m != nil {
+		core, tail = h[:m[0]], h[m[0]:]
+	}
+	return core + " " + strings.TrimSpace(text) + tail
+}
+
+// headingTail is what follows a heading's words: its scene number and
+// notes.
+var headingTail = regexp.MustCompile(`(\s+#[^#\s]+#)?(\s*\[\[[^\]]*\]\])*\s*$`)
 
 // wrapMark stands where a word broken at a line's end ("sol-" / "diers")
 // was joined, until dehyphenate sees the whole script.

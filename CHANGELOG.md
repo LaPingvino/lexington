@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ApplyDoubts` take, each by itself (the replacement made, the note gone; `ErrStale` when the text changed
   since). `lex.Doubt.Group` groups like ones ("proper-noun/jews", "paren-case/dual-columns") for a program to
   offer together; a group is never taken implicitly. Kinds: `proper-noun`, `sentence-case`, `paren-case`,
-  `labels`, `heading`, `two-speakers`, `opener-both`, `paren-open`, `page-join`, `name-variant`.
+  `labels`, `heading`, `two-speakers`, `opener-both`, `paren-open`, `page-join`, `name-variant`, `wrap-join`.
 - **`-doubts`**: `list` lists a Fountain script's import notes by group, numbered; `-doubts 3,7:2` takes those
   and only those (`-dryrun` says what each would change).
 
@@ -34,8 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on A5 the columns of dual dialogue stood left of the page's middle and were not found, and the page's
   top and foot were off. Hope Talks printed on A5 with `-dualnames` and read back: 0.731 of its speeches
   found, now 0.993 (Letter and A4 0.994, as before). A page's foot is measured on its own paper (on a tall
-  page names near the foot were taken for a footer). Headings and names too long for their line, wrapped
-  where the next word would not fit, are read as one ("… - TRADE FEDERATION" / "CRUISER", on any paper);
+  page names near the foot were taken for a footer). Headings and names too long for their line are read as one
+  where all says they wrapped: the line full to the margin, the next word not fitting on it, the line under it
+  short or plainly the rest ("… - TRADE FEDERATION" / "CRUISER", "… NAZI DOMINATED" / "POLAND - AFTERNOON"),
+  no sentence of its own, no paragraph in capitals going on; where only some of that says so they stay
+  apart, and with `-importnotes` a `wrap-join` note offers the join;
   an opening parenthetical that fills a narrow column's row stays the speech's opener; a column's
   parenthetical beside the other column's speech no longer ends the columns; a revision's mark beside a
   name ("JILLY   •") is no second name of dual dialogue.

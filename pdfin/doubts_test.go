@@ -366,3 +366,50 @@ func TestPageCutAfterForcedBreak(t *testing.T) {
 		t.Errorf("no forced page break:\n%s", got)
 	}
 }
+
+// A heading's line full to the margin and the line under it: one heading
+// where all says it wrapped ("… HARBOUR WALL" / "OF VELLA - NIGHT"); kept
+// apart, a note offering the join, where the line under it is a sentence
+// of its own; a paragraph in capitals under it (a shot's action) neither.
+func TestWrapJoin(t *testing.T) {
+	const step = 1.0 / 6
+	full := "Gulls wheel over the grey water and the boats knock about."
+	var page []line
+	y := 1.0
+	add := func(ls ...line) {
+		page = append(page, ls...)
+	}
+	body := func() {
+		y += step
+		for k := 0; k < 2; k++ {
+			y += step
+			add(ln(1, y, at(1.5, full)))
+		}
+		y += 2 * step
+	}
+	// (the heading's words end where the next word would pass the margin)
+	add(ln(1, y, at(1.5, "INT. HARBOUR MASTER'S OFFICE ON THE OLD NORTH HARBOUR WALL")))
+	y += step
+	add(ln(1, y, at(1.5, "OF VELLA - NIGHT")))
+	body()
+	add(ln(1, y, at(1.5, "EXT. QUAY BESIDE THE LIGHTHOUSE AND THE FISH MARKET OF THE")))
+	y += step
+	add(ln(1, y, at(1.5, "NETS LIE IN HEAPS EVERYWHERE ON THE STONES.")))
+	body()
+	add(ln(1, y, at(1.5, "EXT. QUAY BESIDE THE LIGHTHOUSE AND THE FISH MARKET OF THE")))
+	y += step
+	add(ln(1, y, at(1.5, "OLD TOWN WHERE THE NETS LIE DRYING IN HEAPS ON THE STONES")))
+	y += step
+	add(ln(1, y, at(1.5, "AND THE GULLS FIGHT OVER WHAT THE BOATS LEFT BEHIND.")))
+	body()
+	s := noted(t, [][]line{page}, 8.5)
+	ds, text := doubtsOf(t, s)
+	if !strings.Contains(text, "INT. HARBOUR MASTER'S OFFICE ON THE OLD NORTH HARBOUR WALL OF VELLA - NIGHT\n") ||
+		count(ds, lex.DoubtWrapJoin) != 1 || strings.Count(text, "\nOLD TOWN WHERE") != 1 {
+		t.Fatalf("doubts %+v in\n%s", ds, text)
+	}
+	got := applied(t, text, lex.DoubtWrapJoin)
+	if !strings.Contains(got, "FISH MARKET OF THE NETS LIE IN HEAPS EVERYWHERE ON THE STONES.\n") {
+		t.Errorf("not joined:\n%s", got)
+	}
+}
