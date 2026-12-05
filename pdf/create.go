@@ -1072,34 +1072,19 @@ func fontStyle(base string, s lex.Span) string {
 	return style
 }
 
-// writeSpans writes styled text from the current position, wrapping at
-// the margins. Centred or right-aligned text is laid out as MultiCell
-// lays out plain text (alignedSpans): one line when it fits, each line
-// aligned when it wraps.
+// writeSpans writes styled text between the margins, line by line as
+// the pagination counts it (wrapSpans: where MultiCell would wrap the
+// plain text), each line placed where MultiCell would place it (left,
+// centred or right-aligned), its runs printed side by side. (Write
+// cannot do this: it wraps on its own, a cell margin short on each
+// side, so that styled text took other lines than were counted: "FADE
+// IN:" underlined broke after "FADE", italics in a column took a line
+// less.) The position is left after the last line's text, on that line,
+// as Write leaves it.
 func (t Tree) writeSpans(format rules.Format, fontName string, spans []lex.Span) {
 	pdf := t.PDF
-	if a := strings.ToUpper(format.Align); a == "C" || a == "R" {
-		t.alignedSpans(format, fontName, spans, a)
-		pdf.SetFont(fontName, format.Style, format.Size)
-		return
-	}
-	for _, s := range spans {
-		pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
-		pdf.Write(t.lineH(), s.Text)
-	}
-	pdf.SetFont(fontName, format.Style, format.Size)
-}
-
-// alignedSpans writes styled text centred (a "C") or right-aligned
-// between the margins, wrapped where MultiCell would wrap the plain text
-// (wrapSpans, as the pagination counts it) and each line placed where
-// MultiCell would place it, its runs printed side by side. (Write cannot
-// do this: it wraps a line that fills the room to the right margin
-// exactly, being a cell margin short on each side, so "FADE IN:"
-// underlined broke after "FADE".) The position is left after the last
-// line's text, on that line, as Write leaves it.
-func (t Tree) alignedSpans(format rules.Format, fontName string, spans []lex.Span, align string) {
-	pdf := t.PDF
+	align := strings.ToUpper(format.Align)
+	defer pdf.SetFont(fontName, format.Style, format.Size)
 	left, _, right, _ := pdf.GetMargins()
 	pageWidth, _ := pdf.GetPageSize()
 	room := pageWidth - left - right
@@ -1126,9 +1111,12 @@ func (t Tree) alignedSpans(format rules.Format, fontName string, spans []lex.Spa
 			pdf.SetFont(fontName, fontStyle(format.Style, s), format.Size)
 			width += pdf.GetStringWidth(s.Text)
 		}
-		x := left + room - cm - width
-		if align == "C" {
+		x := left + cm
+		switch align {
+		case "C":
 			x = left + (room-width)/2
+		case "R":
+			x = left + room - cm - width
 		}
 		if k > 0 { // the next line (on the page the last one went to)
 			y = pdf.GetY() + t.lineH()
