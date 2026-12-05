@@ -26,6 +26,9 @@ type HTMLWriter struct {
 	// give: put in the page as data. A picture not among them is linked
 	// by its name.
 	TitlePictures map[string][]byte
+	// Dual is how dual dialogue prints: the name once (DualNames), as the
+	// PDF prints it (lex.DualPrinted).
+	Dual lex.DualOptions
 }
 
 // processInlineMarkup turns Fountain's emphasis (lex.Emphasis) into
@@ -459,7 +462,10 @@ func (h *HTMLWriter) getTemplateConfig() TemplateConfig {
 func (h *HTMLWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	// Get template configuration from rules
 	config := h.getTemplateConfig()
-	printable := h.elements().Flat(h.elements().Arrange(lex.Printable(screenplay, printsNot))) // capitals, numbers, parentheticals beside the name
+	// the name once (DualNames); capitals, numbers, parentheticals beside
+	// the name
+	printable := lex.DualPrinted(lex.Printable(screenplay, printsNot), h.Dual)
+	printable = h.elements().Flat(h.elements().Arrange(printable))
 	config.PageBoxes = pageBoxes(printable)
 	title, to := h.titlePageHTML(printable)
 	if to > 0 { // the title page, laid out by its template (titlepage.go)

@@ -162,40 +162,40 @@ func (pc dualPiece) shared() bool { return pc.row.Type != "" }
 // pieces are a plan's parts in the order they print, the rows both
 // columns share joined as the rules join them outside dual dialogue
 // (NAME (softly) on one line).
-func (t *Tree) pieces(p dualPlan) []dualPiece {
+func (t *Tree) pieces(p lex.DualPlan) []dualPiece {
 	var out []dualPiece
 	var head lex.Screenplay
-	if p.name != "" {
-		head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: p.name})
+	if p.Name != "" {
+		head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: p.Name})
 	}
-	for _, c := range p.common {
+	for _, c := range p.Common {
 		head = append(head, lex.Line{Type: lex.TypeParen, Contents: c})
 	}
 	out = append(out, t.sharedPieces(head)...)
-	if len(p.labels[0])+len(p.labels[1]) > 0 {
-		pc := dualPiece{cols: p.labels}
+	if len(p.Labels[0])+len(p.Labels[1]) > 0 {
+		pc := dualPiece{cols: p.Labels}
 		for c := range 2 { // its cue's extensions put in, then its own rows
-			for j := range p.labels[c] {
+			for j := range p.Labels[c] {
 				a := rowAt{noStop}
-				if j >= p.exts[c] {
-					a = rowAt{{p.labelAt[c] + j - p.exts[c], 0}}
+				if j >= p.Exts[c] {
+					a = rowAt{{p.LabelAt[c] + j - p.Exts[c], 0}}
 				}
 				pc.at[c] = append(pc.at[c], a)
 			}
 		}
 		out = append(out, pc)
 	}
-	for k, seg := range p.segs {
+	for k, seg := range p.Segs {
 		var at [2][]rowAt
-		if k < len(p.segAt) {
-			at = [2][]rowAt{rowsAt(seg[0], p.segAt[k][0]), rowsAt(seg[1], p.segAt[k][1])}
+		if k < len(p.SegAt) {
+			at = [2][]rowAt{rowsAt(seg[0], p.SegAt[k][0]), rowsAt(seg[1], p.SegAt[k][1])}
 		}
 		out = append(out, dualPiece{cols: seg, at: at})
-		if k < len(p.merged) {
-			pc := dualPiece{row: lex.Line{Type: lex.TypeParen, Contents: p.merged[k]}}
-			if k+1 < len(p.segAt) {
+		if k < len(p.Merged) {
+			pc := dualPiece{row: lex.Line{Type: lex.TypeParen, Contents: p.Merged[k]}}
+			if k+1 < len(p.SegAt) {
 				for c := range 2 {
-					pc.at[c] = []rowAt{{{p.segAt[k+1][c] - 1, 0}}}
+					pc.at[c] = []rowAt{{{p.SegAt[k+1][c] - 1, 0}}}
 				}
 			}
 			out = append(out, pc)
@@ -267,32 +267,32 @@ func (t *Tree) columnHeight(rows []lex.Line, width float64) int {
 // column. An opener one side had alone does not come back, in the
 // middle, as a label or under its name. Each row of a column's comes with
 // its place in the column's head, to come back only once printed.
-func (t *Tree) dualAgain(p dualPlan) (shared []dualPiece, cols [2][]headRow) {
+func (t *Tree) dualAgain(p lex.DualPlan) (shared []dualPiece, cols [2][]headRow) {
 	mode := cmp.Or(t.dualContd, lex.DualContdLabels)
-	if p.shared {
+	if p.Shared {
 		var head lex.Screenplay
-		if p.name != "" {
-			head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: t.contd(p.name)})
+		if p.Name != "" {
+			head = append(head, lex.Line{Type: lex.TypeSpeaker, Contents: t.contd(p.Name)})
 		}
 		if mode == lex.DualContdParens {
-			for _, c := range p.common[:p.both] {
+			for _, c := range p.Common[:p.Both] {
 				head = append(head, lex.Line{Type: lex.TypeParen, Contents: c})
 			}
 		}
 		shared = t.sharedPieces(head)
 		if mode != lex.DualContdName {
 			for c := range 2 {
-				for k, r := range p.labels[c][:p.exts[c]] {
+				for k, r := range p.Labels[c][:p.Exts[c]] {
 					cols[c] = append(cols[c], headRow{r, k})
 				}
 			}
 		}
 		return shared, cols
 	}
-	first := p.dualHead()
+	first := dualHead(p)
 	both := 1 // the name, and the openers both columns start with
 	if mode == lex.DualContdParens {
-		for both < min(len(first[0]), len(first[1])) && sameParen(first[0][both], first[1][both]) {
+		for both < min(len(first[0]), len(first[1])) && lex.SameParen(first[0][both], first[1][both]) {
 			both++
 		}
 	}
@@ -315,13 +315,13 @@ type headRow struct {
 
 // dualHead is each column's head as it prints first: with the name once,
 // its labels; else its name and the opening parentheticals under it.
-func (p dualPlan) dualHead() [2][]lex.Line {
-	if p.shared {
-		return p.labels
+func dualHead(p lex.DualPlan) [2][]lex.Line {
+	if p.Shared {
+		return p.Labels
 	}
-	first := p.labels // (merged parentheticals: the name and its openers)
-	if len(first[0])+len(first[1]) == 0 && len(p.segs) > 0 {
-		first = p.segs[0]
+	first := p.Labels // (merged parentheticals: the name and its openers)
+	if len(first[0])+len(first[1]) == 0 && len(p.Segs) > 0 {
+		first = p.Segs[0]
 	}
 	var head [2][]lex.Line
 	for c := range 2 {
@@ -353,19 +353,19 @@ func firstColumns(pieces []dualPiece) int {
 // each column's first rows (a name, its parentheticals) with as many of
 // its first speech's lines as a speech keeps under its name (two with
 // Widows or Keep), and (MORE) under them, as a speech that breaks.
-func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
+func (t *Tree) dualStarts(p lex.DualPlan, width float64, room int) bool {
 	pieces := t.pieces(p)
 	head := pieces
 	if k := firstColumns(pieces); k >= 0 {
 		head = pieces[:k]
 	}
 	n := t.piecesHeight(head, width)
-	n += max(t.columnHeight(p.labels[0], width), t.columnHeight(p.labels[1], width))
+	n += max(t.columnHeight(p.Labels[0], width), t.columnHeight(p.Labels[1], width))
 	if t.pagination.More {
 		n++
 	}
 	r := room - n
-	if r < 0 || len(p.segs) == 0 {
+	if r < 0 || len(p.Segs) == 0 {
 		return r >= 0
 	}
 	least := 1
@@ -373,7 +373,7 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 		least = 2
 	}
 	for c := range 2 {
-		rows := p.segs[0][c]
+		rows := p.Segs[0][c]
 		if len(rows) == 0 {
 			continue
 		}
@@ -409,7 +409,7 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 // left.
 //
 //nolint:gocyclo,funlen // one walk down the pages, piece by piece
-func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool,
+func (t *Tree) dualPages(p lex.DualPlan, width float64, room, next int, fresh bool,
 	stops []dualStart) ([][]dualPiece, []dualStart) {
 	pieces := t.pieces(p)
 	more := t.pagination.More
@@ -418,7 +418,7 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool,
 		reserve = 1
 	}
 	againShared, againCols := t.dualAgain(p)
-	head := p.dualHead()
+	head := dualHead(p)
 	firstCols := firstColumns(pieces)
 	var shown [2]int   // how many of each column's head rows are printed
 	var onPage [2]bool // each column has rows on the page
@@ -593,7 +593,7 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool,
 // piece of marks under the columns that go on, the page broken under
 // all of it. Each page it breaks onto starts where the lock has a page
 // start in it, if one does (dualStops), and is followed (dualPageStarted).
-func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
+func (t *Tree) printDual(p lex.DualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
 	// the page's foot: the PDF breaks no page within the columns
 	auto, margin := t.PDF.GetAutoPageBreak()
 	t.PDF.SetAutoPageBreak(false, margin)
