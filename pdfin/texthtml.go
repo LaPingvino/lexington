@@ -36,6 +36,42 @@ func IsHTML(data []byte) bool {
 	return strings.HasPrefix(s, "<") && htmlStart.MatchString(s)
 }
 
+// ScriptHTML tells whether a web page holds a screenplay to read: its
+// <pre> a script set out as on paper (LaidOut), or a dozen paragraphs
+// or more whose class or id says they are names or speech; not one
+// Lexington wrote (LexingtonHTML). A program going through a folder
+// takes such pages, not every page (nor its own exports read back).
+func ScriptHTML(data []byte) bool {
+	if !IsHTML(data) || LexingtonHTML(data) {
+		return false
+	}
+	s := htmlDrop.ReplaceAllString(DecodeText(data), "")
+	if htmlPre.MatchString(s) {
+		return laidOutRows(htmlRows(s))
+	}
+	speech := 0
+	for _, m := range htmlTag.FindAllStringSubmatch(s, -1) {
+		if k := kindOf(m[3]); k == blockName || k == blockDialogue {
+			speech++
+		}
+	}
+	return speech >= 12
+}
+
+// LexingtonHTML tells whether a web page is one Lexington wrote (its HTML
+// export): by its generator, or, written before it named one, by its
+// pages' and elements' own markup.
+func LexingtonHTML(data []byte) bool {
+	s := DecodeText(data)
+	return lexingtonGenerator.MatchString(s) ||
+		strings.Contains(s, `<div class="page">`) && lexingtonElement.MatchString(s)
+}
+
+var (
+	lexingtonGenerator = regexp.MustCompile(`(?i)<meta\s+name="generator"\s+content="Lexington`)
+	lexingtonElement   = regexp.MustCompile(`<div class="(scene-heading|action|speaker|dialogue)" dir="`)
+)
+
 // ReadHTML reads the screenplay in a web page.
 func ReadHTML(data []byte, opts Options) (lex.Screenplay, []lex.RevisionSet, error) {
 	return readRows(htmlRows(DecodeText(data)), opts)

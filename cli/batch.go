@@ -15,6 +15,7 @@ import (
 
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/osf"
+	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -361,12 +362,12 @@ func batchOutput(o Options, it batchItem) (out, to string, err error) {
 
 // readable tells whether Lexington reads the file at p: -from says it
 // does, or its name (a format's extension, a bundle's, a language's own),
-// else its content.
+// else its content (a web page or a laid-out .txt by what it holds).
 func readable(o Options, conf rules.TOMLConf, p string) bool {
 	if inputKey(o.From) {
 		return true
 	}
-	if _, ok := InputFor(p); ok {
+	if f, ok := InputFor(p); ok && f.Key != formatText {
 		return true
 	}
 	if bundle.Is(p) || osf.IsFadeIn(p) {
@@ -376,7 +377,20 @@ func readable(o Options, conf rules.TOMLConf, p string) bool {
 		return true
 	}
 	data, err := os.ReadFile(p)
-	return err == nil && Sniff(data) != ""
+	if err != nil {
+		return false
+	}
+	// a page or a .txt only when it holds a script to read: a script
+	// archive's page, a typescript; not any web page or text, nor the
+	// HTML Lexington exported (a second run over the folder would read
+	// its own outputs back)
+	switch k := Sniff(data); k {
+	case "":
+		return pdfin.LaidOut(data)
+	case formatText:
+		return pdfin.ScriptHTML(data)
+	}
+	return true
 }
 
 // dedupItems is the items each once (an input given twice, or found by

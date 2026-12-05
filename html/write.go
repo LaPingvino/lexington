@@ -55,6 +55,7 @@ const htmlTemplateString = `
 <head>
 <title>Screenplay</title>
 <meta charset="UTF-8">
+<meta name="generator" content="Lexington">
 <style>
 body {
     font-family: "{{.Config.FontFamily}}", Courier, monospace;

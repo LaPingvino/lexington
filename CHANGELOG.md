@@ -26,7 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   UTF-16 (by its byte order mark) or Windows-1252.
 - **A `.txt` is read as text set out as on paper when it is one** (a dozen short names in capitals at least,
   well in from the action), else as Fountain as before; `.html` and `.htm` are read so (a Celtx script's
-  HTML still as Celtx's).
+  HTML still as Celtx's). A batch over a folder takes a page or a `.txt` only when it holds a script to read (a
+  laid-out `<pre>` or text, or a dozen paragraphs classed as names or speech), never Lexington's own HTML
+  export, which now names its generator (`<meta name="generator" content="Lexington">`; one from before is
+  known by its markup); a single export named on the command line still reads.
 
 ### Fixed
 - **PDF (and text) import: a name of initials is a name** ("K.T.", "VOICE OVER P.A.", "NURSE V.O."), not

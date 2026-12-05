@@ -428,7 +428,7 @@ func besideBlank(ls []textLine, i int) bool {
 }
 
 // actionColumn is the column the text's action starts at: where most of
-// its long lines start.
+// its long lines start (without long lines, the leftmost a few start at).
 func actionColumn(ls []textLine) int {
 	count := map[int]int{}
 	all := map[int]int{}
@@ -443,7 +443,18 @@ func actionColumn(ls []textLine) int {
 		}
 	}
 	if len(count) == 0 {
-		count = all
+		// no long lines: the leftmost column a few lines start at
+		total := 0
+		for _, c := range all {
+			total += c
+		}
+		best := -1
+		for col, c := range all {
+			if c >= max(2, total/20) && (best < 0 || col < best) {
+				best = col
+			}
+		}
+		return max(best, 0)
 	}
 	best, n := 0, -1
 	for col, c := range count {
@@ -648,7 +659,11 @@ func LaidOut(data []byte) bool {
 	if fountainMarks.MatchString(text) {
 		return false
 	}
-	rows := plainRows(text)
+	return laidOutRows(plainRows(text))
+}
+
+// laidOutRows: the rows are a screenplay set out as on paper (LaidOut).
+func laidOutRows(rows []textRow) bool {
 	if len(rows) == 0 {
 		return false
 	}
