@@ -69,12 +69,12 @@ func CorrectText(text string, lang rules.Language, c rules.Correction) (string, 
 	if len(edits) == 0 {
 		return text, res, nil
 	}
-	out := fountain.Splice(body, lang, edits)
+	out, counts := fountain.SpliceLines(body, lang, edits)
 	// the changes' lines as the text has them now
 	now := strings.Split(out, "\n")
 	shift := 0 // how many more lines the text has after the edits so far
 	for k, e := range edits {
-		n := fountain.SplicedLines(e.Rows)
+		n := counts[k]
 		at := e.From + shift
 		if at+n <= len(now) {
 			res.Changes[k].After = now[at : at+n]

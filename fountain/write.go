@@ -375,18 +375,13 @@ func (state *WriteState) writeLine(line lex.Line) error {
 // and keeps track of whether the rows written are a speech's, as the
 // reading does (a lyric, a note, a boneyard within one keep it going).
 func (state *WriteState) leaveSpeech(element string) error {
-	switch element {
-	case lex.TypeSpeaker, lex.TypeScene:
-		if state.inSpeech {
-			state.inSpeech = false
-			if err := state.writeEmpty(); err != nil {
-				return err
-			}
+	if state.inSpeech && (element == lex.TypeSpeaker || element == lex.TypeScene) {
+		state.inSpeech = false
+		if err := state.writeEmpty(); err != nil {
+			return err
 		}
-	case lex.TypeLyrics, lex.TypeNote, lex.TypeBoneyard, lex.TypeDualOpen, lex.TypeDualClose:
-		return nil
 	}
-	state.inSpeech = element == lex.TypeSpeaker || element == lex.TypeDialog || element == lex.TypeParen
+	state.inSpeech = speechAfter(known(state.inSpeech), element) == yes
 	return nil
 }
 

@@ -102,7 +102,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as in Markdown. Within a speech, a line starting with `.` or `@` is dialogue (".22 calibre", "@noon"), as
   a heading and a cue need a blank line before them; the writer leaves those unescaped and puts a blank line
   before a cue or heading that follows a speech directly. A plain line after a lyric within a speech goes on
-  with the speech instead of turning into action.
+  with the speech instead of turning into action. An import note taken or a correction that makes a line under
+  a speech a cue or a heading (a name read as a line of the speech) gets that blank line too
+  (`fountain.Splice`; `fountain.SpliceLines` gives each edit's line count, in place of `SplicedLines`).
 
 ## [1.74.0] - 2026-12-04
 
