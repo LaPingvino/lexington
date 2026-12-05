@@ -10,15 +10,16 @@ import (
 // its choice made a rule, kept with the script's own corrections to be
 // applied again after a re-import. Its scope is the doubt's kind:
 //
-//   - a name variant: the name, on character cues only ("FURHMANN" is
-//     "FUHRMANN", its extensions kept);
+//   - a name variant: the cues of that name only, their whole name
+//     (Text: "FURHMANN" is "FUHRMANN", its extensions kept; not "YOUNG
+//     FURHMANN");
 //   - a proper noun: the word everywhere, as written ("esperanto" is
 //     "Esperanto"; not "Esperantist", not "ESPERANTO");
 //   - a parenthetical's case: that parenthetical, on parentheticals and
 //     the speech it opens ("(In German)" is "(in German)").
 //
-// Each matches the reading as a word, exactly as written (Word), and
-// writes the alternative in its place. ok false for a doubt whose choice
+// Each matches the reading exactly as written, and writes the
+// alternative in its place. ok false for a doubt whose choice
 // holds for its own place only: a word at a sentence's start, rows (a
 // heading or a name, a page's join, two speakers…).
 func FromDoubt(d lex.Doubt, alt int) (rules.Correction, bool) {
@@ -28,7 +29,7 @@ func FromDoubt(d lex.Doubt, alt int) (rules.Correction, bool) {
 	c := rules.Correction{Name: d.Reading + " → " + d.Alternatives[alt], Word: d.Reading, Result: d.Alternatives[alt]}
 	switch d.Kind {
 	case lex.DoubtNameVariant:
-		c.On = []string{lex.TypeSpeaker}
+		c.On, c.Text, c.Word = []string{lex.TypeSpeaker}, c.Word, ""
 	case lex.DoubtProperNoun:
 	case lex.DoubtParenCase:
 		c.On = []string{lex.TypeParen, lex.TypeDialog}

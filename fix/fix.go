@@ -94,7 +94,7 @@ func (m matcher) match(row lex.Line) (map[string]string, bool) {
 	g := map[string]string{wholeLine: text}
 	switch {
 	case m.c.Text != "":
-		return g, withoutNotes(text) == m.c.Text
+		return g, exactText(row.Type, text) == m.c.Text
 	case m.c.Word != "":
 		return g, lex.WordAt(text, m.c.Word, 0) >= 0
 	}
@@ -217,19 +217,7 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 	}
 	cur := s[i]
 	oldType := cur.Type
-	switch {
-	case c.Word != "":
-		cur.Contents = rewriteWord(cur.Contents, c.Word, cmp.Or(c.Result, c.Word), c.Case)
-	case c.Text != "" && c.Result != "":
-		// in its place: the line's notes and emphasis kept
-		if lex.WordAt(cur.Contents, c.Text, 0) >= 0 {
-			cur.Contents = rewriteWord(cur.Contents, c.Text, c.Result, "")
-		} else {
-			cur.Contents = c.Result
-		}
-	case c.Result != "":
-		cur.Contents = Fill(c.Result, g)
-	}
+	cur.Contents = a.result(cur.Contents, g)
 	if c.RemoveEmphasis != "" {
 		cur.Contents = RemoveEmphasis(cur.Contents, c.RemoveEmphasis)
 	}
@@ -262,6 +250,26 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 		to = a.joinHyphens(after, to)
 	}
 	return Change{From: i, To: to, Before: s[i:to], After: a.paragraphs(after, i, to)}, true
+}
+
+// result is a row's text s (its parts g) with the correction's Result:
+// the line rewritten from the parts; with Word, the word rewritten each
+// place (and in Case); with Text, the text in its place, the line's
+// notes and emphasis kept. As it is if none.
+func (a applier) result(s string, g map[string]string) string {
+	c := a.m.c
+	switch {
+	case c.Word != "":
+		return a.rewritten(s, c.Word, cmp.Or(c.Result, c.Word), c.Case)
+	case c.Text != "" && c.Result != "":
+		if lex.WordAt(s, c.Text, 0) >= 0 {
+			return a.rewritten(s, c.Text, c.Result, "")
+		}
+		return c.Result
+	case c.Result != "":
+		return Fill(c.Result, g)
+	}
+	return s
 }
 
 // drop is the change that takes row i out: one blank line left where it
@@ -541,12 +549,8 @@ func WithCase(s, c string) string {
 // noteRe is a Fountain note.
 var noteRe = regexp.MustCompile(`\[\[.*?\]\]`)
 
-// spacedNote is a note with the spaces before it, anyNote such a note
-// anywhere.
-var (
-	spacedNote = regexp.MustCompile(`^\s*\[\[(.*?)\]\]`)
-	anyNote    = regexp.MustCompile(`\s*\[\[.*?\]\]`)
-)
+// anyNote is a note with the spaces before it.
+var anyNote = regexp.MustCompile(`\s*\[\[.*?\]\]`)
 
 // withoutNotes is text without its notes (and the spaces before them).
 func withoutNotes(text string) string {
@@ -556,10 +560,22 @@ func withoutNotes(text string) string {
 	return strings.TrimSpace(anyNote.ReplaceAllString(text, ""))
 }
 
+// exactText is a row's text (of type typ) as Text matches it: without
+// its notes; a cue's, its name, without its extensions ("(V.O.)") and
+// the mark of dual dialogue's second speaker.
+func exactText(typ, text string) string {
+	t := withoutNotes(text)
+	if typ == lex.TypeSpeaker {
+		if i := strings.Index(t, "("); i > 0 {
+			t = t[:i]
+		}
+		t = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(t), "^"))
+	}
+	return t
+}
+
 // rewriteWord is s with word written as to, in that case, each place s
-// has it as a word (lex.WordAt). An import note right after it that
-// this settles (its reading the word, the new text one of its
-// alternatives) goes, as taking the alternative takes it out.
+// has it as a word (lex.WordAt: not inside a note).
 func rewriteWord(s, word, to, cs string) string {
 	to = WithCase(to, cs)
 	var b strings.Builder
@@ -568,19 +584,69 @@ func rewriteWord(s, word, to, cs string) string {
 		b.WriteString(s[at:i])
 		b.WriteString(to)
 		at = i + len(word)
-		if m := spacedNote.FindStringSubmatchIndex(s[at:]); m != nil && settles(s[at+m[2]:at+m[3]], word, to) {
-			at += m[1]
-		}
 	}
 	b.WriteString(s[at:])
 	return b.String()
 }
 
-// settles: the note's inside is an import note of a word in doubt that
-// taking to for word settles.
-func settles(note, word, to string) bool {
-	d, err := lex.ParseDoubt(note)
-	return err == nil && !d.Rows && d.Reading == word && slices.Contains(d.Alternatives, to)
+// rewritten is a row's text s with an exact correction's rewrite (word
+// as to, in that case) made, and its import notes (lex.Doubt) brought
+// along: a note's reading and alternatives rewritten as the text is
+// (rows: corrected as the script's rows are), so that it still says
+// what its text reads; one this settles (its reading now one of its
+// alternatives) taken out, as taking that alternative takes it out.
+func (a applier) rewritten(s, word, to, cs string) string {
+	rw := func(t string) string { return rewriteWord(t, word, to, cs) }
+	out := rw(s)
+	if !strings.Contains(out, "[[") {
+		return out
+	}
+	const gone = "\x00"
+	out = noteRe.ReplaceAllStringFunc(out, func(n string) string {
+		d, err := lex.ParseDoubt(n[2 : len(n)-2])
+		if err != nil {
+			return n
+		}
+		re := rw
+		if d.Rows {
+			re = a.correctedRows
+		}
+		nd := d
+		nd.Reading, nd.Alternatives = re(d.Reading), make([]string, len(d.Alternatives))
+		for k, alt := range d.Alternatives {
+			nd.Alternatives[k] = re(alt)
+		}
+		switch {
+		case slices.Contains(nd.Alternatives, nd.Reading):
+			return gone
+		case nd.Reading == d.Reading && slices.Equal(nd.Alternatives, d.Alternatives):
+			return n
+		}
+		return "[[" + nd.Note() + "]]"
+	})
+	if !strings.Contains(out, gone) {
+		return out
+	}
+	trimmed := goneNote.ReplaceAllString(out, "")
+	if strings.HasPrefix(trimmed, " ") && !strings.HasPrefix(s, " ") {
+		trimmed = strings.TrimLeft(trimmed, " ")
+	}
+	return trimmed
+}
+
+// goneNote is a note taken out (rewritten's mark), with the spaces
+// before it.
+var goneNote = regexp.MustCompile("[ \t]*\x00")
+
+// correctedRows is a rows doubt's reading or alternative (.lex form)
+// with the correction applied to its rows as to the script's; as it is
+// if it changes none.
+func (a applier) correctedRows(t string) string {
+	_, chs, err := Changes(lex.DoubtRows(t), a.m.c, a.env)
+	if err != nil || len(chs) == 0 {
+		return t
+	}
+	return lex.RowsText(ApplyChanges(lex.DoubtRows(t), chs))
 }
 
 // outsideNotes is s with f applied to its text between notes.

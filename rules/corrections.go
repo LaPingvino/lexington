@@ -59,17 +59,19 @@ type Correction struct {
 	// <1>, <2>….
 	Regexp string `toml:",omitempty"`
 	// Text is the line's whole text, exactly as written (its case, its
-	// dashes; its notes aside): "FURHMANN". Instead of Pattern. Result is
-	// then the new text, as written, put in its place (the line's notes
-	// kept, but an import note it settles, as with Word).
+	// dashes; its notes aside; a cue's, its name, its extensions aside):
+	// "FURHMANN". Instead of Pattern. Result is then the new text, as
+	// written, put in its place, the line's notes and a cue's extensions
+	// kept (its import notes brought along, as with Word).
 	Text string `toml:",omitempty"`
 	// Word is a word (or words) the line has, exactly as written, as a
 	// word: no letter or digit right before or after it, not inside a
 	// note ("esperanto", not "esperantist"). Instead of Pattern. Result
 	// is then the word's new text, as written, and Case writes the word
-	// so: each place the line has it, the rest of the line kept, an
-	// import note on it that this settles (lex.Doubt: its reading the
-	// word, the new text an alternative) taken out.
+	// so: each place the line has it, the rest of the line kept. The
+	// line's import notes (lex.Doubt) come along: a reading with the word
+	// rewritten as the text is (rows corrected as the script's), one
+	// this settles (its reading now an alternative) taken out.
 	Word string `toml:",omitempty"`
 	// Emphasis is the emphasis the line must have, somewhere in it:
 	// underline, bold, italic or any.

@@ -221,9 +221,9 @@ func TestFixBundle(t *testing.T) {
 func TestFixFromDoubt(t *testing.T) {
 	note := `[[import name-variant: a name a letter off FUHRMANN, which has 3 speeches — "FURHMANN" → "FUHRMANN"]]`
 	body := "INT. HALL - DAY\n\nFUHRMANN\nOne.\n\nFURHMANN " + note + " (V.O.)\nTwo.\n\nFURHMANN\nThree.\n\n" +
-		"FURHMANNS\nFour.\n\nAnna sees FURHMANN.\n"
+		"FURHMANNS\nFour.\n\nYOUNG FURHMANN\nFive.\n\nAnna sees FURHMANN.\n"
 	block := "\n/* Fix-Up\n[Corrections.1]\nName = \"FURHMANN → FUHRMANN\"\nOn = [\"speaker\"]\n" +
-		"Word = \"FURHMANN\"\nResult = \"FUHRMANN\"\n*/\n"
+		"Text = \"FURHMANN\"\nResult = \"FUHRMANN\"\n*/\n"
 	p := writeTemp(t, "names.fountain", body+block)
 	report, err := fixRun(t, "-fix", "script", "-dryrun", flagIn, p)
 	if err != nil {
@@ -239,7 +239,7 @@ func TestFixFromDoubt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readFile(t, p); strings.Count(got, "FUHRMANN\n") != 2 || !strings.Contains(got, "FUHRMANN (V.O.)\n") ||
-		!strings.Contains(got, "FURHMANNS\n") || !strings.Contains(got, "Anna sees FURHMANN.") {
+		!strings.Contains(got, "FURHMANNS\n") || !strings.Contains(got, "YOUNG FURHMANN\n") || !strings.Contains(got, "Anna sees FURHMANN.") {
 		t.Errorf("corrected:\n%s", got)
 	}
 	// as rows, from a .lex the same correction in a file of one's own

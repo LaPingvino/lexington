@@ -1403,29 +1403,7 @@ func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
 // (its headings, its few lines of action) an inch or so further left,
 // else the usual speech's indent (speechAt) left of it.
 func speechMargin(ls []line, step, margin float64) float64 {
-	at := func(l line) bool { return math.Abs(l.x()-margin) < 0.1 }
-	starts, under := 0, 0
-	for i, l := range ls {
-		if !at(l) {
-			continue
-		}
-		above := func(j int) bool { return j >= 0 && ls[j].Page == ls[j+1].Page && ls[j+1].Y-ls[j].Y <= 1.5*step }
-		if above(i-1) && at(ls[i-1]) {
-			continue // the paragraph goes on
-		}
-		starts++
-		// up over a parenthetical (a few lines), to the name
-		for j := i - 1; above(j) && j >= i-4 && ls[j].x()-margin > 0.3; j-- {
-			if t := ls[j].text(); ls[j].upper() && !parenLine(t) && nameLike(cueName(t)) {
-				under++
-				break
-			}
-			if !parenStart(ls[j].text()) && !strings.HasSuffix(ls[j].text(), ")") {
-				break
-			}
-		}
-	}
-	if starts < 3 || under*10 < starts*9 {
+	if !speechAtMargin(ls, step, margin) {
 		return margin
 	}
 	left := map[float64]int{}
@@ -1445,6 +1423,47 @@ func speechMargin(ls []line, step, margin float64) float64 {
 		}
 	}
 	return best
+}
+
+// speechAtMargin: nearly every paragraph that starts at margin (three
+// or more) stands under a name in capitals further in, a
+// parenthetical between them or not.
+func speechAtMargin(ls []line, step, margin float64) bool {
+	at := func(l line) bool { return math.Abs(l.x()-margin) < 0.1 }
+	starts, under := 0, 0
+	for i, l := range ls {
+		if !at(l) {
+			continue
+		}
+		if lineAbove(ls, i-1, step) && at(ls[i-1]) {
+			continue // the paragraph goes on
+		}
+		starts++
+		if underName(ls, i, step, margin) {
+			under++
+		}
+	}
+	return starts >= 3 && under*10 >= starts*9
+}
+
+// lineAbove: line j is right above the next, on its page.
+func lineAbove(ls []line, j int, step float64) bool {
+	return j >= 0 && ls[j].Page == ls[j+1].Page && ls[j+1].Y-ls[j].Y <= 1.5*step
+}
+
+// underName: line i stands under a name in capitals further in than
+// margin, a parenthetical (a few lines) between them or not.
+func underName(ls []line, i int, step, margin float64) bool {
+	for j := i - 1; lineAbove(ls, j, step) && j >= i-4 && ls[j].x()-margin > 0.3; j-- {
+		t := ls[j].text()
+		if ls[j].upper() && !parenLine(t) && nameLike(cueName(t)) {
+			return true
+		}
+		if !parenStart(t) && !strings.HasSuffix(t, ")") {
+			return false
+		}
+	}
+	return false
 }
 
 // actionMargin is the leftmost indent that many lines have: the action's.

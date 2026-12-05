@@ -23,9 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and only those (`-dryrun` says what each would change).
 - **Corrections match exactly**: `Text`, an element's whole text as written (`On = ["cue"]`, `Text = "FURHMANN"`),
   or `Word`, a word as written wherever it stands as a word (no letter or digit beside it, not in a note), whose
-  `Result` and `Case` then rewrite that word only, each place, the rest of the line kept; an import note on it
-  that this settles goes. `fix.FromDoubt` makes an import note's choice such a rule for all like it, scoped by
-  its kind: a name variant on cues, a proper noun everywhere, a parenthetical's case on parentheticals and the
+  `Result` and `Case` then rewrite that word only, each place, the rest of the line kept. The line's import
+  notes come along (a reading with the word rewritten as the text is, so that it still applies; one this
+  settles taken out). `fix.FromDoubt` makes an import note's choice such a rule for all like it, scoped by
+  its kind: a name variant on the cues of that name (`Text`), a proper noun everywhere, a parenthetical's case on parentheticals and the
   speech they open (none for a choice that holds for its place only), kept as any correction is (the script's
   Fix-Up block) to apply again after a re-import.
 

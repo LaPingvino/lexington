@@ -275,12 +275,13 @@ func CorrectionFields() []Field {
 			"used instead of Pattern; its groups " +
 			"are parts by their names, or <1>, <2>…."},
 		{Key: fieldText, Kind: "text", Doc: "The line's whole text, exactly as written (its case, its dashes; " +
-			"its notes aside), instead of Pattern: \"FURHMANN\". " +
-			"Result is then the new text, as written, put in its place, the line's notes kept."},
+			"its notes aside; a cue's, its name, its extensions aside), instead of Pattern: \"FURHMANN\". " +
+			"Result is then the new text, as written, put in its place, the line's notes and a cue's extensions kept."},
 		{Key: fieldWord, Kind: "text", Doc: "A word (or words) the line has, exactly as written, as a word " +
 			"(no letter or digit right before or after it), instead of Pattern: \"esperanto\". " +
 			"Result is then the word's new text, as written, and Case writes the word so, " +
-			"each place the line has it, the rest of the line kept; an import note on it that this settles goes."},
+			"each place the line has it, the rest of the line kept; the line's import notes rewritten with it, " +
+			"one this settles taken out."},
 		{Key: fieldEmphasis, Kind: "choice", Choices: CorrectionEmphases,
 			Doc: "The emphasis the line must have somewhere in it."},
 		{Key: fieldResult, Kind: "text", Doc: "The line's new text, the pattern's parts put in " +

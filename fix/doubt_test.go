@@ -4,12 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 )
 
-// The notes an import with -importnotes writes (pdfin), as they read.
+// The notes an import with -importnotes writes (pdfin), as they read;
+// a parenthetical in capitals.
 const (
+	inCapitals  = "(IN GERMAN)"
+	inLower     = "(in German)"
 	variantNote = `[[import name-variant: a name a letter off FUHRMANN, which has 8 speeches — "FURHMANN" → "FUHRMANN"]]`
 	properNote  = `[[import proper-noun: small capitals hide the case; a name of a language, people or faith, ` +
 		`a month or a day — "esperanto" → "Esperanto"]]`
@@ -25,19 +29,20 @@ func doubtOf(t *testing.T, note string) lex.Doubt {
 	return d
 }
 
-// A name variant's choice, for all like it: the name on the cues, its
-// extension kept and its note gone; not a longer name, nor the name in
-// the action, nor the name inside another note.
+// A name variant's choice, for all like it: the cues of that name, their
+// extensions kept and the note gone; not a longer name ("YOUNG
+// FURHMANN", "FURHMANNS"), nor the name in the action or in another
+// note.
 func TestFromDoubtNameVariant(t *testing.T) {
 	c, ok := FromDoubt(doubtOf(t, variantNote), 0)
 	if !ok {
 		t.Fatal("no correction")
 	}
-	if got, want := c.Words(), "On character cues, with the word “FURHMANN”: write the word as “FUHRMANN”."; got != want {
+	if got, want := c.Words(), "On character cues, reading exactly “FURHMANN”: rewrite it as “FUHRMANN”."; got != want {
 		t.Errorf("in words: %q, want %q", got, want)
 	}
 	text := "INT. HALL - DAY\n\nAnna waits.\n\nFUHRMANN\nWho?\n\n" +
-		"FURHMANN " + variantNote + " (V.O.)\nMe.\n\nFURHMANN\nAgain.\n\nFURHMANNS\nWe are.\n\n" +
+		"FURHMANN " + variantNote + " (V.O.)\nMe.\n\nFURHMANN\nAgain.\n\nFURHMANNS\nWe are.\n\nYOUNG FURHMANN\nMe too.\n\n" +
 		"Anna sees FURHMANN at the door. [[FURHMANN, really?]]\n"
 	got, n := fix1(t, text, c)
 	want := strings.NewReplacer("FURHMANN "+variantNote+" (V.O.)", "FUHRMANN (V.O.)",
@@ -84,19 +89,25 @@ func TestWordBoundaries(t *testing.T) {
 	}
 }
 
-// Text: an element whose whole text is exactly that (its notes aside),
-// in its case: the cue "FURHMANN", not "FURHMANN (V.O.)", not "Furhmann".
+// Text: an element whose whole text is exactly that (its notes aside; a
+// cue's name, its extensions aside), in its case: the cue "FURHMANN" and
+// "FURHMANN (V.O.)", not "Furhmann"; the rest of the line kept.
 func TestExactText(t *testing.T) {
-	c := rules.Correction{On: []string{"cue"}, Text: "FURHMANN", Result: "FUHRMANN"}
+	c := rules.Correction{On: []string{lex.TypeSpeaker}, Text: "FURHMANN", Result: "FUHRMANN"}
 	if got, want := c.Words(), "On character cues, reading exactly “FURHMANN”: rewrite it as “FUHRMANN”."; got != want {
 		t.Errorf("in words: %q, want %q", got, want)
 	}
 	text := "FURHMANN " + variantNote + "\nOne.\n\nFURHMANN (V.O.)\nTwo.\n\n@Furhmann\nThree.\n\n" +
 		"FURHMANN [[a note of one's own]]\nFour.\n"
 	got, n := fix1(t, text, c)
-	want := "FUHRMANN\nOne.\n\nFURHMANN (V.O.)\nTwo.\n\n@Furhmann\nThree.\n\nFUHRMANN [[a note of one's own]]\nFour.\n"
-	if got != want || n != 2 {
+	want := "FUHRMANN\nOne.\n\nFUHRMANN (V.O.)\nTwo.\n\n@Furhmann\nThree.\n\nFUHRMANN [[a note of one's own]]\nFour.\n"
+	if got != want || n != 3 {
 		t.Errorf("%d changes:\n%s\nwant:\n%s", n, got, want)
+	}
+	c = rules.Correction{On: []string{"action"}, Text: "Rain - again.", Result: "Rain again."}
+	if got, n := fix1(t, "Rain - again.\n\nRain – again.\n\nRain - again. And sun.\n", c); n != 1 ||
+		got != "Rain again.\n\nRain – again.\n\nRain - again. And sun.\n" {
+		t.Errorf("as written: %d %q", n, got)
 	}
 }
 
@@ -115,7 +126,7 @@ func TestFromDoubtNone(t *testing.T) {
 	if _, ok := FromDoubt(doubtOf(t, variantNote), 1); ok {
 		t.Error("a second alternative it has not")
 	}
-	paren := lex.Doubt{Kind: lex.DoubtParenCase, Reading: "(In German)", Alternatives: []string{"(in German)", "(IN GERMAN)"}}
+	paren := lex.Doubt{Kind: lex.DoubtParenCase, Reading: "(In German)", Alternatives: []string{inLower, inCapitals}}
 	c, ok := FromDoubt(paren, 0)
 	if !ok {
 		t.Fatal("a parenthetical's case")
@@ -135,11 +146,12 @@ func TestFromDoubtKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(block, `Word = "FURHMANN"`) {
+	if !strings.Contains(block, `Text = "FURHMANN"`) {
 		t.Errorf("block:\n%s", block)
 	}
 	_, back, err := rules.ScriptCorrections(block)
-	if err != nil || len(back) != 1 || back[0].Words() != c.Words() || back[0].Word != c.Word || back[0].Result != c.Result {
+	if err != nil || len(back) != 1 || back[0].Words() != c.Words() || back[0].Text != c.Text ||
+		back[0].Result != c.Result {
 		t.Fatalf("read back %v: %+v", err, back)
 	}
 	rows := lex.Screenplay{
@@ -171,5 +183,43 @@ func TestExactValidate(t *testing.T) {
 	}
 	if err := (rules.Correction{Word: "x", Result: "y"}).Validate(); err != nil {
 		t.Error(err)
+	}
+}
+
+// The other import notes on a line the rule changes come along: a
+// reading that has the word rewritten as the text is (it still applies),
+// one the rewrite settles taken out; a rows note's rows corrected as
+// the script's.
+func TestNotesComeAlong(t *testing.T) {
+	note := func(d lex.Doubt) string { return "[[" + d.Note() + "]]" }
+	paren := note(lex.Doubt{Kind: lex.DoubtParenCase, Scope: "speeches", Reason: "as typed",
+		Reading: "(In german)", Alternatives: []string{inLower, inCapitals}})
+	german := note(lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals", Reading: "german",
+		Alternatives: []string{"German"}})
+	speakers := note(lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals", Reading: "german-speakers",
+		Alternatives: []string{"German-speakers"}})
+	text := "ANNA\n(In german) " + paren + "\nFor german " + german + " and german-speakers " + speakers + ".\n"
+	c, _ := FromDoubt(doubtOf(t, german), 0)
+	got, n := fix1(t, text, c)
+	wantParen := note(lex.Doubt{Kind: lex.DoubtParenCase, Scope: "speeches", Reason: "as typed",
+		Reading: "(In German)", Alternatives: []string{inLower, inCapitals}})
+	want := "ANNA\n(In German) " + wantParen + "\nFor German and German-speakers.\n"
+	if got != want || n != 2 {
+		t.Fatalf("%d changes:\n%s\nwant:\n%s", n, got, want)
+	}
+	for _, d := range fountain.Doubts(got) {
+		if _, err := fountain.ApplyDoubt(got, en, d, 0); err != nil {
+			t.Errorf("%s: %v", d.Group(), err)
+		}
+	}
+	// a rows note with the cue in its rows
+	rows := note(lex.Doubt{Kind: lex.DoubtOpenerBoth, Reason: "both sides", Rows: true,
+		Reading: "speaker: FURHMANN\nparen: (aside)", Alternatives: []string{"speaker: FURHMANN"}})
+	c, _ = FromDoubt(doubtOf(t, variantNote), 0)
+	got, _ = fix1(t, "FURHMANN "+variantNote+" "+rows+"\n(aside)\nHi.\n", c)
+	wantRows := note(lex.Doubt{Kind: lex.DoubtOpenerBoth, Reason: "both sides", Rows: true,
+		Reading: "speaker: FUHRMANN\nparen: (aside)", Alternatives: []string{"speaker: FUHRMANN"}})
+	if want := "FUHRMANN " + wantRows + "\n(aside)\nHi.\n"; got != want {
+		t.Errorf("rows note:\n%s\nwant:\n%s", got, want)
 	}
 }
