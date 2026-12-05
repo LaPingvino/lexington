@@ -48,7 +48,8 @@ func ConfFields() []Field {
 			"an opening parenthetical both have prints once, and a side marked (SUBTITLE) or (TRANSLATION) prints without its name."},
 		{Key: "ParenMerge", Kind: "choice", Choices: []string{"never", "speaker", "always"}, Doc: "When a parenthetical both sides of dual dialogue " +
 			"have at the same place in the middle is one across both columns, when -parenmerge is not given: never (the default), speaker (only when both " +
-			"sides have the same name) or always. The PDF prints it once at the parenthetical's indent, the columns level after it; a PDF read gives such a one, across both columns, to both sides."},
+			"sides have the same name) or always. The PDF, HTML, DOCX and ODT print it once at the parenthetical's indent, " +
+			"the columns level after it; a PDF read gives such a one, across both columns, to both sides."},
 		{Key: "SideParen", Kind: "bool", Doc: "With DualNames: keep an opening parenthetical only one side has " +
 			"over that side's column, as -sideparen does. " +
 			"By default it prints once in the middle, under the name, like one both sides have " +

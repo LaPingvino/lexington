@@ -275,12 +275,12 @@ type Options struct {
 	Continueds bool
 	// DualNames prints dual dialogue whose sides have the same name (a
 	// speech and its translation) with the name once, where a speech's
-	// name stands (pdf.PDFWriter.DualNames); the settings file's DualNames switches
-	// it on too.
+	// name stands, in the PDF, HTML, DOCX and ODT (lex.DualOptions); the
+	// settings file's DualNames switches it on too.
 	DualNames bool
 	// ParenMerge is when a parenthetical both sides of dual dialogue have
-	// at the same place is one across both columns: in the PDF, printed
-	// once; read from a PDF, given to both sides (lex.ParenMerge: never,
+	// at the same place is one across both columns: in the PDF, HTML,
+	// DOCX and ODT, printed once; read from a PDF, given to both sides (lex.ParenMerge: never,
 	// speaker, always); "" the settings file's ParenMerge, else never.
 	ParenMerge string
 	// SideParen: -sideparen
@@ -681,11 +681,13 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.BoolVar(&st.o.Continueds, "continueds", false,
 		"Print the scenes' CONTINUEDs in the PDF: (CONTINUED) at the foot of a page a scene goes on from, CONTINUED: at the top of the next.")
 	fs.BoolVar(&st.o.DualNames, "dualnames", false,
-		"In the PDF, print dual dialogue whose two sides have the same name (a speech and its translation, NAME and NAME ^) with the name once, where a speech's name stands; "+
+		"In the PDF, HTML, DOCX and ODT, print dual dialogue whose two sides have the same name "+
+			"(a speech and its translation, NAME and NAME ^) with the name once, where a speech's name stands; "+
 			"what differs goes above each column, an opening parenthetical both have prints once, and a side marked (SUBTITLE) or (TRANSLATION) prints without its name.")
 	fs.StringVar(&st.o.ParenMerge, "parenmerge", "",
 		"When a parenthetical both sides of dual dialogue have at the same place in the middle is one across both columns: never (the default), speaker (only when both sides have the same name) or always. "+
-			"The PDF prints it once, at the parenthetical's indent; a PDF read gives such a one, across both columns, to both sides.")
+			"The PDF, HTML, DOCX and ODT print it once, at the parenthetical's indent; "+
+			"a PDF read gives such a one, across both columns, to both sides.")
 	fs.BoolVar(&st.o.SideParen, "sideparen", false,
 		"With -dualnames: keep an opening parenthetical only one side has over that side's column. "+
 			"By default it prints once in the middle, under the name, like one both sides have.")
@@ -1178,7 +1180,7 @@ func pdfWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 		}
 		elements = elements.WithPagination(p)
 	}
-	merge, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge))
+	dual, err := dualOptions(o, conf)
 	if err != nil {
 		return nil, err
 	}
@@ -1190,8 +1192,19 @@ func pdfWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 		Continueds: o.Continueds, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o),
 		Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures,
 		SceneNumbers: o.SceneNumbers, More: o.More, Contd: o.Contd,
-		DualNames: o.DualNames || conf.DualNames, SideParen: o.SideParen || conf.SideParen,
-		ParenMerge: merge, DualContd: contd}, nil
+		DualNames: dual.Names, SideParen: dual.SideParen, ParenMerge: dual.ParenMerge, DualContd: contd}, nil
+}
+
+// dualOptions are how o prints dual dialogue (the name once, a
+// parenthetical across both columns), in every writer that lays a
+// script out: the PDF, HTML, DOCX and ODT.
+func dualOptions(o Options, conf rules.TOMLConf) (lex.DualOptions, error) {
+	merge, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge))
+	if err != nil {
+		return lex.DualOptions{}, err
+	}
+	return lex.DualOptions{Names: o.DualNames || conf.DualNames, SideParen: o.SideParen || conf.SideParen,
+		ParenMerge: merge}, nil
 }
 
 // readyToPrint is a screenplay as o prints it (filter), with what it prints
@@ -1773,8 +1786,12 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		return &fdx.FDXWriter{TemplatePath: o.TemplatePath, Revisions: o.Revisions, Lock: o.Lock,
 			Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode, Elements: elements}, nil
 	case internal.FormatHTML:
+		dual, err := dualOptions(o, conf)
+		if err != nil {
+			return nil, err
+		}
 		return &html.HTMLWriter{Elements: elements, Page: pageFor(o), RTL: rtlFor(conf, o), TitlePage: o.tpl,
-			TitlePictures: o.TitlePictures}, nil
+			TitlePictures: o.TitlePictures, Dual: dual}, nil
 	case internal.FormatLaTeX:
 		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, TitlePage: o.tpl}, nil
 	case formatFDR:
@@ -1790,9 +1807,19 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 	case "celtx":
 		return &celtx.CeltxWriter{Tags: o.Breakdown, LineTags: o.LineTags, Mode: o.Mode, Kind: celtx.KindFor(o.Elements)}, nil
 	case "docx":
-		return &office.DOCXWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures}, nil
+		dual, err := dualOptions(o, conf)
+		if err != nil {
+			return nil, err
+		}
+		return &office.DOCXWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+			Dual: dual}, nil
 	case "odt":
-		return &office.ODTWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures}, nil
+		dual, err := dualOptions(o, conf)
+		if err != nil {
+			return nil, err
+		}
+		return &office.ODTWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+			Dual: dual}, nil
 	}
 	return nil, fmt.Errorf("%s is not a supported output type", o.To)
 }

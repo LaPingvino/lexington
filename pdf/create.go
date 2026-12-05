@@ -156,10 +156,8 @@ type Tree struct {
 	dualLocks  map[int][]dualLock
 	lockNext   string // the locked page the next page begun is (a row broken for it: breakAfter)
 	continueds bool
-	dualNames  bool           // PDFWriter.DualNames
-	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
-	dualContd  lex.DualContd  // PDFWriter.DualContd
-	sideParen  bool           // PDFWriter.SideParen
+	dual       lex.DualOptions // PDFWriter.DualNames, SideParen, ParenMerge
+	dualContd  lex.DualContd   // PDFWriter.DualContd
 	// numberSides is where scene numbers print (PDFWriter.SceneNumbers);
 	// moreText and contdText what a broken speech gets (PDFWriter.More,
 	// Contd)
@@ -1331,10 +1329,8 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		rtl:          p.RTL,
 		lock:         p.Lock,
 		continueds:   continueds,
-		dualNames:    p.DualNames,
-		parenMerge:   p.ParenMerge,
+		dual:         lex.DualOptions{Names: p.DualNames, SideParen: p.SideParen, ParenMerge: p.ParenMerge},
 		dualContd:    p.DualContd,
-		sideParen:    p.SideParen,
 		paper:        strings.ToLower(size),
 		PDF:          pdf,
 		Rules:        elements,

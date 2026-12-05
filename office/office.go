@@ -112,7 +112,9 @@ var styleNames = map[string]string{
 	"dualparen":   "Dual Parenthetical",
 }
 
-func prepare(s lex.Screenplay, set rules.Set, page Page, tp *titlepage.Template, pictures map[string][]byte) *doc {
+//nolint:gocyclo,funlen // long-standing; its dual options became a parameter
+func prepare(s lex.Screenplay, set rules.Set, page Page, tp *titlepage.Template, pictures map[string][]byte,
+	dual lex.DualOptions) *doc {
 	tpl := titlepage.Standard()
 	if tp != nil {
 		tpl = *tp
@@ -137,7 +139,7 @@ func prepare(s lex.Screenplay, set rules.Set, page Page, tp *titlepage.Template,
 		}
 	}
 
-	paras := layout.ParagraphsWith(s, set, tpl)
+	paras := layout.ParagraphsWith(s, set, tpl, dual)
 	brk, firstMeta := false, false
 	for i := 0; i < len(paras); i++ {
 		p := paras[i]

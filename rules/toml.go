@@ -44,8 +44,8 @@ type TOMLConf struct {
 	// name: Puce = "#CC8899", or { Paper = "#…", Ink = "#…" }.
 	RevisionColours map[string]RevisionColour `toml:"RevisionColours,omitempty"`
 	// DualNames prints dual dialogue whose sides have the same name (a
-	// speech and its translation) with the name once in the PDF, as
-	// -dualnames does.
+	// speech and its translation) with the name once in the PDF, HTML,
+	// DOCX and ODT, as -dualnames does.
 	DualNames bool `toml:"DualNames,omitempty"`
 	// ParenMerge is when a parenthetical both sides of dual dialogue have
 	// at the same place is one across both columns (lex.ParenMerge:

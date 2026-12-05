@@ -22,10 +22,13 @@ type ODTWriter struct {
 	// are its pictures' files, by the names its fields give.
 	TitlePage     *titlepage.Template
 	TitlePictures map[string][]byte
+	// Dual is how dual dialogue prints: the name once (DualNames), as the
+	// PDF prints it (lex.DualPrinted).
+	Dual lex.DualOptions
 }
 
 func (w *ODTWriter) Write(out io.Writer, s lex.Screenplay) error {
-	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures)
+	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures, w.Dual)
 	z := zip.NewWriter(out)
 	// the mimetype first, uncompressed and without a data descriptor (as
 	// CreateHeader would add), or LibreOffice does not load the file

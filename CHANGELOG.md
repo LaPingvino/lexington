@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of the speech so.
 
 ### Fixed
+- **The name once (`-dualnames`) in HTML, DOCX and ODT too** (BIZIMA / BIZIMA ^, a speech and its translation):
+  only the PDF printed it once, the others both names. The plan is now one place (`lex.PlanDual`, and
+  `lex.DualPrinted` for the writers that print row after row) that all three follow: the name once before the
+  columns, what differs ("(English)") over each column, a translation's side without its name, `-sideparen` and
+  `-parenmerge` as in the PDF. FDX keeps both names, as Final Draft has them.
 - **PDF import of scans: a page an inch off the others is put level** (the-matrix-revolutions, whose columns
   stand an inch apart and whose pages wander as much): levelling tells wide lines (action, headings), names
   and the rest apart. A page moves further than 0.3" only where its action and its names say so and it has

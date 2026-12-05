@@ -22,6 +22,9 @@ type DOCXWriter struct {
 	// are its pictures' files, by the names its fields give.
 	TitlePage     *titlepage.Template
 	TitlePictures map[string][]byte
+	// Dual is how dual dialogue prints: the name once (DualNames), as the
+	// PDF prints it (lex.DualPrinted).
+	Dual lex.DualOptions
 }
 
 func twips(in float64) int { return int(math.Round(in * 1440)) }
@@ -33,7 +36,7 @@ func esc(s string) string {
 }
 
 func (w *DOCXWriter) Write(out io.Writer, s lex.Screenplay) error {
-	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures)
+	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures, w.Dual)
 	z := zip.NewWriter(out)
 	parts := []struct{ name, body string }{
 		{"[Content_Types].xml", docxContentTypes},

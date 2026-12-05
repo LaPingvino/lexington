@@ -246,18 +246,21 @@ func Margin(set rules.Set) float64 {
 // rule, if it has one), prefixes and postfixes added, scene headings and names in capitals, Fountain's
 // emphasis as styled spans.
 func Paragraphs(s lex.Screenplay, set rules.Set) []Paragraph {
-	return ParagraphsWith(s, set, titlepage.Standard())
+	return ParagraphsWith(s, set, titlepage.Standard(), lex.DualOptions{})
 }
 
 // ParagraphsWith are Paragraphs with the title page laid out by a
 // template: its fields in the order the template places them, the top's
 // and centre's in Block "title", then an empty paragraph of Block "meta"
-// and the foot's and the free places' (each with its TitleField).
-func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template) []Paragraph {
+// and the foot's and the free places' (each with its TitleField); dual dialogue printed as
+// the options say (lex.DualPrinted: the name once), as the PDF prints it.
+//
+//nolint:gocyclo,funlen // long-standing; its dual options became a parameter
+func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template, dual lex.DualOptions) []Paragraph {
 	if set == nil {
 		set = rules.Default
 	}
-	s = set.Arrange(lex.Printable(s, set.Hides))
+	s = set.Arrange(lex.DualPrinted(lex.Printable(s, set.Hides), dual))
 	var out []Paragraph
 	var ids []int // the color block of each paragraph (lex.ColorBlocks)
 	add := func(p Paragraph, id int) {
