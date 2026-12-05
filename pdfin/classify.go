@@ -28,31 +28,19 @@ const (
 	nameTo       = 3.2
 )
 
-// classify turns the pages' lines into a screenplay.
-func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string) lex.Screenplay {
-	s, _ := classifyRevisions(pages, width, scene, exts, lex.RevisionSequences[0], lex.ParenMergeNever)
-	return s
-}
-
-// classifyRevisions turns the pages' lines into a screenplay, and names
-// the revision sets: the title page's list, the pages' headers (taken out
-// of the text), and the set of each line with a mark (its page's header's,
-// else the latest set; when the PDF names none, the first after White in
-// the order seq). merge is when a parenthetical centred across a speech's
-// two columns goes to both sides (translationBlock).
-func classifyRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
-	s, sets := classifyDoubts(pages, width, scene, exts, seq, merge)
-	return dropDoubts(s), sets
-}
-
-// classifyDoubts is classifyRevisions with the readings in doubt
-// recorded on the rows (lex.Line.Doubts: doubts.go).
+// classify turns the pages' lines into a screenplay, with the readings
+// in doubt recorded by row (doubts.go), and names the revision sets: the
+// title page's list, the pages' headers (taken out of the text), and the
+// set of each line with a mark (its page's header's, else the latest
+// set; when the PDF names none, the first after White in the order seq).
+// merge is when a parenthetical centred across a speech's two columns
+// goes to both sides (translationBlock).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
-func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
+func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, doubts, []lex.RevisionSet) {
 	var out lex.Screenplay
+	ds := doubts{}
 	sets := revisionSets{seq: seq}
 	start := 0
 	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok {
@@ -103,7 +91,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		sets.ordered()
 	}
 	if len(body) == 0 {
-		return out, sets.used(out)
+		return out, ds, sets.used(out)
 	}
 	// a scan's pages level with each other
 	body = levelPages(body)
@@ -240,7 +228,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		// there the elements' own spacing is lost, so judge by type)
 		// a paragraph of action or speech the page break may have cut
 		// (pageCut): its element before the break
-		cut, cutType, cutNote := -1, prevType, ""
+		cut, cutType, cutNote := -1, prevType, false
 		if prev != nil && l.Page != prev.Page && len(out) > 0 && (prevType == lex.TypeAction || prevType == lex.TypeDialog) {
 			cut = len(out) - 1
 		}
@@ -289,17 +277,8 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 						revSet = cmp.Or(d.set, revSet)
 					}
 					out = out[:end+1] // (the blank line across the pages is none)
-					var added [2]int
-					out, added[0] = continueSide(out, next, b.sides[0], goesOn)
-					out, added[1] = continueSide(out, end+added[0], b.sides[1], goesOn)
-					for a := range owner[:assigned] {
-						switch {
-						case owner[a] >= end:
-							owner[a] += added[0] + added[1]
-						case owner[a] >= next:
-							owner[a] += added[0]
-						}
-					}
+					out = continueSide(out, next, b.sides[0], goesOn, owner, ds)
+					out = continueSide(out, len(out)-1, b.sides[1], goesOn, owner, ds)
 					for ; assigned < j; assigned++ {
 						owner[assigned] = open + 1 // its name, whose speech a colour goes on
 					}
@@ -313,7 +292,6 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		if k := speechHead(out); k >= 0 && l.columns && prev != nil && (l.Page == prev.Page && l.Y-prev.Y <= 2.6*step ||
 			l.Page != prev.Page && (prevType == lex.TypeSpeaker || prevType == lex.TypeParen)) {
 			if b, ok := translationBlock(body, i, pg, merge); ok {
-				speechStarts(&b)
 				j, sides, cols := b.end, b.lines(), b.cols
 				for _, d := range body[i:j] {
 					revSet = cmp.Or(d.set, revSet)
@@ -335,14 +313,10 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 					place[e] = openerSide(src, cols, pg)
 				}
 				head, place, exts, lab := columnLabels(head, place, k, owner[:i], body, cols)
-				dual := translationDual(head, sides, place, exts)
-				labelDoubts(dual, lab)
-				out = append(out[:k], dual...)
-				for a := range owner[:assigned] { // its open mark goes before the name
-					if owner[a] >= k {
-						owner[a]++
-					}
-				}
+				rowsInserted(owner, ds, k, 1) // its open mark goes before the name
+				out = append(out[:k], translationDual(head, sides, place, exts, ds, k)...)
+				labelDoubts(out, k, lab, ds)
+				speechStarts(out, k, b, ds)
 				for ; assigned < j; assigned++ {
 					owner[assigned] = k + 1 // its name, whose speech a colour goes on
 				}
@@ -552,8 +526,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 				if !strings.ContainsFunc(text, unicode.IsLower) || markedStart(text) {
 					break // (a line Fountain forces: its mark would stand between)
 				}
-				cutNote = lex.Doubt{Kind: lex.DoubtPageJoin, Reading: "\n", Alternatives: []string{" "},
-					Reason: "a paragraph cut at a page's foot without a sentence's end; it may go on here"}.Note()
+				cutNote = true
 			}
 		}
 		// a speech or paragraph wrapped over several lines is one element
@@ -566,26 +539,30 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 			prev = &body[i]
 			continue
 		}
-		out = append(out, lex.Line{Type: t, Contents: text, Doubts: cutNote})
+		out = append(out, lex.Line{Type: t, Contents: text})
+		if cutNote {
+			ds.add(len(out)-1, lex.Doubt{Kind: lex.DoubtPageJoin, Reading: "\n", Alternatives: []string{" "},
+				Reason: "a paragraph cut at a page's foot without a sentence's end; it may go on here"})
+		}
 		prevType, prev = t, &body[i]
 	}
 	markRevised()
 	own(len(body))
-	out = muteCues(out, body, owner, margin, width-1.0, pg.paren)
+	out = muteCues(out, body, owner, margin, width-1.0, pg.paren, ds)
 	out = colourScenes(dehyphenate(out), body, owner)
-	wrapNoteDoubts(out, body, owner, wrapNotes)
-	properDoubts(out, body, owner)
-	sentenceDoubts(out, body, owner)
-	parenCaseDoubts(out, body, smallParens, 2*capsParens > parens)
-	parenOpenDoubts(out)
-	twoSpeakers(out)
-	nameVariants(out)
+	wrapNoteDoubts(out, owner, wrapNotes, ds)
+	properDoubts(out, body, owner, ds)
+	sentenceDoubts(out, body, owner, ds)
+	parenCaseDoubts(out, body, smallParens, 2*capsParens > parens, ds)
+	parenOpenDoubts(out, ds)
+	twoSpeakers(out, ds)
+	nameVariants(out, ds)
 	if bk.on() {
-		out = bookBlanks(out)
+		out = blanksBefore(out, ds, bookBlank)
 	} else {
-		out = blanksAfterSpeech(out)
+		out = blanksBefore(out, ds, blankAfterSpeech)
 	}
-	return out, sets.used(out)
+	return out, ds, sets.used(out)
 }
 
 // openParen: text has a parenthesis not closed yet.
@@ -890,14 +867,14 @@ func sentenceIn(text string) bool {
 // wrapNoteDoubts records on each heading kept apart from a line under it
 // that may be its wrapped rest (headingWrap's doubtful; pairs of body
 // lines) a note offering the two as one heading.
-func wrapNoteDoubts(out lex.Screenplay, body []line, owner []int, pairs [][2]int) {
+func wrapNoteDoubts(out lex.Screenplay, owner []int, pairs [][2]int, ds doubts) {
 	for _, p := range pairs {
 		k, j := owner[p[0]], owner[p[1]]
 		if j != k+1 || j >= len(out) || out[k].Type != lex.TypeScene ||
 			out[j].Type != lex.TypeAction && out[j].Type != lex.TypeScene || p[1]+1 < len(owner) && owner[p[1]+1] == j {
 			continue // (the line went into a row with more)
 		}
-		rowsDoubt(out, k, 2, lex.DoubtWrapJoin, "a heading's line full to the margin; the line under it may be its rest",
+		ds.rows(k, 2, lex.DoubtWrapJoin, "a heading's line full to the margin; the line under it may be its rest",
 			lex.Screenplay{{Type: lex.TypeScene, Contents: joinHeading(out[k].Contents, out[j].Contents)}})
 	}
 }
@@ -2141,7 +2118,7 @@ func ocrSceneWord(text string) string {
 // heading, where a name had none before what came next. owner (each of
 // body's lines' element) is kept up to date; right is the text's right
 // margin, paren where its parentheticals stand (0 not known).
-func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren float64) lex.Screenplay {
+func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren float64, ds doubts) lex.Screenplay {
 	ps := passages{src: map[int][]line{}, margin: margin, right: right, paren: paren}
 	for a, k := range owner {
 		ps.src[k] = append(ps.src[k], body[a])
@@ -2169,7 +2146,7 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 		if out[k].Type == lex.TypeCenter {
 			as = "a heading"
 		}
-		rowsDoubt(out, k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a name", was)
+		ds.rows(k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a name", was)
 		if e < len(out) && out[e].Type != lex.TypeEmpty && out[e].Type != lex.TypeNewPage {
 			blanks = append(blanks, e)
 		}
@@ -2178,11 +2155,7 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 	for b := len(blanks) - 1; b >= 0; b-- {
 		e := blanks[b]
 		out = slices.Insert(out, e, lex.Line{Type: lex.TypeEmpty})
-		for a := range owner {
-			if owner[a] >= e {
-				owner[a]++
-			}
-		}
+		rowsInserted(owner, ds, e, 1)
 	}
 	return out
 }

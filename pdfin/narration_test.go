@@ -99,7 +99,7 @@ func narratedPages() [][]line {
 // next page, the shots in brackets as action; both pages of a sheet
 // alike, though they stand 0.4" apart.
 func TestNarratedLayout(t *testing.T) {
-	s := classify(narratedPages(), 8.6, scenePrefix, nil)
+	s := classified(narratedPages(), 8.6, scenePrefix, nil)
 	got := kinds(s)
 	for _, want := range []string{
 		"scene: INT. DAY - THE HARBOUR #3#\nspeaker: VOICE OVER\ndialog: \"On the first of May, the keeper of the light counted the gulls on the rail for the third time that day.\"\n" +
@@ -216,7 +216,7 @@ func TestGluedListItems(t *testing.T) {
 	add(1.5, "The board reads, in order:")
 	add(1.5, "-A piece of toast.")
 	add(1.5, "-Two men in hats.")
-	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil))
 	if !strings.Contains(got, "action: The board reads, in order:\naction: -A piece of toast.\naction: -Two men in hats.") {
 		t.Errorf("the items joined:\n%s", got)
 	}

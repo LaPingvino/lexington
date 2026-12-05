@@ -136,7 +136,7 @@ speaker: ADA
 paren: (turning to the window)
 dialog: Is anyone there?
 action: Nobody answers.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -157,7 +157,7 @@ action: Ada waits by the door.
 speaker: ADA
 dialog: Is anyone there?
 action: Nobody answers.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -205,7 +205,7 @@ speaker: ADA
 paren: (with a nod to THE DOOR behind her)
 dialog: Is anyone there?
 action: Nobody answers.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -262,7 +262,7 @@ func TestTalkyScriptMargin(t *testing.T) {
 	}
 	add(1.5, "They leave.", 2)
 	want = append(want, "action: They leave.")
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != strings.Join(want, "\n") {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s", got)
 	}
 }
@@ -288,7 +288,7 @@ func TestPageFurniture(t *testing.T) {
 	want := `action: Ada waits by door 1.
 action: Ada waits by door 2.
 action: Ada waits by door 3.`
-	if got := kinds(classify(pages, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified(pages, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -349,7 +349,7 @@ func TestNumberedHeadingsKeepMargin(t *testing.T) {
 		add(3.7, "ADA", 2)
 		add(2.4, "Is anyone there?", 1)
 	}
-	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil))
 	if strings.Count(got, "speaker: ADA") != 6 || strings.Count(got, "dialog: Is anyone there?") != 6 {
 		t.Errorf("got:\n%s", got)
 	}
@@ -372,7 +372,7 @@ speaker: 22
 dialog: Is anyone there?
 speaker: 22 (O.S.)
 dialog: HELLO?`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -399,7 +399,7 @@ speaker: ADA
 dialog: Is anyone there?
 scene: THE YARD #4#
 action: Rain falls.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -419,7 +419,7 @@ func TestStarsAmongWords(t *testing.T) {
 	want := `scene: INT. HALL - DAY
 action: Ada climbs to the second floor. She opens the door and looks out at the yard, where the rain falls.
 action: ** INTERCUT **`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -432,7 +432,7 @@ func TestDoubledPageNumber(t *testing.T) {
 		ln(1, 1.0, at(1.5, "INT. HALL - DAY")),
 		ln(1, 1.0+2*step, at(1.5, "Ada waits by the door.")),
 	}
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != "scene: INT. HALL - DAY\naction: Ada waits by the door." {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != "scene: INT. HALL - DAY\naction: Ada waits by the door." {
 		t.Errorf("got:\n%s", got)
 	}
 }
@@ -449,7 +449,7 @@ func TestPairedStarsAndNumbers(t *testing.T) {
 		ln(1, 1.0+5*step, at(2.5, "Well. * sigh * Here we are.")),
 		ln(1, 1.0+7*step, at(1.5, "* They sit down, a bullet of a list.")),
 	}
-	got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil))
+	got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil))
 	if !strings.Contains(got, "#20#") || !strings.Contains(got, "dialog: Well. * sigh * Here we are.") ||
 		!strings.Contains(got, "action: * They sit down") {
 		t.Errorf("got:\n%s", got)

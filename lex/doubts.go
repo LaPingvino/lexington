@@ -36,8 +36,9 @@ const (
 	// DoubtProperNoun: a word in small capitals, read in lower case (small
 	// caps hide the case), that may be a name: "jews" or "Jews".
 	DoubtProperNoun = "proper-noun"
-	// DoubtSentenceCase: a speech's first word in small capitals, given
-	// its capital (or not) by what the other column starts with.
+	// DoubtSentenceCase: a word in small capitals at a sentence's start
+	// (or a speech's), read in lower case as typed: it may take a
+	// capital.
 	DoubtSentenceCase = "sentence-case"
 	// DoubtLabels: two short parentheticals over a speech's two columns,
 	// read as the names' extensions or as the speeches' openers.

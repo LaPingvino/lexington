@@ -283,11 +283,9 @@ func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, 
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, sets := classifyDoubts(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	s, ds, sets := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	if opts.ImportNotes {
-		s = writeDoubts(s)
-	} else {
-		s = dropDoubts(s)
+		s = writeDoubts(s, ds)
 	}
 	return s, sets, nil
 }
@@ -551,9 +549,7 @@ func lines(page int, p pdf.Page) []line {
 	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
 		g := gs[i]
 		return g.x, g.y, g.size, g.s, g.font
-	}, func(i int, full float64, _ bool) {
-		// read as typed, in lower case, at a sentence's start too: a note
-		// offers the capital (sentenceDoubts)
+	}, func(i int, full float64) {
 		gs[i].size, gs[i].sc = full, true
 		gs[i].s = strings.ToLower(gs[i].s)
 	})

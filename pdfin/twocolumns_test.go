@@ -73,7 +73,7 @@ dialog: That is true.
 dialog: But the bus comes tomorrow.
 dualspeaker_close:
 action: Milo drinks his tea.`
-	got := trimmed(kinds(classify([][]line{page}, 8.27, scenePrefix, nil)))
+	got := trimmed(kinds(classified([][]line{page}, 8.27, scenePrefix, nil)))
 	if !strings.HasSuffix(got, trimmed(want)) {
 		t.Errorf("got:\n%s\nwant it to end:\n%s", got, want)
 	}
@@ -210,7 +210,7 @@ func TestSmallCapsSpeechStart(t *testing.T) {
 		[]run{at(1.2, "kaj la teo"), small(at(4.4, "and the tea"))},
 		[]run{at(1.2, "malvarmiĝas."), at(4.4, "goes cold.")},
 	)
-	got := kinds(classify([][]line{page}, 8.27, scenePrefix, nil))
+	got := kinds(classified([][]line{page}, 8.27, scenePrefix, nil))
 	for _, want := range []string{"dialog: well, then. That is true.", "dialog: and the tea goes cold."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)
@@ -235,7 +235,7 @@ func TestSmallCapsAtPageTop(t *testing.T) {
 		ln(2, 1.19, at(1.2, "Ĉiuj atendas."), at(4.4, "Everyone waits.")),
 		ln(2, 1.57, at(1.2, "Milo sighs.")),
 	}
-	got := kinds(classify([][]line{page1, page2}, 8.27, scenePrefix, nil))
+	got := kinds(classified([][]line{page1, page2}, 8.27, scenePrefix, nil))
 	for _, want := range []string{
 		"dialog: Mi atendis la buson. Kaj ankoraŭ atendas. Ĉiuj atendas.",
 		"dialog: I waited for the bus.\ndialog: and I still wait. Everyone waits.",
@@ -246,7 +246,7 @@ func TestSmallCapsAtPageTop(t *testing.T) {
 	}
 }
 
-// A full stop before a small capital, as smallCapitals has it: not an
+// A full stop before a small capital, as fullStop has it: not an
 // ellipsis, a closing quote, an initial or an abbreviation.
 func TestFullStop(t *testing.T) {
 	for text, want := range map[string]bool{

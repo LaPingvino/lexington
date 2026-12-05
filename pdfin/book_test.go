@@ -91,7 +91,7 @@ func bookPages(scanned bool) [][]line {
 // numbers, nor the scan's specks.
 func TestBookLayout(t *testing.T) {
 	for _, scanned := range []bool{false, true} {
-		s := classify(bookPages(scanned), 3.8, scenePrefix, nil)
+		s := classified(bookPages(scanned), 3.8, scenePrefix, nil)
 		// (a blank line before each name, heading and paragraph, which the
 		// book sets none of: as Fountain, a speech would go on into them)
 		for i, l := range s {

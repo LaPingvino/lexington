@@ -51,7 +51,7 @@ func TestOwnColumns(t *testing.T) {
 		{"sitcom", 0.8, -1, 1.35, 2},
 	} {
 		ls, want := layoutScript(24, c.speech, c.paren, c.cue, c.gap)
-		if got := kinds(classify([][]line{ls}, 8.5, scenePrefix, nil)); got != want {
+		if got := kinds(classified([][]line{ls}, 8.5, scenePrefix, nil)); got != want {
 			t.Errorf("%s: got:\n%s\nwant:\n%s", c.name, got, want)
 		}
 	}
@@ -101,7 +101,7 @@ dialog: Let me out.
 speaker: STOICK
 paren: (RELIEVED)
 dialog: Good.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -125,7 +125,7 @@ speaker: LEGASOV
 dialog: A just world is a sane world.
 paren: ( beat )
 dialog: Madness.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -151,7 +151,7 @@ func TestStrayMarks(t *testing.T) {
 action: Ada waits. I m sure she does. She didn t say a word to anyone.
 scene: THE YARD #4#
 action: Rain falls.`
-	if got := kinds(classify([][]line{page}, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	// a CONTINUED line's twin goes too, and the line is no heading
@@ -189,7 +189,7 @@ action: Ada waits.
 speaker: ADA
 dialog: Is anyone there? Hello? Anyone?
 action: Nobody answers.`
-	if got := kinds(classify(pages, 8.5, scenePrefix, nil)); got != want {
+	if got := kinds(classified(pages, 8.5, scenePrefix, nil)); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
@@ -219,7 +219,7 @@ func TestNamesOnWindowEdge(t *testing.T) {
 		}
 		pages = append(pages, ls)
 	}
-	got := kinds(classify(pages, 8.5, scenePrefix, nil))
+	got := kinds(classified(pages, 8.5, scenePrefix, nil))
 	if n := strings.Count(got, "speaker: "); n != 48 {
 		t.Errorf("%d names, want 48:\n%s", n, got)
 	}
