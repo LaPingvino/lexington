@@ -372,7 +372,7 @@ func TestDecodeText(t *testing.T) {
 
 func TestRunsOf(t *testing.T) {
 	cs := cellsOf("     12   INT. HOUSE - DAY.  Later        12")
-	runs := runsOf(cs)
+	runs := runsOf(cs, false)
 	var got []string
 	for _, r := range runs {
 		got = append(got, r.text)
@@ -393,17 +393,17 @@ func TestRunsOf(t *testing.T) {
 		}
 		return cs
 	}
-	if r := styledRun(under("I never do", 2, 7), 0); r.text != "I _never_ do" || r.bold {
+	if r := styledRun(under("I never do", 2, 7), 0, false); r.text != "I _never_ do" || r.bold {
 		t.Errorf("part underlined: %+v", r)
 	}
-	if r := styledRun(under("EXT. HILL", 0, 9), 0); r.text != "EXT. HILL" || !r.bold {
+	if r := styledRun(under("EXT. HILL", 0, 9), 0, false); r.text != "EXT. HILL" || !r.bold {
 		t.Errorf("a heading underlined: %+v", r)
 	}
 	bold := cellsOf("ANNA")
 	for i := range bold {
 		bold[i].bold = true
 	}
-	if r := styledRun(bold, 0); r.text != "ANNA" || !r.bold {
+	if r := styledRun(bold, 0, false); r.text != "ANNA" || !r.bold {
 		t.Errorf("all bold: %+v", r)
 	}
 }

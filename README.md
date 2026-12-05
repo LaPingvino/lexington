@@ -570,7 +570,7 @@ scripts, and this table is what came back (made by `cli/matrix_test.go` from
 | Celtx, clean | ████░░░░░░ 36% | ✓ | ✓ | ✓ | ✗<sup>13</sup> | ~<sup>5</sup> | ✗<sup>14</sup> | ~<sup>15</sup> | ✓ | ~<sup>16</sup> | ✗<sup>17</sup> | ✗<sup>8</sup> | ✗<sup>18</sup> | ~<sup>19</sup> |
 | Trelby, roundtrip | ███████░░░ 68% | ✓ | ✓ | ~<sup>20</sup> | ~<sup>21</sup> | ✓ | ~<sup>22</sup> | ✓ | ✓ | ~<sup>23</sup> | ~<sup>24</sup> | ~<sup>4</sup> | ~<sup>25</sup> | ✓ |
 | Trelby, clean | █████░░░░░ 45% | ✓ | ✓ | ✗<sup>26</sup> | ✗<sup>13</sup> | ~<sup>5</sup> | ✓<sup>27</sup> | ✓ | ✓ | ✗<sup>28</sup> | ~<sup>24</sup> | ✗<sup>8</sup> | ✗<sup>29</sup> | ✓ |
-| PDF | █████░░░░░ 45% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ~<sup>30</sup> | ✓ | ✗ | ✗ | ✗<sup>31</sup> | ✓ | ~<sup>32</sup> |
+| PDF | █████░░░░░ 50% | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗<sup>30</sup> | ✓ | ~<sup>31</sup> |
 
 ✓ survives the round trip, ~ degrades, ✗ is lost; an empty cell: the format is not tried with it. A format with two rows is written in either mode (`-mode roundtrip`, the default, or `-mode clean`); its third mode, `-mode full`, keeps what roundtrip does (its row) and Accolade's end blocks (`/* Notes`, `/* Source`, …, the language line) as notes too, so that a whole Accolade script comes back (cli's TestRoundTripFull).
 
@@ -607,9 +607,8 @@ Each format is scored on how complete its round trip is: a feature that survives
 27. action indented to the centre; a line nearly as wide as the page plain action.
 28. a deeper section and a synopsis are plain notes.
 29. left out: Trelby numbers scenes itself.
-30. 5 of 7 come back as they were (in the synthetic script).
-31. a PDF has no notes to keep it in.
-32. 1 of 2 come back as they were (in testdata/input/roundtrip.fountain).
+30. a PDF has no notes to keep it in.
+31. 1 of 2 come back as they were (in testdata/input/roundtrip.fountain).
 
 What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Fountain's markers (each format's `CleanDrops`, as `cli.Format.Clean` has them):
 

@@ -36,10 +36,11 @@ const (
 	runGap = 4
 )
 
-// cell is a character of a text's line, with the style a web page gives it.
+// cell is a character of a text's line, with the style a web page gives
+// it (centre: in a <center>).
 type cell struct {
-	r                       rune
-	bold, italic, underline bool
+	r                               rune
+	bold, italic, underline, centre bool
 }
 
 // textRow is a line of the text, its tabs not yet expanded; brk: a page
@@ -223,12 +224,20 @@ type textLine struct {
 	runs  []textRun
 	blank bool
 	brk   bool
+	// centred: a web page centres it (<center>)
+	centred bool
+	// number: the scene's number of a heading typed without it beside
+	// it (typescript)
+	number string
 }
 
 type textRun struct {
 	col, end int // the columns it starts and ends at
 	text     string
 	bold     bool
+	// closed: its text closed up where it is typed letter by letter ("T H
+	// E   E N D"), as a title page's title is read
+	closed string
 }
 
 // runsOf are the row's runs: its text between gaps of runGap spaces or
@@ -236,7 +245,11 @@ type textRun struct {
 // <b> around a name or a heading) make it bold; bold, italics and
 // underlining of part of it are Fountain's emphasis in its text, as
 // underlining of all of it unless it is in capitals (a heading's).
-func runsOf(cs []cell) []textRun {
+//
+// running: the line's underlining runs on from the line before or into
+// the next, which are not underlined all through: a sentence's
+// emphasis wrapped, not a heading, however it is in capitals.
+func runsOf(cs []cell, running bool) []textRun {
 	var out []textRun
 	i := 0
 	for i < len(cs) {
@@ -259,29 +272,48 @@ func runsOf(cs []cell) []textRun {
 			}
 			j++
 		}
-		out = append(out, styledRun(cs[i:end], i))
+		out = append(out, styledRun(cs[i:end], i, running))
 		i = end
 	}
 	return out
 }
 
-// styledRun is the run of cs, which starts at column col.
-func styledRun(cs []cell, col int) textRun {
+// styledRun is the run of cs, which starts at column col (running: in
+// a sentence's underlining, runsOf).
+func styledRun(cs []cell, col int, running bool) textRun {
 	r := textRun{col: col, end: col + len(cs)}
 	plain := make([]rune, 0, len(cs))
 	for _, c := range cs {
 		plain = append(plain, c.r)
 	}
 	text := string(plain)
-	caps := text == strings.ToUpper(text) && hasLetter(text)
+	caps := text == strings.ToUpper(text) && hasLetter(text) && !running
 	allBold := allCells(cs, func(c cell) bool { return c.bold })
 	allUnder := allCells(cs, func(c cell) bool { return c.underline })
 	r.bold = allBold || allUnder && caps
 	// the styles left to write as emphasis: not a bold the run takes
 	// all through, nor a heading's underlining
 	r.text = strings.Join(strings.Fields(emphasis(cs, !allBold, !allUnder || !caps)), " ")
+	if letterSpaced.MatchString(text) && singleSpaced.MatchString(text) && letters(text) >= 4 &&
+		r.text == strings.Join(strings.Fields(text), " ") {
+		// a title typed letter by letter: "T H E   E N D"
+		words := wordGap.Split(strings.TrimSpace(text), -1)
+		for i, w := range words {
+			words[i] = strings.ReplaceAll(w, " ", "")
+		}
+		r.closed = strings.Join(words, " ")
+	}
 	return r
 }
+
+// letterSpaced is a run typed letter by letter, a space between its
+// letters and more between its words (singleSpaced: two letters a space
+// apart in it at least).
+var (
+	letterSpaced = regexp.MustCompile(`^\pL( \pL)*( {2,}\pL( \pL)*)*$`)
+	singleSpaced = regexp.MustCompile(`\pL \pL`)
+	wordGap      = regexp.MustCompile(`\s{2,}`)
+)
 
 // allCells: f holds for every letter (not space) of cs, of which there
 // are some.
@@ -334,11 +366,36 @@ func emphasis(cs []cell, bold, under bool) string {
 // layoutRows are the text's rows placed: tabs expanded, runs found.
 func layoutRows(rows []textRow, tab int) []textLine {
 	out := make([]textLine, 0, len(rows))
-	for _, r := range rows {
-		runs := runsOf(expanded(r.cells, tab))
-		out = append(out, textLine{runs: runs, blank: len(runs) == 0, brk: r.brk})
+	for i, r := range rows {
+		cs := expanded(r.cells, tab)
+		runs := runsOf(cs, underlineRuns(rows, i))
+		out = append(out, textLine{runs: runs, blank: len(runs) == 0, brk: r.brk,
+			centred: allCells(cs, func(c cell) bool { return c.centre })})
 	}
 	return out
+}
+
+// underlineRuns: the i-th row's underlining runs on from the row right
+// above it or into the row right under it, which is not underlined all
+// through ("The oven pings... <u>THEN THE</u>" / "<u>KITCHEN GOES
+// DARK</u>" / "<u>AT ONCE</u>. Silence.").
+func underlineRuns(rows []textRow, i int) bool {
+	under := func(c cell) bool { return c.underline }
+	edge := func(cs []cell, last bool) bool {
+		cs = trimCells(cs)
+		if len(cs) == 0 {
+			return false
+		}
+		if last {
+			return cs[len(cs)-1].underline
+		}
+		return cs[0].underline
+	}
+	if !allCells(rows[i].cells, under) {
+		return false
+	}
+	return i > 0 && !rows[i].brk && edge(rows[i-1].cells, true) && !allCells(rows[i-1].cells, under) ||
+		i+1 < len(rows) && !rows[i+1].brk && edge(rows[i+1].cells, false) && !allCells(rows[i+1].cells, under)
 }
 
 func (t textLine) text() string {
@@ -471,7 +528,7 @@ func actionColumn(ls []textLine) int {
 // break after the title) breaks before its first heading or FADE IN.
 func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 	base := actionColumn(ls)
-	ls = pageBreaks(ls, base)
+	ls = typescript(pageBreaks(ls, base), base)
 	minCol, ends := base, []int{}
 	for _, l := range ls {
 		if !l.blank {
@@ -500,7 +557,9 @@ func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 		}
 		page, row = nil, 0
 	}
-	split := titleEnd(ls, base, scene)
+	split, each := titleEnd(ls, base, scene)
+	var centred []bool    // the first page's lines a web page centres
+	var closed [][]string // the first page's runs' texts closed up
 	for i, l := range ls {
 		if l.brk || i == split {
 			flush()
@@ -511,22 +570,58 @@ func textPages(ls []textLine, scene *regexp.Regexp) ([][]line, float64) {
 			for _, r := range l.runs {
 				ln.Runs = append(ln.Runs, run{X: x(r.col), End: x(r.end), Text: r.text, Bold: r.bold, Size: 12})
 			}
+			if l.number != "" {
+				end := ln.Runs[len(ln.Runs)-1].End
+				ln.Runs = append(ln.Runs, run{X: end, End: end, Text: "#" + l.number + "#", Size: 12})
+				ln.numbered = true
+			}
 			page = append(page, ln)
+			if len(pages) == 0 {
+				centred = append(centred, l.centred || each)
+				cs := make([]string, len(l.runs))
+				for k, r := range l.runs {
+					cs[k] = r.closed
+				}
+				closed = append(closed, cs)
+			}
 		}
 		if !l.blank || len(page) > 0 {
 			row++
 		}
 	}
 	flush()
-	centreTitle(pages, x(base), width)
+	if len(pages) >= 2 && len(pages[0]) <= 30 { // a title page's letter-spaced title
+		for i, cs := range closed {
+			for k, c := range cs {
+				if c != "" && k < len(pages[0][i].Runs) {
+					pages[0][i].Runs[k].Text = c
+				}
+			}
+		}
+	}
+	if proseFirst(pages, x(base), scene) {
+		centred = make([]bool, len(pages[0]))
+	}
+	pages = runningFoot(pages)
+	centreTitle(pages, x(base), width, centred)
 	return pages, width
 }
 
 // titleEnd is where a title page ends that no break ends (-1 for
 // none): at the script's first heading or FADE IN after lines not at
 // the action's margin, or at its first line at the margin after two or
-// more well in (not a title page's last details, a break after them).
-func titleEnd(ls []textLine, base int, scene *regexp.Regexp) int {
+// more well in (not a title page's last details: a break after them,
+// or a draft's date with the script's first heading under it). A title typed at the action's
+// margin ends after its authors (marginTitle); margin says it was.
+func titleEnd(ls []textLine, base int, scene *regexp.Regexp) (end int, margin bool) {
+	if end := marginTitle(ls, base, scene); end >= 0 {
+		return end, true
+	}
+	return centredTitleEnd(ls, base, scene), false
+}
+
+// centredTitleEnd is where a title page typed well in ends (titleEnd).
+func centredTitleEnd(ls []textLine, base int, scene *regexp.Regexp) int {
 	in, atMargin := 0, 0 // the lines so far well in, at the margin
 	for i, l := range ls {
 		if l.brk && in+atMargin > 0 {
@@ -545,7 +640,7 @@ func titleEnd(ls []textLine, base int, scene *regexp.Regexp) int {
 				return -1 // the script, from its first line
 			}
 			return i
-		case col <= base+2 && atMargin == 0 && in >= 2 && !breakAhead(ls[i:]):
+		case col <= base+2 && atMargin == 0 && in >= 2 && detailsEnd(ls, i, scene):
 			return i
 		}
 		if col <= base+2 {
@@ -555,6 +650,114 @@ func titleEnd(ls []textLine, base int, scene *regexp.Regexp) int {
 		}
 	}
 	return -1
+}
+
+// marginTitle is where a title page typed at the action's margin ends
+// (-1 for none), as a typist sets one who does not centre it: from the
+// text's first line, at the margin, a few short lines (the title), a
+// credit line ("by", "Written by"), then the authors' short lines (one
+// blank line between them at most), and a draft's date after them; the
+// script starts after them.
+func marginTitle(ls []textLine, base int, scene *regexp.Regexp) int {
+	sc := lineScanner{ls: ls, short: func(l textLine) bool {
+		return len(l.runs) == 1 && utf8.RuneCountInString(l.runs[0].text) <= 50 && !scriptLine(l, scene)
+	}}
+	first, _ := sc.next()
+	if first < 0 || ls[first].runs[0].col > base+2 || !sc.short(ls[first]) || creditLine.MatchString(ls[first].text()) {
+		return -1
+	}
+	// the title's lines, up to the credit
+	for n := 1; ; n++ {
+		k, blanks := sc.next()
+		if k < 0 || n > 4 || blanks >= len(ls) || !sc.short(ls[k]) {
+			return -1
+		}
+		if creditLine.MatchString(ls[k].text()) {
+			return sc.authorsEnd()
+		}
+	}
+}
+
+// lineScanner goes through a text's lines with text, from its first.
+type lineScanner struct {
+	ls    []textLine
+	i     int
+	short func(l textLine) bool // a title page's line
+}
+
+// next is the next line with text, and the blank lines before it (a
+// page break as many as a gap); -1 at the end.
+func (sc *lineScanner) next() (k, blanks int) {
+	for ; sc.i < len(sc.ls); sc.i++ {
+		if sc.ls[sc.i].brk && sc.i > 0 {
+			blanks = len(sc.ls)
+		}
+		if !sc.ls[sc.i].blank {
+			sc.i++
+			return sc.i - 1, blanks
+		}
+		blanks++
+	}
+	return -1, 0
+}
+
+// authorsEnd is where the authors' lines after a credit line end, and a
+// draft's date after them (two blank lines or more before it): the
+// line after them, -1 if they are none (or more than four).
+func (sc *lineScanner) authorsEnd() int {
+	authors, dated := 0, false
+	for {
+		k, blanks := sc.next()
+		if k < 0 {
+			return -1
+		}
+		gap := authors > 0 && blanks >= 2
+		l := sc.ls[k]
+		switch {
+		case gap && blanks < len(sc.ls) && dateLike.MatchString(l.text()) && sc.short(l):
+			dated = true
+		case dated || gap || !sc.short(l):
+			if authors == 0 {
+				return -1
+			}
+			return k
+		case authors >= 4:
+			return -1
+		default:
+			authors++
+		}
+	}
+}
+
+// detailsEnd: the i-th line, at the margin under a title page's lines
+// well in, ends the title page: no break comes soon after it, and it is
+// not a draft's date with the script under it.
+func detailsEnd(ls []textLine, i int, scene *regexp.Regexp) bool {
+	if breakAhead(ls[i:]) {
+		return false
+	}
+	return !dateLike.MatchString(ls[i].text()) || !scriptAhead(ls[i+1:], scene)
+}
+
+// scriptAhead: one of the next three lines with text is a heading or
+// FADE IN (the script starts under a title page's last details).
+func scriptAhead(ls []textLine, scene *regexp.Regexp) bool {
+	n := 0
+	for _, l := range ls {
+		if l.brk {
+			return false
+		}
+		if l.blank {
+			continue
+		}
+		if scriptLine(l, scene) {
+			return true
+		}
+		if n++; n == 3 {
+			return false
+		}
+	}
+	return false
 }
 
 // nameOverSpeech: the i-th line is a name over its speech: short, in
@@ -601,32 +804,43 @@ func breakAhead(ls []textLine) bool {
 // margin. A first page before the script's (30 lines at most), most of
 // its lines well in from the action's margin, has them moved so that
 // they stand around the paper's middle, as they did around the text's;
-// and it is one sheet high.
-func centreTitle(pages [][]line, margin, width float64) {
+// and it is one sheet high. Its lines centred (a web page's <center>,
+// a title typed at the margin: centred[i]) are each centred on the
+// paper.
+func centreTitle(pages [][]line, margin, width float64, centred []bool) {
 	if len(pages) < 2 || len(pages[0]) > 30 {
 		return
 	}
 	var mids []float64
-	for _, l := range pages[0] {
-		if l.x() >= margin+0.8 {
+	for i, l := range pages[0] {
+		if l.x() >= margin+0.8 && !centred[i] {
 			mids = append(mids, (l.x()+l.end())/2)
 		}
 	}
-	if len(mids)*5 < len(pages[0])*3 {
+	each := slices.Index(centred, true) >= 0
+	if !each && len(mids)*5 < len(pages[0])*3 {
 		return
 	}
-	sort.Float64s(mids)
-	by := width/2 - mids[len(mids)/2]
+	by := 0.0
+	if len(mids) > 0 {
+		sort.Float64s(mids)
+		by = width/2 - mids[len(mids)/2]
+	}
 	// and on one sheet: a typescript's blank lines can run it longer
 	last := pages[0][len(pages[0])-1].Y
 	for i := range pages[0] {
+		l := &pages[0][i]
 		if last > 10 {
-			pages[0][i].Y = textTop + (pages[0][i].Y-textTop)*(10-textTop)/(last-textTop)
-			pages[0][i].pageH = 11
+			l.Y = textTop + (l.Y-textTop)*(10-textTop)/(last-textTop)
+			l.pageH = 11
 		}
-		for k := range pages[0][i].Runs {
-			pages[0][i].Runs[k].X += by
-			pages[0][i].Runs[k].End += by
+		d := by
+		if centred[i] {
+			d = width/2 - (l.x()+l.end())/2
+		}
+		for k := range l.Runs {
+			l.Runs[k].X += d
+			l.Runs[k].End += d
 		}
 	}
 }
