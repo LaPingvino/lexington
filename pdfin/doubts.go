@@ -182,21 +182,7 @@ func firstWord(text string) string {
 // capitals): owner gives each line its row (nil: none known).
 func namesOf(out lex.Screenplay, body []line, owner []int) *lex.Names {
 	names := lex.NewNames()
-	name := ""
-	for _, l := range out {
-		switch l.Type {
-		case lex.TypeSpeaker:
-			name = l.Contents
-		case lex.TypeDialog:
-			if name != "" {
-				names.AddCue(name)
-			}
-			name = ""
-		case lex.TypeParen, lex.TypeEmpty, lex.TypeNewPage, lex.TypeDualNext:
-		default:
-			name = ""
-		}
-	}
+	names.AddCues(out)
 	// a row's lines together (a paragraph wrapped over lines: "Lidia
 	// and" / "zofia, died"), but its columns apart (two languages side by
 	// side); a line with no row on its own
@@ -245,7 +231,8 @@ func properDoubts(out lex.Screenplay, names *lex.Names, body []line, owner []int
 			if !ok {
 				continue
 			}
-			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case; " + g.Reason, Reading: w, Alternatives: []string{g.Spelling}}
+			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case; " + g.Reason,
+				Reading: w, Alternatives: []string{g.Spelling}}
 			for at := lex.WordAt(out[k].Contents, w, 0); at >= 0; at = lex.WordAt(out[k].Contents, w, at+len(w)) {
 				ds.add(k, d)
 			}
@@ -603,7 +590,7 @@ func parenCaseDoubts(out lex.Screenplay, names *lex.Names, smallParens int, caps
 	if smallParens < 3 {
 		return
 	}
-	keep := keptWords(out, names)
+	keep := keptWords(names)
 	dual := false
 	for k := range out {
 		switch out[k].Type {
@@ -655,21 +642,16 @@ func openingParen(r lex.Line) string {
 }
 
 // keptWords are the words (in lower case) a parenthetical keeps their
-// capital in: the words of the script's cues, its names (namesOf) and
-// the names of languages, peoples and the like even where the script
-// also has the word in lower case ("(in Polish)", "polish the silver").
-func keptWords(out lex.Screenplay, names *lex.Names) func(w string) bool {
-	cues := map[string]bool{}
-	for _, r := range out {
-		if r.Type == lex.TypeSpeaker {
-			for _, w := range speechWord.FindAllString(baseName(contd.ReplaceAllString(r.Contents, "")), -1) {
-				cues[strings.ToLower(w)] = true
-			}
-		}
-	}
+// capital in: the script's names (namesOf; lex.Names.Guess), the words
+// of its speaking characters' cues it never writes in lower case
+// (lex.Names.Speaking: not the "and" of "ANNA AND BEN", the "of" of
+// "VOICE OF SECRETARY"), and the names of languages, peoples and the
+// like even where the script also has the word in lower case ("(in
+// Polish)", "polish the silver").
+func keptWords(names *lex.Names) func(w string) bool {
 	return func(w string) bool {
 		_, name := names.Guess(w)
-		return cues[w] || name || lex.ProperWord(w)
+		return name || names.Speaking(w) || lex.ProperWord(w)
 	}
 }
 

@@ -2262,7 +2262,8 @@ func muteCues(out lex.Screenplay, body []line, owner []int, margin, right, paren
 			as = "a heading"
 		}
 		if why, ok := names.Character(was[0].Contents); ok {
-			ds.rows(k, e-k, lex.DoubtHeading, "a name with no speech under it, read as "+as+"; it may be a character's: "+why, was)
+			ds.rows(k, e-k, lex.DoubtHeading,
+				"a name with no speech under it, read as "+as+"; it may be a character's: "+why, was)
 		}
 		if e < len(out) && out[e].Type != lex.TypeEmpty && out[e].Type != lex.TypeNewPage {
 			blanks = append(blanks, e)

@@ -318,7 +318,8 @@ func TestDoubtTwoSpeakersAndVariants(t *testing.T) {
 // Parentheticals in small capitals are read as typed, a note offering
 // the standard's lower case (names and I kept) where the typist gave
 // them another, and the capitals the script shows them in second; one
-// never closed is in doubt too.
+// never closed is in doubt too. A word of a cue is kept only as a name
+// ("Ben"), not the "and" of "ANNA AND BEN".
 func TestDoubtParens(t *testing.T) {
 	const step = 1.0 / 6
 	page := []line{ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")),
@@ -331,11 +332,14 @@ func TestDoubtParens(t *testing.T) {
 		y += 4 * step
 	}
 	y += 2 * step
+	page = append(page, ln(1, y, at(3.4, "ANNA AND BEN")), ln(1, y+step, sc(at(3.1, "(GETTING UP AND LEAVING)"))),
+		ln(1, y+2*step, at(2.5, "Bye now.")), ln(1, y+4*step, at(1.5, "The door shuts.")))
+	y += 6 * step
 	page = append(page, ln(1, y, at(3.7, "BEN")), ln(1, y+step, sc(at(3.1, "(without looking"))),
 		ln(1, y+2*step, at(2.5, "Bye.")))
 	s := noted(t, [][]line{page}, 8.5)
 	ds, text := doubtsOf(t, s)
-	if count(ds, lex.DoubtParenCase) != 4 || count(ds, lex.DoubtParenOpen) != 1 || !strings.Contains(text, "(In Dutch)") {
+	if count(ds, lex.DoubtParenCase) != 5 || count(ds, lex.DoubtParenOpen) != 1 || !strings.Contains(text, "(In Dutch)") {
 		t.Fatalf("doubts %+v in\n%s", ds, text)
 	}
 	for _, d := range ds {
@@ -346,7 +350,7 @@ func TestDoubtParens(t *testing.T) {
 	}
 	got := applied(t, applied(t, text, lex.DoubtParenOpen), lex.DoubtParenCase)
 	for _, w := range []string{"(in Dutch)\nHello there.", "(softly)", "(smiling)", "(to Ben)", "(I'm sorry)",
-		"(puzzled, to Ben)", "(without looking)\nBye."} {
+		"(puzzled, to Ben)", "(getting up and leaving)\nBye now.", "(without looking)\nBye."} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, got)
 		}

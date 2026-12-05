@@ -54,7 +54,9 @@ type wordUse struct {
 // evidence for it, in words.
 type NameGuess struct {
 	Spelling string // "Adam", "McDonald"
-	Reason   string // "the script writes Adam elsewhere", "paired with a name, “Lidia and zofia” (the script writes Lidia elsewhere)"
+	// Reason: "the script writes Adam elsewhere", "paired with a name,
+	// “Lidia and zofia” (the script writes Lidia elsewhere)"
+	Reason string
 }
 
 // CaseSpan is a piece of a line's text; Hidden: its case does not show (a
@@ -73,30 +75,36 @@ func NewNames() *Names {
 
 // NamesOf are the names script s writes, from its action, speeches and
 // parentheticals, centred lines and lyrics, and the names of its
-// speaking characters (a cue with a speech under it).
+// speaking characters (AddCues).
 func NamesOf(s Screenplay) *Names {
 	n := NewNames()
-	cue := ""
+	n.AddCues(s)
 	for _, l := range s {
-		switch l.Type {
-		case TypeSpeaker:
-			cue = l.Contents
-			continue
-		case TypeDialog:
-			if cue != "" {
-				n.AddCue(cue)
-				cue = ""
-			}
-		case TypeParen, TypeEmpty, TypeNewPage, TypeDualNext:
-		default:
-			cue = ""
-		}
 		switch l.Type {
 		case TypeAction, TypeDialog, TypeParen, TypeCenter, TypeLyrics:
 			n.Add(CaseSpan{Text: StripNotes(l.Contents)})
 		}
 	}
 	return n
+}
+
+// AddCues counts the cues of s with a speech under them (AddCue).
+func (n *Names) AddCues(s Screenplay) {
+	cue := ""
+	for _, l := range s {
+		switch l.Type {
+		case TypeSpeaker:
+			cue = l.Contents
+		case TypeDialog:
+			if cue != "" {
+				n.AddCue(cue)
+			}
+			cue = ""
+		case TypeParen, TypeEmpty, TypeNewPage, TypeDualNext:
+		default:
+			cue = ""
+		}
+	}
 }
 
 // nameWord is a word: letters, with hyphens inside ("Esperanto-speakers").
@@ -130,64 +138,119 @@ func (n *Names) use(w string) *wordUse {
 	return u
 }
 
-// Add counts the words of a line (or a paragraph) of action or speech,
-// set out in spans.
-func (n *Names) Add(spans ...CaseSpan) {
-	type word struct {
-		text   string
-		before string // the text between it and the word before
-		hidden bool
-		mid    bool // inside a sentence
-	}
-	var ws []word
-	mixed := false // the line has words in lower case (shown or not)
+// nameTok is a word of a line given to Names.Add.
+type nameTok struct {
+	text   string
+	before string // the text between it and the word before
+	hidden bool
+	mid    bool // inside a sentence
+}
+
+// nameToks are a line's words.
+type nameToks []nameTok
+
+// tokens are the words of spans, and whether any is in lower case
+// (shown or not).
+func tokens(spans []CaseSpan) (ws nameToks, mixed bool) {
 	sep := ""
 	for _, sp := range spans {
 		last := 0
 		for _, m := range nameWord.FindAllStringIndex(sp.Text, -1) {
 			sep += sp.Text[last:m[0]]
 			w := sp.Text[m[0]:m[1]]
-			ws = append(ws, word{text: w, before: sep, hidden: sp.Hidden, mid: len(ws) > 0 && midSentence(sep)})
+			ws = append(ws, nameTok{text: w, before: sep, hidden: sp.Hidden, mid: len(ws) > 0 && midSentence(sep)})
 			sep, last = "", m[1]
-			if strings.ContainsFunc(w, unicode.IsLower) {
-				mixed = true
-			}
+			mixed = mixed || strings.ContainsFunc(w, unicode.IsLower)
 		}
 		sep += sp.Text[last:] + " "
 	}
-	upper := func(i int) bool { return !strings.ContainsFunc(ws[i].text, unicode.IsLower) }
-	sepIs := func(i int, s ...string) bool { // the text before word i, without spaces, is one of s
-		t := strings.TrimSpace(ws[i].before)
-		for _, x := range s {
-			if t == x {
-				return true
-			}
-		}
-		return false
-	}
-	conj := func(i int) bool { // word i is "and", "or" or "nor", between two words
-		switch strings.ToLower(ws[i].text) {
-		case "and", "or", "nor":
-			return i > 0 && i+1 < len(ws) && sepIs(i, "", ",") && sepIs(i+1, "")
-		}
-		return false
-	}
-	// apart: word i is set off on its left (or right) side: the line's
-	// start or end, or punctuation
-	apart := func(i int, left bool) bool {
-		if left {
-			if i == 0 {
-				return true
-			}
-			t := strings.TrimSpace(ws[i].before)
-			return t != "" && strings.ContainsAny(t[len(t)-1:], ",;:(")
-		}
-		if i+1 == len(ws) {
+	return ws, mixed
+}
+
+func (ws nameToks) upper(i int) bool { return !strings.ContainsFunc(ws[i].text, unicode.IsLower) }
+
+// sepIs: the text before word i, without spaces, is one of s.
+func (ws nameToks) sepIs(i int, s ...string) bool {
+	t := strings.TrimSpace(ws[i].before)
+	for _, x := range s {
+		if t == x {
 			return true
 		}
-		t := strings.TrimSpace(ws[i+1].before)
-		return t != "" && strings.ContainsAny(t[:1], ",;:.!?)")
 	}
+	return false
+}
+
+// conj: word i is "and", "or" or "nor", between two words.
+func (ws nameToks) conj(i int) bool {
+	switch strings.ToLower(ws[i].text) {
+	case "and", "or", "nor":
+		return i > 0 && i+1 < len(ws) && ws.sepIs(i, "", ",") && ws.sepIs(i+1, "")
+	}
+	return false
+}
+
+// apart: word i is set off on its left (or right) side: the line's start
+// or end, or punctuation.
+func (ws nameToks) apart(i int, left bool) bool {
+	if left {
+		if i == 0 {
+			return true
+		}
+		t := strings.TrimSpace(ws[i].before)
+		return t != "" && strings.ContainsAny(t[len(t)-1:], ",;:(")
+	}
+	if i+1 == len(ws) {
+		return true
+	}
+	t := strings.TrimSpace(ws[i+1].before)
+	return t != "" && strings.ContainsAny(t[:1], ",;:.!?)")
+}
+
+// pairAt is the word word i is joined to as a pair of single words, set
+// off from the sentence around them, and the pair as written: "his
+// daughters, Lidia and zofia, died", "Anna, Ben and carl." (not "the
+// door opens and Beth comes in", "Beth, pale and trembling,"); -1 if
+// none.
+func (ws nameToks) pairAt(i int) (int, string) {
+	j := -1
+	switch {
+	case i >= 1 && ws.sepIs(i, "&"):
+		j = i - 1
+	case i >= 2 && ws.conj(i-1):
+		j = i - 2
+	}
+	if j < 0 || ws.conj(j) || !ws.apart(j, true) || !ws.apart(i, false) {
+		return -1, ""
+	}
+	pair := ws[j].text
+	if j < i-1 {
+		pair += ws[i-1].before + ws[i-1].text
+	}
+	return j, strings.Join(strings.Fields(pair+ws[i].before+ws[i].text), " ")
+}
+
+// count counts how word w is written.
+func (n *Names) count(w nameTok, upper bool) {
+	lw := strings.ToLower(w.text)
+	u := n.use(lw)
+	first, size := utf8.DecodeRuneInString(w.text)
+	switch {
+	case upper:
+	case unicode.IsUpper(first) && w.mid && strings.ContainsFunc(w.text[size:], unicode.IsLower):
+		u.capital++
+		if u.spell == nil {
+			u.spell = map[string]int{}
+		}
+		u.spell[w.text]++
+	case w.text == lw && !w.hidden:
+		u.lower++
+	}
+}
+
+// Add counts the words of a line (or a paragraph) of action or speech,
+// set out in spans.
+func (n *Names) Add(spans ...CaseSpan) {
+	ws, mixed := tokens(spans)
 	var phrase []string // the run of words in capitals going on
 	introduce := func() {
 		long := false
@@ -200,46 +263,18 @@ func (n *Names) Add(spans ...CaseSpan) {
 		phrase = phrase[:0]
 	}
 	for i, w := range ws {
-		lw := strings.ToLower(w.text)
-		u := n.use(lw)
-		first, size := utf8.DecodeRuneInString(w.text)
-		switch {
-		case upper(i):
-		case unicode.IsUpper(first) && w.mid && strings.ContainsFunc(w.text[size:], unicode.IsLower):
-			u.capital++
-			if u.spell == nil {
-				u.spell = map[string]int{}
-			}
-			u.spell[w.text]++
-		case w.text == lw && !w.hidden:
-			u.lower++
-		}
-		if !upper(i) || len(phrase) > 0 && !sepIs(i, "", "'", "’") {
+		upper := ws.upper(i)
+		n.count(w, upper)
+		if !upper || len(phrase) > 0 && !ws.sepIs(i, "", "'", "’") {
 			introduce()
 		}
-		if upper(i) {
+		if upper {
 			phrase = append(phrase, w.text)
 		}
-		// joined as a pair of single words, set off from the sentence
-		// around them: "his daughters, Lidia and zofia, died", "Anna, Ben
-		// and carl." (not "the door opens and Beth comes in", "Beth,
-		// pale and trembling,")
-		j := -1
-		switch {
-		case i >= 1 && sepIs(i, "&"):
-			j = i - 1
-		case i >= 2 && conj(i-1):
-			j = i - 2
-		}
-		if j >= 0 && !conj(j) && apart(j, true) && apart(i, false) {
-			pair := ws[j].text
-			if j < i-1 {
-				pair += ws[i-1].before + ws[i-1].text
-			}
-			pair = strings.Join(strings.Fields(pair+ws[i].before+w.text), " ")
-			a := strings.ToLower(ws[j].text)
-			n.join(a, lw, pair)
-			n.join(lw, a, pair)
+		if j, pair := ws.pairAt(i); j >= 0 {
+			a, b := strings.ToLower(ws[j].text), strings.ToLower(w.text)
+			n.join(a, b, pair)
+			n.join(b, a, pair)
 		}
 	}
 	introduce()
@@ -293,7 +328,22 @@ func (n *Names) Guess(w string) (NameGuess, bool) {
 	}
 	sort.Strings(by)
 	g, _ := n.own(by[0])
-	return NameGuess{Spelling: n.spelling(lw), Reason: "paired with a name, “" + u.joined[by[0]] + "” (" + g.Reason + ")"}, true
+	reason := "paired with a name, “" + u.joined[by[0]] + "” (" + g.Reason + ")"
+	return NameGuess{Spelling: n.spelling(lw), Reason: reason}, true
+}
+
+// Speaking: word w (in any case) is a word of a speaking character's
+// cue and never written in lower case where its case shows: a word to
+// keep as the cue writes it where the character is named ("(to Megumi)"),
+// not a word of the language that a cue has too ("AND", "OF", "FRIEND":
+// written in lower case elsewhere). Not evidence of a name on its own
+// (see Names): a cue is as often a role.
+func (n *Names) Speaking(w string) bool {
+	if n == nil {
+		return false
+	}
+	u := n.words[strings.ToLower(w)]
+	return u != nil && u.cue > 0 && u.lower == 0
 }
 
 // own is word lw (in lower case) as a name by its own evidence, not by
@@ -416,7 +466,8 @@ const (
 var minorWords = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields("a an the and but or nor for so yet of in on at to by up as from with into onto over per via vs") {
+	for _, w := range strings.Fields(`a an the and but or nor for so yet of in on at to by up as
+		from with into onto over per via vs`) {
 		minorWords[w] = true
 	}
 }

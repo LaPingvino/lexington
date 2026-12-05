@@ -52,7 +52,8 @@ func TestNamesPaired(t *testing.T) {
 		t.Errorf("marta: %+v %v", g, ok)
 	}
 	g, ok := n.Guess("vreni")
-	if !ok || g.Spelling != "Vreni" || !strings.Contains(g.Reason, "“Ilse and vreni”") || !strings.Contains(g.Reason, "writes Ilse elsewhere") {
+	if !ok || g.Spelling != "Vreni" || !strings.Contains(g.Reason, "“Ilse and vreni”") ||
+		!strings.Contains(g.Reason, "writes Ilse elsewhere") {
 		t.Errorf("vreni: %+v %v", g, ok)
 	}
 	if g, ok := n.Guess("grete"); !ok {
@@ -134,7 +135,8 @@ func TestRecase(t *testing.T) {
 			t.Errorf("case %d:\n got %s\nwant %s", c, got, want)
 		}
 	}
-	if got := n.Recase("LIDIA WAVES [[Keep THIS]] TO MCDONALD.", CaseSentence); got != "Lidia waves [[Keep THIS]] to McDonald." {
+	got := n.Recase("LIDIA WAVES [[Keep THIS]] TO MCDONALD.", CaseSentence)
+	if got != "Lidia waves [[Keep THIS]] to McDonald." {
 		t.Errorf("with a note: %s", got)
 	}
 	var none *Names

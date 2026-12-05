@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proper-noun notes, its parentheticals' case notes and its heading notes use it.
 
 ### Fixed
+- **`-importnotes`: a parenthetical's lower case no longer capitalises the little words of cues** ("(getting up
+  And preparing to leave)", "(sort Of smiling)", "(his Friend's shoulder)" from cues such as ANNA AND BEN,
+  VOICE OF SECRETARY, FRIEND): a cue's word keeps its capital only where the script never writes it in lower
+  case (`lex.Names.Speaking`), besides the script's names and the names of languages and peoples.
 - **`-importnotes` in small capitals: a name paired with a known one is offered its capital** ("Lidia and
   zofia" → Zofia), the note saying so; **a name with no speech read as a heading is offered as a name only
   where the script shows it is a character's** (introduced in capitals in the action, or every word of it a
