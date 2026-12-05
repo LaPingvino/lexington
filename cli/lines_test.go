@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	pngenc "image/png"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,5 +60,34 @@ func TestLinesAsThePDF(t *testing.T) {
 	}
 	if pages[true] == pages[false] {
 		t.Errorf("the name once takes as many pages as twice (%d): the test tells nothing", pages[true])
+	}
+}
+
+// Pages, Lines and the PDF count the same pages for a script with
+// storyboard frames: each of them makes its PDF with the pictures.
+func TestPagesWithPictures(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 200, 300))
+	var png bytes.Buffer
+	if err := pngenc.Encode(&png, img); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for i := range 12 {
+		fmt.Fprintf(&b, "INT. ROOM %d - DAY\n\nShe opens the door.\n[[board: frame.png]]\n\n", i)
+	}
+	s := fountain.ParseLines(fountain.Scene, strings.NewReader(b.String()))
+	o := Options{ConfigFile: filepath.Join(t.TempDir(), "none.toml"), Pictures: map[string][]byte{"frame.png": png.Bytes()}}
+	pages, err := Pages(s, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d pdf.Drawing
+	w := o
+	w.To, w.Output, w.Record = "pdf", filepath.Join(t.TempDir(), "t.pdf"), &d
+	if err := Write(context.Background(), s, w); err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != len(d.Pages) || len(d.Pages) < 3 {
+		t.Errorf("Pages counts %d pages, the PDF has %d", len(pages), len(d.Pages))
 	}
 }

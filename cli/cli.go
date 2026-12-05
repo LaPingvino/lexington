@@ -379,13 +379,12 @@ type Options struct {
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
 	src        *bundle.Bundle // the bundle the input was read from
 	tpl        *titlepage.Template
-	sink       *bytes.Buffer  // where the output goes, to be put in a bundle
-	lines      *[]layout.Line // the PDF's lines go here, not a PDF (Lines)
-	carried    *carried       // the settings an .accolade input brought (cli/bundle.go)
-	encoding   *string        // if not nil, set to the input's codepage where its reader knows it (FDR's)
-	inputs     []string       // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)
-	recursive  bool           // -r: a folder input's subfolders too
-	force      bool           // -force: a batch overwrites outputs that exist
+	sink       *bytes.Buffer // where the output goes, to be put in a bundle
+	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
+	encoding   *string       // if not nil, set to the input's codepage where its reader knows it (FDR's)
+	inputs     []string      // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)
+	recursive  bool          // -r: a folder input's subfolders too
+	force      bool          // -force: a batch overwrites outputs that exist
 }
 
 // inputFlag is -i: the first sets Options.Input, every one is in inputs.
@@ -992,20 +991,8 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	screenplay, err := filter(o, screenplay)
+	screenplay, err := readyToPrint(&o, conf, screenplay)
 	if err != nil {
-		return err
-	}
-	if o.Lock == nil && o.LockFile != "" {
-		data, err := os.ReadFile(o.LockFile)
-		if err != nil {
-			return err
-		}
-		if o.Lock = lex.ParsePageLock(string(data)); o.Lock == nil {
-			return fmt.Errorf("no locked pages in %s", o.LockFile)
-		}
-	}
-	if err := titlePageFor(&o, conf, screenplay); err != nil {
 		return err
 	}
 	if o.Report != "" {
@@ -1036,7 +1023,7 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 		return err
 	}
 	if fw, ok := w.(*fdx.FDXWriter); ok && o.SceneLengths {
-		lw, err := lockWriter(o, conf)
+		lw, err := pdfWriter(o, conf)
 		if err != nil {
 			return err
 		}
@@ -1045,17 +1032,13 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 		}
 	}
 	if fw, ok := w.(*fdx.FDXWriter); ok && usesLastPage(screenplay) { // a header's %pp
-		lw, err := lockWriter(o, conf)
+		lw, err := pdfWriter(o, conf)
 		if err != nil {
 			return err
 		}
 		if pages := lw.Pages(screenplay); len(pages) > 0 {
 			fw.LastPage = pages[len(pages)-1].Label
 		}
-	}
-	if o.lines != nil {
-		*o.lines = w.(*pdf.PDFWriter).Lines(screenplay)
-		return nil
 	}
 	if o.Resume != nil && o.To == internal.FormatPDF {
 		return w.Write(nil, screenplay) // the drawing only
@@ -1129,16 +1112,11 @@ func Report(screenplay lex.Screenplay, o Options, ro report.Options) (report.Rep
 
 func makeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay, ro report.Options) (report.Report, error) {
 	if ro.PDF == nil {
-		elements := conf.Elements[o.Elements]
-		if o.Pagination != "" {
-			p, err := rules.ParsePagination(o.Pagination)
-			if err != nil {
-				return report.Report{}, err
-			}
-			elements = elements.WithPagination(p)
+		w, err := pdfWriter(o, conf)
+		if err != nil {
+			return report.Report{}, err
 		}
-		ro.PDF = pdfPrinting(o, conf, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), MergeOmitted: o.MergeOmitted,
-			RTL: rtlFor(conf, o), Language: fontLanguage(o)})
+		ro.PDF = w
 	}
 	if ro.Scenes == nil {
 		ro.Scenes = conf.Scenes(o.SceneIn)
@@ -1148,7 +1126,7 @@ func makeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay, ro re
 
 // writeLock writes the lock of the script's pages to o.Output.
 func writeLock(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
-	w, err := lockWriter(o, conf)
+	w, err := pdfWriter(o, conf)
 	if err != nil {
 		return err
 	}
@@ -1183,7 +1161,11 @@ func writeOutputText(o Options, text string) error {
 
 // lockWriter is the PDF writer that lays the script out as o prints it,
 // to lock or list its pages.
-func lockWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
+// pdfWriter is the PDF writer o's settings make: Write's PDF (but for
+// where it goes, its drawing and a resume), and the same for what counts
+// its pages (Pages, LockPages, Lines, a report, an FDX's scene lengths),
+// so that they count what it prints.
+func pdfWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 	elements := conf.Elements[o.Elements]
 	if o.Pagination != "" {
 		p, err := rules.ParsePagination(o.Pagination)
@@ -1192,29 +1174,68 @@ func lockWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 		}
 		elements = elements.WithPagination(p)
 	}
-	return pdfPrinting(o, conf, &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Lock: o.Lock, Continueds: o.Continueds,
-		Revisions: o.Revisions, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o)}), nil
+	merge, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge))
+	if err != nil {
+		return nil, err
+	}
+	contd, err := lex.ParseDualContd(cmpOr(o.DualContd, conf.DualContd))
+	if err != nil {
+		return nil, err
+	}
+	return &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Revisions: o.Revisions, Lock: o.Lock,
+		Continueds: o.Continueds, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o),
+		Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+		SceneNumbers: o.SceneNumbers, More: o.More, Contd: o.Contd,
+		DualNames: o.DualNames || conf.DualNames, SideParen: o.SideParen || conf.SideParen,
+		ParenMerge: merge, DualContd: contd}, nil
 }
 
-// pdfPrinting is a PDF writer with o's settings that every PDF of o's is
-// laid out by: where scene numbers print, what a broken speech gets.
-func pdfPrinting(o Options, conf rules.TOMLConf, w *pdf.PDFWriter) *pdf.PDFWriter {
-	w.SceneNumbers, w.More, w.Contd = o.SceneNumbers, o.More, o.Contd
-	w.DualNames = o.DualNames || conf.DualNames
-	w.SideParen = o.SideParen || conf.SideParen
-	w.ParenMerge, _ = lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)) // a wrong one is said where the script is read
-	w.DualContd, _ = lex.ParseDualContd(cmpOr(o.DualContd, conf.DualContd))
-	return w
+// readyToPrint is a screenplay as o prints it (filter), with what it prints
+// with: o's locked pages from its LockFile, its title page's template.
+func readyToPrint(o *Options, conf rules.TOMLConf, screenplay lex.Screenplay) (lex.Screenplay, error) {
+	screenplay, err := filter(*o, screenplay)
+	if err != nil {
+		return nil, err
+	}
+	if o.Lock == nil && o.LockFile != "" {
+		data, err := os.ReadFile(o.LockFile)
+		if err != nil {
+			return nil, err
+		}
+		if o.Lock = lex.ParsePageLock(string(data)); o.Lock == nil {
+			return nil, fmt.Errorf("no locked pages in %s", o.LockFile)
+		}
+	}
+	return screenplay, titlePageFor(o, conf, screenplay)
+}
+
+// pdfPrinted is the PDF writer and the screenplay as Write's PDF prints it
+// with o's settings (its filters, locked pages, title page, pictures,
+// colours and pagination), for what counts that PDF's pages and lines.
+func pdfPrinted(screenplay lex.Screenplay, o Options) (*pdf.PDFWriter, lex.Screenplay, error) {
+	setDefaults(&o)
+	conf := confOf(o)
+	if _, ok := conf.Elements[o.Elements]; !ok {
+		return nil, nil, fmt.Errorf("no element settings %q in %s or the presets", o.Elements, o.ConfigFile)
+	}
+	screenplay, err := readyToPrint(&o, conf, screenplay)
+	if err != nil {
+		return nil, nil, err
+	}
+	if conf, err = printConf(o, conf); err != nil {
+		return nil, nil, err
+	}
+	if mergesOmitted(o) {
+		screenplay = lex.MergeOmittedRuns(screenplay)
+	}
+	w, err := pdfWriter(o, conf)
+	return w, screenplay, err
 }
 
 // LockPages are the pages of a screenplay as the PDF prints it with o's
 // settings, locked (with o.Lock: locked again, its A-pages kept).
 func LockPages(screenplay lex.Screenplay, o Options) (lex.PageLock, error) {
-	w, err := pagesWriter(&o)
-	if err != nil {
-		return lex.PageLock{}, err
-	}
-	screenplay, err = filter(o, screenplay)
+	w, screenplay, err := pdfPrinted(screenplay, o)
 	if err != nil {
 		return lex.PageLock{}, err
 	}
@@ -1224,11 +1245,7 @@ func LockPages(screenplay lex.Screenplay, o Options) (lex.PageLock, error) {
 // Pages are the pages of a screenplay as the PDF prints it with o's
 // settings: their numbers (a lock's) and revisions.
 func Pages(screenplay lex.Screenplay, o Options) ([]pdf.Page, error) {
-	w, err := pagesWriter(&o)
-	if err != nil {
-		return nil, err
-	}
-	screenplay, err = filter(o, screenplay)
+	w, screenplay, err := pdfPrinted(screenplay, o)
 	if err != nil {
 		return nil, err
 	}
@@ -1236,24 +1253,16 @@ func Pages(screenplay lex.Screenplay, o Options) ([]pdf.Page, error) {
 }
 
 // Lines are the lines of a screenplay as its PDF prints them with o's
-// settings (pdf.PDFWriter.Lines): Write's PDF, its filters, title page,
-// pictures and every setting of its pagination, laid out without the
-// PDF made.
+// settings (pdf.PDFWriter.Lines), laid out without the PDF made.
 func Lines(ctx context.Context, screenplay lex.Screenplay, o Options) ([]layout.Line, error) {
-	var lines []layout.Line
-	o.To, o.Output, o.Report, o.LockPages, o.Resume = internal.FormatPDF, "", "", false, nil
-	o.lines = &lines
-	err := Write(ctx, screenplay, o)
-	return lines, err
-}
-
-func pagesWriter(o *Options) (*pdf.PDFWriter, error) {
-	setDefaults(o)
-	conf := confOf(*o)
-	if _, ok := conf.Elements[o.Elements]; !ok {
-		return nil, fmt.Errorf("no element settings %q in %s or the presets", o.Elements, o.ConfigFile)
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return lockWriter(*o, conf)
+	w, screenplay, err := pdfPrinted(screenplay, o)
+	if err != nil {
+		return nil, err
+	}
+	return w.Lines(screenplay), nil
 }
 
 // writeReport writes o.Report as CSV to o.Output.
@@ -1723,19 +1732,15 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 	elements := conf.Elements[o.Elements]
 	switch o.To {
 	case internal.FormatPDF:
-		if o.Output == "-" && o.Resume == nil && o.lines == nil {
+		if o.Output == "-" && o.Resume == nil {
 			return nil, errors.New("cannot write PDF to standard output: give an output file (-o output.pdf)")
 		}
-		if _, err := lex.ParseParenMerge(cmpOr(o.ParenMerge, conf.ParenMerge)); err != nil {
+		w, err := pdfWriter(o, conf)
+		if err != nil {
 			return nil, err
 		}
-		if _, err := lex.ParseDualContd(cmpOr(o.DualContd, conf.DualContd)); err != nil {
-			return nil, err
-		}
-		return pdfPrinting(o, conf, &pdf.PDFWriter{OutputFile: o.Output, Elements: elements, Page: pageFor(o),
-			Revisions: o.Revisions, Lock: o.Lock, Continueds: o.Continueds, MergeOmitted: o.MergeOmitted,
-			RTL: rtlFor(conf, o), Language: fontLanguage(o), Record: o.Record, Resume: o.Resume,
-			Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures}), nil
+		w.OutputFile, w.Record, w.Resume = o.Output, o.Record, o.Resume
+		return w, nil
 	case internal.FormatLex:
 		return &lex.LexWriter{}, nil
 	case internal.FormatFountain:
