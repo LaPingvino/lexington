@@ -279,27 +279,55 @@ func TestDoubtTwoSpeakersAndVariants(t *testing.T) {
 }
 
 // Parentheticals in small capitals are read as typed, a note offering
-// their capitals; one never closed is in doubt too.
+// the standard's lower case (names and I kept) where the typist gave
+// them another, and the capitals the script shows them in second; one
+// never closed is in doubt too.
 func TestDoubtParens(t *testing.T) {
 	const step = 1.0 / 6
 	page := []line{ln(1, 1.0, at(1.5, "INT. HALL - NIGHT")), ln(1, 1.0+2*step, at(1.5, "Anna waits by the door and Ben comes in."))}
 	y := 1.0 + 2*step
-	for _, p := range []string{"(in Dutch)", "(softly)", "(smiling)"} {
+	for _, p := range []string{"(In Dutch)", "(Softly)", "(smiling)", "(To Ben)", "(I'm sorry)", "(PUZZLED, TO BEN)"} {
 		y += 2 * step
-		page = append(page, ln(1, y, at(3.7, "ANNA")), ln(1, y+step, sc(at(3.1, p))), ln(1, y+2*step, at(2.5, "Hello there.")))
-		y += 2 * step
+		page = append(page, ln(1, y, at(3.7, "ANNA")), ln(1, y+step, sc(at(3.1, p))), ln(1, y+2*step, at(2.5, "Hello there.")),
+			ln(1, y+4*step, at(1.5, "Ben nods.")))
+		y += 4 * step
 	}
 	y += 2 * step
 	page = append(page, ln(1, y, at(3.7, "BEN")), ln(1, y+step, sc(at(3.1, "(without looking"))), ln(1, y+2*step, at(2.5, "Bye.")))
 	s := noted(t, [][]line{page}, 8.5)
 	ds, text := doubtsOf(t, s)
-	if count(ds, lex.DoubtParenCase) != 3 || count(ds, lex.DoubtParenOpen) != 1 || !strings.Contains(text, "(in Dutch)") {
+	if count(ds, lex.DoubtParenCase) != 4 || count(ds, lex.DoubtParenOpen) != 1 || !strings.Contains(text, "(In Dutch)") {
 		t.Fatalf("doubts %+v in\n%s", ds, text)
 	}
+	for _, d := range ds {
+		if up := strings.ToUpper(d.Reading); d.Kind == lex.DoubtParenCase && up != d.Reading &&
+			(len(d.Alternatives) != 2 || d.Alternatives[1] != up) {
+			t.Errorf("%q: alternatives %q, not the standard and the capitals", d.Reading, d.Alternatives)
+		}
+	}
 	got := applied(t, applied(t, text, lex.DoubtParenOpen), lex.DoubtParenCase)
-	for _, w := range []string{"(IN DUTCH)\nHello there.", "(SMILING)", "(without looking)\nBye."} {
+	for _, w := range []string{"(in Dutch)\nHello there.", "(softly)", "(smiling)", "(to Ben)", "(I'm sorry)", "(puzzled, to Ben)", "(without looking)\nBye."} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, got)
+		}
+	}
+}
+
+// The standard's form of a parenthetical: lower case, the pronoun I and
+// the words kept (names) with their capital.
+func TestStandardParen(t *testing.T) {
+	keep := func(w string) bool { return w == "english" || w == "anna" }
+	for _, c := range []struct{ in, want string }{
+		{"(In English)", "(in English)"},
+		{"(IN ENGLISH)", "(in English)"},
+		{"(laughs)", "(laughs)"},
+		{"(Anna's turn)", "(Anna's turn)"},
+		{"(TO ANNA, AS I'M LEAVING)", "(to Anna, as I'm leaving)"},
+		{"(Looks at DOMINIK)", "(looks at DOMINIK)"},
+		{"(I know)", "(I know)"},
+	} {
+		if got := standardParen(c.in, keep); got != c.want {
+			t.Errorf("standardParen(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -336,5 +364,52 @@ func TestPageCutAfterForcedBreak(t *testing.T) {
 	got := kinds(noted(t, [][]line{page1, page2, page3}, 8.5))
 	if !strings.Contains(got, "newpage") {
 		t.Errorf("no forced page break:\n%s", got)
+	}
+}
+
+// A heading's line full to the margin and the line under it: one heading
+// where all says it wrapped ("… HARBOUR WALL" / "OF VELLA - NIGHT"); kept
+// apart, a note offering the join, where the line under it is a sentence
+// of its own; a paragraph in capitals under it (a shot's action) neither.
+func TestWrapJoin(t *testing.T) {
+	const step = 1.0 / 6
+	full := "Gulls wheel over the grey water and the boats knock about."
+	var page []line
+	y := 1.0
+	add := func(ls ...line) {
+		page = append(page, ls...)
+	}
+	body := func() {
+		y += step
+		for k := 0; k < 2; k++ {
+			y += step
+			add(ln(1, y, at(1.5, full)))
+		}
+		y += 2 * step
+	}
+	// (the heading's words end where the next word would pass the margin)
+	add(ln(1, y, at(1.5, "INT. HARBOUR MASTER'S OFFICE ON THE OLD NORTH HARBOUR WALL")))
+	y += step
+	add(ln(1, y, at(1.5, "OF VELLA - NIGHT")))
+	body()
+	add(ln(1, y, at(1.5, "EXT. QUAY BESIDE THE LIGHTHOUSE AND THE FISH MARKET OF THE")))
+	y += step
+	add(ln(1, y, at(1.5, "NETS LIE IN HEAPS EVERYWHERE ON THE STONES.")))
+	body()
+	add(ln(1, y, at(1.5, "EXT. QUAY BESIDE THE LIGHTHOUSE AND THE FISH MARKET OF THE")))
+	y += step
+	add(ln(1, y, at(1.5, "OLD TOWN WHERE THE NETS LIE DRYING IN HEAPS ON THE STONES")))
+	y += step
+	add(ln(1, y, at(1.5, "AND THE GULLS FIGHT OVER WHAT THE BOATS LEFT BEHIND.")))
+	body()
+	s := noted(t, [][]line{page}, 8.5)
+	ds, text := doubtsOf(t, s)
+	if !strings.Contains(text, "INT. HARBOUR MASTER'S OFFICE ON THE OLD NORTH HARBOUR WALL OF VELLA - NIGHT\n") ||
+		count(ds, lex.DoubtWrapJoin) != 1 || strings.Count(text, "\nOLD TOWN WHERE") != 1 {
+		t.Fatalf("doubts %+v in\n%s", ds, text)
+	}
+	got := applied(t, text, lex.DoubtWrapJoin)
+	if !strings.Contains(got, "FISH MARKET OF THE NETS LIE IN HEAPS EVERYWHERE ON THE STONES.\n") {
+		t.Errorf("not joined:\n%s", got)
 	}
 }

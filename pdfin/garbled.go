@@ -258,15 +258,14 @@ func isScan(p pdf.Page) bool {
 	if !readable(x) {
 		return false
 	}
-	box := p.V.Key("MediaBox")
-	if box.Len() != 4 {
+	_, _, pw, ph, ok := mediaBox(p)
+	if !ok {
 		return false
 	}
-	pw, ph := box.Index(2).Float64()-box.Index(0).Float64(), box.Index(3).Float64()-box.Index(1).Float64()
 	iw, ih := float64(x.Key("Width").Int64()), float64(x.Key("Height").Int64())
 	if pw <= 0 || ph <= 0 || iw <= 0 || ih <= 0 {
 		return false
 	}
 	shape := (ih / iw) / (ph / pw)
-	return shape > 0.9 && shape < 1.1 && iw/(pw/72) >= 100
+	return shape > 0.9 && shape < 1.1 && iw/pw >= 100 // (pw in inches)
 }

@@ -207,7 +207,7 @@ func TestPagination(t *testing.T) {
 						}
 					}
 				}
-				hit = hit || len(pages) > 0 && moved(pages)
+				hit = hit || len(pages) > 0 && moved(pages, page)
 			}
 			if !hit {
 				t.Errorf("%s, %s: never at a page's foot", page, name)
@@ -225,10 +225,15 @@ func texts(ls []pdfin.PageLine) []string {
 }
 
 // moved reports whether a page ends short of its foot (something went
-// over to the next).
-func moved(pages [][]pdfin.PageLine) bool {
+// over to the next): its last line higher than Letter's 9.9", on taller
+// paper (A4) as much lower as the paper is taller.
+func moved(pages [][]pdfin.PageLine, paper string) bool {
+	foot := 9.9
+	if paper == "a4" {
+		foot += 11.69 - 11
+	}
 	for _, p := range pages[:len(pages)-1] {
-		if len(p) > 0 && p[len(p)-1].Y < 9.9 {
+		if len(p) > 0 && p[len(p)-1].Y < foot {
 			return true
 		}
 	}

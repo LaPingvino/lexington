@@ -26,7 +26,7 @@ import (
 //     them or not; it may reach back over line ends). Taking ALT
 //     replaces it, and the note goes ("jews [[import …]]" is "Jews").
 //   - rows: READING is the rows from the note's own on, in .lex form
-//     ("speaker: BIZIMA\nparen: (IN ENGLISH)"), wherever the note stands
+//     ("speaker: BIZIMA\nparen: (in English)"), wherever the note stands
 //     on the first; ALT the rows they become. A cue a second speaker of
 //     dual dialogue has ends with " ^". Taking ALT puts its rows in
 //     their place, written as Fountain (fountain.ApplyDoubt).
@@ -53,14 +53,21 @@ const (
 	// DoubtNameVariant: a name used once or twice, a letter off a name
 	// used often (a typo: "FURHMANN" for "FUHRMANN").
 	DoubtNameVariant = "name-variant"
-	// DoubtParenCase: a parenthetical read as typed ("(in German)"), where
-	// the script shows parentheticals in capitals (small caps): its
-	// capitals are the step to the standard. Scope: "dual-columns" (in a
-	// speech's two columns) or "speeches".
+	// DoubtParenCase: a parenthetical read as typed ("(In German)"), where
+	// the script shows parentheticals in capitals (small caps) and the
+	// typist's case is not the standard's: lower case, names and the
+	// pronoun I kept ("(in German)"), the first alternative; the capitals
+	// the script shows a second, where most of its parentheticals show
+	// them. Scope: "dual-columns" (in a speech's two columns) or
+	// "speeches".
 	DoubtParenCase = "paren-case"
 	// DoubtOpenerBoth: an opening parenthetical centred over a speech's
 	// two columns, given to both sides; it may be the left one's only.
 	DoubtOpenerBoth = "opener-both"
+	// DoubtWrapJoin: a heading's line full to the margin and the line
+	// under it kept apart, where the second may be the first's wrapped
+	// rest; the alternative is the two as one heading.
+	DoubtWrapJoin = "wrap-join"
 	// DoubtParenOpen: a parenthetical never closed: it may go on in the
 	// row after it, or end where it does.
 	DoubtParenOpen = "paren-open"

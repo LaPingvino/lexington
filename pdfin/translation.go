@@ -192,11 +192,14 @@ func columnRow(l line, pg page) (float64, bool) {
 		if !ok || len(left) == 0 || len(right) == 0 || letters(joinRuns(left)) < 2 || letters(joinRuns(right)) < 2 {
 			continue // (not a stray mark beside a line)
 		}
-		if lt, rt := joinRuns(left), joinRuns(right); openParen(lt) || parenLine(lt) || parenLine(rt) ||
-			pg.cols != nil && !pg.cols[int(math.Round(b.X*20))] {
+		if lt, rt := joinRuns(left), joinRuns(right); openParen(lt) || pg.cols == nil && (parenLine(lt) || parenLine(rt)) ||
+			parenLine(lt) && parenLine(rt) || pg.cols != nil && !pg.cols[int(math.Round(b.X*20))] {
 			// a parenthetical spread over its line ("(still   holding
 			// forth)"), or beside one ("(MORE)   (CONTINUED)"); a gap where
-			// the script has no column
+			// the script has no column. (Where its columns are known, a
+			// column's own parenthetical beside the other's speech, as a
+			// narrow column has it on a line of its own: "(In Arabic)   Allahu
+			// Akbar!")
 			continue
 		}
 		// the left column from the margin (or a little in, as Lexington
@@ -278,6 +281,11 @@ type side struct {
 	lines lex.Screenplay
 	lastY float64
 	small map[int]bool
+	// each line's first row's start, its last row's end and its rows; and
+	// how far the column's rows reach (openers)
+	x, end []float64
+	rows   []int
+	reach  float64
 }
 
 func newSide() side { return side{lastY: -1, small: map[int]bool{}} }
@@ -292,18 +300,69 @@ func (s *side) add(rs []run, y, step float64) {
 	}
 	n := len(s.lines)
 	open := n > 0 && s.lines[n-1].Type == lex.TypeParen && !strings.Contains(s.lines[n-1].Contents, ")")
+	end := rs[len(rs)-1].End
+	s.reach = math.Max(s.reach, end)
 	switch {
 	case parenStart(text) && !open:
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
 	case n > 0 && s.lastY >= 0 && y-s.lastY <= 1.5*step && (s.lines[n-1].Type == lex.TypeDialog || open):
 		s.lines[n-1].Contents = joinWrapped(s.lines[n-1].Contents, text)
+		s.end[n-1], s.rows[n-1], s.lastY = end, s.rows[n-1]+1, y
+		return
 	case parenStart(text):
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeParen, Contents: text})
 	default:
 		s.small[n] = rs[0].SmallFirst
 		s.lines = append(s.lines, lex.Line{Type: lex.TypeDialog, Contents: text})
 	}
+	s.x, s.end, s.rows = append(s.x, rs[0].X), append(s.end, end), append(s.rows, 1)
 	s.lastY = y
+}
+
+// put puts a line on the side that stands across its column (its rows
+// not the column's own).
+func (s *side) put(l lex.Line) {
+	s.lines = append(s.lines, l)
+	s.x, s.end, s.rows = append(s.x, -1), append(s.end, -1), append(s.rows, 0)
+}
+
+// openers joins each parenthetical that opens a speech on its line
+// ("(In Arabic) Allahu Akbar…") to it: where the column is too narrow
+// for the speech's first word beside it, the parenthetical fills a row
+// of its own, at the column's start as the speech under it (one of its
+// own stands further in, or leaves room).
+func (s *side) openers() {
+	for k := len(s.lines) - 2; k >= 0; k-- {
+		p, d := s.lines[k], s.lines[k+1]
+		if p.Type != lex.TypeParen || d.Type != lex.TypeDialog || s.rows[k] != 1 || !parenLine(p.Contents) ||
+			math.Abs(s.x[k]-s.x[k+1]) > 0.05 {
+			continue
+		}
+		n, f := utf8.RuneCountInString(p.Contents), strings.Fields(d.Contents)
+		if n == 0 || len(f) == 0 {
+			continue
+		}
+		cw := (s.end[k] - s.x[k]) / float64(n)
+		if s.end[k]+cw*float64(1+utf8.RuneCountInString(f[0])) <= s.reach+cw/2 {
+			continue // (the word would have fitted: a line of its own)
+		}
+		s.lines[k] = lex.Line{Type: lex.TypeDialog, Contents: p.Contents + " " + d.Contents}
+		s.lines = slices.Delete(s.lines, k+1, k+2)
+		s.end[k], s.rows[k] = s.end[k+1], s.rows[k+1]+1
+		s.x, s.end, s.rows = slices.Delete(s.x, k+1, k+2), slices.Delete(s.end, k+1, k+2), slices.Delete(s.rows, k+1, k+2)
+		small := map[int]bool{}
+		for i, v := range s.small {
+			switch {
+			case i == k+1:
+				small[k] = v
+			case i > k+1:
+				small[i-1] = v
+			case i != k:
+				small[i] = v
+			}
+		}
+		s.small = small
+	}
 }
 
 // colBlock is a block of a speech's two columns as translationBlock reads
@@ -346,9 +405,9 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock
 		// a parenthetical across both columns, with rows after it
 		if j > i {
 			if end, p, span := spanningParen(ls, j, colX, pg, !near); span {
-				b.sides[0].lines = append(b.sides[0].lines, p)
+				b.sides[0].put(p)
 				if merge.Merges(true) {
-					b.sides[1].lines = append(b.sides[1].lines, p)
+					b.sides[1].put(p)
 				}
 				b.sides[0].lastY, b.sides[1].lastY = -1, -1
 				j = end - 1
@@ -382,6 +441,8 @@ func translationBlock(ls []line, i int, pg page, merge lex.ParenMerge) (colBlock
 	if len(b.sides[0].lines) == 0 || len(b.sides[1].lines) == 0 {
 		return b, false
 	}
+	b.sides[0].openers()
+	b.sides[1].openers()
 	b.end, b.cols = j, [2]float64{leftX, colX}
 	return b, true
 }

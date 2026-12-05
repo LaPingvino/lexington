@@ -131,15 +131,11 @@ func (p Page) findInherited(key string) Value {
 	return Value{}
 }
 
-/*
+// MediaBox returns the page's media box, its own or the one it inherits
+// from its page tree (a writer may give all its pages one, on Pages).
 func (p Page) MediaBox() Value {
 	return p.findInherited("MediaBox")
 }
-
-func (p Page) CropBox() Value {
-	return p.findInherited("CropBox")
-}
-*/
 
 // Resources returns the resources dictionary associated with the page.
 func (p Page) Resources() Value {

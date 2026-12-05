@@ -96,6 +96,23 @@ type line struct {
 	// shot: a shot's heading, foot: a note at a page's foot, in a book's
 	// layout (book)
 	shot, foot bool
+	// pageH is the height of its page's paper in inches (0: Letter's)
+	pageH float64
+}
+
+// height is the height of the line's paper, in inches.
+func (l line) height() float64 {
+	if l.pageH <= 0 {
+		return 11
+	}
+	return l.pageH
+}
+
+// nearFoot: the line stands within d inches of its page's foot; on
+// Letter's height or A4's, within d of where Letter's foot is (as a
+// footer stands on both).
+func (l line) nearFoot(d float64) bool {
+	return l.height()-l.Y < d || l.height() < 12 && l.Y > 11-d
 }
 
 func (l line) x() float64   { return l.Runs[0].X }
@@ -305,8 +322,8 @@ func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width f
 		if p.V.IsNull() {
 			continue
 		}
-		if box := p.V.Key("MediaBox"); box.Len() == 4 {
-			width = box.Index(2).Float64() / 72
+		if _, _, w, _, ok := mediaBox(p); ok {
+			width = w
 		}
 		ls, err := readPage(ctx, i, p, width, opts)
 		// every page counts, read or not, so the count reaches the end
@@ -351,11 +368,19 @@ func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Option
 			err = fmt.Errorf("%v", r)
 		}
 	}()
+	defer func() { // each line knows its paper's height (line.nearFoot)
+		if _, _, _, h, ok := mediaBox(p); ok {
+			for k := range ls {
+				ls[k].pageH = h
+			}
+		}
+	}()
 	ls = lines(i, p)
 	if opts.OCR != nil && (len(ls) == 0 || opts.OCRText && isScan(p)) { // a scanned page
 		read, err := ocrPage(ctx, i, p, width, opts.OCR)
 		if err == nil || len(ls) == 0 || ctx.Err() != nil {
-			return read, err
+			ls = read
+			return ls, err
 		}
 		// OCR could not read it: its own text layer, then
 	}
@@ -476,11 +501,26 @@ func ocrPage(ctx context.Context, i int, p pdf.Page, width float64, ocr OCR) ([]
 	return ls, nil
 }
 
+// mediaBox is the page's paper in inches: where it starts and its width
+// and height. Its own box or, as many writers give all pages one, the
+// one it inherits from its page tree; ok is false when it has none.
+func mediaBox(p pdf.Page) (x0, y0, width, height float64, ok bool) {
+	box := p.MediaBox()
+	if box.Len() != 4 {
+		return 0, 0, 0, 0, false
+	}
+	a, b, c, d := box.Index(0).Float64(), box.Index(1).Float64(), box.Index(2).Float64(), box.Index(3).Float64()
+	if c-a <= 0 || d-b <= 0 {
+		return 0, 0, 0, 0, false
+	}
+	return a / 72, b / 72, (c - a) / 72, (d - b) / 72, true
+}
+
 // lines are a page's text lines, top to bottom.
 func lines(page int, p pdf.Page) []line {
-	height, width := 11.0, 8.5
-	if box := p.V.Key("MediaBox"); box.Len() == 4 {
-		height, width = box.Index(3).Float64()/72, box.Index(2).Float64()/72
+	x0, y0, width, height := 0.0, 0.0, 8.5, 11.0
+	if bx, by, w, h, ok := mediaBox(p); ok {
+		x0, y0, width, height = bx, by, w, h
 	}
 	// a page shown upside down (/Rotate 180, as some scans are, their OCR
 	// text upside down with them): read as it is shown, its glyphs turned
@@ -500,7 +540,7 @@ func lines(page int, p pdf.Page) []line {
 			continue
 		}
 		font := strings.ToLower(t.Font)
-		x, y, size, w := t.X/72, height-t.Y/72, t.FontSize, t.W/72
+		x, y, size, w := t.X/72-x0, height-(t.Y/72-y0), t.FontSize, t.W/72
 		if turned {
 			x, y, size, w = width-x, height-y, math.Abs(size), math.Abs(w)
 		}
