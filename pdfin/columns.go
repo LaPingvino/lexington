@@ -34,9 +34,11 @@ type columnMove struct {
 
 // cuePair is a name that says what it is (a short line in capitals, the
 // same name more than once in the script) with its speech under it:
-// where the name, the speech and its parenthetical (-1 for none) stand.
+// where the name, the speech and its parenthetical (-1 for none) stand,
+// and the name's page.
 type cuePair struct {
 	name, speech, paren float64
+	page                int
 }
 
 // cuePairs are the script's names over their speeches, wherever they
@@ -59,7 +61,7 @@ func cuePairs(ls []line, margin, step float64, scene *regexp.Regexp) []cuePair {
 			!nameLike(cueName(t)) {
 			continue
 		}
-		p := cuePair{name: l.x() - margin, paren: -1}
+		p := cuePair{name: l.x() - margin, paren: -1, page: l.Page}
 		j := i + 1
 		if parenLine(ls[j].text()) {
 			p.paren = ls[j].x() - margin
@@ -192,6 +194,105 @@ func learnColumns(ls []line, margin, step float64, scene *regexp.Regexp) columns
 		}
 	}
 	return c
+}
+
+// learnStretches applies the script's own indent model (learnColumns)
+// to each stretch of its pages set out alike: a script typed in two
+// layouts, one part's speech 1.5" in and its names 3.3" (past the
+// names' window), the rest at the usual indents
+// (born-on-the-fourth-of-july), is read with a model of each part's
+// own, where one for the whole script fits neither. Most scripts are
+// one stretch, read as a whole.
+func learnStretches(ls []line, margin, step float64, scene *regexp.Regexp) []line {
+	pages := layoutCuts(cuePairs(ls, margin, step, scene))
+	if len(pages) == 0 {
+		return learnColumns(ls, margin, step, scene).apply(ls, margin)
+	}
+	out := make([]line, 0, len(ls))
+	from := 0
+	for k := 0; k <= len(pages); k++ {
+		to := len(ls)
+		if k < len(pages) {
+			to = from
+			for to < len(ls) && ls[to].Page < pages[k] {
+				to++
+			}
+		}
+		part := ls[from:to]
+		out = append(out, learnColumns(part, margin, step, scene).apply(part, margin)...)
+		from = to
+	}
+	return out
+}
+
+// minStretch is how many name-and-speech pairs a stretch of a script's
+// pages needs to have a layout of its own.
+const minStretch = 10
+
+// layoutCuts are the pages at which a script's layout changes: where
+// its pairs (in order) fall in two runs,
+// each set out alike (most of a run's names in one column and its
+// speeches in another) and apart (a column a fifth of an inch or more
+// off the other run's), where far more of them agree with their own
+// run's than with the script's as a whole; each run cut again the same
+// way. None for a script set out alike throughout.
+func layoutCuts(ps []cuePair) []int {
+	if len(ps) < 2*minStretch {
+		return nil
+	}
+	whole := agreeing(ps)
+	best, cut := whole, -1
+	for k := minStretch; k <= len(ps)-minStretch; k++ {
+		if ps[k].page == ps[k-1].page {
+			continue
+		}
+		if n := agreeing(ps[:k]) + agreeing(ps[k:]); n > best {
+			best, cut = n, k
+		}
+	}
+	if cut < 0 || best-whole < max(minStretch, len(ps)/4) {
+		return nil
+	}
+	a, b := ps[:cut], ps[cut:]
+	if agreeing(a)*10 < len(a)*6 || agreeing(b)*10 < len(b)*6 || !apartLayouts(a, b) {
+		return nil
+	}
+	return append(append(layoutCuts(a), b[0].page), layoutCuts(b)...)
+}
+
+// agreeing is how many of the pairs have their name and their speech
+// where most of the pairs' stand (within a tenth of an inch).
+func agreeing(ps []cuePair) int {
+	var names, speech []float64
+	for _, p := range ps {
+		names = append(names, p.name)
+		speech = append(speech, p.speech)
+	}
+	n, _ := modeOf(names)
+	d, _ := modeOf(speech)
+	k := 0
+	for _, p := range ps {
+		if math.Abs(p.name-n) <= 0.1 && math.Abs(p.speech-d) <= 0.1 {
+			k++
+		}
+	}
+	return k
+}
+
+// apartLayouts: two runs of pairs whose names or speeches stand a fifth
+// of an inch apart or more.
+func apartLayouts(a, b []cuePair) bool {
+	col := func(ps []cuePair, f func(cuePair) float64) float64 {
+		var xs []float64
+		for _, p := range ps {
+			xs = append(xs, f(p))
+		}
+		m, _ := modeOf(xs)
+		return m
+	}
+	name := func(p cuePair) float64 { return p.name }
+	speech := func(p cuePair) float64 { return p.speech }
+	return math.Abs(col(a, name)-col(b, name)) >= 0.2 || math.Abs(col(a, speech)-col(b, speech)) >= 0.2
 }
 
 // apply moves the lines of the model's columns to where the usual

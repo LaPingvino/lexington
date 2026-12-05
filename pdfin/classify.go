@@ -104,9 +104,10 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	if bk.on() {
 		body = bk.prepare(body, margin, step, width)
 	} else {
-		// a script whose own columns stand outside the usual windows: its
-		// lines moved to where they expect them
-		body = learnColumns(body, margin, step, scene).apply(body, margin)
+		// a script whose own columns stand outside the usual windows (or
+		// a stretch of its pages, set out apart): its lines moved to where
+		// they expect them
+		body = learnStretches(body, margin, step, scene)
 		lay = layoutOf(body, margin, step, scene)
 	}
 	// a narrated script: the narrator's paragraphs at the speech's indent,
@@ -855,8 +856,16 @@ var yearLine = regexp.MustCompile(`^\(?\d{4}\)?$`)
 
 // timeOfDay is a heading's time after a dash ("POLAND - AFTERNOON",
 // "- DAY (1940)").
-var timeOfDay = regexp.MustCompile(`(^|\s)[-–—]+\s*` +
-	`(DAY|NIGHT|MORNING|AFTERNOON|EVENING|DUSK|DAWN|SUNSET|SUNRISE|LATER|CONTINUOUS|(A FEW )?MOMENTS LATER)\b`)
+var timeOfDay = regexp.MustCompile(`(^|\s)[-–—]+\s*` + timesOfDay + `\b`)
+
+// timesOfDay are the words of a heading's time of day.
+const timesOfDay = `(DAY|NIGHT|MORNING|AFTERNOON|EVENING|DUSK|DAWN|SUNSET|SUNRISE|LATER|CONTINUOUS|` +
+	`(A FEW )?MOMENTS LATER)`
+
+// timeAlone is a heading's time of day on its own: a run set apart at
+// the right of the heading's line, as a format that places the
+// heading's parts apart prints it.
+var timeAlone = regexp.MustCompile(`^` + timesOfDay + `$`)
 
 // sentenceIn: text has a sentence of its own: a word and a full stop, a
 // question or exclamation mark, followed by more ("RAMBO. IS IT") or at
@@ -1393,6 +1402,18 @@ func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
 			best, c = x, k
 		}
 	}
+	// or, where no tenth has half of them, with the tenths beside it (a
+	// scan's margin wanders: 1.3 and 1.4)
+	near := 0.05
+	if c*2 < n {
+		near = 0.15
+		for x, own := range heads {
+			k := heads[math.Round((x-0.1)*10)/10] + own + heads[math.Round((x+0.1)*10)/10]
+			if k > c || k == c && (own > heads[best] || own == heads[best] && x < best) {
+				best, c = x, k
+			}
+		}
+	}
 	if n < 5 || c*2 < n || best > margin-0.3 {
 		return margin
 	}
@@ -1400,7 +1421,7 @@ func headingMargin(ls []line, scene *regexp.Regexp, margin float64) float64 {
 	// scene numbers before its headings and shots stand left of the action)
 	at := 0
 	for _, l := range ls {
-		if t := l.text(); math.Abs(math.Round(l.x()*10)/10-best) < 0.05 && !scene.MatchString(t) &&
+		if t, d := l.text(), math.Round(l.x()*10)/10-best; math.Abs(d) < near && !scene.MatchString(t) &&
 			strings.ToUpper(t) != t {
 			at++
 		}
@@ -1641,6 +1662,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 				l.Runs = append(append([]run(nil), rest...), run{X: rest[len(rest)-1].End, End: rest[len(rest)-1].End, Text: "#" + num + "#"})
 			}
 		}
+		l.Runs = headingTime(l.Runs, scene)
 		// or only right of it
 		if n := len(l.Runs); n >= 2 && sceneNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > width*6.0/8.5 &&
 			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(joinRuns(l.Runs[:n-1])) {
@@ -1659,6 +1681,35 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		out = append(out, l)
 	}
 	return out
+}
+
+// headingTime is a heading's runs with its time of day, set apart at
+// the right of its line (a format that places the heading's parts
+// apart: INT. KITCHEN … DAY), after a dash in the heading's run, as one
+// heading reads; its scene number (#12#) after them kept. The runs as
+// they are for any other line.
+func headingTime(runs []run, scene *regexp.Regexp) []run {
+	n := len(runs)
+	var num []run
+	if n >= 3 && strings.HasPrefix(runs[n-1].Text, "#") {
+		num, n = runs[n-1:], n-1
+	}
+	if n < 2 || !timeAlone.MatchString(strings.TrimSpace(runs[n-1].Text)) || runs[n-1].X-runs[n-2].End < 1.0 {
+		return runs
+	}
+	head := joinRuns(runs[:n-1])
+	if !scene.MatchString(head) {
+		return runs
+	}
+	text := strings.TrimRight(head, " -–—") + " - " + strings.TrimSpace(runs[n-1].Text)
+	first, last := runs[0], runs[n-2]
+	end := last.End
+	if k := len([]rune(head)); k > 0 { // (where it would end, set on: by its characters' width)
+		end = first.X + (last.End-first.X)/float64(k)*float64(len([]rune(text)))
+	}
+	joined := first // (its style the heading's)
+	joined.End, joined.Text, joined.Wide = end, text, nil
+	return append([]run{joined}, num...)
 }
 
 // inMarkMargin: a line's last run stands in the right margin, apart from

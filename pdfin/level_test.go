@@ -115,3 +115,58 @@ func TestLevelKeepsTitlePage(t *testing.T) {
 		}
 	}
 }
+
+// A scan whose columns stand an inch apart (action, speech, names), one
+// page copied a whole column to the right: its action, the wide lines,
+// says where it goes, not its speech laid over the others' names.
+func TestLevelDriftInch(t *testing.T) {
+	var ls []line
+	for p := 1; p <= 8; p++ {
+		off := 0.0
+		if p == 5 {
+			off = 0.95
+		}
+		y := 1.0
+		for range 4 {
+			for _, r := range []run{at(1.5+off, "A line of action that runs on to the right margin."),
+				at(3.5+off, "ANNA"), at(2.5+off, "Words of a speech, said.")} {
+				ls = append(ls, line{Page: p, Y: y, Runs: []run{r}, scanned: true})
+				y += 1.0 / 6
+			}
+		}
+	}
+	for _, l := range levelPages(ls) {
+		if x := l.x(); math.Abs(x-1.5) > 0.01 && math.Abs(x-3.5) > 0.01 && math.Abs(x-2.5) > 0.01 {
+			t.Fatalf("page %d: a line at %.2f", l.Page, x)
+		}
+	}
+}
+
+// A page of talk an inch off (no action to say which column is which)
+// moves no further than a drift.
+func TestLevelTalkPageStays(t *testing.T) {
+	var ls []line
+	for p := 1; p <= 8; p++ {
+		y := 1.0
+		for k := range 12 {
+			r := at(1.5, "A line of action that runs on to the right margin.")
+			switch {
+			case p == 4 && k%2 == 0:
+				r = at(3.5, "ANNA")
+			case p == 4:
+				r = at(2.5, "Words of a speech, said.")
+			case k%3 == 1:
+				r = at(3.5, "ANNA")
+			case k%3 == 2:
+				r = at(2.5, "Words of a speech, said.")
+			}
+			ls = append(ls, line{Page: p, Y: y, Runs: []run{r}, scanned: true})
+			y += 1.0 / 6
+		}
+	}
+	for _, l := range levelPages(ls) {
+		if l.Page == 4 && l.x() != 3.5 && l.x() != 2.5 {
+			t.Fatalf("the page of talk moved: a line at %.2f", l.x())
+		}
+	}
+}

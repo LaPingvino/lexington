@@ -109,7 +109,11 @@ func (t *Tree) joinedPieces(row lex.Line, box joinBox) ([]joinPiece, int) {
 		width := t.spansWidth(cf, cfont, cspans)
 		switch cf.Join {
 		case rules.JoinRight:
-			if end+space+width > right+1e-6 { // a line of its own, at the right
+			// its text ends where a right-aligned line's does, a cell's
+			// margin short of the right margin (a piece prints a cell's
+			// margin in from its x, as every line does)
+			inset := 2 * t.PDF.GetCellMargin()
+			if end+space+width+inset > right+1e-6 { // a line of its own, at the right
 				line++
 			}
 			for k, l := range t.wrapLines(cf, cfont, cspans, right-cleft) {
@@ -117,7 +121,7 @@ func (t *Tree) joinedPieces(row lex.Line, box joinBox) ([]joinPiece, int) {
 					line++
 				}
 				w := t.spansWidth(cf, cfont, l)
-				out = append(out, joinPiece{line: line, x: right - w, f: cf, font: cfont, spans: l, part: part})
+				out = append(out, joinPiece{line: line, x: right - inset - w, f: cf, font: cfont, spans: l, part: part})
 			}
 			end = right
 			continue
