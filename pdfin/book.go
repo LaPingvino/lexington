@@ -1,6 +1,7 @@
 package pdfin
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"sort"
@@ -559,42 +560,49 @@ func (b book) element(l line, prev lex.ElementType, open bool, margin float64) (
 	return lex.TypeAction, strings.TrimLeftFunc(text, unicode.IsSpace)
 }
 
-// bookBlanks puts a blank line before each element that starts a block of
-// its own (a name, a heading, a transition, a note, a paragraph of
-// action), where a book sets none: a name follows the speech before it
-// on the next line. Written as Fountain, the speech would go on into it.
-func bookBlanks(s lex.Screenplay) lex.Screenplay {
-	out := make(lex.Screenplay, 0, len(s)+len(s)/2)
+// blanksBefore puts a blank line before each row of s that blank says
+// needs one (by its type and the type of the row before it), its doubts
+// going on with it: written as Fountain without it, the row would go on
+// the one before.
+func blanksBefore(s lex.Screenplay, ds doubts, blank func(prev, t lex.ElementType) bool) lex.Screenplay {
+	out := make(lex.Screenplay, 0, len(s))
+	moved := doubts{}
 	for i, l := range s {
-		switch l.Type {
-		case lex.TypeSpeaker, lex.TypeScene, lex.TypeTrans, lex.TypeNote, lex.TypeAction, lex.TypeCenter:
-			if i > 0 {
-				switch s[i-1].Type {
-				case lex.TypeEmpty, lex.TypeNewPage, lex.TypeTitlePage:
-				default:
-					out = append(out, lex.Line{Type: lex.TypeEmpty})
-				}
-			}
+		if i > 0 && blank(s[i-1].Type, l.Type) {
+			out = append(out, lex.Line{Type: lex.TypeEmpty})
+		}
+		if d, ok := ds[i]; ok {
+			moved[len(out)] = d
 		}
 		out = append(out, l)
 	}
+	clear(ds)
+	maps.Copy(ds, moved)
 	return out
 }
 
-// blanksAfterSpeech puts a blank line between a speech and what follows
-// it on the next line where that is no speech (a typescript's action
-// under the speech, no blank line between): written as Fountain, the
-// speech would go on into it.
-func blanksAfterSpeech(s lex.Screenplay) lex.Screenplay {
-	out := make(lex.Screenplay, 0, len(s))
-	for i, l := range s {
-		switch l.Type {
-		case lex.TypeSpeaker, lex.TypeScene, lex.TypeTrans, lex.TypeAction, lex.TypeCenter:
-			if i > 0 && (s[i-1].Type == lex.TypeDialog || s[i-1].Type == lex.TypeParen) {
-				out = append(out, lex.Line{Type: lex.TypeEmpty})
-			}
-		}
-		out = append(out, l)
+// startsBlock: a row of type t starts a block of its own (a name, a
+// heading, a transition, a paragraph of action, a centred line).
+func startsBlock(t lex.ElementType) bool {
+	switch t {
+	case lex.TypeSpeaker, lex.TypeScene, lex.TypeTrans, lex.TypeAction, lex.TypeCenter:
+		return true
 	}
-	return out
+	return false
+}
+
+// bookBlank: a book sets no blank line before a block (or a note), a
+// name following the speech before it on the next line.
+func bookBlank(prev, t lex.ElementType) bool {
+	switch prev {
+	case lex.TypeEmpty, lex.TypeNewPage, lex.TypeTitlePage:
+		return false
+	}
+	return startsBlock(t) || t == lex.TypeNote
+}
+
+// blankAfterSpeech: a typescript sets action under a speech without a
+// blank line between.
+func blankAfterSpeech(prev, t lex.ElementType) bool {
+	return startsBlock(t) && (prev == lex.TypeDialog || prev == lex.TypeParen)
 }

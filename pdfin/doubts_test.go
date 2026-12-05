@@ -14,8 +14,8 @@ import (
 // as notes. Without them it must read as classify does.
 func noted(t *testing.T, pages [][]line, width float64) lex.Screenplay {
 	t.Helper()
-	s, _ := classifyDoubts(pages, width, scenePrefix, nil, lex.RevisionSequences[0], lex.ParenMergeNever)
-	s = writeDoubts(s)
+	s, ds, _ := classifyDoubts(pages, width, scenePrefix, nil, lex.RevisionSequences[0], lex.ParenMergeNever)
+	s = writeDoubts(s, ds)
 	plain := classify(pages, width, scenePrefix, nil)
 	if len(plain) != len(s) {
 		t.Fatalf("with notes %d rows, without %d", len(s), len(plain))

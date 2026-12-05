@@ -283,11 +283,9 @@ func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, 
 	if !ok {
 		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, sets := classifyDoubts(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	s, ds, sets := classifyDoubts(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	if opts.ImportNotes {
-		s = writeDoubts(s)
-	} else {
-		s = dropDoubts(s)
+		s = writeDoubts(s, ds)
 	}
 	return s, sets, nil
 }

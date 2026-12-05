@@ -1,6 +1,7 @@
 package pdfin
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -13,38 +14,57 @@ import (
 )
 
 // The readings in doubt (lex.Doubt): where the page leaves more than one
-// reading open, the reader takes one and records the others on the row
-// (lex.Line.Doubts), for Options.ImportNotes to write as notes
-// (writeDoubts) and the writer to decide. They change nothing in the
-// reading itself.
+// reading open, the reader takes one and records the others (doubts),
+// for Options.ImportNotes to write as notes (writeDoubts) and the writer
+// to decide. They change nothing in the reading itself.
 
-// doubt records d on the row r.
-func doubt(r *lex.Line, d lex.Doubt) {
-	if r.Doubts != "" {
-		r.Doubts += "\n"
-	}
-	r.Doubts += d.Note()
+// doubts are the doubts recorded while reading, by the row of out they
+// are on. Rows that go in before a row take its doubts along
+// (rowsInserted).
+type doubts map[int][]lex.Doubt
+
+// add records d on the row k.
+func (ds doubts) add(k int, d lex.Doubt) {
+	ds[k] = append(ds[k], d)
 }
 
-// rowsDoubt records on out[k] a doubt of the rows from k on: n rows (dual
+// rows records on the row k a doubt of the rows from k on: n rows (dual
 // dialogue's marks not counted), which writeDoubts reads as they are
 // then; alts the rows they may be instead.
-func rowsDoubt(out lex.Screenplay, k, n int, kind, reason string, alts ...lex.Screenplay) {
+func (ds doubts) rows(k, n int, kind, reason string, alts ...lex.Screenplay) {
 	d := lex.Doubt{Kind: kind, Reason: reason, Rows: true, Reading: lex.RowsText(slices.Repeat(lex.Screenplay{{Type: lex.TypeEmpty}}, n))}
 	for _, a := range alts {
 		d.Alternatives = append(d.Alternatives, lex.RowsText(a))
 	}
-	doubt(&out[k], d)
+	ds.add(k, d)
 }
 
-// writeDoubts puts the doubts recorded on the rows of s into their text
-// as notes (Options.ImportNotes): a text doubt's right after its reading
-// (the first place the reading is that no doubt before it took; one
-// that ends a line, at the row's start), a rows doubt's at the row's
+// rowsInserted: n rows went into out at at; the rows from there on, the
+// body's lines in them (owner) and their doubts move on.
+func rowsInserted(owner []int, ds doubts, at, n int) {
+	for a := range owner {
+		if owner[a] >= at {
+			owner[a] += n
+		}
+	}
+	moved := map[int][]lex.Doubt{}
+	for k, d := range ds {
+		if k >= at {
+			moved[k+n] = d
+			delete(ds, k)
+		}
+	}
+	maps.Copy(ds, moved)
+}
+
+// writeDoubts puts the doubts ds recorded on the rows of s into their
+// text as notes (Options.ImportNotes): a text doubt's right after its
+// reading (the first place the reading is that no doubt before it took;
+// one that ends a line, at the row's start), a rows doubt's at the row's
 // end, its reading the rows as they are now.
-func writeDoubts(s lex.Screenplay) lex.Screenplay {
+func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 	for k := range s {
-		if s[k].Doubts == "" {
+		if len(ds[k]) == 0 {
 			continue
 		}
 		type place struct {
@@ -55,11 +75,8 @@ func writeDoubts(s lex.Screenplay) lex.Screenplay {
 		var ps []place
 		c := s[k].Contents
 		taken := map[string]int{} // a reading's places taken so far, by where the last ended
-		for _, n := range strings.Split(s[k].Doubts, "\n") {
-			d, err := lex.ParseDoubt(n)
-			if err != nil {
-				continue
-			}
+		for _, d := range ds[k] {
+			d.Alternatives = slices.Clone(d.Alternatives)
 			ok := true
 			if d.Rows {
 				rows, ok := rowsFrom(s, k, len(lex.DoubtRows(d.Reading)))
@@ -111,15 +128,7 @@ func writeDoubts(s lex.Screenplay) lex.Screenplay {
 		for _, p := range ps {
 			c = c[:p.at] + p.note + c[p.at:]
 		}
-		s[k].Contents, s[k].Doubts = c, ""
-	}
-	return s
-}
-
-// dropDoubts takes the doubts recorded off the rows of s.
-func dropDoubts(s lex.Screenplay) lex.Screenplay {
-	for k := range s {
-		s[k].Doubts = ""
+		s[k].Contents = c
 	}
 	return s
 }
@@ -237,7 +246,7 @@ func midSentence(text string) bool {
 // properDoubts records the words of out's speech and action read in
 // lower case from small capitals that may be names (see above): owner
 // gives each of body's lines the row it went into.
-func properDoubts(out lex.Screenplay, body []line, owner []int) {
+func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 	cc := countCases(body)
 	small := map[int]map[string]bool{} // a row's words read from small capitals
 	for a, k := range owner {
@@ -282,7 +291,7 @@ func properDoubts(out lex.Screenplay, body []line, owner []int) {
 			}
 			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: reason, Reading: w, Alternatives: []string{capitalFirst(w)}}
 			for at := wordAt(out[k].Contents, w, 0); at >= 0; at = wordAt(out[k].Contents, w, at+len(w)) {
-				doubt(&out[k], d)
+				ds.add(k, d)
 			}
 		}
 	}
@@ -292,7 +301,7 @@ func properDoubts(out lex.Screenplay, body []line, owner []int) {
 // name is two names ("ANNA AND BEN", "ANNA & BEN", "ANNA, BEN"): read as
 // one speaker in two languages, it may be two speakers, the first on the
 // left.
-func twoSpeakers(out lex.Screenplay) {
+func twoSpeakers(out lex.Screenplay, ds doubts) {
 	for k := 0; k+1 < len(out); k++ {
 		if out[k].Type != lex.TypeDualOpen {
 			continue
@@ -312,7 +321,7 @@ func twoSpeakers(out lex.Screenplay) {
 			continue
 		}
 		for c, j := range cues {
-			doubt(&out[j], lex.Doubt{Kind: lex.DoubtTwoSpeakers,
+			ds.add(j, lex.Doubt{Kind: lex.DoubtTwoSpeakers,
 				Reason:  "one name over two columns, read as one speaker twice; it may be two speakers",
 				Reading: name, Alternatives: []string{parts[c]}})
 		}
@@ -337,7 +346,7 @@ func twoNames(name string) []string {
 // "FURHMANN" for "FUHRMANN"), or that differs from a more used one in
 // case only ("Dr. JAVAL", "Dr. Javal"): it may be that name. Names that
 // differ in a digit are other people ("GUARD 1", "GUARD 2").
-func nameVariants(out lex.Screenplay) {
+func nameVariants(out lex.Screenplay, ds doubts) {
 	count := map[string]int{}
 	for _, r := range out {
 		if r.Type == lex.TypeSpeaker {
@@ -377,7 +386,7 @@ func nameVariants(out lex.Screenplay) {
 			if strings.EqualFold(n, name) {
 				reason = "a name written " + n + " in " + strconv.Itoa(count[n]) + " speeches"
 			}
-			doubt(&out[k], lex.Doubt{Kind: lex.DoubtNameVariant, Reason: reason, Reading: name, Alternatives: []string{n}})
+			ds.add(k, lex.Doubt{Kind: lex.DoubtNameVariant, Reason: reason, Reading: name, Alternatives: []string{n}})
 		}
 	}
 }
@@ -509,7 +518,7 @@ func cutReading(s lex.Screenplay, k int) (string, []string, bool) {
 // sentenceStart has it): typed so, the print shows no capital; a note
 // offers one. A word of a speech in two columns goes on its side's
 // row.
-func sentenceDoubts(out lex.Screenplay, body []line, owner []int) {
+func sentenceDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 	claimed := map[int]map[string]int{} // the sentence starts of a word a row has taken
 	for a, k := range owner {
 		if k < 0 || k >= len(out) {
@@ -526,7 +535,7 @@ func sentenceDoubts(out lex.Screenplay, body []line, owner []int) {
 					pre = before
 				}
 				if r.SmallCaps && w == strings.ToLower(w) && unicode.IsLetter(firstRune(w)) && fullStop(pre) {
-					sentenceDoubt(out, k, w, claimed)
+					sentenceDoubt(out, k, w, claimed, ds)
 				}
 			}
 			before = r.Text
@@ -541,7 +550,7 @@ var speechWord = regexp.MustCompile(`\p{L}+(?:['’-]\p{L}+)*`)
 // sentenceDoubt records the sentence start w on the row k (or, k a
 // speech's name, on the first row of its speech with a sentence start
 // w not taken yet).
-func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[string]int) {
+func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[string]int, ds doubts) {
 	end := k + 1
 	if out[k].Type == lex.TypeSpeaker {
 		for end < len(out) && !(out[end].Type == lex.TypeEmpty || out[end].Type == lex.TypeDualClose) {
@@ -559,7 +568,7 @@ func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[stri
 		}
 		if sentenceStarts(out[j].Contents, w) > claimed[j][w] {
 			claimed[j][w]++
-			doubt(&out[j], lex.Doubt{Kind: lex.DoubtSentenceCase, Reading: w, Alternatives: []string{capitalFirst(w)},
+			ds.add(j, lex.Doubt{Kind: lex.DoubtSentenceCase, Reading: w, Alternatives: []string{capitalFirst(w)},
 				Reason: "small capitals hide the case; typed in lower case at a sentence's start"})
 			return
 		}
@@ -593,7 +602,7 @@ func sentenceAt(text string, at int) bool {
 // alternative. In a speech's two columns (scope "dual-columns") and in
 // other speeches ("speeches") apart: a script may type them otherwise
 // there.
-func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool) {
+func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool, ds doubts) {
 	if smallParens < 3 {
 		return
 	}
@@ -635,7 +644,7 @@ func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool
 		if dual {
 			scope = "dual-columns"
 		}
-		doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: alts, Reason: reason})
+		ds.add(k, lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: alts, Reason: reason})
 	}
 }
 
@@ -721,7 +730,7 @@ func pronounI(w string) bool {
 // parenOpenDoubts records each parenthetical never closed: where a row
 // of parenthetical goes on under it, the two may be one; else it may end
 // where it does.
-func parenOpenDoubts(out lex.Screenplay) {
+func parenOpenDoubts(out lex.Screenplay, ds doubts) {
 	for k := range out {
 		c := strings.TrimSpace(lex.StripNotes(out[k].Contents))
 		if out[k].Type != lex.TypeParen || !strings.HasPrefix(c, "(") || !openParen(c) || scattered(c) {
@@ -730,7 +739,7 @@ func parenOpenDoubts(out lex.Screenplay) {
 		if k+1 < len(out) && out[k+1].Type == lex.TypeParen {
 			n := strings.TrimSpace(lex.StripNotes(out[k+1].Contents))
 			if !strings.HasPrefix(n, "(") && strings.HasSuffix(n, ")") {
-				rowsDoubt(out, k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the next row closing it: they may be one",
+				ds.rows(k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the next row closing it: they may be one",
 					lex.Screenplay{{Type: lex.TypeParen, Contents: joinWrapped(c, n)}})
 				continue
 			}
@@ -744,14 +753,14 @@ func parenOpenDoubts(out lex.Screenplay) {
 				if rest := strings.TrimSpace(n[e+1:]); rest != "" {
 					alt = append(alt, lex.Line{Type: lex.TypeDialog, Contents: rest})
 				}
-				rowsDoubt(out, k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the speech under it closing it: it may go on there", alt)
+				ds.rows(k, 2, lex.DoubtParenOpen, "a parenthetical not closed, the speech under it closing it: it may go on there", alt)
 				continue
 			}
 		}
 		ws := strings.Fields(c)
 		r, _ := utf8.DecodeLastRuneInString(c)
 		if last := ws[len(ws)-1]; len(ws) > 1 && unicode.IsLetter(r) && !strings.Contains(out[k].Contents, "[[") {
-			doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenOpen, Reason: "a parenthetical not closed; it may end here",
+			ds.add(k, lex.Doubt{Kind: lex.DoubtParenOpen, Reason: "a parenthetical not closed; it may end here",
 				Reading: last, Alternatives: []string{last + ")"}})
 		}
 	}
