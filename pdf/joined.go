@@ -273,7 +273,8 @@ func lastType(row lex.Line) string {
 }
 
 // splitJoined cuts a joined row in its part k (0 its own text) at byte
-// at of that part's text: the row up to there, and the rest of that part
+// at of that part's text (k > 0, at 0: before that part): the row up to
+// there, and the rest of that part
 // (as a row of its type, keeping the row's direction) with the parts
 // after it joined on its line.
 func (t *Tree) splitJoined(row lex.Line, k, at int) (lex.Line, lex.Line) {
@@ -285,13 +286,13 @@ func (t *Tree) splitJoined(row lex.Line, k, at int) (lex.Line, lex.Line) {
 	for n := 1; n < k; n++ {
 		first.Continue(parts[n].Type, parts[n].Contents)
 	}
-	head := strings.TrimSpace(text[:at])
+	head, tail := lex.CutStyled(text, at) // (emphasis over the cut on both sides)
 	if k == 0 {
 		first.Contents = head
-	} else {
+	} else if head != "" { // (at 0: the row up to part k)
 		first.Continue(parts[k].Type, head)
 	}
-	rest.Type, rest.Contents = parts[k].Type, t.keepDirection(text, strings.TrimSpace(text[at:]))
+	rest.Type, rest.Contents = parts[k].Type, t.keepDirection(text, tail)
 	for _, p := range parts[k+1:] {
 		rest.Continue(p.Type, p.Contents)
 	}

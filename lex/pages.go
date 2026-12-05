@@ -79,6 +79,19 @@ func PageText(l Line) string {
 	return text
 }
 
+// PageFields are the words of a row that pages are anchored in, as
+// strings.Fields has them: its text's (PageText), then those of the rows
+// printed on its line (Line.Joined: a heading's time, a speech on its
+// name's line), so that a row reads the same joined or not. A PagePos's
+// Word counts them.
+func PageFields(l Line) []string {
+	out := strings.Fields(PageText(l))
+	for _, c := range l.Joined() {
+		out = append(out, strings.Fields(PageText(c))...)
+	}
+	return out
+}
+
 // PageWord is a word as anchors compare it: lower case, without the
 // punctuation and emphasis around it ("" for none left).
 func PageWord(w string) string {
@@ -129,7 +142,7 @@ func streamOf(s Screenplay) pageStream {
 			p.scenes = append(p.scenes, streamScene{number: n, start: len(p.words)})
 			scene = len(p.scenes) - 1
 		}
-		for k, f := range strings.Fields(PageText(l)) {
+		for k, f := range PageFields(l) {
 			if w := PageWord(f); w != "" {
 				p.words = append(p.words, streamWord{at: PagePos{i, k}, norm: w, scene: scene})
 			}
@@ -236,9 +249,21 @@ func LocatePages(s Screenplay, l *PageLock) []PagePos {
 			out[i] = Missing
 			continue
 		}
-		out[i], prev = p.words[k].at, k
+		out[i], prev = p.startAt(k), k
 	}
 	return out
+}
+
+// startAt is where a page whose first word is the k-th starts: right
+// after the word before it, the words between that anchors do not count
+// ("-" before a list's item, "..." before a speech) with it, as the page
+// printed them.
+func (p pageStream) startAt(k int) PagePos {
+	at := p.words[k].at
+	if k == 0 || p.words[k-1].at.Row < at.Row {
+		return PagePos{at.Row, 0}
+	}
+	return PagePos{at.Row, p.words[k-1].at.Word + 1}
 }
 
 // region is where a page's words are looked for: its scene's words after

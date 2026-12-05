@@ -118,6 +118,9 @@ func (t *Tree) pageBegins() {
 	s.continuing = false
 	s.top, s.topPage = y, t.PDF.PageNo()
 	t.PDF.SetY(y)
+	if t.printing != nil { // a text going on here goes on from y
+		t.printing.at(t.PDF, y)
+	}
 }
 
 // breaking notes that the page breaks here: whether the next page
@@ -191,6 +194,9 @@ func (t *Tree) textPrinted(row lex.Line, info rowInfo, spans []span) {
 	if info.origin < 0 || lex.PageText(row) == "" && row.Type != lex.TypeSection && row.Type != lex.TypeDualOpen {
 		return
 	}
+	if row.Type == lex.TypeDualOpen { // its first page: those it goes on to start within it (dualPageStarted)
+		spans = spans[:1]
+	}
 	lines := 0
 	for n, sp := range spans {
 		if _, ok := s.starts[sp.page]; !ok && sp.page >= s.bodyFirst {
@@ -205,57 +211,63 @@ func (t *Tree) textPrinted(row lex.Line, info rowInfo, spans []span) {
 	}
 }
 
-// wordAtLine is the word (of the row's text) its line n starts with, as
-// the row wraps.
+// wordAtLine is the word (of the row's text, lex.PageFields) its line n
+// starts with, as the row wraps.
 func (t *Tree) wordAtLine(row lex.Line, n int) int {
-	if row.Continued != "" && !t.flat(row, t.pageBox()) { // the words of the pieces above
+	if row.Continued != "" && !t.flat(row, t.pageBox()) {
+		// the words of the parts before the first piece on line n, and
+		// of its part's pieces above it (but the words its format puts
+		// before its text)
 		pieces, _ := t.joinedPieces(row, t.pageBox())
-		w := 0
-		for _, p := range pieces {
-			if p.line < n && !p.sep {
-				w += len(strings.Fields(spansText(p.spans)))
+		parts := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
+		at := slices.IndexFunc(pieces, func(p joinPiece) bool { return p.line >= n && !p.sep })
+		if at < 0 {
+			return len(lex.PageFields(row))
+		}
+		w, above := 0, 0
+		for k := range pieces[at].part {
+			w += len(strings.Fields(lex.PageText(parts[k])))
+		}
+		for _, p := range pieces[:at] {
+			if p.part == pieces[at].part && !p.sep {
+				above += len(strings.Fields(spansText(p.spans)))
 			}
 		}
-		return w
+		if above > 0 {
+			above -= len(strings.Fields(pieces[at].f.Prefix))
+		}
+		return w + max(0, above)
 	}
 	f, printed := t.format(row.Type, row.Contents)
 	pageWidth, _ := t.PDF.GetPageSize()
-	text, starts := t.wrap(f, printed, pageWidth-f.Left-f.Right)
+	width := pageWidth - f.Left - f.Right
+	if row.Continued != "" { // printed as one text, the joined rows with it
+		var left, right float64
+		f, printed, left, right = t.flatIn(row, t.pageBox())
+		width = right - left
+	}
+	text, starts := t.wrap(f, printed, width)
 	if n >= len(starts) {
-		return len(strings.Fields(lex.PageText(row)))
+		return len(lex.PageFields(row))
 	}
 	w := len(strings.Fields(text[:starts[n]])) - len(strings.Fields(f.Prefix))
 	return max(0, w)
 }
 
-// fieldOffset is the byte where the n-th field of s starts (len(s) if
-// none).
-func fieldOffset(s string, n int) int {
-	k, in := 0, false
-	for i, r := range s {
-		space := r == ' ' || r == '\t' || r == '\n' || r == '\r'
-		if !space && !in {
-			if k == n {
-				return i
-			}
-			k++
-		}
-		in = !space
-	}
-	return len(s)
-}
-
 // lockRows puts in the locked pages' breaks: before each page's first
 // row, or within it (a speech with (MORE) and its CONT'D). A row that
-// does not break (a heading, a dual dialogue) breaks before it; a break
-// before a row goes before the blank lines and sections in front of it.
-// It notes the pages found (found[i] for the lock's page i).
+// does not break (a heading) breaks before it; a break before a row goes
+// before the blank lines and sections in front of it. A dual dialogue
+// breaks before it at its start, else within it where the page starts
+// (t.dualLocks, for printDual). It notes the pages found (found[i] for
+// the lock's page i).
 func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []rowInfo, []bool) {
 	pos := lex.LocatePages(rows, t.lock)
 	found := make([]bool, len(pos))
 	if len(found) > 0 {
 		found[0] = true
 	}
+	t.dualLocks = map[int][]dualLock{}
 	for i := len(pos) - 1; i >= 1; i-- {
 		at := pos[i]
 		if at == lex.Missing {
@@ -264,69 +276,172 @@ func (t *Tree) lockRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []
 		found[i] = true
 		label := t.lock.Pages[i].Label
 		r, w := at.Row, at.Word
-		// within a dual dialogue: before it
-		for k := r; k >= 0; k-- {
-			if rows[k].Type == lex.TypeDualClose && k < r {
-				break
+		if open, ok := dualOpenOf(rows, r); ok {
+			if w > 0 || slices.ContainsFunc(rows[open:r], func(l lex.Line) bool { return lex.PageText(l) != "" }) {
+				o := info[r].origin
+				t.dualLocks[o] = append(t.dualLocks[o], dualLock{word: info[r].word + w, label: label, page: i})
+				continue
 			}
-			if rows[k].Type == lex.TypeDualOpen {
-				r, w = k, 0
-				break
-			}
+			r, w = open, 0 // at its start: before it
 		}
 		row := rows[r]
-		if w > 0 && !(flows(row.Type) || row.Type == lex.TypeDialog) {
-			w = 0
-		}
-		speech := "" // a speech broken with (MORE), as the pagination breaks one
-		if (row.Type == lex.TypeDialog || row.Type == lex.TypeParen) && t.pagination.More {
-			speech = speechOf(rows, r)
-		}
-		at0 := 0
-		if w > 0 {
-			at0 = fieldOffset(row.Contents, w)
-			if c := row.Contents[:at0]; strings.Count(c, "*")%2 != 0 || strings.Count(c, "_")%2 != 0 {
-				at0 = 0 // within emphasis: the row whole
-			}
-			if at0 >= len(row.Contents) {
-				at0 = 0
+		part, cut, within := t.wordPlace(row, w)
+		lock := lex.Line{Type: typeLock, Contents: label, Color: row.Color, Block: row.Block}
+		parts := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
+		// a speech, at its row or within its speech: broken with (MORE)
+		// and its CONT'D, as the pagination breaks one (not between a
+		// parenthetical's lines, nor a name's and the line after it)
+		speaker := ""
+		pt := parts[part].Type
+		if t.pagination.More && (!within && (row.Type == lex.TypeDialog || row.Type == lex.TypeParen) ||
+			within && cut > 0 && pt == lex.TypeDialog) {
+			speaker = speechOf(rows, r)
+			if row.Type == lex.TypeSpeaker {
+				speaker = row.Contents
 			}
 		}
-		mark := func(typ, text string) lex.Line {
-			return lex.Line{Type: typ, Contents: text, Color: row.Color, Block: row.Block}
-		}
-		gen := rowInfo{block: info[r].block, origin: -1}
-		lock := mark(typeLock, label)
-		var add []lex.Line
-		var addInfo []rowInfo
-		if speech != "" {
-			add = []lex.Line{mark(typeMore, t.more()), lock, mark(lex.TypeSpeaker, t.contd(speech))}
-			addInfo = []rowInfo{gen, gen, gen}
-		} else {
-			add, addInfo = []lex.Line{lock}, []rowInfo{gen}
-		}
-		if at0 == 0 {
-			k := r
-			if speech == "" {
-				for k > 0 && (rows[k-1].Type == lex.TypeEmpty || rows[k-1].Type == lex.TypeSection ||
-					rows[k-1].Type == lex.TypeSynopsis || rows[k-1].Type == lex.TypeNote) {
-					k--
-				}
+		if speaker != "" {
+			if !within {
+				part, cut = 0, 0
 			}
-			rows = slices.Insert(slices.Clone(rows), k, add...)
-			info = slices.Insert(slices.Clone(info), k, addInfo...)
+			at, atInfo := t.breakSpeech(row, info[r], part, cut, speaker, lock)
+			rows = append(append(slices.Clone(rows[:r]), at...), rows[r+1:]...)
+			info = append(append(slices.Clone(info[:r]), atInfo...), info[r+1:]...)
 			continue
 		}
-		first, rest := row, row
-		first.Contents, rest.Contents = strings.TrimSpace(row.Contents[:at0]), strings.TrimSpace(row.Contents[at0:])
+		if !within { // before the row, and the blank lines and sections in front of it
+			k := r
+			for k > 0 && (rows[k-1].Type == lex.TypeEmpty || rows[k-1].Type == lex.TypeSection ||
+				rows[k-1].Type == lex.TypeSynopsis || rows[k-1].Type == lex.TypeNote) {
+				k--
+			}
+			rows = slices.Insert(slices.Clone(rows), k, lock)
+			info = slices.Insert(slices.Clone(info), k, rowInfo{block: info[r].block, origin: -1})
+			continue
+		}
+		first, rest := t.splitJoined(row, part, cut)
 		restInfo := info[r]
 		restInfo.word += w
-		out := append(append(append(slices.Clone(rows[:r]), first), add...), rest)
-		rows = append(out, rows[r+1:]...)
-		outInfo := append(append(append(slices.Clone(info[:r]), info[r]), addInfo...), restInfo)
-		info = append(outInfo, info[r+1:]...)
+		rows = append(append(slices.Clone(rows[:r]), first, lock, rest), rows[r+1:]...)
+		gen := rowInfo{block: info[r].block, origin: -1}
+		info = append(append(slices.Clone(info[:r]), info[r], gen, restInfo), info[r+1:]...)
 	}
 	return rows, info, found
+}
+
+// wordPlace is where a row's word w (lex.PageFields: in its own text or
+// in a row joined on its line) is: its part (0 the row's own text), and
+// the byte of that part's text it starts at (0: the part from its start,
+// on a line of its own). within false: at the row's start, or where the
+// row cannot be cut as it printed (a part that would print a prefix or a
+// postfix it did not have; a joined row printed as one text, right to
+// left or centred, whose rest would print at its own margins).
+func (t *Tree) wordPlace(row lex.Line, w int) (part, at int, within bool) {
+	if row.Continued != "" && t.flat(row, t.pageBox()) {
+		return 0, 0, false
+	}
+	parts := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
+	for k, p := range parts {
+		n := len(strings.Fields(lex.PageText(p)))
+		if w >= n {
+			w -= n
+			continue
+		}
+		f := t.Rules.Get(p.Type)
+		if k == 0 && w == 0 || k > 0 && t.Rules.JoinFormat(p.Type).Prefix != f.Prefix ||
+			w > 0 && (f.Prefix != "" || f.Postfix != "") {
+			return 0, 0, false
+		}
+		return k, lex.WordOffset(p.Contents, w), true
+	}
+	return 0, 0, false
+}
+
+// dualLock is a locked page that starts within a dual dialogue: at a
+// word of a row (of F), its label, and its index in the lock.
+type dualLock struct {
+	word  int
+	label string
+	page  int
+	met   bool // a page of the dialogue started there (dualPageStarted)
+}
+
+// dualOpenOf is the row a dual dialogue that row r is in opens with.
+func dualOpenOf(rows lex.Screenplay, r int) (int, bool) {
+	for k := r; k >= 0; k-- {
+		switch {
+		case rows[k].Type == lex.TypeDualClose && k < r:
+			return 0, false
+		case rows[k].Type == lex.TypeDualOpen:
+			return k, true
+		}
+	}
+	return 0, false
+}
+
+// dualStops are where the dual dialogue being printed has locked pages
+// start (t.dualLocks), in its columns' rows as buffered, in order.
+func (t *Tree) dualStops() []dualStart {
+	var out []dualStart
+	for c := range 2 {
+		for j, in := range t.dualInfo[c] {
+			for _, l := range t.dualLocks[in.origin] {
+				if in.origin >= 0 && l.word >= in.word && !l.met {
+					out = append(out, dualStart{col: c, at: colAt{j, l.word - in.word}, ok: true})
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b dualStart) int {
+		switch {
+		case a.before(b):
+			return -1
+		case b.before(a):
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+// dualPageStarted follows a page a dual dialogue went on to, starting at
+// st: its first text (for a lock), and the locked page it is, if it
+// starts where one did.
+func (t *Tree) dualPageStarted(st dualStart) {
+	if !st.ok || st.col < 0 || st.col > 1 || st.at.row >= len(t.dualInfo[st.col]) {
+		return
+	}
+	in := t.dualInfo[st.col][st.at.row]
+	if in.origin < 0 {
+		return
+	}
+	s := t.state()
+	page := t.PDF.PageNo()
+	pos := lex.PagePos{Row: in.origin, Word: in.word + st.at.word}
+	if _, ok := s.starts[page]; !ok && page >= s.bodyFirst {
+		s.starts[page] = pos
+		if in.origin < len(t.F) {
+			s.firstRev[page] = t.F[in.origin].Revision
+		}
+	}
+	for k, l := range t.dualLocks[in.origin] {
+		if l.word == pos.Word && !l.met {
+			t.dualLocks[in.origin][k].met = true
+			s.locks[page] = l.label
+		}
+	}
+}
+
+// dualLocksPassed: the locked pages that start within a dual dialogue
+// but where none of its pages did (the dialogue changed) are not found.
+func (t *Tree) dualLocksPassed() {
+	for _, ls := range t.dualLocks {
+		for _, l := range ls {
+			if !l.met && l.page < len(t.found) {
+				t.found[l.page] = false
+			}
+		}
+	}
 }
 
 // contd is a speaker's name with (CONT'D) (PDFWriter.Contd), unless it

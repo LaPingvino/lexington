@@ -220,7 +220,7 @@ func (t *Tree) startHere(page int) PageStart {
 			if in.origin >= 0 {
 				st.Line = t.F[in.origin].Source
 			}
-			cut := fieldOffset(row.Contents, w)
+			cut := lex.WordOffset(row.Contents, w)
 			f, _ := t.format(row.Type, row.Contents)
 			// (styled text Write wraps, which wrap follows as near as it
 			// does only: not from within it)

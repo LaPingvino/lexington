@@ -130,6 +130,7 @@ type Tree struct {
 	DualDialogue bool          // Track if we're in dual dialogue mode
 	DualColumn   int           // Track which column we're in (0 = left, 1 = right)
 	DualBuffer   [2][]lex.Line // the dual dialogue's columns' rows, buffered
+	dualInfo     [2][]rowInfo  // where they are from
 	// side: the dual dialogue is a row of a shot and its sound side by
 	// side (sidebyside.go), each line at its own margins
 	side       bool
@@ -146,6 +147,10 @@ type Tree struct {
 	revising   *revising // the revised rows as printed (revs set)
 	lock       *lex.PageLock
 	found      []bool // the lock's pages found in the text
+	// the lock's pages that start within a dual dialogue, by the row
+	// (of F) they start in: the page breaks in the dialogue there
+	// (dualStops)
+	dualLocks  map[int][]dualLock
 	continueds bool
 	dualNames  bool           // PDFWriter.DualNames
 	parenMerge lex.ParenMerge // PDFWriter.ParenMerge
@@ -198,7 +203,8 @@ func (p *printing) start(pdf Drawer) {
 }
 
 // cut ends the span on this page: the PDF is about to break to the next,
-// where the text goes on from the top margin.
+// where the text goes on from the top margin (lower when the page starts
+// with a CONTINUED: pageBegins says so, at).
 func (p *printing) cut(pdf Drawer) {
 	if !p.on {
 		return
@@ -206,6 +212,13 @@ func (p *printing) cut(pdf Drawer) {
 	p.add(pdf)
 	_, top, _, _ := pdf.GetMargins()
 	p.page, p.top = pdf.PageNo()+1, top
+}
+
+// at: the text goes on from y on the page begun now (its header).
+func (p *printing) at(pdf Drawer, y float64) {
+	if p.on && p.page == pdf.PageNo() {
+		p.top = y
+	}
 }
 
 func (p *printing) add(pdf Drawer) {
@@ -485,7 +498,7 @@ func (t *Tree) Render() {
 
 		// Handle dual dialogue buffering
 		if t.DualDialogue {
-			t.bufferDualDialogue(row)
+			t.bufferDualDialogue(row, info[i])
 			continue
 		}
 
@@ -546,6 +559,7 @@ func (t *Tree) Render() {
 	}
 	t.closeBar()
 	t.endHighland()
+	t.dualLocksPassed()
 	t.drawPages()
 	t.drawRevisions()
 }
@@ -789,7 +803,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 	case "newpage":
 		if t.DualDialogue { // printed up to here, the rest after the page break
 			t.flushDualDialogue()
-			t.DualBuffer = [2][]lex.Line{}
+			t.DualBuffer, t.dualInfo = [2][]lex.Line{}, [2][]rowInfo{}
 		}
 		*block = ""
 		t.PDF.AddPage()
@@ -798,7 +812,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		t.DualDialogue = true
 		t.side = row.Contents == sideRow
 		t.DualColumn = 0
-		t.DualBuffer = [2][]lex.Line{}
+		t.DualBuffer, t.dualInfo = [2][]lex.Line{}, [2][]rowInfo{}
 		return true
 	case "dualspeaker_next":
 		t.DualColumn = 1
@@ -807,18 +821,20 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		t.flushDualDialogue()
 		t.DualDialogue, t.side = false, false
 		t.DualColumn = 0
-		t.DualBuffer = [2][]lex.Line{}
+		t.DualBuffer, t.dualInfo = [2][]lex.Line{}, [2][]rowInfo{}
 		return true
 	}
 	return false
 }
 
-// bufferDualDialogue adds a line to the dual dialogue buffer
-func (t *Tree) bufferDualDialogue(row lex.Line) {
+// bufferDualDialogue adds a line to the dual dialogue buffer, and where
+// it is from.
+func (t *Tree) bufferDualDialogue(row lex.Line, info rowInfo) {
 	if t.revising != nil && t.revs != nil {
 		t.revising.dual = t.later(t.revising.dual, row.Revision)
 	}
 	t.DualBuffer[t.DualColumn] = append(t.DualBuffer[t.DualColumn], row)
+	t.dualInfo[t.DualColumn] = append(t.dualInfo[t.DualColumn], info)
 }
 
 // processBookmarkContent processes content for bookmarks

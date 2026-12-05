@@ -630,45 +630,56 @@ func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, 
 	}
 }
 
+// breakSpeech breaks a speech in its row r (in: where it is from), at
+// byte at of its part (at 0: before the row), as a speech breaks over
+// pages: (MORE), brk (the page's end: a page break, a locked page's),
+// the name again (speaker, with (CONT'D)), the rest of the speech, the
+// name on its line as the rules join them. The rows in r's place.
+func (t *Tree) breakSpeech(r lex.Line, in rowInfo, part, at int, speaker string,
+	brk lex.Line) (lex.Screenplay, []rowInfo) {
+	name := t.contd(speaker)
+	mark := func(typ, text string) lex.Line {
+		return lex.Line{Type: typ, Contents: text, Color: r.Color, Block: r.Block}
+	}
+	add := []lex.Line{mark(typeMore, t.more()), brk, mark(lex.TypeSpeaker, name)}
+	gen := rowInfo{block: in.block, origin: -1}
+	addInfo := []rowInfo{gen, gen, gen}
+	after, afterInfo := r, in // the rest: the row on
+	if at > 0 {               // split after a sentence (a joined row's rest with its line's others)
+		first, rest := t.splitJoined(r, part, at)
+		restInfo := in
+		restInfo.word += joinedWords(first)
+		if part > 0 && r.Type == lex.TypeSpeaker { // NAME (CONT'D): the rest, as it began
+			parts := rest
+			rest = lex.Line{Type: lex.TypeSpeaker, Contents: name, Color: r.Color, Block: r.Block, Revision: r.Revision}
+			for _, c := range append(lex.Screenplay{{Type: parts.Type, Contents: parts.Contents}}, parts.Joined()...) {
+				rest.Continue(c.Type, c.Contents)
+			}
+			add, addInfo = add[:2], addInfo[:2]
+		}
+		add = append([]lex.Line{first}, add...)
+		addInfo = append([]rowInfo{in}, addInfo...)
+		after, afterInfo = rest, restInfo
+	}
+	// the name again with its speech on its line, as the rules join them
+	again := add[len(add)-1]
+	if j := t.Rules.JoinRows(lex.Screenplay{again, after}); again.Type == lex.TypeSpeaker && len(j) == 1 {
+		add, addInfo = add[:len(add)-1], addInfo[:len(addInfo)-1]
+		after = j[0]
+	}
+	return append(add, after), append(addInfo, afterInfo)
+}
+
 // breakPage breaks the page at b, in row b.row, the row about to print.
 func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.Screenplay, []rowInfo) {
 	i := b.row
 	r := rows[i]
 	switch {
 	case b.more:
-		// (MORE), the page's end, the name again, the rest of the speech
-		name := t.contd(b.speaker)
-		mark := func(typ, text string) lex.Line {
-			return lex.Line{Type: typ, Contents: text, Color: r.Color, Block: r.Block}
-		}
-		add := []lex.Line{mark(typeMore, t.more()), mark(typeBreak, ""), mark(lex.TypeSpeaker, name)}
-		gen := rowInfo{block: blocks[i].block, origin: -1}
-		addInfo := []rowInfo{gen, gen, gen}
-		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on
-		if b.at > 0 {                            // split after a sentence (a joined row's rest with its line's others)
-			first, rest := t.splitJoined(r, b.part, b.at)
-			restInfo := blocks[i]
-			restInfo.word += joinedWords(first)
-			if b.part > 0 && r.Type == lex.TypeSpeaker { // NAME (CONT'D): the rest, as it began
-				parts := rest
-				rest = lex.Line{Type: lex.TypeSpeaker, Contents: name, Color: r.Color, Block: r.Block, Revision: r.Revision}
-				for _, c := range append(lex.Screenplay{{Type: parts.Type, Contents: parts.Contents}}, parts.Joined()...) {
-					rest.Continue(c.Type, c.Contents)
-				}
-				add, addInfo = add[:2], addInfo[:2]
-			}
-			add = append([]lex.Line{first}, add...)
-			addInfo = append([]rowInfo{blocks[i]}, addInfo...)
-			after = append(lex.Screenplay{rest}, rows[i+1:]...)
-			afterInfo = append([]rowInfo{restInfo}, blocks[i+1:]...)
-		}
-		// the name again with its speech on its line, as the rules join them
-		if j := t.Rules.JoinRows(lex.Screenplay{add[len(add)-1], after[0]}); len(add) > 0 && add[len(add)-1].Type == lex.TypeSpeaker && len(j) == 1 {
-			add, addInfo = add[:len(add)-1], addInfo[:len(addInfo)-1]
-			after = append(lex.Screenplay{j[0]}, after[1:]...)
-		}
-		out := append(append(slices.Clone(rows[:i]), add...), after...)
-		return out, append(append(slices.Clone(blocks[:i]), addInfo...), afterInfo...)
+		brk := lex.Line{Type: typeBreak, Color: r.Color, Block: r.Block}
+		at, atInfo := t.breakSpeech(r, blocks[i], b.part, b.at, b.speaker, brk)
+		out := append(append(slices.Clone(rows[:i]), at...), rows[i+1:]...)
+		return out, append(append(slices.Clone(blocks[:i]), atInfo...), blocks[i+1:]...)
 	case b.lines == 0:
 		t.newPage(!headingAhead(rows, i))
 	default:
