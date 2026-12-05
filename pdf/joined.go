@@ -1,6 +1,7 @@
 package pdf
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -174,13 +175,17 @@ type joinPart struct {
 }
 
 // joinedParts are a row's elements (its own, then those joined on its
-// line) and their lines on the page (a row alone, or printed as one
-// text, flat: its own element's, on all of them).
+// line) and their lines on the page: printed piece by piece, the lines
+// of its pieces; printed as one text (flat), the lines its part of the
+// text wraps to (flatParts).
 func (t *Tree) joinedParts(row lex.Line) []joinPart {
 	parts := []joinPart{{typ: row.Type, text: row.Contents, first: -1, last: -1}}
-	if row.Continued == "" || t.flat(row, t.pageBox()) {
+	if row.Continued == "" {
 		parts[0].first, parts[0].last = 0, t.rowHeight(row)-1
 		return parts
+	}
+	if t.flat(row, t.pageBox()) {
+		return t.flatParts(row, t.pageBox())
 	}
 	for _, c := range row.Joined() {
 		parts = append(parts, joinPart{typ: c.Type, text: c.Contents, first: -1, last: -1})
@@ -200,6 +205,50 @@ func (t *Tree) joinedParts(row lex.Line) []joinPart {
 	for _, p := range parts {
 		if p.first >= 0 {
 			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// flatParts are the elements of a row printed as one text (flatIn) and
+// the lines each prints on, as the text wraps: NAME: speech centred, its
+// name on the first line, its speech from there on.
+func (t *Tree) flatParts(row lex.Line, box joinBox) []joinPart {
+	f, text, left, right := t.flatIn(row, box)
+	whole := []joinPart{{typ: row.Type, text: row.Contents, first: 0, last: t.joinedHeight(row, box) - 1}}
+	if f.LineSpacing() > 1 {
+		return whole // (its lines further apart than the text's)
+	}
+	plain, starts := t.wrap(f, text, right-left)
+	// where each element is in the text as wrapped (its styles out), as
+	// flatIn puts them together
+	length := func(s string) int {
+		_, spans := t.Fonts.spans(f.Font, strings.TrimRight(s, "\r\n"))
+		return len(spansText(spans))
+	}
+	_, joined, _, _ := box.place(row.Type, row.Contents, true)
+	spans := [][2]int{{0, length(strings.TrimRight(joined, " "))}}
+	for _, c := range row.Joined() {
+		cf, ctext, _, _ := box.place(c.Type, c.Contents, false)
+		sep := cf.Separator
+		if sep == "" {
+			sep = " "
+		}
+		joined = strings.TrimRight(joined, " ") + sep
+		from := length(joined)
+		joined += rules.Styled(ctext, cf.Style)
+		spans = append(spans, [2]int{from, length(joined)})
+	}
+	if length(joined) != len(plain) {
+		return whole // (not as flatIn has it: as one)
+	}
+	lineOf := func(b int) int { return max(sort.SearchInts(starts, b+1)-1, 0) }
+	elements := append(lex.Screenplay{{Type: row.Type, Contents: row.Contents}}, row.Joined()...)
+	var out []joinPart
+	for k, s := range spans {
+		if s[1] > s[0] {
+			e := elements[k]
+			out = append(out, joinPart{typ: e.Type, text: e.Contents, first: lineOf(s[0]), last: lineOf(s[1] - 1)})
 		}
 	}
 	return out
