@@ -31,13 +31,19 @@ type dualPlan struct {
 	// the parentheticals between them, printed once
 	segs   [][2][]lex.Line
 	merged []string
+	// where the columns' own rows are among their rows as given
+	// (planDual's cols): each seg's first row in each column (a merged
+	// parenthetical is the row before the next seg's), and the first of
+	// each column's labels that is a row of its own (after its exts)
+	segAt   [][2]int
+	labelAt [2]int
 }
 
 // planDual is how the columns print (each column's rows, its speaker
 // first): with the name once where the writer's option and the sides'
 // names say so.
 func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
-	plain := dualPlan{segs: [][2][]lex.Line{cols}}
+	plain := dualPlan{segs: [][2][]lex.Line{cols}, segAt: [][2]int{{0, 0}}}
 	if len(cols[0]) == 0 || len(cols[1]) == 0 || cols[0][0].Type != lex.TypeSpeaker || cols[1][0].Type != lex.TypeSpeaker {
 		return plain
 	}
@@ -52,14 +58,15 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 		}
 		var p dualPlan
 		var body [2][]lex.Line
+		var at [2]int
 		for c := range 2 {
 			k := 1
 			for k < len(cols[c]) && cols[c][k].Type == lex.TypeParen {
 				k++
 			}
-			p.labels[c], body[c] = cols[c][:k], cols[c][k:]
+			p.labels[c], body[c], at[c] = cols[c][:k], cols[c][k:], k
 		}
-		if p.merge(body); len(p.merged) == 0 {
+		if p.merge(body, at); len(p.merged) == 0 {
 			return plain
 		}
 		return p
@@ -95,18 +102,20 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 	// as their column's labels
 	body := [2][]lex.Line{cols[0][1:], cols[1][1:]}
 	var open [2][]lex.Line
+	var at [2]int
 	for c := range 2 {
 		k := 0
 		for k < len(body[c]) && body[c][k].Type == lex.TypeParen {
 			k++
 		}
-		open[c], body[c] = body[c][:k], body[c][k:]
+		open[c], body[c], at[c] = body[c][:k], body[c][k:], 1+k
 	}
 	for len(open[0]) > 0 && len(open[1]) > 0 && sameParen(open[0][0], open[1][0]) {
 		p.common = append(p.common, open[0][0].Contents)
 		open[0], open[1] = open[0][1:], open[1][1:]
 	}
 	p.both = len(p.common)
+	p.labelAt = [2]int{1 + p.both, 1 + p.both}
 	// the parentheticals under the name on one side only, however many, go
 	// in the middle too, under the name they belong with, not over one
 	// column; when both sides have their own, each keeps its column
@@ -125,19 +134,19 @@ func (t *Tree) planDual(cols [2][]lex.Line) dualPlan {
 	}
 	// the parentheticals in the middle, merged where the setting says so
 	if t.parenMerge.Merges(same) {
-		p.merge(body)
+		p.merge(body, at)
 	} else {
-		p.segs = [][2][]lex.Line{body}
+		p.segs, p.segAt = [][2][]lex.Line{body}, [][2]int{at}
 	}
 	return p
 }
 
 // merge parts the columns' rows (after their names and opening
-// parentheticals) at the parentheticals both have at the same places,
-// when they have the same number of rows: each such parenthetical
-// merged, the parts between them level.
-func (p *dualPlan) merge(body [2][]lex.Line) {
-	p.segs, p.merged = [][2][]lex.Line{body}, nil
+// parentheticals, from at in each column) at the parentheticals both
+// have at the same places, when they have the same number of rows: each
+// such parenthetical merged, the parts between them level.
+func (p *dualPlan) merge(body [2][]lex.Line, at [2]int) {
+	p.segs, p.merged, p.segAt = [][2][]lex.Line{body}, nil, [][2]int{at}
 	if len(body[0]) != len(body[1]) {
 		return
 	}
@@ -147,17 +156,19 @@ func (p *dualPlan) merge(body [2][]lex.Line) {
 			return
 		}
 	}
-	p.segs = nil
+	p.segs, p.segAt = nil, nil
 	from := 0
 	for k := range body[0] {
 		if body[0][k].Type != lex.TypeParen || k == 0 {
 			continue
 		}
 		p.segs = append(p.segs, [2][]lex.Line{body[0][from:k], body[1][from:k]})
+		p.segAt = append(p.segAt, [2]int{at[0] + from, at[1] + from})
 		p.merged = append(p.merged, body[0][k].Contents)
 		from = k + 1
 	}
 	p.segs = append(p.segs, [2][]lex.Line{body[0][from:], body[1][from:]})
+	p.segAt = append(p.segAt, [2]int{at[0] + from, at[1] + from})
 }
 
 // nonTranslation are a cue's extensions but those that mark a

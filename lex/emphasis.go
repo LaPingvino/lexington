@@ -1,6 +1,7 @@
 package lex
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -220,4 +221,74 @@ func match(nodes []node) {
 			active[c] = closer.rem > 0 && closer.canOpen
 		}
 	}
+}
+
+// WordOffset is the byte where the n-th word of s starts (counted as
+// strings.Fields counts them, from 0); len(s) if it has none.
+func WordOffset(s string, n int) int {
+	k, in := 0, false
+	for i, r := range s {
+		space := unicode.IsSpace(r)
+		if !space && !in {
+			if k == n {
+				return i
+			}
+			k++
+		}
+		in = !space
+	}
+	return len(s)
+}
+
+// CutWords cuts a text with Fountain's emphasis before its n-th word
+// (WordOffset): CutStyled.
+func CutWords(text string, n int) (string, string) {
+	return CutStyled(text, WordOffset(text, n))
+}
+
+// CutStyled cuts a text with Fountain's emphasis at byte at, each part
+// read as it was within the whole: emphasis open over the cut is closed
+// before it and opened again after it ("*a b*" is "*a*" and "*b*"). The
+// spaces at the cut go.
+func CutStyled(text string, at int) (string, string) {
+	head, tail := strings.TrimSpace(text[:at]), strings.TrimSpace(text[at:])
+	if !strings.ContainsAny(text, "*_") {
+		return head, tail
+	}
+	whole := Emphasis(text)
+	parts := Emphasis(head)
+	if tail != "" {
+		gap := strings.TrimRight(text[:at], " \t")
+		gap = text[len(gap):at] + text[at:len(text)-len(strings.TrimLeft(text[at:], " \t"))]
+		parts = appendSpan(parts, Span{Text: gap})
+		for _, s := range Emphasis(tail) {
+			parts = appendSpan(parts, s)
+		}
+	}
+	if slices.Equal(parts, whole) {
+		return head, tail
+	}
+	// by the spans: cut before the same word of their text (the markers
+	// are on the words)
+	var plain strings.Builder
+	for _, s := range whole {
+		plain.WriteString(s.Text)
+	}
+	cut := WordOffset(plain.String(), len(strings.Fields(text[:at])))
+	var runs [2][]Run
+	pos := 0
+	for _, s := range whole {
+		switch end := pos + len(s.Text); {
+		case end <= cut:
+			runs[0] = append(runs[0], Run{Span: s})
+		case pos >= cut:
+			runs[1] = append(runs[1], Run{Span: s})
+		default:
+			first, second := s, s
+			first.Text, second.Text = s.Text[:cut-pos], s.Text[cut-pos:]
+			runs[0], runs[1] = append(runs[0], Run{Span: first}), append(runs[1], Run{Span: second})
+		}
+		pos += len(s.Text)
+	}
+	return strings.TrimSpace(FountainRuns(runs[0])), strings.TrimSpace(FountainRuns(runs[1]))
 }

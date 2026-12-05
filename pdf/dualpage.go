@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"cmp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,9 +34,126 @@ import (
 type dualPiece struct {
 	row  lex.Line
 	cols [2][]lex.Line
+	// at: where the columns' rows are from (a merged parenthetical: the
+	// row each column had it in; none for what the writer puts in)
+	at [2][]rowAt
 	// cut: the columns go on on the next page; marks: (MORE) under the
 	// columns that go on, on one line
 	cut, marks bool
+}
+
+// colAt is a place in a column of dual dialogue, among its rows as
+// buffered (Tree.DualBuffer): a row, and the words of it printed before
+// (a row broken over pages); row -1 for a row the writer put in (a
+// label, a name printed once).
+type colAt struct{ row, word int }
+
+// noStop is no place.
+var noStop = colAt{-1, 0}
+
+func (a colAt) before(b colAt) bool { return a.row < b.row || a.row == b.row && a.word < b.word }
+
+// rowAt is where a column's row is from: its own text, then each row
+// printed on its line (lex.Line.Joined).
+type rowAt []colAt
+
+// rowsAt are rows n to n+len(rows) of a column as buffered, from: each
+// row's place.
+func rowsAt(rows []lex.Line, n int) []rowAt {
+	out := make([]rowAt, len(rows))
+	for i := range rows {
+		out[i] = rowAt{{n + i, 0}}
+	}
+	return out
+}
+
+// partsAt is where each part of a row is from (its own text, then the
+// rows joined on its line): at, the parts it does not tell none.
+func partsAt(r lex.Line, at rowAt) rowAt {
+	n := 1 + len(r.Joined())
+	out := make(rowAt, 0, n)
+	for i := range n {
+		if i < len(at) {
+			out = append(out, at[i])
+		} else {
+			out = append(out, noStop)
+		}
+	}
+	return out
+}
+
+// groupAt is where each part of rows joined on one line is from (as
+// rules.Set.JoinColumn joins them: the blank lines between them left
+// out).
+func groupAt(rows []lex.Line, at []rowAt) rowAt {
+	var out rowAt
+	for i, r := range rows {
+		if i > 0 && r.Type == lex.TypeEmpty {
+			continue
+		}
+		out = append(out, partsAt(r, at[i])...)
+	}
+	return out
+}
+
+// dualStart is where a page of dual dialogue starts: the first of its
+// columns that has rows left, and its first row's place; ok false for
+// none (nothing of the dialogue printed before it).
+type dualStart struct {
+	col int
+	at  colAt
+	ok  bool
+}
+
+func (a dualStart) before(b dualStart) bool {
+	return a.col < b.col || a.col == b.col && a.at.before(b.at)
+}
+
+// firstLeft is where a dual dialogue goes on from: in its first column
+// that has rows left (the rows left of the piece being printed, cur,
+// then the pieces after it), its first row's place, as the script has
+// them (the first column's rows before the second's).
+func firstLeft(cur [2][]rowAt, pieces []dualPiece) dualStart {
+	for c := range 2 {
+		for _, ra := range cur[c] {
+			for _, a := range ra {
+				if a.row >= 0 {
+					return dualStart{c, a, true}
+				}
+			}
+		}
+		for _, pc := range pieces {
+			for _, ra := range pc.at[c] {
+				for _, a := range ra {
+					if a.row >= 0 {
+						return dualStart{c, a, true}
+					}
+				}
+			}
+		}
+	}
+	return dualStart{}
+}
+
+// holds reports whether a column's rows (at, where they are from) hold
+// the place s: s in one of them, or among the rows they span.
+func holds(at []rowAt, s colAt) bool {
+	first, last := -1, -1
+	for _, ra := range at {
+		for _, a := range ra {
+			if a.row < 0 {
+				continue
+			}
+			if first < 0 || a.row < first {
+				first = a.row
+			}
+			last = max(last, a.row)
+			if a.row == s.row && a.word <= s.word {
+				return true
+			}
+		}
+	}
+	return first >= 0 && first < s.row && s.row <= last
 }
 
 // shared: the piece is a row both columns share.
@@ -55,12 +173,32 @@ func (t *Tree) pieces(p dualPlan) []dualPiece {
 	}
 	out = append(out, t.sharedPieces(head)...)
 	if len(p.labels[0])+len(p.labels[1]) > 0 {
-		out = append(out, dualPiece{cols: p.labels})
+		pc := dualPiece{cols: p.labels}
+		for c := range 2 { // its cue's extensions put in, then its own rows
+			for j := range p.labels[c] {
+				a := rowAt{noStop}
+				if j >= p.exts[c] {
+					a = rowAt{{p.labelAt[c] + j - p.exts[c], 0}}
+				}
+				pc.at[c] = append(pc.at[c], a)
+			}
+		}
+		out = append(out, pc)
 	}
 	for k, seg := range p.segs {
-		out = append(out, dualPiece{cols: seg})
+		var at [2][]rowAt
+		if k < len(p.segAt) {
+			at = [2][]rowAt{rowsAt(seg[0], p.segAt[k][0]), rowsAt(seg[1], p.segAt[k][1])}
+		}
+		out = append(out, dualPiece{cols: seg, at: at})
 		if k < len(p.merged) {
-			out = append(out, dualPiece{row: lex.Line{Type: lex.TypeParen, Contents: p.merged[k]}})
+			pc := dualPiece{row: lex.Line{Type: lex.TypeParen, Contents: p.merged[k]}}
+			if k+1 < len(p.segAt) {
+				for c := range 2 {
+					pc.at[c] = []rowAt{{{p.segAt[k+1][c] - 1, 0}}}
+				}
+			}
+			out = append(out, pc)
 		}
 	}
 	return out
@@ -245,7 +383,7 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 		if need > r {
 			return false
 		}
-		if fit, _ := t.fitColumn(rows, width, r, true); len(fit) == 0 {
+		if fit, _, _ := t.fitColumn(rows, nil, width, r, true, noStop); len(fit) == 0 {
 			return false
 		}
 	}
@@ -259,10 +397,15 @@ func (t *Tree) dualStarts(p dualPlan, width float64, room int) bool {
 // speech's first lines, dualStarts). A page that the dialogue goes on
 // from ends with (MORE) under each column that goes on and has rows on
 // it (a piece of marks); the next starts with the head again (dualAgain:
-// what of it the column has printed), as ordinary pieces.
+// what of it the column has printed), as ordinary pieces. With each
+// page, where it starts (the first page's: none). A page may have to
+// start at a place, stops (in order: a locked page's start, Tree.lock):
+// the page before it ends there at the latest, however much room is
+// left.
 //
 //nolint:gocyclo,funlen // one walk down the pages, piece by piece
-func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) [][]dualPiece {
+func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool,
+	stops []dualStart) ([][]dualPiece, []dualStart) {
 	pieces := t.pieces(p)
 	more := t.pagination.More
 	reserve := 0 // the line a (MORE) takes
@@ -275,11 +418,26 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 	var shown [2]int   // how many of each column's head rows are printed
 	var onPage [2]bool // each column has rows on the page
 	y := 0             // the lines used on the page
-	// all of it on what is left of the page: printed as it is
-	whole := t.piecesHeight(pieces, width) <= room
+	// all of it on what is left of the page: printed as it is (not
+	// with a page to start within it)
+	whole := t.piecesHeight(pieces, width) <= room && len(stops) == 0
 	printed := false // something of the dialogue printed: a break gets (MORE)
 	pages := [][]dualPiece{nil}
+	starts := []dualStart{{}}
 	add := func(pc dualPiece) { pages[len(pages)-1] = append(pages[len(pages)-1], pc) }
+	// stop is the place the page must end at, at the latest (none: col -1)
+	stop := func() dualStart {
+		if len(stops) == 0 {
+			return dualStart{col: -1}
+		}
+		return stops[0]
+	}
+	stopAt := func(c int) colAt {
+		if s := stop(); s.col == c {
+			return s.at
+		}
+		return noStop
+	}
 	// goesOn: column c has rows in the pieces from k on
 	goesOn := func(k, c int) bool {
 		for _, pc := range pieces[k:] {
@@ -290,8 +448,9 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 		return false
 	}
 	// newPage breaks the page: (MORE) under each column that goes on
-	// (cont), and its head again on the next page
-	newPage := func(cont [2]bool) {
+	// (cont), and its head again on the next page, which starts at
+	// start (the stops it reaches passed)
+	newPage := func(cont [2]bool, start dualStart) {
 		marks := more && printed
 		if marks {
 			m := dualPiece{marks: true}
@@ -304,7 +463,13 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 				add(m)
 			}
 		}
-		pages = append(pages, nil)
+		if !printed {
+			start = dualStart{}
+		}
+		pages, starts = append(pages, nil), append(starts, start)
+		for start.ok && len(stops) > 0 && !start.before(stops[0]) {
+			stops = stops[1:]
+		}
 		room, y, fresh, onPage = next, 0, true, [2]bool{}
 		if !marks {
 			return
@@ -337,7 +502,7 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 	// too little room for its head and a speech's first lines: it goes
 	// over whole to the next page, from where it breaks as it must
 	if !whole && !fresh && !t.dualStarts(p, width, room) {
-		newPage([2]bool{})
+		newPage([2]bool{}, dualStart{})
 	}
 	for k, pc := range pieces {
 		later := k+1 < len(pieces)
@@ -346,39 +511,52 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 			if later {
 				need += 1 + reserve
 			}
-			if !whole && need > room-y && !fresh {
-				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)})
+			// (a page to start with it)
+			at := firstLeft([2][]rowAt{}, pieces[k:k+1])
+			atStop := at.ok && len(stops) > 0 && !at.before(stops[0])
+			if (!whole && need > room-y || atStop) && !fresh {
+				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, firstLeft([2][]rowAt{}, pieces[k:]))
 			}
 			add(pc)
 			y += t.rowHeight(pc.row)
 			fresh, printed = false, true
 			continue
 		}
-		cols := pc.cols
+		cols, at := pc.cols, pc.at
 		for {
 			r := room - y
 			var fit, rest [2][]lex.Line
+			var restAt [2][]rowAt
 			for c := range 2 {
 				h := t.columnHeight(cols[c], width)
-				if whole || h <= r-reserve || !later && h <= r {
+				s := stopAt(c)
+				held := s.row >= 0 && holds(at[c], s)
+				if !held && (whole || h <= r-reserve || !later && h <= r) {
 					fit[c] = cols[c]
 					continue
 				}
-				fit[c], rest[c] = t.fitColumn(cols[c], width, r-reserve, true)
+				if !held {
+					s = noStop
+				}
+				fit[c], rest[c], restAt[c] = t.fitColumn(cols[c], at[c], width, r-reserve, true, s)
 			}
 			if len(fit[0])+len(fit[1]) == 0 && fresh { // a page's worth: cut anywhere
 				for c := range 2 {
-					fit[c], rest[c] = t.fitColumn(cols[c], width, r-reserve, false)
+					s := stopAt(c)
+					if s.row >= 0 && !holds(at[c], s) {
+						s = noStop
+					}
+					fit[c], rest[c], restAt[c] = t.fitColumn(cols[c], at[c], width, r-reserve, false, s)
 				}
 				if len(fit[0])+len(fit[1]) == 0 { // nothing cuts: as it is
-					fit, rest = cols, [2][]lex.Line{}
+					fit, rest, restAt = cols, [2][]lex.Line{}, [2][]rowAt{}
 				}
 			}
 			// a column with nothing on the page while the other has: both
 			// go on on the next
 			lone := !fresh && (len(cols[0]) > 0 && len(fit[0]) == 0 || len(cols[1]) > 0 && len(fit[1]) == 0)
 			if len(fit[0])+len(fit[1]) == 0 || lone {
-				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)})
+				newPage([2]bool{goesOn(k, 0), goesOn(k, 1)}, firstLeft(at, pieces[k+1:]))
 				continue
 			}
 			cut := len(rest[0])+len(rest[1]) > 0
@@ -395,11 +573,12 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 				y += max(t.columnHeight(fit[0], width), t.columnHeight(fit[1], width))
 				break
 			}
-			newPage([2]bool{len(rest[0]) > 0 || later && goesOn(k+1, 0), len(rest[1]) > 0 || later && goesOn(k+1, 1)})
-			cols = rest
+			newPage([2]bool{len(rest[0]) > 0 || later && goesOn(k+1, 0), len(rest[1]) > 0 || later && goesOn(k+1, 1)},
+				firstLeft(restAt, pieces[k+1:]))
+			cols, at = rest, restAt
 		}
 	}
-	return pages
+	return pages, starts
 }
 
 // printDual prints a dual dialogue's plan from where the PDF is, its
@@ -407,7 +586,8 @@ func (t *Tree) dualPages(p dualPlan, width float64, room, next int, fresh bool) 
 // y it ends at), page by page as dualPages has it: the columns of a
 // piece from the same line, the next piece under the longer of them, a
 // piece of marks under the columns that go on, the page broken under
-// all of it.
+// all of it. Each page it breaks onto starts where the lock has a page
+// start in it, if one does (dualStops), and is followed (dualPageStarted).
 func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line, c int, y float64) float64) {
 	// the page's foot: the PDF breaks no page within the columns
 	auto, margin := t.PDF.GetAutoPageBreak()
@@ -419,11 +599,13 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 	}
 	y := t.PDF.GetY()
 	ends := [2]float64{y, y} // where each column is
-	for n, page := range t.dualPages(p, width, t.room(), next, t.atTop()) {
+	pages, starts := t.dualPages(p, width, t.room(), next, t.atTop(), t.dualStops())
+	for n, page := range pages {
 		if n > 0 {
 			bottom := max(ends[0], ends[1])
 			t.PDF.SetY(bottom)
 			t.newPageAt(true, bottom) // a (CONTINUED) under the columns
+			t.dualPageStarted(starts[n])
 			y = t.PDF.GetY()
 			ends = [2]float64{y, y}
 		}
@@ -459,44 +641,128 @@ func (t *Tree) printDual(p dualPlan, width float64, column func(rows []lex.Line,
 // the rest: a row that does not fit cut between its lines where it may
 // (dualCut); strict, no name or parenthetical left last above the cut,
 // and a paragraph's widows kept as the pagination says. The rest has no
-// blank lines before its first.
-func (t *Tree) fitColumn(rows []lex.Line, width float64, room int, strict bool) (fit, rest []lex.Line) {
+// blank lines before its first. at is where the rows are from (nil: not
+// known), restAt where the rest's are. With a place to stop at (stop; row
+// -1 none) in the rows, they part there at the latest: what is before it
+// fits, or it parts before, as it may.
+func (t *Tree) fitColumn(rows []lex.Line, at []rowAt, width float64, room int, strict bool,
+	stop colAt) (fit, rest []lex.Line, restAt []rowAt) {
+	if at == nil {
+		at = make([]rowAt, len(rows))
+	}
+	var fitAt []rowAt
 	used, from := 0, 0 // the lines used, and the rows they hold
 	joined, counts := t.Rules.JoinColumn(rows)
 	for k, r := range joined {
 		h := t.dualLines(r, width)
+		to := from + counts[k]
+		parts := groupAt(rows[from:to], at[from:to])
+		if p, b, ok := t.stopIn(r, parts, stop); ok {
+			if b == 0 { // before the row
+				fit, rest, fitAt, restAt = rows[:from:from], rows[from:], at[:from:from], at[from:]
+				break
+			}
+			first, second := t.cutAt(r, p, b)
+			firstAt, secondAt := cutPartsAt(r, parts, p, b)
+			if used+t.dualLines(first, width) > room { // it parts before, as it may
+				before, beforeAt := append(rows[:from:from], first), append(at[:from:from], firstAt)
+				fit, rest, restAt = t.fitColumn(before, beforeAt, width, room, strict, noStop)
+				rest = append(append(rest, second), rows[to:]...)
+				restAt = append(append(restAt, secondAt), at[to:]...)
+				return fit, rest, restAt
+			}
+			fit, fitAt = append(rows[:from:from], first), append(at[:from:from], firstAt)
+			rest, restAt = append([]lex.Line{second}, rows[to:]...), append([]rowAt{secondAt}, at[to:]...)
+			break
+		}
 		if used+h <= room {
-			used, from = used+h, from+counts[k]
+			used, from = used+h, to
 			continue
 		}
-		fit, rest = rows[:from:from], rows[from:]
-		if first, second, ok := t.dualCut(r, width, room-used, strict); ok {
-			fit = append(fit, first)
-			rest = append([]lex.Line{second}, rows[from+counts[k]:]...)
+		fit, rest, fitAt, restAt = rows[:from:from], rows[from:], at[:from:from], at[from:]
+		if p, b, ok := t.dualCut(r, width, room-used, strict); ok {
+			first, second := t.cutAt(r, p, b)
+			firstAt, secondAt := cutPartsAt(r, parts, p, b)
+			fit, fitAt = append(fit, first), append(fitAt, firstAt)
+			rest, restAt = append([]lex.Line{second}, rows[to:]...), append([]rowAt{secondAt}, at[to:]...)
 		}
 		break
 	}
 	if rest == nil {
-		return rows, nil
+		return rows, nil, nil
 	}
 	for strict && len(fit) > 0 && keepsWithNext(lastType(fit[len(fit)-1])) {
-		fit, rest = fit[:len(fit)-1], append([]lex.Line{fit[len(fit)-1]}, rest...)
+		n := len(fit) - 1
+		rest, restAt = append([]lex.Line{fit[n]}, rest...), append([]rowAt{fitAt[n]}, restAt...)
+		fit, fitAt = fit[:n], fitAt[:n]
 	}
 	for len(rest) > 0 && rest[0].Type == lex.TypeEmpty {
-		rest = rest[1:]
+		rest, restAt = rest[1:], restAt[1:]
 	}
 	if len(fit) == 0 { // nothing printed before it: none skipped either
-		return nil, rest
+		return nil, rest, restAt
 	}
-	return fit, rest
+	return fit, rest, restAt
 }
 
-// dualCut cuts a column's row so that its first part prints in n lines:
-// after a sentence where it can with the pagination's More, else after
-// the last word that fits; never within emphasis. A right-to-left row
-// cuts as it reads, each part keeping the row's direction. Strict and
-// with Widows, each part keeps two lines.
-func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line, lex.Line, bool) {
+// stopIn is where in a row (parts: where each of its parts is from) the
+// place s is: its part, and the byte of that part's text; ok false when
+// it is not in it. A place within emphasis is its part's start.
+func (t *Tree) stopIn(r lex.Line, parts rowAt, s colAt) (int, int, bool) {
+	if s.row < 0 {
+		return 0, 0, false
+	}
+	texts := append(lex.Screenplay{{Type: r.Type, Contents: r.Contents}}, r.Joined()...)
+	for p, a := range parts {
+		if a.row != s.row || a.word > s.word || p >= len(texts) {
+			continue
+		}
+		text := texts[p].Contents
+		b := lex.WordOffset(text, s.word-a.word)
+		if b >= len(text) && s.word > a.word {
+			continue // past its text: in a part after it
+		}
+		if withinEmphasis(text[:b]) {
+			b = 0
+		}
+		if b == 0 && p > 0 { // at a part joined on the line: before the row
+			return 0, 0, true
+		}
+		return p, b, true
+	}
+	return 0, 0, false
+}
+
+// cutPartsAt are where the parts of a row cut in its part k at byte b
+// (cutAt) are from: the first's, the rest's.
+func cutPartsAt(r lex.Line, parts rowAt, k, b int) (rowAt, rowAt) {
+	texts := append(lex.Screenplay{{Type: r.Type, Contents: r.Contents}}, r.Joined()...)
+	first := slices.Clone(parts[:k+1])
+	a := parts[k]
+	if a.row >= 0 {
+		a.word += len(strings.Fields(texts[k].Contents[:b]))
+	}
+	return first, append(rowAt{a}, parts[k+1:]...)
+}
+
+// cutAt cuts a column's row in its part k at byte b of its text: the
+// first part keeping the row's direction, the rest too.
+func (t *Tree) cutAt(r lex.Line, k, b int) (lex.Line, lex.Line) {
+	first, second := t.splitJoined(r, k, b)
+	if k == 0 {
+		text := r.Contents
+		first.Contents = t.keepDirection(text, first.Contents)
+	}
+	return first, second
+}
+
+// dualCut is where a column's row is cut so that its first part prints
+// in n lines (its part, and the byte of that part's text: cutAt): after
+// a sentence where it can with the pagination's More, else after the
+// last word that fits; never within emphasis. A right-to-left row cuts
+// as it reads, each part keeping the row's direction. Strict and with
+// Widows, each part keeps two lines.
+func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (int, int, bool) {
 	// the element cut: the row's last that flows (the speech on a name's
 	// line, rules.Format.Join), the rows before it on the part above
 	parts := append(lex.Screenplay{{Type: r.Type, Contents: r.Contents}}, r.Joined()...)
@@ -505,7 +771,7 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 		k--
 	}
 	if n < 1 || k < 0 {
-		return r, r, false
+		return 0, 0, false
 	}
 	text := parts[k].Contents
 	least := 1
@@ -527,13 +793,9 @@ func (t *Tree) dualCut(r lex.Line, width float64, n int, strict bool) (lex.Line,
 	}
 	at := lastCut(text, t.pagination.More, fits, over)
 	if at < 0 {
-		return r, r, false
+		return 0, 0, false
 	}
-	first, second := t.splitJoined(r, k, at)
-	if k == 0 {
-		first.Contents = t.keepDirection(text, first.Contents)
-	}
-	return first, second, true
+	return k, at, true
 }
 
 // lastCut is the last place in text a cut may go (cuts) where fits says
