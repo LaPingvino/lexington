@@ -46,6 +46,8 @@ func TestStrictReading(t *testing.T) {
 			[]string{"action", "scene"}, nil},
 		{"forced heading in a speech", "BOB\nHello.\n.THE ROOF\n",
 			[]string{"speaker", "dialog", "dialog"}, []string{"speaker", "dialog", "scene"}},
+		{"lyric in a speech", "BOB\nHello.\n~la la\nBack.\n",
+			[]string{"speaker", "dialog", "lyrics", "dialog"}, []string{"speaker", "dialog", "lyrics", "action"}},
 		{"forced cue in a speech", "BOB\nHello.\n@ANNA\nHi.\n",
 			[]string{"speaker", "dialog", "dialog", "dialog"}, []string{"speaker", "dialog", "speaker", "dialog"}},
 		// 2. a character cue needs a blank line before it

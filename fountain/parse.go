@@ -683,7 +683,7 @@ func (state *ParseState) checkStructuralTypes(row string) lex.Line {
 		func(row string) (bool, string, string) {
 			ok, el, contents := state.checkScene(row)
 			// a scene word starts a heading after a blank line only; a
-			// forced one (.) is one anywhere
+			// forced one (.) is one anywhere but within a speech (parseLine)
 			if ok && !state.loose && !state.prevBlank && !strings.HasPrefix(row, ".") {
 				return false, "", ""
 			}
@@ -868,7 +868,7 @@ func (state *ParseState) updateDialogueContext(currentLine lex.Line) {
 	if currentLine.Type == lex.TypeNote {
 		return // a note between a name and its speech is no break
 	}
-	if currentLine.Type == lex.TypeLyrics && state.inDialogueContext {
+	if currentLine.Type == lex.TypeLyrics && state.inDialogueContext && !state.loose {
 		return // a lyric within a speech: the speech goes on after it
 	}
 	if currentLine.IsDialogueElement() {

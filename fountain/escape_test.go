@@ -19,6 +19,7 @@ import (
 // in capitals.)
 func TestEscapedRoundTrip(t *testing.T) {
 	starts := []string{".", "..", "!", "@", "~", "=", "#", ">", "<", "/*", "*/", "[[x]] ", "===", "^", "(", // marks
+		`\`, `\#`, // a backslash
 		"INT. ", "CUT TO:"} // and words
 	var cases []lex.Screenplay
 	speech := func(cue, dialog string) lex.Screenplay {
