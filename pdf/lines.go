@@ -113,18 +113,28 @@ func (t *Tree) layWrapped(typ, number string, f rules.Format, text string, left,
 		align = a[0]
 	}
 	font, styled := t.Fonts.spans(f.Font, strings.TrimRight(text, "\r\n"))
-	lines := t.wrapLines(f, font, styled, width)
-	step := f.LineSpacing()
+	var lines []*layout.Line
+	for k, l := range t.wrapLines(f, font, styled, width) {
+		lines = append(lines, &layout.Line{Type: typ, Indent: t.colAt(left), Width: t.cols(width), Align: align,
+			Spans: l, Column: column})
+		if k == 0 {
+			lines[0].SceneNumber = number
+		}
+	}
+	t.layOn(lines, f.LineSpacing(), spans)
+}
+
+// layOn records lines printed over spans, step lines apart: as many on
+// each span as it holds, the last span taking the rest. A nil line is a
+// line left empty.
+func (t *Tree) layOn(lines []*layout.Line, step float64, spans []span) {
 	k := 0
 	for n, sp := range spans {
 		room := int(math.Round((sp.bottom - sp.top) / lineHeight))
 		for at := 0.0; k < len(lines) && (int(math.Round(at)) < room || n == len(spans)-1); at += step {
-			l := layout.Line{Type: typ, Indent: t.colAt(left), Width: t.cols(width), Align: align,
-				Spans: lines[k], Column: column}
-			if k == 0 {
-				l.SceneNumber = number
+			if lines[k] != nil {
+				t.lay(sp.page, sp.top+math.Round(at)*lineHeight, *lines[k])
 			}
-			t.lay(sp.page, sp.top+math.Round(at)*lineHeight, l)
 			k++
 		}
 	}
@@ -137,30 +147,21 @@ func (t *Tree) layPieces(typ string, pieces []joinPiece, column int, spans []spa
 	if t.laid == nil || len(pieces) == 0 {
 		return
 	}
-	var lines []layout.Line
+	var lines []*layout.Line
 	for _, p := range pieces {
 		for len(lines) <= p.line {
-			lines = append(lines, layout.Line{Type: typ, Indent: -1, Align: 'L', Column: column})
+			lines = append(lines, nil)
 		}
-		l := &lines[p.line]
 		at := t.colAt(p.x)
-		if l.Indent < 0 {
-			l.Indent = at
+		if lines[p.line] == nil {
+			lines[p.line] = &layout.Line{Type: typ, Indent: at, Align: 'L', Column: column}
 		}
+		l := lines[p.line]
 		if have := l.Indent + len([]rune(l.Text())); at > have {
 			l.Spans = append(l.Spans, lex.Span{Text: strings.Repeat(" ", at-have)})
 		}
 		l.Spans = append(l.Spans, p.spans...)
 		l.Width = max(l.Width, len([]rune(l.Text())))
 	}
-	k := 0
-	for n, sp := range spans {
-		room := int(math.Round((sp.bottom - sp.top) / lineHeight))
-		for r := 0; k < len(lines) && (r < room || n == len(spans)-1); r++ {
-			if lines[k].Indent >= 0 {
-				t.lay(sp.page, sp.top+float64(r)*lineHeight, lines[k])
-			}
-			k++
-		}
-	}
+	t.layOn(lines, 1, spans)
 }
