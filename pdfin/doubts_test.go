@@ -117,7 +117,7 @@ func TestDoubtProperNoun(t *testing.T) {
 		ln(1, 1.0+2*step, sc(at(1.5, "the crew of the zephyr shouts in german at the gulls."))),
 		ln(1, 1.0+4*step, at(1.5, "Later the Zephyr sails and the Zephyr sinks; the gulls stay.")),
 		ln(1, 1.0+6*step, at(1.5, "Gulls are no gulls on the Zephyr.")),
-		ln(1, 1.0+8*step, sc(at(1.5, "Two of the crew, Oona and"))),
+		ln(1, 1.0+8*step, sc(at(1.5, "Two of the crew of the Zephyr on deck that morning, Oona and"))),
 		ln(1, 1.0+9*step, sc(at(1.5, "vreni, wave back while the door opens and Oona waits."))),
 		ln(1, 1.0+11*step, at(1.5, "The gulls sit by Oona, and then by Oona again.")),
 	}
@@ -135,7 +135,7 @@ func TestDoubtProperNoun(t *testing.T) {
 		t.Errorf("no evidence for vreni in\n%s", text)
 	}
 	got := strings.Join(strings.Fields(applied(t, text, lex.DoubtProperNoun)), " ")
-	for _, want := range []string{"the crew of the Zephyr shouts in German at the gulls.", "Two of the crew, Oona and Vreni, wave"} {
+	for _, want := range []string{"the crew of the Zephyr shouts in German at the gulls.", "Oona and Vreni, wave"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}

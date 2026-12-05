@@ -134,6 +134,9 @@ func TestRecase(t *testing.T) {
 			t.Errorf("case %d:\n got %s\nwant %s", c, got, want)
 		}
 	}
+	if got := n.Recase("LIDIA WAVES [[Keep THIS]] TO MCDONALD.", CaseSentence); got != "Lidia waves [[Keep THIS]] to McDonald." {
+		t.Errorf("with a note: %s", got)
+	}
 	var none *Names
 	if got := none.Recase("lidia and i", CaseSentence); got != "Lidia and I" {
 		t.Errorf("no names: %s", got)

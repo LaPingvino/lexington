@@ -197,8 +197,8 @@ func namesOf(out lex.Screenplay, body []line, owner []int) *lex.Names {
 			name = ""
 		}
 	}
-	// a paragraph's lines together (wrapped over lines: "Lidia and" /
-	// "zofia, died"), but its columns apart (two languages side by
+	// a row's lines together (a paragraph wrapped over lines: "Lidia
+	// and" / "zofia, died"), but its columns apart (two languages side by
 	// side); a line with no row on its own
 	var spans []lex.CaseSpan
 	for a, l := range body {
@@ -211,37 +211,19 @@ func namesOf(out lex.Screenplay, body []line, owner []int) *lex.Names {
 			continue // (the cue's own line; a dual dialogue's speech may go to its cue's row)
 		}
 		for i, r := range l.Runs {
-			if i > 0 && r.X-l.Runs[i-1].End > columnGap {
+			if i > 0 && r.X-l.Runs[i-1].End > wideSpaces {
 				names.Add(spans...) // (another column's)
 				spans = spans[:0]
 			}
 			spans = append(spans, lex.CaseSpan{Text: r.Text, Hidden: r.SmallCaps})
 		}
-		if !sameParagraph(out, owner, a) {
+		if a+1 >= len(owner) || row < 0 || owner[a+1] != row {
 			names.Add(spans...)
 			spans = spans[:0]
 		}
 	}
 	return names
 }
-
-// sameParagraph: body's line a+1 goes on with line a's paragraph (by
-// their rows, owner): the same row, or the next one of the same kind (a
-// paragraph's lines read as two rows of action).
-func sameParagraph(out lex.Screenplay, owner []int, a int) bool {
-	if a+1 >= len(owner) {
-		return false
-	}
-	k, next := owner[a], owner[a+1]
-	if k < 0 || k >= len(out) {
-		return false
-	}
-	return next == k || next == k+1 && out[next].Type == out[k].Type && out[k].Type != lex.TypeSpeaker
-}
-
-// columnGap is a gap between two runs of a line, in inches, that sets
-// two columns apart, not two words.
-const columnGap = 0.5
 
 // properDoubts records the words of out's speech and action read in
 // lower case from small capitals that may be names (see above): owner
@@ -673,7 +655,9 @@ func openingParen(r lex.Line) string {
 }
 
 // keptWords are the words (in lower case) a parenthetical keeps their
-// capital in: the words of the script's cues and its names (namesOf).
+// capital in: the words of the script's cues, its names (namesOf) and
+// the names of languages, peoples and the like even where the script
+// also has the word in lower case ("(in Polish)", "polish the silver").
 func keptWords(out lex.Screenplay, names *lex.Names) func(w string) bool {
 	cues := map[string]bool{}
 	for _, r := range out {
@@ -685,7 +669,7 @@ func keptWords(out lex.Screenplay, names *lex.Names) func(w string) bool {
 	}
 	return func(w string) bool {
 		_, name := names.Guess(w)
-		return cues[w] || name
+		return cues[w] || name || lex.ProperWord(w)
 	}
 }
 

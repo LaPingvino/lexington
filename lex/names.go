@@ -421,7 +421,8 @@ func init() {
 	}
 }
 
-// Recase is text set in case c. In sentence and title case, the words
+// Recase is text set in case c (its notes, [[…]], as they are in
+// sentence and title case). In sentence and title case, the words
 // the script writes as names (Guess) take its spelling, and the pronoun
 // I its capital ("I'm"); n may be nil (no names known).
 func (n *Names) Recase(text string, c Case) string {
@@ -443,6 +444,8 @@ func (n *Names) Recase(text string, c Case) string {
 		start := k == 0 || sentenceEnd(before, c == CaseTitle)
 		out := w
 		switch g, name := n.Guess(w); {
+		case strings.LastIndex(text[:m[0]], "[[") > strings.LastIndex(text[:m[0]], "]]"):
+			out = text[m[0]:m[1]] // (a note's, as it is)
 		case inside:
 		case name:
 			out = g.Spelling
