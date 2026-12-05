@@ -276,6 +276,9 @@ func (t *Tree) pr(row lex.Line) []span {
 	}
 	if pieces != nil {
 		spans := t.printed(func() { t.printPieces(pieces) })
+		if t.bar != nil {
+			t.piecesColor(f, pieces, t.bar.block, row.Type == lex.TypeScene || row.Type == lex.TypeSection, spans)
+		}
 		t.layPieces(row.Type, pieces, 0, spans)
 		return spans
 	}
@@ -682,26 +685,84 @@ func (t *Tree) patternBar(p lex.Pattern, x, top, bottom float64) {
 // on the spans the text was printed on: after it, multiplied, so that the
 // text stays as it is on it, and on the pages it went on to.
 func (t Tree) headingColor(f rules.Format, text, color string, heading bool, spans []span) {
-	if !t.Rules.ShowsColors() || len(spans) == 0 {
-		return
+	t.colorBehind(f, color, heading, spans, func() [][2]float64 {
+		pdf := t.PDF
+		fontName, _ := t.Fonts.font(f.Font, text)
+		pdf.SetFont(fontName, f.Style, f.Size)
+		pageWidth, _ := pdf.GetPageSize()
+		room := pageWidth - f.Left - f.Right
+		var boxes [][2]float64
+		for _, l := range pdf.SplitText(lex.Unstyled(text), room) {
+			w := pdf.GetStringWidth(l)
+			x := f.Left
+			switch strings.ToUpper(f.Align) {
+			case "C":
+				x += (room - w) / 2
+			case "R":
+				x += room - w
+			}
+			boxes = append(boxes, [2]float64{x, w})
+		}
+		return boxes
+	})
+}
+
+// piecesColor is headingColor for a joined row printed piece by piece
+// (joinedPieces): the marker behind each of its lines from its first
+// piece to the end of its last.
+func (t Tree) piecesColor(f rules.Format, pieces []joinPiece, color string, heading bool, spans []span) {
+	t.colorBehind(f, color, heading, spans, func() [][2]float64 {
+		var boxes [][2]float64
+		for _, p := range pieces {
+			for len(boxes) <= p.line {
+				boxes = append(boxes, [2]float64{-1, 0})
+			}
+			b := &boxes[p.line]
+			end := p.x + t.spansWidth(p.f, p.font, p.spans)
+			if b[0] < 0 {
+				b[0] = p.x
+			}
+			b[0], b[1] = min(b[0], p.x), max(b[0]+b[1], end)-min(b[0], p.x)
+		}
+		return boxes
+	})
+}
+
+// behind is the style and colour drawn behind a line of a colour (a
+// heading's or not), if any: a marker, or a heading's background.
+func (t Tree) behind(color string, heading bool) (lex.ColorStyle, [3]uint8, bool) {
+	if !t.Rules.ShowsColors() {
+		return "", [3]uint8{}, false
 	}
 	sch := t.Rules.ColorScheme()
 	style := sch.Style
 	c, ok := lex.ColorFor(style, color)
 	switch {
 	case !ok:
-		return
 	case style == lex.ColorMarker && (heading || sch.Block):
+		return style, c, true
 	case style == lex.ColorBackground && heading && !sch.Block:
-	default:
+		return style, c, true
+	}
+	return "", [3]uint8{}, false
+}
+
+// colorBehind draws the marker of a line's colour behind its text, its
+// lines (boxes: each one's left and width) put on the spans it was
+// printed on, or a heading's background across its format's width (see
+// headingColor).
+func (t Tree) colorBehind(f rules.Format, color string, heading bool, spans []span, boxes func() [][2]float64) {
+	style, c, ok := t.behind(color, heading)
+	if !ok || len(spans) == 0 {
 		return
 	}
 	pdf := t.PDF
-	fontName, _ := t.Fonts.font(f.Font, text)
-	pdf.SetFont(fontName, f.Style, f.Size)
 	pageWidth, _ := pdf.GetPageSize()
 	room := pageWidth - f.Left - f.Right
-	lines := pdf.SplitText(lex.Unstyled(text), room)
+	var lines [][2]float64
+	if style == lex.ColorMarker {
+		lines = boxes()
+	}
 	now := pdf.PageNo()
 	defer pdf.SetPage(now)
 	pdf.SetAlpha(1, "Multiply")
@@ -714,17 +775,10 @@ func (t Tree) headingColor(f rules.Format, text, color string, heading bool, spa
 			continue
 		}
 		for y := s.top; y+lineHeight/2 < s.bottom && len(lines) > 0; y += lineHeight {
-			l := lines[0]
-			lines = lines[1:]
-			w := pdf.GetStringWidth(l)
-			x := f.Left
-			switch strings.ToUpper(f.Align) {
-			case "C":
-				x += (room - w) / 2
-			case "R":
-				x += room - w
+			if b := lines[0]; b[0] >= 0 {
+				pdf.Rect(b[0]-0.03, y, b[1]+0.06, lineHeight, "F")
 			}
-			pdf.Rect(x-0.03, y, w+0.06, lineHeight, "F")
+			lines = lines[1:]
 		}
 	}
 }
@@ -733,8 +787,9 @@ func (t Tree) headingColor(f rules.Format, text, color string, heading bool, spa
 func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int) bool {
 	switch row.Type {
 	case "newpage":
-		if t.DualDialogue {
+		if t.DualDialogue { // printed up to here, the rest after the page break
 			t.flushDualDialogue()
+			t.DualBuffer = [2][]lex.Line{}
 		}
 		*block = ""
 		t.PDF.AddPage()
@@ -881,7 +936,11 @@ func (t *Tree) flushDualDialogue() {
 				pieces, n := t.joinedPieces(line, box)
 				t.PDF.SetY(y)
 				t.printPieces(pieces)
-				t.layPieces(line.Type, pieces, c+1, []span{{page, y, y + float64(n)*lineHeight}})
+				spans := []span{{page, y, y + float64(n)*lineHeight}}
+				if t.bar != nil { // a marker over the block, as behind any line of it
+					t.piecesColor(pieces[0].f, pieces, t.bar.block, false, spans)
+				}
+				t.layPieces(line.Type, pieces, c+1, spans)
 				y += float64(n) * lineHeight
 				continue
 			}

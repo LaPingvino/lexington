@@ -139,8 +139,16 @@ func (t *Tree) breaking(cont bool, y float64) {
 }
 
 // newPage starts a new page here; cont: the scene goes on on it.
-func (t *Tree) newPage(cont bool) {
-	t.breaking(cont, 0)
+func (t *Tree) newPage(cont bool) { t.newPageAt(cont, 0) }
+
+// newPageAt starts a new page, the page's text ending at y (0: its last
+// line; for its (CONTINUED)), what is printing cut there (printed): a
+// row's, or dual dialogue's (printDual), page break alike.
+func (t *Tree) newPageAt(cont bool, y float64) {
+	if t.printing != nil {
+		t.printing.cut(t.PDF)
+	}
+	t.breaking(cont, y)
 	t.PDF.AddPage()
 }
 

@@ -23,10 +23,12 @@ import (
 //
 // Breaks may fall where the page fills up at a blank line, and before a
 // line of text, except:
+//   - within a scene heading, a section, a character's name or a
+//     transition, ever (whole);
 //   - after a scene heading, a section, a character's name or a
-//     parenthetical (through the blank lines after it), and within them
-//     (Keep); after one, the next paragraph keeps its first two lines
-//     with it too;
+//     parenthetical (through the blank lines after it), and within a
+//     parenthetical (Keep); after one, the next paragraph keeps its
+//     first two lines with it too;
 //   - before a transition: it goes over with what is before it (Keep);
 //   - within dual dialogue (one taller than a page starts where it
 //     stands, its head and a speech's first lines in each column
@@ -62,9 +64,20 @@ func keepsWithNext(t lex.ElementType) bool {
 	return false
 }
 
-// unbreakable are the elements that are not broken over pages.
+// whole are the elements never broken over pages, whatever the
+// pagination: a heading, a section, a name, a transition.
+func whole(t lex.ElementType) bool {
+	switch t {
+	case lex.TypeScene, lex.TypeSection, lex.TypeSpeaker, lex.TypeTrans:
+		return true
+	}
+	return false
+}
+
+// unbreakable are the elements not broken over pages with Keep: those
+// never broken, and a parenthetical.
 func unbreakable(t lex.ElementType) bool {
-	return keepsWithNext(t) || t == lex.TypeTrans
+	return whole(t) || t == lex.TypeParen
 }
 
 // room is how many lines still fit on the page.
@@ -531,7 +544,7 @@ func cuts(text string) (sentences, words []int) {
 // elements on the lines around each say (a row with rows on its line,
 // rules.Format.Join, as each of them may break): between two lines
 // where every element printed over both may break there (no heading,
-// name, parenthetical or transition with Keep, no speech with More; it
+// name or transition, no parenthetical with Keep, no speech with More; it
 // keeps its first lines with an element that keeps with the next before
 // it, and two with Widows, and two after with Widows; the row's own
 // element counted in its paragraph), and between two elements where the
@@ -574,7 +587,7 @@ func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, 
 				if k == 0 {
 					before, after = before+paraOff, after+paraLen-paraOff-h
 				}
-				if p.Keep && unbreakable(pt.typ) || talks(k) && p.More ||
+				if whole(pt.typ) || p.Keep && unbreakable(pt.typ) || talks(k) && p.More ||
 					before < least(k) || p.Widows && after < 2 {
 					ok = false
 				}
