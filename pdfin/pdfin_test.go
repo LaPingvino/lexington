@@ -249,6 +249,34 @@ func TestTitlePage(t *testing.T) {
 	}
 }
 
+// A revision's line above the title, the source on lines of its own, a
+// draft under the author: details, the source whole.
+func TestTitlePageDetails(t *testing.T) {
+	page := []line{
+		ln(1, 1.0, at(6.0, "Rev. 1/2/03 (Blue)")),
+		ln(1, 3.0, at(3.75, "BISCUITS")),
+		ln(1, 3.5, at(4.1, "by")),
+		ln(1, 3.8, at(3.6, "Anna Smith")),
+		ln(1, 4.2, at(3.4, "Based on the story")),
+		ln(1, 4.4, at(4.1, "by")),
+		ln(1, 4.6, at(3.65, "Bram Smith")),
+		ln(1, 5.0, at(3.6, "FIRST DRAFT")),
+	}
+	s, ok := titlePage(page, 8.5, scenePrefix)
+	if !ok {
+		t.Fatal("no title page")
+	}
+	var got []string
+	for _, l := range s {
+		got = append(got, string(l.Type)+"="+l.Contents)
+	}
+	want := "titlepage=|Contact=Rev. 1/2/03 (Blue)|Title=BISCUITS|Credit=by|Author=Anna Smith|" +
+		"Source=Based on the story by Bram Smith|Draft date=FIRST DRAFT|newpage="
+	if strings.Join(got, "|") != want {
+		t.Errorf("got %s", strings.Join(got, "|"))
+	}
+}
+
 func TestHOCRLines(t *testing.T) {
 	// 100 dpi: a heading and the two columns of dual dialogue, which
 	// Tesseract gives as separate lines on one baseline

@@ -74,8 +74,16 @@ var (
 
 // ReadHTML reads the screenplay in a web page.
 func ReadHTML(data []byte, opts Options) (lex.Screenplay, []lex.RevisionSet, error) {
-	return readRows(htmlRows(DecodeText(data)), opts)
+	s, sets, err := readRows(htmlRows(DecodeText(data)), opts)
+	for i := range s {
+		s[i].Contents = underJoin.ReplaceAllString(s[i].Contents, "$1 $2")
+	}
+	return s, sets, err
 }
+
+// underJoin is underlining that a line's end shut and the next line
+// opened again, its lines joined: "_THE TIN_ _RATTLES_" is "_THE TIN RATTLES_".
+var underJoin = regexp.MustCompile(`([^\s_])_ _([^\s_])`)
 
 // htmlRows are the lines of the page's script.
 func htmlRows(s string) []textRow {
@@ -123,7 +131,7 @@ func (st styleState) cells(text string) []cell {
 }
 
 // preRows are the lines of a <pre>'s text: its tags gone but for its
-// styles and line breaks, its entities decoded.
+// styles, line breaks and centring, its entities decoded.
 func preRows(s string) []textRow {
 	var st styleState
 	rows := []textRow{{}}
@@ -139,16 +147,28 @@ func preRows(s string) []textRow {
 			}
 		}
 	}
-	at := 0
+	at, centre := 0, 0 // (how many <center>s are open)
+	cells := func(text string) []cell {
+		cs := st.cells(text)
+		for i := range cs {
+			cs[i].centre = centre > 0
+		}
+		return cs
+	}
 	for _, m := range htmlTag.FindAllStringSubmatchIndex(s, -1) {
-		add(st.cells(s[at:m[0]]))
+		add(cells(s[at:m[0]]))
 		at = m[1]
-		name := strings.ToLower(s[m[4]:m[5]])
-		if !st.tag(name, m[3] > m[2]) && (name == tagBR || name == "p" && m[3] == m[2]) {
+		name, closing := strings.ToLower(s[m[4]:m[5]]), m[3] > m[2]
+		switch {
+		case name == tagCenter && closing:
+			centre = max(0, centre-1)
+		case name == tagCenter:
+			centre++
+		case !st.tag(name, closing) && (name == tagBR || name == "p" && !closing):
 			rows = append(rows, textRow{})
 		}
 	}
-	add(st.cells(s[at:]))
+	add(cells(s[at:]))
 	// the line the <pre> starts on, and the one its </pre> ends
 	if len(rows) > 0 && blankCells(rows[0].cells) {
 		rows = rows[1:]
@@ -229,7 +249,7 @@ func (k blockKind) column() (col, width int) {
 }
 
 var blockTags = map[string]bool{"p": true, "div": true, "br": true, "h1": true, "h2": true, "h3": true, "h4": true,
-	"h5": true, "h6": true, "li": true, "tr": true, tagTable: true, "center": true, "blockquote": true, "dd": true,
+	"h5": true, "h6": true, "li": true, "tr": true, tagTable: true, tagCenter: true, "blockquote": true, "dd": true,
 	"dt": true, "section": true, "article": true, "hr": true}
 
 // blockRows are the lines of a page's blocks: each block's text, its
@@ -454,8 +474,9 @@ func (br *blockReader) dualLines(i int) (lines [][]cell, last int) {
 }
 
 const (
-	tagBR    = "br"
-	tagTable = "table"
+	tagBR     = "br"
+	tagTable  = "table"
+	tagCenter = "center"
 )
 
 // dualRight is where dual dialogue's right column starts, from the

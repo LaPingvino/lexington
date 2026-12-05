@@ -1214,7 +1214,9 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeDialog, text
 	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && (!l.upper() || inSpeechEnd(text)):
 		return lex.TypeDialog, text // a short speech centred under its name
-	case d > 0.5 && centred(l, margin, right):
+	case d > 0.5 && centred(l, margin, right) && !(l.typed && next != nil && math.Abs(next.x()-l.x()) < 0.05):
+		// (not a typed paragraph's line, indented, the next line in under
+		// it as far: a typist centres each line on its own)
 		return lex.TypeCenter, text
 	}
 	return lex.TypeAction, text
@@ -2012,7 +2014,7 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 			coloured = true
 		}
 	}
-	for _, l := range ls {
+	for i, l := range ls {
 		t := l.text()
 		if pageNumber.MatchString(t) {
 			continue
@@ -2028,8 +2030,29 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 			out = append(out, lex.Line{Type: revisionsKey, Contents: joinRuns(l.Runs[k:])})
 			continue
 		}
+		// what the script is based on (or a detail), on its lines: "Based
+		// on the novel" / "by" / "A. Writer"
+		after := ""
+		if i+1 < len(ls) {
+			after = ls[i+1].text()
+		}
+		if n := len(out); n > 0 && meta && detailKeys[out[n-1].Type] && !sourceStart.MatchString(t) &&
+			detailGoesOn(out[n-1].Type == sourceKey, out[n-1].Contents, t, after) {
+			if strings.HasSuffix(out[n-1].Contents, ":") {
+				out = append(out, lex.Line{Type: out[n-1].Type, Contents: t})
+			} else {
+				out[n-1].Contents += " " + t
+			}
+			continue
+		}
+		if sourceStart.MatchString(t) {
+			meta = true
+			out = append(out, lex.Line{Type: sourceKey, Contents: t})
+			continue
+		}
 		isCentred := math.Abs((l.x()+l.end())/2-width/2) < 0.6
-		if isCentred && l.Y < l.height()*7/11 && !meta && !sourceLine.MatchString(t) {
+		// (a draft's date under the author is not the author's)
+		if isCentred && l.Y < l.height()*7/11 && !meta && (stage < len(fields) || !draftLine(t)) {
 			switch {
 			case credit && stage == 1 && !creditLine.MatchString(t):
 				out = append(out, lex.Line{Type: "Title", Contents: t}) // the title goes on
@@ -2045,7 +2068,9 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 			}
 			continue
 		}
-		meta = true
+		// (a revision's line in the page's top right corner, before the
+		// title, is not yet the details under it)
+		meta = meta || stage > 0 || l.Y >= 2 || l.x() < width/2 || transition.MatchString(t) || letters(t) < 3
 		out = append(out, lex.Line{Type: detailKey(t), Contents: t})
 	}
 	if stage == 0 {
@@ -2073,11 +2098,42 @@ func speeches(ls []line, width float64) int {
 	return n
 }
 
+// sourceKey is the title page's key of what the script is based on.
+const sourceKey = "Source"
+
+// detailKeys are the title page's keys of its details.
+var detailKeys = map[lex.ElementType]bool{sourceKey: true, "Contact": true, "Draft date": true}
+
+// detailGoesOn: a title page's detail (src so far: what the script is
+// based on, a source, or a draft) goes on on its next line t (after: the
+// line after it): src ends at "by" or, a source, a colon ("Based on:"),
+// or t starts with "by", or the line after it does and src has none
+// ("adapted from the book" / "A TITLE" / "by"); not a draft's date.
+func detailGoesOn(source bool, src, t, after string) bool {
+	if dateLike.MatchString(t) && !byStart.MatchString(t) || utf8.RuneCountInString(t) > 40 {
+		return false // (nor a long line: a notice's sentence going on "by any means")
+	}
+	return byEnd.MatchString(src) || source && strings.HasSuffix(src, ":") || byStart.MatchString(t) ||
+		!byWord.MatchString(src) && byStart.MatchString(after)
+}
+
+// draftLine: a title page's line is a draft's name or date ("FIRST
+// DRAFT", "June 1, 1999"), not a credit ("Revisions by").
+func draftLine(t string) bool {
+	return dateLike.MatchString(t) && !byWord.MatchString(t)
+}
+
+var (
+	byEnd   = regexp.MustCompile(`(?i)\bby$`)
+	byStart = regexp.MustCompile(`(?i)^by\b`)
+	byWord  = regexp.MustCompile(`(?i)\bby\b`)
+)
+
 // detailKey is the title page's key of a line below the title and author.
 func detailKey(t string) string {
 	switch {
-	case sourceLine.MatchString(t):
-		return "Source"
+	case sourceStart.MatchString(t):
+		return sourceKey
 	case dateLike.MatchString(t):
 		return "Draft date"
 	}

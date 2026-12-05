@@ -685,8 +685,10 @@ var (
 	// "Written by", "Written and Directed by", "Original screenplay by"
 	creditLine = regexp.MustCompile(`(?i)^(((original|final|revised) )?(written|directed|screenplay|teleplay|story|adapted|created|produced)` +
 		`(,? (and|&) (written|directed|produced|screenplay))*( for the screen)? by|by|an? .* by):?$`)
-	// "From a story by ...", "Based on the novel by ..."
-	sourceLine = regexp.MustCompile(`(?i)^(from|based on|adapted from|inspired by) (a|an|the) .*\bby\b`)
+	// what a script is based on: "From a story by ...", "Based on the
+	// novel by ...", "Based on:"
+	sourceStart = regexp.MustCompile(`(?i)^((based (up)?on|adapted from|inspired by|suggested by)\b|` +
+		`from (a|an|the) .*\bby\b)`)
 	// the script's last line; and the fade out before it
 	endMark  = regexp.MustCompile(`^(THE END|END|FIN)\.?( #[^#]*#)?$`)
 	fadeOut  = regexp.MustCompile(`^(FADE OUT|FADE TO BLACK|CUT TO BLACK)[.:]?( #[^#]*#)?$`)

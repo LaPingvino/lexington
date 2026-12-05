@@ -888,17 +888,16 @@
           "status": "survives"
         },
         "titlepage": {
-          "status": "degrades",
-          "note": "5 of 7 come back as they were (in the synthetic script)"
+          "status": "survives"
         },
         "transitions": {
           "status": "survives"
         }
       },
       "score": {
-        "points": 5,
+        "points": 5.5,
         "of": 11,
-        "percent": 45
+        "percent": 50
       }
     },
     {

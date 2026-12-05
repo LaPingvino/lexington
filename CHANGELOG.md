@@ -8,22 +8,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Screenplays set out as text: a script archive's web page, a typescript's `.txt`** (`-from text`;
-  `lexington script.html out.fountain`, `lexington script.txt out.fountain`). Read as a PDF's lines are, by the
-  same reading (`pdfin.ReadText`, `pdfin.ReadHTML`): each character placed where Courier 12 prints it, its tabs
-  at stops of 8 (of 4 where lines typed with tabs and spaces line up only so), so the indents tell action,
-  speech, parentheticals, names and transitions apart, and `-importnotes`, the doubts and the fixes of PDF
-  import apply. Page breaks are the text's form feeds, its rules of dashes and its page numbers, and (MORE);
-  a speech going on after NAME (CONT'D) is one speech, page numbers and (MORE)/CONTINUED go, scene numbers on
-  both sides, a revision's mark at the right and dual dialogue typed side by side are read as in a PDF; a
-  title page that runs on into the script ends at its first heading, FADE IN or line at the action's margin,
-  its lines centred as typed. A web page's `<pre>` blocks are the script (all of them, in order; the head,
-  scripts, styles, comments and all around them gone), its entities decoded; `<b>` around a whole name or
-  heading is bold, as print's (a heading in bold or underlined capitals is one), bold, italics and underlining
-  of words Fountain's emphasis (`<u>never</u>` → `_never_`). A page without `<pre>` is read by its paragraphs,
-  set where their class or id says they print (`slug`, `act`, `speaker`, `dia`, `paren`, `trans`, and
-  Lexington's own HTML's names, dual dialogue's table side by side), wrapped as on paper. Text is UTF-8,
-  UTF-16 (by its byte order mark) or Windows-1252.
+- **Screenplays set out as text: a script archive's web page, a typescript's `.txt`** (`-from text`; `lexington
+  script.html out.fountain`, `lexington script.txt out.fountain`). Read as a PDF's lines are, by the same reading
+  (`pdfin.ReadText`, `pdfin.ReadHTML`): each character placed where Courier 12 prints it, its tabs at stops of 8
+  (of 4 where lines typed with tabs and spaces line up only so), so the indents tell action, speech,
+  parentheticals, names and transitions apart, and `-importnotes`, the doubts and the fixes of PDF import apply.
+  Page breaks are the text's form feeds, its rules of dashes and its page numbers, and (MORE); a speech going on
+  after NAME (CONT'D) is one speech, page numbers and (MORE)/CONTINUED go, scene numbers on both sides, a
+  revision's mark at the right and dual dialogue typed side by side (in narrow columns too, or staggered, one
+  column starting a row or more under the other's name) are read as in a PDF; a title page that runs on into the
+  script ends at its first heading, FADE IN or line at the action's margin (not at a draft's date there with the
+  script under it), its lines centred as typed, and one typed at the action's margin (title, "by", authors) is a
+  title page too, each line centred. A typescript's own ways are read: a scene's number alone on the line above
+  its heading numbers it (INT. or not; over CONTINUED it goes), numbers only in the right margin number the lines
+  in capitals beside them as headings and shots' letters there go, an AV script typed in two columns has each
+  paragraph's picture before its sound, a date and page typed at every page's foot goes, letter-spaced titles
+  (`T H E   E N D`) close up, a typist's note before the title page follows it, and an indented paragraph's lines
+  are no longer read as centred. A web page's `<pre>` blocks are the script (all of them, in order; the head, scripts,
+  styles, comments and all around them gone), its entities decoded, a `<center>` centred; `<b>` around a whole
+  name or heading is bold, as print's (a heading in bold or underlined capitals is one, unless the underlining
+  runs on from or into a sentence's other lines), bold, italics and underlining of words Fountain's emphasis
+  (`<u>never</u>` → `_never_`, one stretch where it wraps over lines). A page without `<pre>` is read by its
+  paragraphs, set where their class or id says they print (`slug`, `act`, `speaker`, `dia`, `paren`, `trans`, and
+  Lexington's own HTML's names, dual dialogue's table side by side), wrapped as on paper. Text is UTF-8, UTF-16
+  (by its byte order mark) or Windows-1252.
 - **A `.txt` is read as text set out as on paper when it is one** (a dozen short names in capitals at least,
   well in from the action), else as Fountain as before; `.html` and `.htm` are read so (a Celtx script's
   HTML still as Celtx's). A batch over a folder takes a page or a `.txt` only when it holds a script to read (a
@@ -38,6 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   proper-noun notes, its parentheticals' case notes and its heading notes use it.
 
 ### Fixed
+- **Title pages (PDF and text): what the script is based on is its Source, on all its lines** ("Based on:" /
+  the work / "by" its author; "Based on the novel by" / the author), no longer Contact or part of the
+  author; **a draft's date or name under the author is the Draft date** ("FIRST DRAFT", "June 1, 1999"), not
+  more of the author (a credit such as "Revisions by" still is); a short detail broken over lines at its "by"
+  is one ("Screenplay" / "by" / a name); **and a revision's line in the page's top right corner, above the
+  title, no longer keeps the page from being read as the title page**. 106 title pages of the 585-PDF test
+  set change, nearly all for the better (the rest of every script unchanged; each change read; a few OCR'd
+  pages stay muddled), and a PDF's round trip keeps the whole title page now (the format matrix's PDF score
+  45% → 50%).
 - **`-importnotes`: a parenthetical's lower case no longer capitalises the little words of cues** ("(getting up
   And preparing to leave)", "(sort Of smiling)", "(his Friend's shoulder)" from cues such as ANNA AND BEN,
   VOICE OF SECRETARY, FRIEND): a cue's word keeps its capital only where the script never writes it in lower
