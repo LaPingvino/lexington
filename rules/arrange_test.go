@@ -170,3 +170,22 @@ func TestJoinColumn(t *testing.T) {
 		t.Errorf("JoinRows %+v", got)
 	}
 }
+
+// A heading's time of day is the words after its last dash; its scene
+// number and its notes stay the heading's.
+func TestSplitTime(t *testing.T) {
+	for _, c := range []struct{ in, head, time string }{
+		{"INT. HOUSE - NIGHT", "INT. HOUSE", "NIGHT"},
+		{"INT. HOUSE - NIGHT #12#", "INT. HOUSE #12#", "NIGHT"},
+		{"EXT. YARD - DAY #3A# [[Blue]]", "EXT. YARD #3A# [[Blue]]", "DAY"},
+		{"INT. HALL - LATER - CONTINUOUS", "INT. HALL - LATER", "CONTINUOUS"},
+	} {
+		head, time, ok := SplitTime(c.in)
+		if !ok || head != c.head || time != c.time {
+			t.Errorf("SplitTime(%q) = %q, %q, %v; want %q, %q", c.in, head, time, ok, c.head, c.time)
+		}
+	}
+	if _, _, ok := SplitTime("INT. HOUSE #12#"); ok {
+		t.Error("a heading without a time split")
+	}
+}

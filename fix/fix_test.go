@@ -1,6 +1,7 @@
 package fix
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -455,5 +456,66 @@ func TestSplitSpeech(t *testing.T) {
 		if a := strings.Join(res.Changes[0].After, "|"); a != c.after {
 			t.Errorf("%+v: after %q, want %q", c.corr, a, c.after)
 		}
+	}
+}
+
+// A long parenthetical that is really a direction becomes action where
+// a script would have it: above the cue before the speech's words (two
+// of them in a row, one paragraph), between two speeches inside them
+// (the rest under the name with (CONT'D)), after the speech at its end.
+// A short one stays.
+func TestLongParensAsAction(t *testing.T) {
+	long := "(TO IMAGES OF JACOB, IN JERUSALEM, TEACHING A GROUP OF KIDS, WHO ARE SITTING ON THE FLOOR, LAUGHING)"
+	more := "(… AND OF MUHAMMAD HELPING JAMIE AND NADIFA UNDERSTAND EACH OTHER AS THEY STUDY FROM THE SMALL BOOK)"
+	text := "Rain.\n\nZAMENHOF (V.O.)\n" + long + "\n" + more + "\nCome to us.\n\n" +
+		"ANNA\nI know.\n" + long + "\nI do.\n\nBOB\n(quietly)\nGo.\n" + long + "\n\nThe end.\n"
+	got, n := fix1(t, text, preset(t, "long-parens-action"))
+	// (the first in capitals over a line forced to be action: !)
+	want := "Rain.\n\n!" + long[1:len(long)-1] + "\n" + more[1:len(more)-1] + "\n\nZAMENHOF (V.O.)\nCome to us.\n\n" +
+		"ANNA\nI know.\n\n" + long[1:len(long)-1] + "\n\nANNA (CONT'D)\nI do.\n\n" +
+		"BOB\n(quietly)\nGo.\n\n" + long[1:len(long)-1] + "\n\nThe end.\n"
+	if got != want || n != 3 {
+		t.Errorf("got %d:\n%s\nwant\n%s", n, got, want)
+	}
+}
+
+// In dual dialogue (a speech and its translation side by side) the
+// direction goes above the two columns, which run together; a row of
+// either column made action at the end goes after them.
+func TestLongParensAsActionDual(t *testing.T) {
+	long := "(To images of international meetings, United Nations, European Union, and smaller ones, " +
+		"showing people talking)"
+	s := lex.Screenplay{
+		{Type: lex.TypeAction, Contents: "Rain."}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeDualOpen},
+		{Type: lex.TypeSpeaker, Contents: "ZAMENHOF (voiceover)"},
+		{Type: lex.TypeParen, Contents: "(voiceover)"},
+		{Type: lex.TypeParen, Contents: long + " [[import note: kept]]"},
+		{Type: lex.TypeDialog, Contents: "Ofte kunvenas personoj."},
+		{Type: lex.TypeDualNext},
+		{Type: lex.TypeSpeaker, Contents: "ZAMENHOF (voiceover)"},
+		{Type: lex.TypeDialog, Contents: "Often people meet."},
+		{Type: lex.TypeDualClose}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "The end."},
+	}
+	got, res, err := Apply(s, nil, []rules.Correction{preset(t, "long-parens-action")}, Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := lex.Screenplay{
+		{Type: lex.TypeAction, Contents: "Rain."}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: long[1:len(long)-1] + " [[import note: kept]]"}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeDualOpen},
+		{Type: lex.TypeSpeaker, Contents: "ZAMENHOF (voiceover)"},
+		{Type: lex.TypeParen, Contents: "(voiceover)"},
+		{Type: lex.TypeDialog, Contents: "Ofte kunvenas personoj."},
+		{Type: lex.TypeDualNext},
+		{Type: lex.TypeSpeaker, Contents: "ZAMENHOF (voiceover)"},
+		{Type: lex.TypeDialog, Contents: "Often people meet."},
+		{Type: lex.TypeDualClose}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "The end."},
+	}
+	if !slices.Equal(got, want) || len(res[0].Changes) != 1 {
+		t.Errorf("got\n%v\nwant\n%v", got, want)
 	}
 }

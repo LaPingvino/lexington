@@ -224,3 +224,34 @@ func TestNamesOnWindowEdge(t *testing.T) {
 		t.Errorf("%d names, want 48:\n%s", n, got)
 	}
 }
+
+// A script typed in two layouts: its first pages' speech 1.5" in and
+// names 3.3" (past the names' window), the rest at the usual indents
+// (born-on-the-fourth-of-july): each part read by a model of its own.
+func TestColumnsByStretch(t *testing.T) {
+	first, want1 := layoutScript(16, 1.55, -1, 3.3, 1)
+	rest, want2 := layoutScript(16, 1.0, -1, 2.2, 1)
+	for i := range rest {
+		rest[i].Page = 2
+	}
+	got := kinds(classified([][]line{first, rest}, 8.5, scenePrefix, nil))
+	if want := want1 + "\n" + want2; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A heading whose time of day stands at the right of its line (a format
+// that places the heading's parts apart) is one heading, the time after
+// a dash, its scene number kept after them; not two names side by side.
+func TestHeadingTimeAtRight(t *testing.T) {
+	runs := headingTime([]run{at(1.5, "INT. KITCHEN"), at(7.1, "DAY"), at(7.4, "#12#")}, scenePrefix)
+	if len(runs) != 2 || runs[0].Text != "INT. KITCHEN - DAY" || runs[1].Text != "#12#" {
+		t.Errorf("got %+v", runs)
+	}
+	// a name beside a name, or a time close by, stays as it is
+	for _, rs := range [][]run{{at(1.5, "ANNA"), at(5.0, "DAY")}, {at(1.5, "INT. HALL"), at(2.6, "DAY")}} {
+		if got := headingTime(rs, scenePrefix); len(got) != 2 {
+			t.Errorf("%+v joined: %+v", rs, got)
+		}
+	}
+}

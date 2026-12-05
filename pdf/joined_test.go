@@ -68,7 +68,7 @@ func TestJoinedRowsAsPrinted(t *testing.T) {
 	}
 	pieces, _ = tree.joinedPieces(rows[4].row, tree.pageBox())
 	last := pieces[len(pieces)-1]
-	if last.line != 0 || math.Abs(last.x+tree.spansWidth(last.f, last.font, last.spans)-7.5) > 1e-6 {
+	if last.line != 0 || math.Abs(last.x+tree.spansWidth(last.f, last.font, last.spans)+2*pdf.GetCellMargin()-7.5) > 1e-6 {
 		t.Errorf("transition piece %+v", last)
 	}
 }
@@ -110,5 +110,38 @@ func TestJoinedScript(t *testing.T) {
 	}
 	if y["FADE OUT."] <= y["Hello there."] { // after a speech: a line of its own
 		t.Errorf("FADE OUT. at %v", y["FADE OUT."])
+	}
+}
+
+// A heading's time at the right of its line ends where a transition set
+// against the right margin does: the parts of a heading placed apart
+// line up with the rest of the page.
+func TestJoinedRightEdge(t *testing.T) {
+	set := rules.Set{}
+	for k, f := range rules.Default {
+		set[k] = f
+	}
+	set["time"] = rules.Format{Join: rules.JoinRight}
+	set["trans"] = rules.Format{Left: set["scene"].Left, Right: set["scene"].Right, Align: "R"}
+	script := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. HOUSE - NIGHT"}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "She waits."}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeTrans, Contents: "CUT TO:"}, {Type: lex.TypeEmpty},
+	}
+	var d Drawing
+	if _, err := (&PDFWriter{Elements: set, Record: &d}).Render(script); err != nil {
+		t.Fatal(err)
+	}
+	end := map[string]float64{}
+	for _, p := range d.Pages {
+		for _, m := range p.Marks {
+			if tx, ok := m.(Text); ok {
+				end[strings.TrimSpace(tx.Text)] = tx.X + tx.Width
+			}
+		}
+	}
+	night, cut := end["NIGHT"], end["CUT TO:"]
+	if night == 0 || cut == 0 || math.Abs(night-cut) > 0.01 {
+		t.Errorf("NIGHT ends at %.3f, CUT TO: at %.3f (%v)", night, cut, end)
 	}
 }

@@ -37,7 +37,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   case with those names spelled as the script spells them and "I" kept, for case commands. PDF import's
   proper-noun notes, its parentheticals' case notes and its heading notes use it.
 
+- **Correction preset "Long parentheticals as action"** (`-fix long-parens-action`): a parenthetical of
+  fifteen words or more, which is really a direction ("(TO IMAGES OF …)"), made action without its
+  parentheses: above the cue when it comes before the speech's words (above dual dialogue, whose columns run
+  together), parting the speech when it stands between them (the rest under the name with (CONT'D)), after
+  the speech at its end. Opt-in: in Hope Talks it takes the 11 image directions and 13 long actor's
+  directions as well. Any correction that makes a speech's line something else than speech now takes it out
+  of the speech so.
+
 ### Fixed
+- **PDF import of scans: a page an inch off the others is put level** (the-matrix-revolutions, whose columns
+  stand an inch apart and whose pages wander as much): levelling tells wide lines (action, headings), names
+  and the rest apart. A page moves further than 0.3" only where its action and its names say so and it has
+  two columns or more (not a page of talk, nor a song set in), and no page moves where its action would fit
+  worse (a typist's deeper speech is no drift). Speeches 816 → 887 there (858 before levelling came in),
+  quiz-show 1341 → 1360, the-matrix-reloaded 933 → 999. Over the 585-PDF test set 91 files change: 17
+  read more speeches, 12 lose one to three (OCR junk names on a column's edge), 60,884 → 61,599 speeches
+  in the files that changed; the changes read through.
+- **PDF import: a script typed in two layouts is read with a model of each part's own**
+  (born-on-the-fourth-of-july: its pages up to 44 with the names 3.3" in, past the names' window, the rest at the
+  usual indents): the pages are cut where the names' and speeches' columns change for good. Speeches 192 → 402.
+- **PDF import: a talky script's margin found by its headings when they wander over two tenths** (quiz-show
+  took the speech's indent for the margin once its pages stood level).
+- **A heading's time of day at the right (a format's `time` with `Join = "right"`) keeps the scene number in
+  the margins**: the time took "#12#" along and printed it as text; it now ends where a transition set at the
+  right does, a cell's margin in (it stood 0.08" further right). **PDF import reads such a heading back as
+  one** ("INT. KITCHEN" … "DAY" was two names side by side).
 - **`-importnotes`: a parenthetical's lower case no longer capitalises the little words of cues** ("(getting up
   And preparing to leave)", "(sort Of smiling)", "(his Friend's shoulder)" from cues such as ANNA AND BEN,
   VOICE OF SECRETARY, FRIEND): a cue's word keeps its capital only where the script never writes it in lower

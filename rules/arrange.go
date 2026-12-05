@@ -247,18 +247,39 @@ func (s Set) joins(out lex.Screenplay, anchor int, key, to string) bool {
 }
 
 // SplitTime is a heading's place and its time of day: the words after
-// its last " - " (INT. HOUSE - NIGHT); not ok when it has none.
+// its last " - " (INT. HOUSE - NIGHT); not ok when it has none. The
+// heading's scene number and the notes at its end stay with the place
+// (INT. HOUSE #12# and NIGHT): the number is the heading's, printed in
+// its margins, not words of its time.
 func SplitTime(heading string) (string, string, bool) {
-	i := strings.LastIndex(heading, " - ")
+	body, notes := heading, ""
+	if m := endNotes.FindStringIndex(body); m != nil {
+		body, notes = body[:m[0]], body[m[0]:]
+	}
+	num := ""
+	if m := endNumber.FindStringIndex(body); m != nil {
+		body, num = body[:m[0]], strings.TrimSpace(body[m[0]:])
+	}
+	i := strings.LastIndex(body, " - ")
 	if i <= 0 {
 		return heading, "", false
 	}
-	head, time := strings.TrimRightFunc(heading[:i], unicode.IsSpace), strings.TrimSpace(heading[i+3:])
+	head, time := strings.TrimRightFunc(body[:i], unicode.IsSpace), strings.TrimSpace(body[i+3:])
 	if time == "" || head == "" {
 		return heading, "", false
 	}
-	return head, time, true
+	if num != "" {
+		head += " " + num
+	}
+	return head + notes, time, true
 }
+
+// endNotes are the notes at a heading's end; endNumber its scene number
+// there (#12#).
+var (
+	endNotes  = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
+	endNumber = regexp.MustCompile(`\s*#[^#\s]+#\s*$`)
+)
 
 // Flat is a screenplay Arrange made with its Continued rows written into
 // the rows they continue, for a writer that cannot place them (HTML,

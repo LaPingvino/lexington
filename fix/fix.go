@@ -237,6 +237,12 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 	if cur.Type == lex.TypeScene {
 		cur.Contents = headingWord(cur.Contents)
 	}
+	if inSpeech(oldType) && !inSpeech(cur.Type) && cur.Type != lex.TypeSpeaker && split == nil &&
+		c.Cue == "" && c.Join == "" {
+		if ch, ok := a.outOfSpeech(i, cur, oldType); ok {
+			return ch, true
+		}
+	}
 	after, to := a.retyped(cur, oldType, split, splitKind, i+1)
 	if c.Cue != "" {
 		after, to = a.underCue(lex.Line{Type: lex.TypeSpeaker, Contents: Fill(c.Cue, g)}, after, to)
@@ -347,6 +353,191 @@ func (a applier) retyped(cur lex.Line, oldType string, split []lex.Line, splitKi
 		}
 	}
 	return after, to
+}
+
+// inSpeech: a row of type t is part of a speech (its dialogue, a
+// parenthetical).
+func inSpeech(t string) bool { return t == lex.TypeDialog || t == lex.TypeParen }
+
+// outOfSpeech is the change that takes row i out of its speech, made
+// cur (an element no speech has: a long parenthetical that is really a
+// direction made action), with the rows of the speech right after it
+// the correction matches too: where a script would have them. Before
+// the speech's first words, above its cue (above dual dialogue, the
+// two columns running together); between its words, between two
+// speeches, the second under its name again with (CONT'D); after its
+// words, after it (after dual dialogue). A parenthetical made action
+// loses its parentheses. Not ok for a row under no cue.
+func (a applier) outOfSpeech(i int, cur lex.Line, oldType string) (Change, bool) {
+	s := a.s
+	cue, end, ok := speechAround(s, i)
+	if !ok {
+		return Change{}, false
+	}
+	moved, k := a.movedOut(i, end, cur, oldType)
+	open, closeAt, ok := dualAround(s, cue, end)
+	if !ok {
+		return Change{}, false
+	}
+	pre, post := s[cue+1:i], s[k:end]
+	var after lex.Screenplay
+	from, to := cue, end
+	switch {
+	case !hasWords(pre) && open >= 0: // above dual dialogue
+		from = open
+		after = append(append(after, moved...), emptyRow)
+		after = append(append(append(after, s[open:cue+1]...), pre...), post...)
+	case !hasWords(pre): // above the cue
+		after = append(append(after, moved...), emptyRow, s[cue])
+		after = append(append(after, pre...), post...)
+	case open >= 0: // after dual dialogue
+		from, to = i, closeAt
+		after = append(append(append(after, post...), s[end:closeAt]...), emptyRow)
+		after = append(after, moved...)
+	case hasWords(post): // between two speeches
+		after = append(append(append(after, s[cue]), pre...), emptyRow)
+		after = append(append(after, moved...), emptyRow, contdCue(s[cue]))
+		after = append(after, post...)
+	default: // after the speech
+		from = i
+		after = append(append(append(after, post...), emptyRow), moved...)
+	}
+	if to < len(s) && !blankRow(s[to]) && bodyType(s[to].Type) {
+		after = append(after, emptyRow)
+	}
+	return Change{From: from, To: to, Before: s[from:to], After: after}, true
+}
+
+// speechAround is the cue of the speech row i is in and the first row
+// after the speech; not ok for a row under no cue.
+func speechAround(s lex.Screenplay, i int) (int, int, bool) {
+	cue := i - 1
+	for cue >= 0 && inSpeech(s[cue].Type) {
+		cue--
+	}
+	if cue < 0 || s[cue].Type != lex.TypeSpeaker {
+		return 0, 0, false
+	}
+	end := i + 1
+	for end < len(s) && inSpeech(s[end].Type) {
+		end++
+	}
+	return cue, end, true
+}
+
+// movedOut are the rows that leave the speech: cur (row i made
+// something else) and the rows right after it, up to end, that the
+// correction makes something else too; and the first row it leaves in.
+func (a applier) movedOut(i, end int, cur lex.Line, oldType string) (lex.Screenplay, int) {
+	s := a.s
+	moved := lex.Screenplay{outOfParens(cur, oldType)}
+	k := i + 1
+	for ; k < end; k++ {
+		g, ok := a.m.match(s[k])
+		if !ok {
+			break
+		}
+		r := a.retext(s[k], g)
+		if inSpeech(r.Type) {
+			break
+		}
+		moved = append(moved, outOfParens(r, s[k].Type))
+	}
+	return moved, k
+}
+
+// dualAround is the dual dialogue a speech (its cue, the row after it
+// end) is a column of: its first row and the row after it; -1, -1 for a
+// speech of its own. Not ok for a block not closed.
+func dualAround(s lex.Screenplay, cue, end int) (int, int, bool) {
+	if cue == 0 || s[cue-1].Type != lex.TypeDualOpen && s[cue-1].Type != lex.TypeDualNext {
+		return -1, -1, true
+	}
+	open := cue - 1
+	for open >= 0 && s[open].Type != lex.TypeDualOpen {
+		open--
+	}
+	closeAt := end
+	for closeAt < len(s) && s[closeAt].Type != lex.TypeDualClose {
+		closeAt++
+	}
+	if open < 0 || closeAt >= len(s) {
+		return 0, 0, false
+	}
+	return open, closeAt + 1, true
+}
+
+// retext is row r with the correction's changes to a line's own text and
+// element (Result, RemoveEmphasis, Spaces, Case, Element), its parts g.
+func (a applier) retext(r lex.Line, g map[string]string) lex.Line {
+	c := a.m.c
+	r.Contents = a.result(r.Contents, g)
+	if c.RemoveEmphasis != "" {
+		r.Contents = RemoveEmphasis(r.Contents, c.RemoveEmphasis)
+	}
+	if c.Spaces != "" {
+		r.Contents = collapseSpaces(r.Contents)
+	}
+	if c.Word == "" {
+		r.Contents = WithCase(r.Contents, c.Case)
+	}
+	if c.Element != "" {
+		old := r.Type
+		r.Type, _ = rules.CorrectionElement(c.Element)
+		if r.Type != old {
+			r.Element = ""
+		}
+	}
+	return r
+}
+
+// hasWords: the rows have a line of dialogue.
+func hasWords(rs lex.Screenplay) bool {
+	return slices.ContainsFunc(rs, func(r lex.Line) bool { return r.Type == lex.TypeDialog })
+}
+
+// outOfParens is r, a parenthetical once (oldType), without the
+// parentheses around its text, where they hold all of it ("(TO IMAGES
+// OF …)"); its notes kept. As it is otherwise.
+func outOfParens(r lex.Line, oldType string) lex.Line {
+	if oldType != lex.TypeParen {
+		return r
+	}
+	body, notes := r.Contents, ""
+	if m := endNotes.FindStringIndex(body); m != nil {
+		body, notes = body[:m[0]], body[m[0]:]
+	}
+	t := strings.TrimSpace(body)
+	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
+		return r
+	}
+	depth := 0
+	for k, ch := range t {
+		switch ch {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 && k < len(t)-1 {
+				return r // "(A)(B)": two of them
+			}
+		}
+	}
+	r.Contents = strings.TrimSpace(t[1:len(t)-1]) + notes
+	return r
+}
+
+// endNotes are the notes at a row's end.
+var endNotes = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
+
+// contdCue is a cue again over the rest of its speech: its name with
+// (CONT'D), its notes and a dual mark left off.
+func contdCue(r lex.Line) lex.Line {
+	t := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(withoutNotes(r.Contents)), "^"))
+	if !strings.Contains(strings.ToUpper(t), "CONT") {
+		t += " (CONT'D)"
+	}
+	return lex.Line{Type: lex.TypeSpeaker, Contents: t}
 }
 
 // underCue are the rows after under the cue, as its speech with the rest

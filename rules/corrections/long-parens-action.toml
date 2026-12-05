@@ -1,0 +1,8 @@
+Name = "Long parentheticals as action"
+Description = """A parenthetical of fifteen words or more, which is really a direction ((TO IMAGES OF \
+…), (he crosses to the window and …)): action, without its parentheses. Before the speech's first \
+words it goes above the cue, between them it parts the speech (the rest under the name with \
+(CONT'D)), after them it follows the speech."""
+On = ["paren"]
+Regexp = '''^\((?:[^\s\[]\S*\s+){14,}[^\[]*\)(?:\s*\[\[.*\]\])*$'''
+Element = "action"

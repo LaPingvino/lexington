@@ -81,6 +81,12 @@ A word broken by a hyphen at a line's end: joined again, the hyphen kept where t
 
 On action, dialogue: join words broken by a hyphen.
 
+### Long parentheticals as action (`long-parens-action`)
+
+A parenthetical of fifteen words or more, which is really a direction ((TO IMAGES OF …), (he crosses to the window and …)): action, without its parentheses. Before the speech's first words it goes above the cue, between them it parts the speech (the rest under the name with (CONT'D)), after them it follows the speech.
+
+On parentheticals, matching /^\((?:[^\s\[]\S*\s+){14,}[^\[]*\)(?:\s*\[\[.*\]\])*$/: make it action.
+
 ### Parentheticals off the cue's line (`paren-own-line`)
 
 A cue with a parenthetical on its line (BOB (quietly)), as a format that prints them on one line does: the parenthetical on a line of its own. An extension such as (V.O.) or (CONT'D) stays.
