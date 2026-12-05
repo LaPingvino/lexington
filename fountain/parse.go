@@ -105,7 +105,8 @@ func CheckSection(row string) (bool, string, string) {
 // escaped with a backslash (as Markdown escapes its marks, and Fountain
 // its emphasis): "\#3 on the list" is the text "#3 on the list", in a
 // speech its dialogue, where a speech's line has no force mark of its
-// own. The marks: . ! @ ~ = # > and /* (a boneyard). ok false for any
+// own. The marks: . ! @ ~ = # > \ and /* (a boneyard): "\\#3" is the
+// text "\#3", a backslash escaped as Markdown has it. ok false for any
 // other line ("\*" is emphasis's escape, kept as it is).
 func Escaped(row string) (string, bool) {
 	if len(row) < 2 || row[0] != '\\' {
@@ -119,7 +120,12 @@ func Escaped(row string) (string, bool) {
 
 // escapable are the marks a line's first character can be escaped from
 // (Escaped), but for /*.
-const escapable = ".!@~=#>"
+const escapable = ".!@~=#>\\"
+
+// speechText are the marks that force nothing within a speech (no blank
+// line since its cue): a heading and a cue have a blank line before
+// them, so there ".22 calibre" and "@noon" are dialogue.
+const speechText = ".@"
 
 // CheckForce determines if a row is a forced type (e.g., @speaker, ~lyrics, !action).
 func CheckForce(row string) (bool, string, string) {
@@ -175,7 +181,9 @@ const TypeBoneyard = lex.TypeBoneyard
 // Lexington lets that one go, as "CUT TO:" right above text is hardly a
 // cue); a line of two spaces (or more) within a speech keeps it going,
 // as a blank line of dialogue. Forced elements (. @ > ! ~) are what they
-// say anywhere. ParseLoose is the old reading,
+// say anywhere, but for . and @ within a speech, where they are its text
+// (a heading and a cue have a blank line before them); a lyric (~)
+// within a speech keeps it going. ParseLoose is the old reading,
 // KeepLoose writes a script that relied on it so that it reads the same.
 func Parse(scenes []string, file io.Reader) (out lex.Screenplay) {
 	return parse(rules.Words(scenes), file, false, false)
@@ -633,6 +641,12 @@ func (state *ParseState) parseLine(originalRow, row, trimmedSpaceRow string) (le
 		return lex.Line{Type: lex.TypeAction, Contents: strings.TrimSpace(text)}, false
 	}
 
+	// within a speech a heading's dot and a cue's @ are text: both need
+	// a blank line before them
+	if !state.loose && state.inDialogueContext && strings.ContainsRune(speechText, rune(originalRow[0])) {
+		return lex.Line{Type: lex.TypeDialog, Contents: trimmedSpaceRow}, false
+	}
+
 	// Check forced types first
 	if check, ftype, contents := CheckForce(originalRow); check {
 		currentLine.Type = ftype
@@ -853,6 +867,9 @@ func (state *ParseState) shouldAppendLine(currentLine lex.Line, trimmedSpaceRow 
 func (state *ParseState) updateDialogueContext(currentLine lex.Line) {
 	if currentLine.Type == lex.TypeNote {
 		return // a note between a name and its speech is no break
+	}
+	if currentLine.Type == lex.TypeLyrics && state.inDialogueContext {
+		return // a lyric within a speech: the speech goes on after it
 	}
 	if currentLine.IsDialogueElement() {
 		state.inDialogueContext = true

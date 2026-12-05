@@ -46,6 +46,7 @@ type WriteState struct {
 	nextBlank bool   // the row after this one is a blank line, or there is none
 	nextType  string // the type of the row after this one ("" none)
 	boneOpen  bool   // within a boneyard that its rows have not closed yet
+	inSpeech  bool   // the rows written last are a speech's, no blank line after them
 	marks     []forceMark
 }
 
@@ -315,6 +316,9 @@ func (state *WriteState) writeLine(line lex.Line) error {
 	if state.titlepage != "" {
 		element = state.titlepage
 	}
+	if err := state.leaveSpeech(element); err != nil {
+		return err
+	}
 
 	switch element {
 	case "start":
@@ -364,6 +368,26 @@ func (state *WriteState) writeLine(line lex.Line) error {
 	default:
 		return state.writeDefault(line)
 	}
+}
+
+// leaveSpeech writes a blank line before a cue or a heading right under
+// a speech: there each needs one (its @ or . within a speech is text),
+// and keeps track of whether the rows written are a speech's, as the
+// reading does (a lyric, a note, a boneyard within one keep it going).
+func (state *WriteState) leaveSpeech(element string) error {
+	switch element {
+	case lex.TypeSpeaker, lex.TypeScene:
+		if state.inSpeech {
+			state.inSpeech = false
+			if err := state.writeEmpty(); err != nil {
+				return err
+			}
+		}
+	case lex.TypeLyrics, lex.TypeNote, lex.TypeBoneyard, lex.TypeDualOpen, lex.TypeDualClose:
+		return nil
+	}
+	state.inSpeech = element == lex.TypeSpeaker || element == lex.TypeDialog || element == lex.TypeParen
+	return nil
 }
 
 func (state *WriteState) writeTitlePageLine(line lex.Line) error {
@@ -460,9 +484,14 @@ func (state *WriteState) writeAction(line lex.Line) error {
 	return err
 }
 
-// markStart: text that starts with one of Fountain's marks that an
-// escape (Escaped) takes back: "#3 on the list" in a speech, "\#3".
+// markStart: a speech's text that starts with one of Fountain's marks
+// that an escape (Escaped) takes back: "#3 on the list", "\#3"; a
+// backslash too ("\#3" is "\\#3"). Not . and @, text in a speech
+// (speechText).
 func markStart(s string) bool {
+	if s != "" && strings.ContainsRune(speechText, rune(s[0])) {
+		return false
+	}
 	_, ok := Escaped(`\` + s)
 	return ok
 }

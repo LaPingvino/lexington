@@ -97,6 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that repeat its head (labels, parentheticals) dropped, whatever was printed, the columns' rests joined to
   them, the (MORE)s gone; a row of labels over the columns, with the name once, reads back as the sides' cue
   extensions ("(English)") or each side's opening parenthetical.
+- **Fountain: speeches read as written**: a line of dialogue starting with a backslash and a mark (`\#3`)
+  is written with the backslash escaped (`\\#3`) and reads back as itself, a leading `\\` being one backslash
+  as in Markdown. Within a speech, a line starting with `.` or `@` is dialogue (".22 calibre", "@noon"), as
+  a heading and a cue need a blank line before them; the writer leaves those unescaped and puts a blank line
+  before a cue or heading that follows a speech directly. A plain line after a lyric within a speech goes on
+  with the speech instead of turning into action.
 
 ## [1.74.0] - 2026-12-04
 
