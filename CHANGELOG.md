@@ -61,6 +61,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   printed once with the parenthetical both sides have on its line, and again so over a column's rest.
 
 ### Fixed
+- **Fountain written reads back as itself**: the writer offers its force mark (`@`, `.`, `!`, `> `) on every
+  cue, heading, action and transition and keeps those the reading needs, instead of guessing which do: a cue
+  starting with a mark (".JIMMY", "!JIMMY") or reading as a transition or heading ("CUT TO:", "INT. HALL")
+  keeps its `@`, a transition starting with a mark its `>`, action starting with `/*` its `!`. A line of
+  dialogue that starts with a mark has it escaped with a backslash (`\#3`), which the reader takes back. A
+  centred line or a transition keeps a `<` or `>` of its own text ("><THE END<").
+- **A stray `/*` no longer swallows the rest of a script into a boneyard**: one that no `*/` closes is text,
+  and the writer closes a boneyard its rows left open.
+- **PDF read: a first page of talk is no title page** ("Title: FUHRMANN", "Contact: Yes."): a page with names
+  over their speeches is the script's.
 - **PDF read: a script of talk only** (short speeches back to back, no line of action) no longer has every name
   read as action ("!FUHRMANN"): where nearly every paragraph at the margin found stands under a name, that
   margin is the speech's, and the action's is where the headings stand left of it (else an inch further left).

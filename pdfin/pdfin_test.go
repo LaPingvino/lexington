@@ -818,3 +818,21 @@ func TestTalkOnly(t *testing.T) {
 		}
 	}
 }
+
+// A first page of talk, no heading and no title page before it: names
+// centred enough to pass for a title over their speeches are no title
+// page ("Title: FUHRMANN", "Contact: Yes.").
+func TestTalkIsNoTitlePage(t *testing.T) {
+	const step = 1.0 / 6
+	var page []line
+	var want []string
+	y := 1.0
+	for k, name := range []string{"FUHRMANN", "ANNA", "BEN", "FUHRMANN"} {
+		page = append(page, ln(1, y, at(3.7, name)), ln(1, y+step, at(2.5, fmt.Sprintf("Line %d.", k))))
+		want = append(want, "speaker: "+name, fmt.Sprintf("dialog: Line %d.", k))
+		y += 3 * step
+	}
+	if got := kinds(classified([][]line{page}, 8.5, scenePrefix, nil)); got != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", got, strings.Join(want, "\n"))
+	}
+}

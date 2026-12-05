@@ -122,6 +122,11 @@ loosely:
   action);
 - a line of two spaces within dialogue keeps the speech going, as a blank
   line of it.
+- a boneyard (`/*`) needs its `*/`: a `/*` that nothing closes is text;
+- a line's first mark escaped with a backslash is text (`\#3 is mine.`), the
+  one way for a line of dialogue, which has no force mark, to start with
+  one (`.` `!` `@` `~` `=` `#` `>` `/*`); the writer escapes only where the
+  reading needs it.
 
 Forced elements (`.` `@` `>` `!` `~`) are what they say anywhere, and the
 scene words are still each language's from the configuration. A script
