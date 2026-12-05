@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -128,9 +127,9 @@ type Tree struct {
 	PDF          Drawer
 	Rules        rules.Set
 	F            lex.Screenplay
-	DualDialogue bool       // Track if we're in dual dialogue mode
-	DualColumn   int        // Track which column we're in (0 = left, 1 = right)
-	DualBuffer   []lex.Line // Buffer for dual dialogue elements
+	DualDialogue bool          // Track if we're in dual dialogue mode
+	DualColumn   int           // Track which column we're in (0 = left, 1 = right)
+	DualBuffer   [2][]lex.Line // the dual dialogue's columns' rows, buffered
 	// side: the dual dialogue is a row of a shot and its sound side by
 	// side (sidebyside.go), each line at its own margins
 	side       bool
@@ -744,7 +743,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		t.DualDialogue = true
 		t.side = row.Contents == sideRow
 		t.DualColumn = 0
-		t.DualBuffer = []lex.Line{}
+		t.DualBuffer = [2][]lex.Line{}
 		return true
 	case "dualspeaker_next":
 		t.DualColumn = 1
@@ -753,7 +752,7 @@ func (t *Tree) handleSpecialCases(row lex.Line, block *string, lastsection *int)
 		t.flushDualDialogue()
 		t.DualDialogue, t.side = false, false
 		t.DualColumn = 0
-		t.DualBuffer = []lex.Line{}
+		t.DualBuffer = [2][]lex.Line{}
 		return true
 	}
 	return false
@@ -764,9 +763,7 @@ func (t *Tree) bufferDualDialogue(row lex.Line) {
 	if t.revising != nil && t.revs != nil {
 		t.revising.dual = t.later(t.revising.dual, row.Revision)
 	}
-	lineCopy := row
-	lineCopy.Type = row.Type + "_col" + strconv.Itoa(t.DualColumn)
-	t.DualBuffer = append(t.DualBuffer, lineCopy)
+	t.DualBuffer[t.DualColumn] = append(t.DualBuffer[t.DualColumn], row)
 }
 
 // processBookmarkContent processes content for bookmarks
@@ -811,7 +808,8 @@ func (t *Tree) blockTextColor() ([3]int, bool) {
 }
 
 func (t *Tree) flushDualDialogue() {
-	if len(t.DualBuffer) == 0 {
+	leftElements, rightElements := t.DualBuffer[0], t.DualBuffer[1]
+	if len(leftElements)+len(rightElements) == 0 {
 		return
 	}
 	// dual dialogue in a coloured block takes the block's colour too
@@ -819,27 +817,6 @@ func (t *Tree) flushDualDialogue() {
 		t.PDF.SetTextColor(c[0], c[1], c[2])
 		defer t.PDF.SetTextColor(0, 0, 0)
 	}
-
-	// Separate left and right column elements using generic utilities
-	leftElements := internal.Map(
-		internal.Filter(t.DualBuffer, func(line lex.Line) bool {
-			return strings.HasSuffix(line.Type, "_col0")
-		}),
-		func(line lex.Line) lex.Line {
-			line.Type = strings.TrimSuffix(line.Type, "_col0")
-			return line
-		},
-	)
-
-	rightElements := internal.Map(
-		internal.Filter(t.DualBuffer, func(line lex.Line) bool {
-			return strings.HasSuffix(line.Type, "_col1")
-		}),
-		func(line lex.Line) lex.Line {
-			line.Type = strings.TrimSuffix(line.Type, "_col1")
-			return line
-		},
-	)
 
 	if t.side { // a shot and its sound: each line at its own margins
 		t.sideRowFits(leftElements, rightElements)
@@ -1291,8 +1268,6 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		Rules:        elements,
 		F:            printed,
 		DualDialogue: false,
-		DualColumn:   0,
-		DualBuffer:   []lex.Line{},
 		Fonts:        newFonts(pdf, runes, p.Language),
 		Scale:        width / 8.5,
 		VScale:       height / 11,

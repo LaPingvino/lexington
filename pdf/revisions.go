@@ -67,8 +67,11 @@ func (t *Tree) revised(row lex.Line, spans []span) {
 // dualEndsBlank tells whether the dual dialogue buffered ends with a
 // blank line (printed as one, but no text to mark).
 func (t *Tree) dualEndsBlank() bool {
-	n := len(t.DualBuffer)
-	return n > 0 && strings.HasPrefix(t.DualBuffer[n-1].Type, lex.TypeEmpty)
+	rows := t.DualBuffer[1] // (the right column's rows come after the left's)
+	if len(rows) == 0 {
+		rows = t.DualBuffer[0]
+	}
+	return len(rows) > 0 && rows[len(rows)-1].Type == lex.TypeEmpty
 }
 
 // withoutLastLine are the spans less their last line, if blank says so.
