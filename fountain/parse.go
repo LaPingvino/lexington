@@ -105,7 +105,8 @@ func CheckSection(row string) (bool, string, string) {
 // escaped with a backslash (as Markdown escapes its marks, and Fountain
 // its emphasis): "\#3 on the list" is the text "#3 on the list", in a
 // speech its dialogue, where a speech's line has no force mark of its
-// own. The marks: . ! @ ~ = # > and /* (a boneyard). ok false for any
+// own. The marks: . ! @ ~ = # > \ and /* (a boneyard): "\\#3" is the
+// text "\#3", a backslash escaped as Markdown has it. ok false for any
 // other line ("\*" is emphasis's escape, kept as it is).
 func Escaped(row string) (string, bool) {
 	if len(row) < 2 || row[0] != '\\' {
@@ -119,7 +120,12 @@ func Escaped(row string) (string, bool) {
 
 // escapable are the marks a line's first character can be escaped from
 // (Escaped), but for /*.
-const escapable = ".!@~=#>"
+const escapable = ".!@~=#>\\"
+
+// speechText are the marks that force nothing within a speech (no blank
+// line since its cue): a heading and a cue have a blank line before
+// them, so there ".22 calibre" and "@noon" are dialogue.
+const speechText = ".@"
 
 // CheckForce determines if a row is a forced type (e.g., @speaker, ~lyrics, !action).
 func CheckForce(row string) (bool, string, string) {
@@ -175,7 +181,9 @@ const TypeBoneyard = lex.TypeBoneyard
 // Lexington lets that one go, as "CUT TO:" right above text is hardly a
 // cue); a line of two spaces (or more) within a speech keeps it going,
 // as a blank line of dialogue. Forced elements (. @ > ! ~) are what they
-// say anywhere. ParseLoose is the old reading,
+// say anywhere, but for . and @ within a speech, where they are its text
+// (a heading and a cue have a blank line before them); a lyric (~)
+// within a speech keeps it going. ParseLoose is the old reading,
 // KeepLoose writes a script that relied on it so that it reads the same.
 func Parse(scenes []string, file io.Reader) (out lex.Screenplay) {
 	return parse(rules.Words(scenes), file, false, false)
@@ -216,38 +224,23 @@ func ParseLines(scenes []string, file io.Reader) lex.Screenplay {
 	return parse(rules.Words(scenes), file, true, false)
 }
 
-func parse(lang rules.Language, file io.Reader, lines, loose bool) (out lex.Screenplay) {
-	toParse := readAllLines(file)
-	if loose { // the words that needed no dot before 1.67.3 need none here
-		lang.Scenes = rules.Undotted(lang.Scenes)
-	}
-	d := NewDialect(lang)
-	var cast *Cast
-	if d.Lang.Has(rules.CueList) || d.Lang.Has(rules.CueRepeat) { // the whole text read for its names only then
-		rows := make([]string, len(toParse))
-		for i, r := range toParse {
-			rows[i] = strings.TrimRight(r, "\n\r")
-		}
-		cast = d.castOf(rows, listedInLines(rows))
-	}
+func parse(lang rules.Language, file io.Reader, lines, loose bool) lex.Screenplay {
+	return read(lang, readAllLines(file), lines, loose, -1).out
+}
 
-	state := &ParseState{
-		d:         d,
-		cast:      cast,
-		loose:     loose,
-		prevBlank: true,
-		titlepage: true,
-		out:       make(lex.Screenplay, 0),
-	}
+// inSpeechAfter tells whether the line n (from 0) of text, read as Parse
+// reads it (the lines after it looked at as it looks at them), leaves
+// the reading within a speech: a cue or a heading right under it would
+// read as dialogue.
+func inSpeechAfter(lang rules.Language, text string, n int) bool {
+	return read(lang, readAllLines(strings.NewReader(text)), false, false, n+1).inDialogueContext
+}
 
-	// the last line that closes a boneyard: one opened after it never is,
-	// and is no boneyard but text ("/* not yet" a line of action)
-	lastClose := -1
-	for k, r := range toParse {
-		if strings.Contains(r, "*/") {
-			lastClose = k
-		}
-	}
+// read reads the lines toParse (readAllLines), up to line stop (from 0,
+// not read; -1 all of them), and is the reading's state after them.
+func read(lang rules.Language, toParse []string, lines, loose bool, stop int) *ParseState {
+	state := newParseState(lang, toParse, loose)
+	closeAt := lastClose(toParse)
 	stamped, from := 0, 0 // the rows given their line so far; the line being read
 	stamp := func() {
 		if !lines {
@@ -260,8 +253,8 @@ func parse(lang rules.Language, file io.Reader, lines, loose bool) (out lex.Scre
 		}
 		stamped = len(state.out)
 	}
-	defer func() { stamp(); out = state.out }()
-	for i := 0; i < len(toParse); i++ {
+	defer stamp()
+	for i := 0; i < len(toParse) && (stop < 0 || i < stop); i++ {
 		stamp()
 		from = min(i, len(toParse)-2)
 		originalRow := toParse[i]
@@ -273,64 +266,99 @@ func parse(lang rules.Language, file io.Reader, lines, loose bool) (out lex.Scre
 			}
 		}
 		trimmedSpaceRow := strings.TrimSpace(row)
-
-		var currentLine lex.Line
-		var isCurrentLineDualSpeakerCandidate bool
-
-		// Fountain's boneyard: lines from one starting with /* up to the
-		// one with */ are kept as they are (for writing Fountain again)
-		// but not printed: the "boneyard" type has no rule, so it is
-		// hidden. A /* that no */ closes opens none.
-		opens := strings.HasPrefix(trimmedSpaceRow, "/*") &&
-			(strings.Contains(trimmedSpaceRow[2:], "*/") || i < lastClose)
-		if state.inBoneyard || opens {
-			if !state.inBoneyard {
-				state.inBoneyard = !strings.Contains(trimmedSpaceRow[2:], "*/")
-			} else {
-				state.inBoneyard = !strings.Contains(trimmedSpaceRow, "*/")
-			}
-			state.out = append(state.out, lex.Line{Type: TypeBoneyard, Contents: row})
-			state.prevBlank = false
+		if state.boneyard(row, trimmedSpaceRow, i < closeAt) {
 			continue
 		}
-
-		// Handle title page parsing
 		if state.titlepage {
 			next := ""
 			if i+1 < len(toParse) {
 				next = strings.TrimRight(toParse[i+1], "\n\r")
 			}
+			var currentLine lex.Line
 			if handled := state.handleTitlePage(row, trimmedSpaceRow, next, &currentLine); handled {
 				state.prevBlank = trimmedSpaceRow == ""
 				continue
 			}
 		}
-		state.nextBlank, state.nextSpaces = nextBlank(toParse, i)
-		state.next = ""
-		if i+1 < len(toParse) {
-			state.next = strings.TrimSpace(lex.StripNotes(strings.TrimRight(toParse[i+1], "\n\r")))
-		}
-
-		// Parse screenplay body
-		currentLine, isCurrentLineDualSpeakerCandidate = state.parseScreenplayLine(originalRow, row, trimmedSpaceRow)
-
-		// Handle dual dialogue logic
-		state.handleDualDialogue(currentLine, isCurrentLineDualSpeakerCandidate, i, len(toParse))
-
-		// Append line if appropriate
-		if state.shouldAppendLine(currentLine, trimmedSpaceRow, i, len(toParse)) {
-			state.out = append(state.out, currentLine)
-		}
-
-		if currentLine.Type == lex.TypeSpeaker && d.Lang.Has(rules.CueList) {
-			state.cast.Add(currentLine.Contents) // Hekaya's registry: a later bare name is a cue
-		}
-		// Update dialogue context for next iteration
-		state.updateDialogueContext(currentLine)
-		state.prevBlank = currentLine.Type == lex.TypeEmpty
+		state.readBody(toParse, i, originalRow, row, trimmedSpaceRow)
 	}
+	return state
+}
 
-	return state.out
+// newParseState is the state a reading of the lines toParse starts in.
+func newParseState(lang rules.Language, toParse []string, loose bool) *ParseState {
+	if loose { // the words that needed no dot before 1.67.3 need none here
+		lang.Scenes = rules.Undotted(lang.Scenes)
+	}
+	d := NewDialect(lang)
+	var cast *Cast
+	if d.Lang.Has(rules.CueList) || d.Lang.Has(rules.CueRepeat) { // the whole text read for its names only then
+		rows := make([]string, len(toParse))
+		for i, r := range toParse {
+			rows[i] = strings.TrimRight(r, "\n\r")
+		}
+		cast = d.castOf(rows, listedInLines(rows))
+	}
+	return &ParseState{
+		d:         d,
+		cast:      cast,
+		loose:     loose,
+		prevBlank: true,
+		titlepage: true,
+		out:       make(lex.Screenplay, 0),
+	}
+}
+
+// lastClose is the last line that closes a boneyard: one opened after
+// it never is, and is no boneyard but text ("/* not yet" a line of
+// action); -1 for none.
+func lastClose(toParse []string) int {
+	last := -1
+	for k, r := range toParse {
+		if strings.Contains(r, "*/") {
+			last = k
+		}
+	}
+	return last
+}
+
+// boneyard reads row as a line of Fountain's boneyard, if it is one:
+// lines from one starting with /* up to the one with */ are kept as they
+// are (for writing Fountain again) but not printed: the "boneyard" type
+// has no rule, so it is hidden. A /* that no */ closes opens none
+// (closed: a */ comes on a later line).
+func (state *ParseState) boneyard(row, trimmed string, closed bool) bool {
+	opens := strings.HasPrefix(trimmed, "/*") && (strings.Contains(trimmed[2:], "*/") || closed)
+	if !state.inBoneyard && !opens {
+		return false
+	}
+	if !state.inBoneyard {
+		state.inBoneyard = !strings.Contains(trimmed[2:], "*/")
+	} else {
+		state.inBoneyard = !strings.Contains(trimmed, "*/")
+	}
+	state.out = append(state.out, lex.Line{Type: TypeBoneyard, Contents: row})
+	state.prevBlank = false
+	return true
+}
+
+// readBody reads the line i of toParse, a line of the script's body.
+func (state *ParseState) readBody(toParse []string, i int, originalRow, row, trimmedSpaceRow string) {
+	state.nextBlank, state.nextSpaces = nextBlank(toParse, i)
+	state.next = ""
+	if i+1 < len(toParse) {
+		state.next = strings.TrimSpace(lex.StripNotes(strings.TrimRight(toParse[i+1], "\n\r")))
+	}
+	currentLine, dual := state.parseScreenplayLine(originalRow, row, trimmedSpaceRow)
+	state.handleDualDialogue(currentLine, dual, i, len(toParse))
+	if state.shouldAppendLine(currentLine, trimmedSpaceRow, i, len(toParse)) {
+		state.out = append(state.out, currentLine)
+	}
+	if currentLine.Type == lex.TypeSpeaker && state.d.Lang.Has(rules.CueList) {
+		state.cast.Add(currentLine.Contents) // Hekaya's registry: a later bare name is a cue
+	}
+	state.updateDialogueContext(currentLine)
+	state.prevBlank = currentLine.Type == lex.TypeEmpty
 }
 
 // nextBlank tells whether the line after rows[i] is blank, or there is
@@ -633,6 +661,12 @@ func (state *ParseState) parseLine(originalRow, row, trimmedSpaceRow string) (le
 		return lex.Line{Type: lex.TypeAction, Contents: strings.TrimSpace(text)}, false
 	}
 
+	// within a speech a heading's dot and a cue's @ are text: both need
+	// a blank line before them
+	if !state.loose && state.inDialogueContext && strings.ContainsRune(speechText, rune(originalRow[0])) {
+		return lex.Line{Type: lex.TypeDialog, Contents: trimmedSpaceRow}, false
+	}
+
 	// Check forced types first
 	if check, ftype, contents := CheckForce(originalRow); check {
 		currentLine.Type = ftype
@@ -669,7 +703,7 @@ func (state *ParseState) checkStructuralTypes(row string) lex.Line {
 		func(row string) (bool, string, string) {
 			ok, el, contents := state.checkScene(row)
 			// a scene word starts a heading after a blank line only; a
-			// forced one (.) is one anywhere
+			// forced one (.) is one anywhere but within a speech (parseLine)
 			if ok && !state.loose && !state.prevBlank && !strings.HasPrefix(row, ".") {
 				return false, "", ""
 			}
@@ -853,6 +887,9 @@ func (state *ParseState) shouldAppendLine(currentLine lex.Line, trimmedSpaceRow 
 func (state *ParseState) updateDialogueContext(currentLine lex.Line) {
 	if currentLine.Type == lex.TypeNote {
 		return // a note between a name and its speech is no break
+	}
+	if currentLine.Type == lex.TypeLyrics && state.inDialogueContext && !state.loose {
+		return // a lyric within a speech: the speech goes on after it
 	}
 	if currentLine.IsDialogueElement() {
 		state.inDialogueContext = true

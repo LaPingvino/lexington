@@ -422,3 +422,38 @@ func TestScriptBlockNoNotes(t *testing.T) {
 		t.Errorf("%v %v %+v", err, keys, back)
 	}
 }
+
+// A correction that splits a speech, a name read as a line of it made a
+// cue (Element) or a cue put above a line (Cue): the cue gets the blank
+// line it needs there, the change's lines count it, and the text reads
+// as the correction says.
+func TestSplitSpeech(t *testing.T) {
+	for _, c := range []struct {
+		text  string
+		corr  rules.Correction
+		after string
+	}{
+		{"INT. ROOM - DAY\n\nBOB\nHello.\nANNA\nHi.\n\nThe end.\n",
+			rules.Correction{On: []string{lex.TypeDialog}, Text: "ANNA", Element: lex.TypeSpeaker}, "|ANNA|Hi."},
+		{"INT. ROOM - DAY\n\nBOB\nHello.\nHi.\n\nThe end.\n",
+			rules.Correction{On: []string{lex.TypeDialog}, Text: "Hi.", Cue: "ANNA"}, "|ANNA|Hi."},
+	} {
+		got, res, err := CorrectText(c.text, en, c.corr)
+		if err != nil || len(res.Changes) != 1 {
+			t.Fatalf("%+v: %v %+v", c.corr, err, res)
+		}
+		want := "scene: INT. ROOM - DAY\nspeaker: BOB\ndialog: Hello.\nspeaker: ANNA\ndialog: Hi.\naction: The end."
+		var rows []string
+		for _, r := range fountain.ParseIn(en, strings.NewReader(got)) {
+			if r.Type != lex.TypeEmpty {
+				rows = append(rows, r.Type+": "+r.Contents)
+			}
+		}
+		if r := strings.Join(rows, "\n"); r != want {
+			t.Errorf("%+v:\n%s\nread:\n%s", c.corr, got, r)
+		}
+		if a := strings.Join(res.Changes[0].After, "|"); a != c.after {
+			t.Errorf("%+v: after %q, want %q", c.corr, a, c.after)
+		}
+	}
+}

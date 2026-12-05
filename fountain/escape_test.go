@@ -19,6 +19,7 @@ import (
 // in capitals.)
 func TestEscapedRoundTrip(t *testing.T) {
 	starts := []string{".", "..", "!", "@", "~", "=", "#", ">", "<", "/*", "*/", "[[x]] ", "===", "^", "(", // marks
+		`\`, `\#`, // a backslash
 		"INT. ", "CUT TO:"} // and words
 	var cases []lex.Screenplay
 	speech := func(cue, dialog string) lex.Screenplay {
@@ -43,6 +44,20 @@ func TestEscapedRoundTrip(t *testing.T) {
 		lex.Screenplay{{Type: lex.TypeAction, Contents: "BANG"}, {Type: lex.TypeAction, Contents: "It falls."}},
 		lex.Screenplay{{Type: lex.TypeScene, Contents: "THE HALL"}},
 		lex.Screenplay{{Type: lex.TypeTrans, Contents: "FADE OUT."}},
+		// a backslash escaped; . and @ text within a speech
+		speech("BOB", `\#3 on the list.`), speech("BOB", `\ two`), speech("BOB", `\\ two`),
+		speech("BOB", `\*not\* italic`), speech("BOB", "@noon, then."), speech("BOB", ".22 calibre."),
+		lex.Screenplay{{Type: lex.TypeAction, Contents: `\#3 on the list.`}},
+		// a speech goes on after a lyric within it; a cue or a heading
+		// right under a speech gets its blank line
+		append(speech("BOB", "Hi."), lex.Line{Type: lex.TypeLyrics, Contents: "la la la"},
+			lex.Line{Type: lex.TypeDialog, Contents: "Back to talk."}),
+		append(speech("BOB", "Hi."), lex.Line{Type: lex.TypeLyrics, Contents: "la la la"},
+			lex.Line{Type: lex.TypeAction, Contents: "He stops."}),
+		append(speech("BOB", "Hi."), lex.Line{Type: lex.TypeLyrics, Contents: "la la la"},
+			lex.Line{Type: lex.TypeSpeaker, Contents: "ANNA"}, lex.Line{Type: lex.TypeDialog, Contents: "Stop."}),
+		append(speech("BOB", "Hi."), lex.Line{Type: lex.TypeScene, Contents: "INT. HALL - DAY"}),
+		append(speech("BOB", "Hi."), lex.Line{Type: lex.TypeScene, Contents: "THE HALL"}),
 	)
 	scenes := []string{"INT", "EXT"}
 	for _, c := range cases {
@@ -160,5 +175,27 @@ func TestEscapedSpeech(t *testing.T) {
 	want := "speaker: BOB\ndialog: #3 is mine.\ndialog: \\*not\\* italic\naction: .5 seconds, he says."
 	if got := rowsOf(s); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Within a speech (no blank line since its cue): a leading \\ is one
+// backslash; . and @ are text; a lyric keeps the speech going, where
+// action (!) and a synopsis (=) end it. A lyric outside a speech does
+// not start one.
+func TestSpeechText(t *testing.T) {
+	for _, c := range []struct{ text, want string }{
+		{"BOB\n\\\\#3 is mine.\n\\\\ two\n", "speaker: BOB\ndialog: \\#3 is mine.\ndialog: \\ two"},
+		{"BOB\n@noon.\n.22 calibre.\n", "speaker: BOB\ndialog: @noon.\ndialog: .22 calibre."},
+		{"BOB\n~la la la\nBack to talk.\n", "speaker: BOB\nlyrics: la la la\ndialog: Back to talk."},
+		{"BOB\nHi.\n~la la la\n(softly)\nBack.\n",
+			"speaker: BOB\ndialog: Hi.\nlyrics: la la la\nparen: (softly)\ndialog: Back."},
+		{"BOB\nHi.\n!He stops.\nAnd waits.\n", "speaker: BOB\ndialog: Hi.\naction: He stops.\naction: And waits."},
+		{"BOB\nHi.\n= a synopsis\nAnd waits.\n", "speaker: BOB\ndialog: Hi.\nsynopse: a synopsis\naction: And waits."},
+		{"Rain.\n\n~la la la\nAnd waits.\n", "action: Rain.\nlyrics: la la la\naction: And waits."},
+		{"BOB\nHi.\n\n.22 calibre.\n", "speaker: BOB\ndialog: Hi.\nscene: 22 calibre."},
+	} {
+		if got := rowsOf(Parse([]string{"INT"}, strings.NewReader(c.text))); got != c.want {
+			t.Errorf("%q:\ngot:\n%s\nwant:\n%s", c.text, got, c.want)
+		}
 	}
 }

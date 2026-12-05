@@ -20,40 +20,84 @@ type RowEdit struct {
 // (package fix). The rows are written with the force marks that make
 // them read as what they are where they now stand, and no more: each
 // with its mark first, then the marks the reading lang does not need
-// taken off again, as Write does (minimalMarks). The line counts of the
-// edits stay as SplicedLines says.
+// taken off again, as Write does (minimalMarks). A cue or a heading
+// that would stand right under a speech gets a blank line before it, as
+// Write gives it (within a speech its @ or . is text).
 func Splice(text string, lang rules.Language, edits []RowEdit) string {
+	out, _ := SpliceLines(text, lang, edits)
+	return out
+}
+
+// SpliceLines is Splice, with the number of lines each edit's rows take
+// in the text it is (a blank line put before a cue or a heading counted
+// with its rows).
+func SpliceLines(text string, lang rules.Language, edits []RowEdit) (string, []int) {
 	if len(edits) == 0 {
-		return text
+		return text, nil
 	}
 	old := strings.Split(text, "\n")
 	var out []string
 	var marks []forceMark
+	counts := make([]int, len(edits))
 	at := 0
-	for _, e := range edits {
+	for k, e := range edits {
 		out = append(out, old[at:e.From]...)
+		start := len(out)
+		speech := unknown // whether the rows so far leave a speech going
 		for _, r := range e.Rows {
 			lines, mark, kept := RowLines(r)
+			if r.Type == lex.TypeSpeaker || r.Type == lex.TypeScene {
+				if speech == unknown { // as the text before the edit leaves it
+					speech = no
+					if start > 0 && inSpeechAfter(lang, strings.Join(append(out[:len(out):len(out)], lines[0]), "\n"), start-1) {
+						speech = yes
+					}
+				}
+				if speech == yes {
+					out = append(out, "")
+				}
+			}
+			speech = speechAfter(speech, r.Type)
 			if mark > 0 {
 				marks = append(marks, forceMark{line: len(out), n: mark, kept: kept})
 			}
 			out = append(out, lines...)
 		}
+		counts[k] = len(out) - start
 		at = e.To
 	}
 	out = append(out, old[at:]...)
-	return minimalMarks(strings.Join(out, "\n"), marks, lang)
+	return minimalMarks(strings.Join(out, "\n"), marks, lang), counts
 }
 
-// SplicedLines are the number of lines the rows take as Splice writes
-// them.
-func SplicedLines(rows lex.Screenplay) int {
-	n := 0
-	for _, r := range rows {
-		lines, _, _ := RowLines(r)
-		n += len(lines)
+// whether a speech goes on: unknown, as before the rows
+const (
+	unknown = iota
+	no
+	yes
+)
+
+// speechAfter is whether a speech goes on after a row of type t, speech
+// before it: a cue, dialogue and a parenthetical are a speech's; a
+// lyric, a note, a boneyard and dual dialogue's marks leave it as it
+// was (as the reading does: updateDialogueContext); anything else ends
+// it.
+func speechAfter(speech int, t string) int {
+	switch t {
+	case lex.TypeSpeaker, lex.TypeDialog, lex.TypeParen:
+		return yes
+	case lex.TypeLyrics, lex.TypeNote, TypeBoneyard, lex.TypeDualOpen, lex.TypeDualClose:
+		return speech
 	}
-	return n
+	return no
+}
+
+// known is speech as unknown, no or yes.
+func known(speech bool) int {
+	if speech {
+		return yes
+	}
+	return no
 }
 
 // RowLines is a row as Fountain lines, forced: with the mark that makes
