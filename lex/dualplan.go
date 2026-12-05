@@ -178,10 +178,13 @@ func (p *DualPlan) openers(cols [2][]Line, sideParen bool) (body [2][]Line, at [
 // such parenthetical merged, the parts between them level.
 func (p *DualPlan) merge(body [2][]Line, at [2]int) {
 	p.Segs, p.Merged, p.SegAt = [][2][]Line{body}, nil, [][2]int{at}
-	if len(body[0]) != len(body[1]) {
+	// a column's blank rows at its end don't count (the last column
+	// of a script has none)
+	n := untilBlankEnd(body[0])
+	if n != untilBlankEnd(body[1]) {
 		return
 	}
-	for k := range body[0] {
+	for k := range n {
 		if (body[0][k].Type == TypeParen) != (body[1][k].Type == TypeParen) ||
 			body[0][k].Type == TypeParen && !SameParen(body[0][k], body[1][k]) {
 			return
@@ -189,7 +192,7 @@ func (p *DualPlan) merge(body [2][]Line, at [2]int) {
 	}
 	p.Segs, p.SegAt = nil, nil
 	from := 0
-	for k := range body[0] {
+	for k := range n {
 		if body[0][k].Type != TypeParen || k == 0 {
 			continue
 		}
@@ -200,6 +203,16 @@ func (p *DualPlan) merge(body [2][]Line, at [2]int) {
 	}
 	p.Segs = append(p.Segs, [2][]Line{body[0][from:], body[1][from:]})
 	p.SegAt = append(p.SegAt, [2]int{at[0] + from, at[1] + from})
+}
+
+// untilBlankEnd is how many rows there are before the blank rows that
+// end rows.
+func untilBlankEnd(rows []Line) int {
+	n := len(rows)
+	for n > 0 && rows[n-1].Type == TypeEmpty {
+		n--
+	}
+	return n
 }
 
 // DualPrinted is a screenplay with its dual dialogue as PlanDual prints

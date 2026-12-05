@@ -80,6 +80,8 @@ func TestPlanDualParenMerge(t *testing.T) {
 	same := [2][]Line{side("MARIE", "Saluton.", "Ĝis."), side("MARIE", "Hello.", "Bye.")}
 	two := [2][]Line{side("ANNA", "Hi.", "Bye."), side("TOM", "Hello.", "Ciao.")}
 	uneven := [2][]Line{side("MARIE", "Saluton.", "Ĝis."), append(side("MARIE", "Hello.", "Bye."), dlg("Really."))}
+	// the left column ends on its blank row, the script's last (right) not
+	last := [2][]Line{append(side("MARIE", "Saluton.", "Ĝis."), Line{Type: TypeEmpty}), side("MARIE", "Hello.", "Bye.")}
 	for _, c := range []struct {
 		merge  ParenMerge
 		cols   [2][]Line
@@ -87,6 +89,7 @@ func TestPlanDualParenMerge(t *testing.T) {
 	}{
 		{ParenMergeNever, same, 0}, {ParenMergeSpeaker, same, 1}, {ParenMergeAlways, same, 1},
 		{ParenMergeSpeaker, two, 0}, {ParenMergeAlways, two, 1}, {ParenMergeAlways, uneven, 0},
+		{ParenMergeSpeaker, last, 1},
 	} {
 		for _, names := range []bool{false, true} {
 			p := PlanDual(c.cols, DualOptions{Names: names, ParenMerge: c.merge})
