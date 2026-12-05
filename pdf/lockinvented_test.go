@@ -6,7 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/layout"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -23,7 +26,9 @@ var inventedWords = strings.Fields("the kettle sings rain runs down glass in lon
 	"folds letter twice and puts it under clock a dog barks somewhere far off he counts coins again slower " +
 	"this time as if they could change lamp flickers outside tram goes past whole room hums with for moment")
 
-func inventedSentence(r *rand.Rand, word func(string) string) string {
+// inventedSentence is a sentence of the invented words (word: each as
+// written), some of it emphasised: in italics, underlined if underline.
+func inventedSentence(r *rand.Rand, word func(string) string, underline bool) string {
 	w := make([]string, 3+r.Intn(12))
 	for i := range w {
 		w[i] = word(inventedWords[r.Intn(len(inventedWords))])
@@ -33,16 +38,17 @@ func inventedSentence(r *rand.Rand, word func(string) string) string {
 	if r.Intn(9) == 0 {
 		s = "*" + s + "*"
 	}
-	if r.Intn(13) == 0 {
+	if underline && r.Intn(13) == 0 {
 		s = "_" + s + "_"
 	}
-	return strings.ToUpper(s[:1]) + s[1:] + end
+	first, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(first)) + s[size:] + end
 }
 
-func inventedSaid(r *rand.Rand, n int, word func(string) string) string {
+func inventedSaid(r *rand.Rand, n int, word func(string) string, underline bool) string {
 	b := make([]string, n)
 	for i := range b {
-		b[i] = inventedSentence(r, word)
+		b[i] = inventedSentence(r, word, underline)
 	}
 	return strings.Join(b, " ")
 }
@@ -51,7 +57,7 @@ func inventedSaid(r *rand.Rand, n int, word func(string) string) string {
 func inventedScript(seed int64, scenes int) string {
 	r := rand.New(rand.NewSource(seed))
 	plain := func(w string) string { return w }
-	said := func(n int) string { return inventedSaid(r, n, plain) }
+	said := func(n int) string { return inventedSaid(r, n, plain, true) }
 	var b strings.Builder
 	if seed%2 == 0 {
 		b.WriteString("Title: Two Kettles\nAuthor: Nobody\n\n")
@@ -150,7 +156,7 @@ func inventedRTL(scenes int) string {
 		return b.String()
 	}
 	r := rand.New(rand.NewSource(99))
-	said := func(n int) string { return inventedSaid(r, n, toHeb) }
+	said := func(n int) string { return inventedSaid(r, n, toHeb, false) }
 	var b strings.Builder
 	for scene := range scenes {
 		fmt.Fprintf(&b, "INT. KITCHEN %d - DAY\n\n%s\n\n", scene+1, said(2+r.Intn(6)))
@@ -243,6 +249,9 @@ func lockWriters() map[string]func() *pdf.PDFWriter {
 		"radio-joined-letter-names": func() *pdf.PDFWriter {
 			return &pdf.PDFWriter{Elements: radio, DualNames: true, DualContd: lex.DualContdParens}
 		},
+		"radio-joined-a5": func() *pdf.PDFWriter {
+			return &pdf.PDFWriter{Elements: radio, Page: paperA5}
+		},
 		"radio-joined-a5-widows": func() *pdf.PDFWriter {
 			return &pdf.PDFWriter{Elements: radio.WithPagination(rules.Pagination{Widows: true}), Page: paperA5, DualNames: true}
 		},
@@ -271,12 +280,17 @@ func lockWriters() map[string]func() *pdf.PDFWriter {
 // that started within emphasis, or after a "- ", locked within the row
 // was printed with its row whole.)
 func TestLockKeepsInventedPages(t *testing.T) {
-	scripts := map[string]string{"rtl": inventedRTL(6)}
+	// (the Hebrew one long enough for pages that start within a name's
+	// line with its speech on it, printed as one text from the right)
+	scripts := map[string]string{"rtl": inventedRTL(10)}
 	for seed := int64(1); seed <= 4; seed++ {
 		scripts[fmt.Sprintf("seed%d", seed)] = inventedScript(seed, 10)
 	}
 	for name, src := range scripts {
 		s := parseLocked(src)
+		if name == "rtl" { // read as Hebrew: its INT. lines are no headings, a page's start may be in a long speech
+			s = fountain.ParseLinesIn(rules.TOMLConf{}.WithPresets().Language("he"), strings.NewReader(src))
+		}
 		for wname, writer := range lockWriters() {
 			t.Run(name+"/"+wname, func(t *testing.T) {
 				t.Parallel()
