@@ -773,3 +773,39 @@ func TestJoinWrappedDash(t *testing.T) {
 		}
 	}
 }
+
+// A scene of short speeches back to back, no line of action: the
+// speech's indent is no margin, its names no action ("!FUHRMANN"); with
+// a heading left of them, or none (the usual inch from the speech), the
+// script's title on a page before.
+func TestTalkOnly(t *testing.T) {
+	const step = 1.0 / 6
+	names := []string{"FUHRMANN", "ANNA", "BEN"}
+	speeches := []string{"Yes.", "No.", "Why?", "Because.", "Go on."}
+	for _, heading := range []bool{true, false} {
+		var page []line
+		want := []string{"titlepage: ", "Title: SHORT", "newpage: "}
+		y := 1.0
+		if heading {
+			page = append(page, ln(2, y, at(1.5, "INT. ROOM - DAY")))
+			want = append(want, "scene: INT. ROOM - DAY")
+			y += 2 * step
+		}
+		for k := range 10 {
+			page = append(page, ln(2, y, at(3.7, names[k%3])))
+			want = append(want, "speaker: "+names[k%3])
+			if k == 4 {
+				y += step
+				page = append(page, ln(2, y, at(3.1, "(quietly)")))
+				want = append(want, "paren: (quietly)")
+			}
+			page = append(page, ln(2, y+step, at(2.5, speeches[k%5])))
+			want = append(want, "dialog: "+speeches[k%5])
+			y += 3 * step
+		}
+		title := []line{ln(1, 3, at(3.75, "SHORT"))}
+		if got := kinds(classified([][]line{title, page}, 8.5, scenePrefix, nil)); got != strings.Join(want, "\n") {
+			t.Errorf("heading %v: got:\n%s\nwant:\n%s", heading, got, strings.Join(want, "\n"))
+		}
+	}
+}

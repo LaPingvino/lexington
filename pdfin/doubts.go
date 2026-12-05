@@ -100,9 +100,9 @@ func writeDoubts(s lex.Screenplay, ds doubts) lex.Screenplay {
 				ps = append(ps, place{0, "[[" + d.Note() + "]] ", -1})
 				continue
 			}
-			at := wordAt(c, last, taken[last])
+			at := lex.WordAt(c, last, taken[last])
 			for d.Kind == lex.DoubtSentenceCase && at >= 0 && !sentenceAt(c, at) {
-				at = wordAt(c, last, at+len(last))
+				at = lex.WordAt(c, last, at+len(last))
 			}
 			if at < 0 {
 				continue
@@ -149,27 +149,6 @@ func rowsFrom(s lex.Screenplay, k, n int) (lex.Screenplay, bool) {
 		out = append(out, r)
 	}
 	return out, len(out) == n
-}
-
-// wordAt is where word is in s from byte from on, as a word (no letter
-// or digit right before or after it) and not inside a note; -1 if
-// nowhere.
-func wordAt(s, word string, from int) int {
-	for from <= len(s) {
-		i := strings.Index(s[from:], word)
-		if i < 0 {
-			return -1
-		}
-		i += from
-		before, _ := utf8.DecodeLastRuneInString(s[:i])
-		after, _ := utf8.DecodeRuneInString(s[i+len(word):])
-		inNote := strings.LastIndex(s[:i], "[[") > strings.LastIndex(s[:i], "]]")
-		if !isAlnum(before) && !isAlnum(after) && !inNote {
-			return i
-		}
-		from = i + 1
-	}
-	return -1
 }
 
 // firstWord is text's first word (letters and what is inside a word:
@@ -290,7 +269,7 @@ func properDoubts(out lex.Screenplay, body []line, owner []int, ds doubts) {
 				continue
 			}
 			d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: reason, Reading: w, Alternatives: []string{capitalFirst(w)}}
-			for at := wordAt(out[k].Contents, w, 0); at >= 0; at = wordAt(out[k].Contents, w, at+len(w)) {
+			for at := lex.WordAt(out[k].Contents, w, 0); at >= 0; at = lex.WordAt(out[k].Contents, w, at+len(w)) {
 				ds.add(k, d)
 			}
 		}
@@ -579,7 +558,7 @@ func sentenceDoubt(out lex.Screenplay, k int, w string, claimed map[int]map[stri
 // full stop, a question or exclamation mark, or at its start).
 func sentenceStarts(text, w string) int {
 	n := 0
-	for at := wordAt(text, w, 0); at >= 0; at = wordAt(text, w, at+len(w)) {
+	for at := lex.WordAt(text, w, 0); at >= 0; at = lex.WordAt(text, w, at+len(w)) {
 		if sentenceAt(text, at) {
 			n++
 		}
@@ -629,7 +608,7 @@ func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool
 			}
 		}
 		// (one not closed: its doubt first, lex.DoubtParenOpen)
-		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLetter) || wordAt(out[k].Contents, p, 0) < 0 {
+		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLetter) || lex.WordAt(out[k].Contents, p, 0) < 0 {
 			continue
 		}
 		std := standardParen(p, keep)

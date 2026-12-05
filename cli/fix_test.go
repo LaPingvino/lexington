@@ -214,3 +214,41 @@ func TestFixBundle(t *testing.T) {
 		t.Error("-dryrun without -fix")
 	}
 }
+
+// An import note's choice made a rule for all like it (fix.FromDoubt),
+// kept in the script's Fix-Up block: -fix script finds it again after a
+// re-import, on the Fountain text and on rows (.lex), counted.
+func TestFixFromDoubt(t *testing.T) {
+	note := `[[import name-variant: a name a letter off FUHRMANN, which has 3 speeches — "FURHMANN" → "FUHRMANN"]]`
+	body := "INT. HALL - DAY\n\nFUHRMANN\nOne.\n\nFURHMANN " + note + " (V.O.)\nTwo.\n\nFURHMANN\nThree.\n\n" +
+		"FURHMANNS\nFour.\n\nAnna sees FURHMANN.\n"
+	block := "\n/* Fix-Up\n[Corrections.1]\nName = \"FURHMANN → FUHRMANN\"\nOn = [\"speaker\"]\n" +
+		"Word = \"FURHMANN\"\nResult = \"FUHRMANN\"\n*/\n"
+	p := writeTemp(t, "names.fountain", body+block)
+	report, err := fixRun(t, "-fix", "script", "-dryrun", flagIn, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"script:1  2 lines match, 2 changes\n",
+		"-FURHMANN " + note + " (V.O.)\n+FUHRMANN (V.O.)\n"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("no %q in\n%s", want, report)
+		}
+	}
+	if _, err := fixRun(t, "-fix", "script", flagIn, p, flagOut, p); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, p); strings.Count(got, "FUHRMANN\n") != 2 || !strings.Contains(got, "FUHRMANN (V.O.)\n") ||
+		!strings.Contains(got, "FURHMANNS\n") || !strings.Contains(got, "Anna sees FURHMANN.") {
+		t.Errorf("corrected:\n%s", got)
+	}
+	// as rows, from a .lex the same correction in a file of one's own
+	lexIn := writeTemp(t, "names.lex", "scene: INT. HALL - DAY\nempty: \nspeaker: FURHMANN "+note+
+		" (V.O.)\ndialog: Two.\nempty: \nspeaker: FURHMANNS\ndialog: Four.\n")
+	fixes := writeTemp(t, "fixes.toml", strings.TrimSuffix(strings.TrimPrefix(block, "\n/* Fix-Up\n"), "*/\n"))
+	report, err = fixRun(t, "-fixes", fixes, "-dryrun", flagIn, lexIn)
+	if err != nil || !strings.Contains(report, "1  1 line matches, 1 change\n") ||
+		!strings.Contains(report, "+speaker: FUHRMANN (V.O.)\n") {
+		t.Errorf("%v\n%s", err, report)
+	}
+}

@@ -11,6 +11,7 @@
 package fix
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -91,6 +92,12 @@ func (m matcher) match(row lex.Line) (map[string]string, bool) {
 	}
 	text := Text(row)
 	g := map[string]string{wholeLine: text}
+	switch {
+	case m.c.Text != "":
+		return g, withoutNotes(text) == m.c.Text
+	case m.c.Word != "":
+		return g, lex.WordAt(text, m.c.Word, 0) >= 0
+	}
 	if m.re == nil {
 		return g, true
 	}
@@ -210,7 +217,17 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 	}
 	cur := s[i]
 	oldType := cur.Type
-	if c.Result != "" {
+	switch {
+	case c.Word != "":
+		cur.Contents = rewriteWord(cur.Contents, c.Word, cmp.Or(c.Result, c.Word), c.Case)
+	case c.Text != "" && c.Result != "":
+		// in its place: the line's notes and emphasis kept
+		if lex.WordAt(cur.Contents, c.Text, 0) >= 0 {
+			cur.Contents = rewriteWord(cur.Contents, c.Text, c.Result, "")
+		} else {
+			cur.Contents = c.Result
+		}
+	case c.Result != "":
 		cur.Contents = Fill(c.Result, g)
 	}
 	if c.RemoveEmphasis != "" {
@@ -220,7 +237,9 @@ func (a applier) change(i int, g map[string]string) (Change, bool) {
 		cur.Contents = collapseSpaces(cur.Contents)
 	}
 	cur, split, splitKind := splitOff(cur, c.Split)
-	cur.Contents = WithCase(cur.Contents, c.Case)
+	if c.Word == "" {
+		cur.Contents = WithCase(cur.Contents, c.Case)
+	}
 	if c.Element != "" {
 		cur.Type, _ = rules.CorrectionElement(c.Element)
 	}
@@ -521,6 +540,48 @@ func WithCase(s, c string) string {
 
 // noteRe is a Fountain note.
 var noteRe = regexp.MustCompile(`\[\[.*?\]\]`)
+
+// spacedNote is a note with the spaces before it, anyNote such a note
+// anywhere.
+var (
+	spacedNote = regexp.MustCompile(`^\s*\[\[(.*?)\]\]`)
+	anyNote    = regexp.MustCompile(`\s*\[\[.*?\]\]`)
+)
+
+// withoutNotes is text without its notes (and the spaces before them).
+func withoutNotes(text string) string {
+	if !strings.Contains(text, "[[") {
+		return text
+	}
+	return strings.TrimSpace(anyNote.ReplaceAllString(text, ""))
+}
+
+// rewriteWord is s with word written as to, in that case, each place s
+// has it as a word (lex.WordAt). An import note right after it that
+// this settles (its reading the word, the new text one of its
+// alternatives) goes, as taking the alternative takes it out.
+func rewriteWord(s, word, to, cs string) string {
+	to = WithCase(to, cs)
+	var b strings.Builder
+	at := 0
+	for i := lex.WordAt(s, word, 0); i >= 0; i = lex.WordAt(s, word, at) {
+		b.WriteString(s[at:i])
+		b.WriteString(to)
+		at = i + len(word)
+		if m := spacedNote.FindStringSubmatchIndex(s[at:]); m != nil && settles(s[at+m[2]:at+m[3]], word, to) {
+			at += m[1]
+		}
+	}
+	b.WriteString(s[at:])
+	return b.String()
+}
+
+// settles: the note's inside is an import note of a word in doubt that
+// taking to for word settles.
+func settles(note, word, to string) bool {
+	d, err := lex.ParseDoubt(note)
+	return err == nil && !d.Rows && d.Reading == word && slices.Contains(d.Alternatives, to)
+}
 
 // outsideNotes is s with f applied to its text between notes.
 func outsideNotes(s string, f func(string) string) string {

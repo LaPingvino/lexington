@@ -35,10 +35,11 @@ import (
 // Correction is one rule. A line matches when it is one of the elements
 // On names (any element of the script's body if none), its text (as
 // read: without its emphasis marks or force marks) fits Pattern, or
-// Regexp written by hand instead (any text if neither), and it has the
-// Emphasis named. What it does is done in this order: Result rewrites
-// the text, RemoveEmphasis, Spaces, Split, Case, Element, Cue, Join; or
-// only Drop.
+// Regexp written by hand instead, or is Text exactly, or has Word (any
+// text if none of them), and it has the Emphasis named. What it does is
+// done in this order: Result rewrites the text, RemoveEmphasis, Spaces,
+// Split, Case, Element, Cue, Join; or only Drop. With Word, Result and
+// Case rewrite the word wherever the line has it, not the line.
 type Correction struct {
 	// Name is how it is shown ("Split glued cues"); its key if none.
 	Name string `toml:",omitempty"`
@@ -57,6 +58,19 @@ type Correction struct {
 	// used instead of Pattern; its groups are parts by their names, or
 	// <1>, <2>….
 	Regexp string `toml:",omitempty"`
+	// Text is the line's whole text, exactly as written (its case, its
+	// dashes; its notes aside): "FURHMANN". Instead of Pattern. Result is
+	// then the new text, as written, put in its place (the line's notes
+	// kept, but an import note it settles, as with Word).
+	Text string `toml:",omitempty"`
+	// Word is a word (or words) the line has, exactly as written, as a
+	// word: no letter or digit right before or after it, not inside a
+	// note ("esperanto", not "esperantist"). Instead of Pattern. Result
+	// is then the word's new text, as written, and Case writes the word
+	// so: each place the line has it, the rest of the line kept, an
+	// import note on it that this settles (lex.Doubt: its reading the
+	// word, the new text an alternative) taken out.
+	Word string `toml:",omitempty"`
 	// Emphasis is the emphasis the line must have, somewhere in it:
 	// underline, bold, italic or any.
 	Emphasis string `toml:",omitempty"`
@@ -143,6 +157,8 @@ const (
 	fieldOn             = "On"
 	fieldPattern        = "Pattern"
 	fieldRegexp         = "Regexp"
+	fieldText           = "Text"
+	fieldWord           = "Word"
 	fieldEmphasis       = "Emphasis"
 	fieldResult         = "Result"
 	fieldRemoveEmphasis = "RemoveEmphasis"
@@ -214,11 +230,35 @@ func (c Correction) Validate() error {
 	if _, _, err := c.Compiled(); err != nil {
 		return err
 	}
+	if err := c.validExact(); err != nil {
+		return err
+	}
 	if c.Drop && c.Does() != DoesDrop {
 		return fmt.Errorf("%s takes the line out: it goes with no other action", fieldDrop)
 	}
 	if c.Does() == "" {
 		return fmt.Errorf("it does nothing: give Result, RemoveEmphasis, Spaces, Split, Case, Element, Cue, Join or Drop")
+	}
+	return nil
+}
+
+// validExact says what is wrong with Text and Word: one of them, or a
+// Pattern or a Regexp, with no space around it.
+func (c Correction) validExact() error {
+	n := 0
+	for _, f := range []struct{ name, v string }{
+		{fieldPattern, c.Pattern}, {fieldRegexp, c.Regexp}, {fieldText, c.Text}, {fieldWord, c.Word},
+	} {
+		if f.v == "" {
+			continue
+		}
+		n++
+		if (f.name == fieldText || f.name == fieldWord) && strings.TrimSpace(f.v) != f.v {
+			return fmt.Errorf("%s: %q has spaces around it", f.name, f.v)
+		}
+	}
+	if n > 1 && (c.Text != "" || c.Word != "") {
+		return fmt.Errorf("give one of %s, %s, %s or %s", fieldPattern, fieldRegexp, fieldText, fieldWord)
 	}
 	return nil
 }
@@ -455,6 +495,19 @@ var (
 	}
 )
 
+// The phrases of Text and Word, and of Result and Case on a word.
+const (
+	textWords       = "reading exactly “%s”"
+	wordWords       = "with the word “%s”"
+	wordResultWords = "write the word as “%s”"
+)
+
+// wordCaseWords are Case in plain words on a Word.
+var wordCaseWords = map[string]string{
+	CaseUpper: "write the word in capitals", CaseLower: "write the word in small letters",
+	CaseTitle: "capitalise the word",
+}
+
 // cueWords is Element in plain words when it makes a character cue.
 const cueWords = "make it a character cue, the lines under it its speech"
 
@@ -507,6 +560,10 @@ func (c Correction) matchPhrases() []Phrase {
 		add("On every line")
 	}
 	switch {
+	case c.Text != "":
+		add(textWords, c.Text)
+	case c.Word != "":
+		add(wordWords, c.Word)
 	case c.Regexp != "":
 		add("matching /%s/", c.Regexp)
 	case strings.TrimSpace(c.Pattern) != "":
@@ -523,7 +580,10 @@ func (c Correction) matchPhrases() []Phrase {
 func (c Correction) actionPhrases() []Phrase {
 	var out []Phrase
 	add := func(format string, args ...string) { out = append(out, Phrase{format, args}) }
-	if c.Result != "" {
+	switch {
+	case c.Word != "" && c.Result != "":
+		add(wordResultWords, c.Result)
+	case c.Result != "":
 		add("rewrite it as “%s”", c.Result)
 	}
 	if w, ok := removeWords[c.RemoveEmphasis]; ok {
@@ -535,7 +595,9 @@ func (c Correction) actionPhrases() []Phrase {
 	if w, ok := splitWords[c.Split]; ok {
 		add(w)
 	}
-	if w, ok := caseWords[c.Case]; ok {
+	if w, ok := caseWords[c.Case]; ok && c.Word == "" {
+		add(w)
+	} else if w, ok := wordCaseWords[c.Case]; ok {
 		add(w)
 	}
 	if c.Element != "" {
@@ -557,10 +619,11 @@ func (c Correction) actionPhrases() []Phrase {
 // PhraseFormats are every format Phrases uses, for a program that
 // translates them.
 func PhraseFormats() []string {
-	out := []string{"On %s", "On every line", "matching /%s/", "like “%s”", "take the line out",
-		"rewrite it as “%s”", "make runs of spaces one space",
+	out := []string{"On %s", "On every line", "matching /%s/", "like “%s”", textWords, wordWords,
+		"take the line out", "rewrite it as “%s”", wordResultWords, "make runs of spaces one space",
 		splitWords[SplitParen], splitWords[SplitColon],
 		caseWords[CaseUpper], caseWords[CaseLower], caseWords[CaseTitle],
+		wordCaseWords[CaseUpper], wordCaseWords[CaseLower], wordCaseWords[CaseTitle],
 		cueWords, "put the cue “%s” above it, the line its speech",
 		joinWords[JoinLines], joinWords[JoinBlank], joinWords[JoinHyphens]}
 	for _, e := range CorrectionEmphases {
@@ -602,7 +665,7 @@ func JoinPhrases(ps []Phrase, tr func(string) string) string {
 
 func isMatchPhrase(format string) bool {
 	return strings.HasPrefix(format, "On ") || strings.HasPrefix(format, "matching ") ||
-		strings.HasPrefix(format, "like ") || slices.Contains(slices.Collect(maps.Values(emphasisWords)), format)
+		strings.HasPrefix(format, "like ") || format == textWords || format == wordWords || slices.Contains(slices.Collect(maps.Values(emphasisWords)), format)
 }
 
 // --- the same-line formats ---
