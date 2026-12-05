@@ -180,11 +180,11 @@ func TestDoubtsNotes(t *testing.T) {
 // and its note.
 func TestApplyDoubtsSelective(t *testing.T) {
 	d := lex.Doubt{Kind: lex.DoubtProperNoun, Reason: "small capitals hide the case", Reading: "martian", Alternatives: []string{"Martian"}}
-	p := lex.Doubt{Kind: lex.DoubtParenCase, Scope: "speeches", Reason: "the script shows them in capitals",
-		Reading: "(in martian)", Alternatives: []string{"(IN MARTIAN)"}}
+	p := lex.Doubt{Kind: lex.DoubtParenCase, Scope: "speeches", Reason: "parentheticals are in lower case",
+		Reading: "(In martian)", Alternatives: []string{"(in martian)", "(IN MARTIAN)"}}
 	text := "INT. DOCK - NIGHT\n\nA martian [[" + d.Note() + "]] ship lands.\n\n" +
 		"Two martian [[" + d.Note() + "]] dogs bark.\n\n" +
-		"ZED\n(in martian) [[" + p.Note() + "]]\nThe martian [[" + d.Note() + "]] way.\n"
+		"ZED\n(In martian) [[" + p.Note() + "]]\nThe martian [[" + d.Note() + "]] way.\n"
 	ds := Doubts(text)
 	keys, groups := DoubtGroups(ds)
 	if strings.Join(keys, " ") != "proper-noun/martian paren-case/speeches" || len(groups["proper-noun/martian"]) != 3 {
@@ -197,7 +197,7 @@ func TestApplyDoubtsSelective(t *testing.T) {
 	}
 	want := "INT. DOCK - NIGHT\n\nA Martian ship lands.\n\n" +
 		"Two martian [[" + d.Note() + "]] dogs bark.\n\n" +
-		"ZED\n(in martian) [[" + p.Note() + "]]\nThe Martian way.\n"
+		"ZED\n(In martian) [[" + p.Note() + "]]\nThe Martian way.\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}

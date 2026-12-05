@@ -128,6 +128,8 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		nr = narrationOf(body, margin, step)
 	}
 	edges := rightEdges(body, step)
+	// how far the action's lines reach: the right margin a line wraps at
+	right := lineReach(body).of(margin)
 	// the step between two lines: a speech's own, where its lines are set
 	// further apart than the action's
 	sstep := speechStep(body, margin, step)
@@ -167,8 +169,10 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 
 	var prevType lex.ElementType
 	var prev *line
-	smallParens := 0 // parentheticals in small capitals (parenCaseDoubts)
-	resume := false  // the speech goes on after NAME (CONT'D) on a new page
+	// parentheticals in small capitals, in capitals of any kind, and all
+	// of them (parenCaseDoubts)
+	smallParens, capsParens, parens := 0, 0, 0
+	resume := false // the speech goes on after NAME (CONT'D) on a new page
 	// dual dialogue goes on after its NAME (CONT'D) at a page's top: its
 	// columns' first lines go on their rows (the page broke within them)
 	goesOn := false
@@ -433,8 +437,14 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 		// a parenthetical in small capitals is read as typed ("(smiles)"),
 		// a note offering the capitals it shows (parenCaseDoubts); so is
 		// one that opens a speech inline
-		if l.smallCaps() && (t == lex.TypeParen || t == lex.TypeDialog && strings.HasPrefix(text, "(")) {
-			smallParens++
+		if t == lex.TypeParen || t == lex.TypeDialog && strings.HasPrefix(text, "(") {
+			parens++
+			if l.smallCaps() {
+				smallParens++
+			}
+			if l.smallCaps() || l.upper() {
+				capsParens++
+			}
 		}
 		// a name with its extension on its line: JONAS (V.O.), as OCR
 		// misreads it too: JONAS (V.0O.)
@@ -477,16 +487,30 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 			prev = &body[i]
 			continue
 		}
-		// a scene heading wrapped after a comma or dash: "… - DAY," / "1935"
-		if near && prevType == lex.TypeScene && t == lex.TypeAction && math.Abs(l.x()-prev.x()) < 0.1 &&
-			text == strings.ToUpper(text) {
+		// a name too long for its line, wrapped at the right margin (a
+		// narrow page's: "CHIEF OF TRANSLATION" / "SECTOR"; its first line
+		// read as a name or, with no speech right under it, as action)
+		if near && t == lex.TypeSpeaker && math.Abs(l.x()-prev.x()) < 0.1 && wrapped(*prev, text, right) &&
+			(prevType == lex.TypeSpeaker || prevType == lex.TypeAction && prev.upper() && out[len(out)-1].Contents == prev.text()) {
+			out[len(out)-1].Type = lex.TypeSpeaker
+			out[len(out)-1].Contents += " " + text
+			prevType, prev = lex.TypeSpeaker, &body[i]
+			continue
+		}
+		// a scene heading wrapped after a comma or dash: "… - DAY," / "1935";
+		// or where its next word would not have fitted on its line (a
+		// narrow page's: "… FROM DOMINIK AND" / "ZAMENHOF"), the line under
+		// it read as action or as a heading of no scene word of its own
+		if near && prevType == lex.TypeScene && (t == lex.TypeAction || t == lex.TypeScene && !scene.MatchString(text) && !l.numbered) &&
+			math.Abs(l.x()-prev.x()) < 0.1 && text == strings.ToUpper(text) {
 			h := out[len(out)-1].Contents
 			num := ""
 			if k := strings.LastIndex(h, " #"); k >= 0 && strings.HasSuffix(h, "#") {
 				h, num = h[:k], h[k:]
 			}
 			// (not after "--": a shot's words running on)
-			if strings.HasSuffix(h, ",") || strings.HasSuffix(h, " -") || strings.HasSuffix(h, " –") {
+			if strings.HasSuffix(h, ",") || strings.HasSuffix(h, " -") || strings.HasSuffix(h, " –") ||
+				!strings.HasSuffix(h, "--") && !(strings.HasSuffix(h, ")") && strings.HasPrefix(text, "(")) && wrapped(*prev, text, right) {
 				if num != "" { // the scene number in the margin of the line it wrapped to
 					text = strings.TrimSuffix(text, " "+strings.Trim(num, " #"))
 				}
@@ -539,7 +563,7 @@ func classifyDoubts(pages [][]line, width float64, scene *regexp.Regexp, exts []
 	out = colourScenes(dehyphenate(out), body, owner)
 	properDoubts(out, body, owner)
 	sentenceDoubts(out, body, owner)
-	parenCaseDoubts(out, smallParens)
+	parenCaseDoubts(out, body, smallParens, 2*capsParens > parens)
 	parenOpenDoubts(out)
 	twoSpeakers(out)
 	nameVariants(out)
@@ -742,10 +766,50 @@ func rightEdges(ls []line, step float64) edgeMap {
 	return m
 }
 
+// lineReach is how far the lines at each indent reach: nearly the
+// longest of them (one in twenty may go further: a wide line in the
+// margin), where five or more stand there.
+func lineReach(ls []line) edgeMap {
+	ends := map[int][]float64{}
+	for _, l := range ls {
+		k := int(math.Round(l.x() * 10))
+		ends[k] = append(ends[k], l.end())
+	}
+	m := edgeMap{}
+	for k, es := range ends {
+		if len(es) >= 5 {
+			sort.Float64s(es)
+			m[k] = es[len(es)*19/20]
+		}
+	}
+	return m
+}
+
 // of is where the lines at indent x (a tenth either way) end at most.
 func (m edgeMap) of(x float64) float64 {
 	k := int(math.Round(x * 10))
 	return math.Max(m[k], math.Max(m[k-1], m[k+1]))
+}
+
+// wrapped: text's first word would not have fitted at the end of line
+// prev, the lines reaching right at most (lineReach), so the line
+// wrapped to text.
+func wrapped(prev line, text string, right float64) bool {
+	n := 0 // (not a scene number's mark, of no width)
+	for _, r := range prev.Runs {
+		if r.End > r.X {
+			n += utf8.RuneCountInString(r.Text)
+		}
+	}
+	w := 0
+	if f := strings.Fields(text); len(f) > 0 {
+		w = utf8.RuneCountInString(f[0])
+	}
+	if right <= 0 || n == 0 || w == 0 {
+		return false
+	}
+	cw := (prev.end() - prev.x()) / float64(n) // a character's width
+	return prev.end()+cw*float64(1+w) > right+cw/2
 }
 
 // wrapMark stands where a word broken at a line's end ("sol-" / "diers")
@@ -1341,11 +1405,11 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 			continue
 		}
 		top := i < 2 && l.Y < 0.9
-		bottom := i >= len(ls)-2 && l.Y > 10.0
+		bottom := i >= len(ls)-2 && l.nearFoot(1.0)
 		// a page number a little lower (or higher), not at the margin: in
 		// the right corner or the middle, where scene numbers do not stand
 		top = top || i < 3 && (l.Y < 1.25 && l.x() > 0.4*width || l.Y < 1.5 && l.x() > 0.75*width)
-		bottom = bottom || i >= len(ls)-3 && l.Y > 9.75 && l.x() > 0.4*width
+		bottom = bottom || i >= len(ls)-3 && l.nearFoot(1.25) && l.x() > 0.4*width
 		// CONTINUED between its scene's numbers: 56 CONTINUED: (2) 56
 		core := l.Runs
 		if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
@@ -1405,7 +1469,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 			}
 		}
 		// or only right of it
-		if n := len(l.Runs); n >= 2 && sceneNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > 6.0 &&
+		if n := len(l.Runs); n >= 2 && sceneNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > width*6.0/8.5 &&
 			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(joinRuns(l.Runs[:n-1])) {
 			num := strings.TrimSuffix(l.Runs[n-1].Text, ".")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), run{X: l.Runs[n-2].End, End: l.Runs[n-2].End, Text: "#" + num + "#"})
@@ -1629,7 +1693,7 @@ func strayNumbers(ls []line) []line {
 			// "3 ROCKY'S CORNER" / "3" (it goes; the line is numbered, a
 			// heading, unless it is "11 CONTINUED:")
 			if num := strings.TrimSuffix(l.Runs[0].Text, "."); len(n.Runs) >= 2 && t == strings.ToUpper(t) &&
-				n.Y > 1.25 && n.Y < 9.75 && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 {
+				n.Y > 1.25 && !n.nearFoot(1.25) && strings.TrimSuffix(n.Runs[0].Text, ".") == num && n.x() < 2.5 {
 				if !strings.Contains(t, "CONT") {
 					n.numbered = true
 					ls[j] = n
@@ -1638,7 +1702,7 @@ func strayNumbers(ls []line) []line {
 				break
 			}
 			// (not a running header near the page's edge: "REVISED - 6/27/78")
-			heading := t == strings.ToUpper(t) && n.x() < 2.5 && n.Y > 1.25 && n.Y < 9.75 && !strings.HasSuffix(t, "#") &&
+			heading := t == strings.ToUpper(t) && n.x() < 2.5 && n.Y > 1.25 && !n.nearFoot(1.25) && !strings.HasSuffix(t, "#") &&
 				!strings.Contains(t, "CONTINUED") && !strings.Contains(t, "(MORE)") &&
 				!sceneNumber.MatchString(n.Runs[len(n.Runs)-1].Text) && !sceneNumber.MatchString(n.Runs[0].Text)
 			if heading {
@@ -1671,7 +1735,10 @@ func strayNumbers(ls []line) []line {
 func dualBlock(ls []line, i int, margin, width float64) (int, lex.Screenplay) {
 	l := ls[i]
 	mid := width / 2
-	name := func(t string) bool { return t == strings.ToUpper(t) && hasLetter(t) && !inSpeechEnd(t) }
+	// (a letter, not a revision's mark beside the name: "JILLY   •")
+	name := func(t string) bool {
+		return t == strings.ToUpper(t) && strings.ContainsFunc(t, unicode.IsLetter) && !inSpeechEnd(t)
+	}
 	// (not a heading and its scene number: "#78A#")
 	if len(l.Runs) != 2 || l.Runs[0].X > mid || l.Runs[1].X < mid || !name(l.Runs[0].Text) || !name(l.Runs[1].Text) ||
 		strings.HasPrefix(l.Runs[1].Text, "#") ||
@@ -1786,7 +1853,7 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 			continue
 		}
 		isCentred := math.Abs((l.x()+l.end())/2-width/2) < 0.6
-		if isCentred && l.Y < 7 && !meta && !sourceLine.MatchString(t) {
+		if isCentred && l.Y < l.height()*7/11 && !meta && !sourceLine.MatchString(t) {
 			switch {
 			case credit && stage == 1 && !creditLine.MatchString(t):
 				out = append(out, lex.Line{Type: "Title", Contents: t}) // the title goes on
@@ -1840,7 +1907,7 @@ func listedFrom(l line, rw revisionWords, original bool) int {
 // upper part is a credit line ("Written by").
 func hasCreditLine(ls []line, width float64) bool {
 	for _, l := range ls {
-		if math.Abs((l.x()+l.end())/2-width/2) < 0.6 && l.Y < 7 && creditLine.MatchString(l.text()) {
+		if math.Abs((l.x()+l.end())/2-width/2) < 0.6 && l.Y < l.height()*7/11 && creditLine.MatchString(l.text()) {
 			return true
 		}
 	}
@@ -1852,7 +1919,7 @@ func hasCreditLine(ls []line, width float64) bool {
 func hasCredit(ls []line, width float64) bool {
 	n := 0
 	for _, l := range ls {
-		if math.Abs((l.x()+l.end())/2-width/2) < 0.6 && l.Y < 7 {
+		if math.Abs((l.x()+l.end())/2-width/2) < 0.6 && l.Y < l.height()*7/11 {
 			n++
 			if creditLine.MatchString(l.text()) {
 				return true
@@ -1867,8 +1934,8 @@ func hasCredit(ls []line, width float64) bool {
 func runningKey(l line) string {
 	// (a long line a little lower or higher too: "Title - Shooting
 	// Script - date", not a name with its (CONT'D) on every other page)
-	near := (l.Y < 1.25 || l.Y > 9.75) && len(l.text()) >= 24 && !strings.Contains(strings.ToUpper(l.text()), "CONT")
-	if l.Y > 1.0 && l.Y < 10.0 && !near {
+	near := (l.Y < 1.25 || l.nearFoot(1.25)) && len(l.text()) >= 24 && !strings.Contains(strings.ToUpper(l.text()), "CONT")
+	if l.Y > 1.0 && !l.nearFoot(1.0) && !near {
 		return ""
 	}
 	k := strings.Map(func(r rune) rune {

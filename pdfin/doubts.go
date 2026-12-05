@@ -586,14 +586,18 @@ func sentenceAt(text string, at int) bool {
 
 // parenCaseDoubts records, in a script that shows parentheticals in
 // capitals (small caps: smallParens of them, read as typed), each
-// parenthetical with small letters, on its own line or opening a speech:
-// its capitals are the step to the standard. In a speech's two columns
-// (scope "dual-columns") and in other speeches ("speeches") apart: a
-// script may type them otherwise there.
-func parenCaseDoubts(out lex.Screenplay, smallParens int) {
+// parenthetical on its own line or opening a speech whose reading is
+// not the standard's: lower case, names and "I" kept ("(In English)" →
+// "(in English)"; standardParen). Where most of the script's
+// parentheticals show capitals (caps), their capitals are a second
+// alternative. In a speech's two columns (scope "dual-columns") and in
+// other speeches ("speeches") apart: a script may type them otherwise
+// there.
+func parenCaseDoubts(out lex.Screenplay, body []line, smallParens int, caps bool) {
 	if smallParens < 3 {
 		return
 	}
+	keep := keptWords(out, body)
 	dual := false
 	for k := range out {
 		switch out[k].Type {
@@ -616,16 +620,102 @@ func parenCaseDoubts(out lex.Screenplay, smallParens int) {
 			}
 		}
 		// (one not closed: its doubt first, lex.DoubtParenOpen)
-		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLower) || wordAt(out[k].Contents, p, 0) < 0 {
+		if p == "" || openParen(p) || !strings.ContainsFunc(p, unicode.IsLetter) || wordAt(out[k].Contents, p, 0) < 0 {
 			continue
+		}
+		std := standardParen(p, keep)
+		if std == p {
+			continue
+		}
+		alts, reason := []string{std}, "read as typed; parentheticals are in lower case, names and I kept"
+		if up := strings.ToUpper(p); caps && up != p {
+			alts, reason = append(alts, up), reason+" (the script shows them in capitals)"
 		}
 		scope := "speeches"
 		if dual {
 			scope = "dual-columns"
 		}
-		doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: []string{strings.ToUpper(p)},
-			Reason: "read as typed; the script shows its parentheticals in capitals"})
+		doubt(&out[k], lex.Doubt{Kind: lex.DoubtParenCase, Scope: scope, Reading: p, Alternatives: alts, Reason: reason})
 	}
+}
+
+// keptWords are the words (in lower case) a parenthetical keeps their
+// capital in: the script's names, the words it writes with a capital
+// inside a sentence and never in lower case (countCases), and the names
+// of languages, peoples and the like (properWords).
+func keptWords(out lex.Screenplay, body []line) func(w string) bool {
+	cc := countCases(body)
+	names := map[string]bool{}
+	for _, r := range out {
+		if r.Type == lex.TypeSpeaker {
+			for _, w := range speechWord.FindAllString(baseName(contd.ReplaceAllString(r.Contents, "")), -1) {
+				names[strings.ToLower(w)] = true
+			}
+		}
+	}
+	return func(w string) bool {
+		return names[w] || properWords[w] || cc.capital[w] >= 2 && cc.lower[w] == 0
+	}
+}
+
+// standardParen is parenthetical p as the standard writes it: in lower
+// case, but for the pronoun I ("I'm") and the words keep keeps (names).
+// One in capitals throughout goes to lower case so; in one of mixed
+// case only its first word's capital goes (a sentence's: "(In
+// English)"), the capitals inside it being the typist's own.
+func standardParen(p string, keep func(string) bool) string {
+	allCaps := !strings.ContainsFunc(p, unicode.IsLower)
+	var b strings.Builder
+	last := 0
+	for n, m := range speechWord.FindAllStringIndex(p, -1) {
+		w := p[m[0]:m[1]]
+		lw := strings.ToLower(w)
+		first, size := utf8.DecodeRuneInString(w)
+		titled := unicode.IsUpper(first) && w[size:] == strings.ToLower(w[size:])
+		out := w
+		switch {
+		case pronounI(lw):
+			out = "I" + lw[1:]
+		case keep(possessed(lw)):
+			if allCaps {
+				out = capitalFirst(lw)
+			}
+		case allCaps || n == 0 && titled:
+			out = lw
+		}
+		b.WriteString(p[last:m[0]])
+		b.WriteString(out)
+		last = m[1]
+	}
+	b.WriteString(p[last:])
+	return b.String()
+}
+
+// possessed is w without its possessive "'s" ("anna's": "anna").
+func possessed(w string) string {
+	for _, s := range []string{"'s", "’s"} {
+		if b, ok := strings.CutSuffix(w, s); ok && b != "" {
+			return b
+		}
+	}
+	return w
+}
+
+// pronounI: w (in lower case) is the pronoun I, or I with its verb
+// ("i'm", "i’ll").
+func pronounI(w string) bool {
+	if w == "i" {
+		return true
+	}
+	for _, s := range []string{"'", "’"} {
+		if rest, ok := strings.CutPrefix(w, "i"+s); ok {
+			switch rest {
+			case "m", "ll", "d", "ve":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // parenOpenDoubts records each parenthetical never closed: where a row
