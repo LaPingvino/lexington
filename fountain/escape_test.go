@@ -57,7 +57,66 @@ func TestEscapedRoundTrip(t *testing.T) {
 		if a, w := rowsOf(got), rowsOf(in); a != w {
 			t.Errorf("%s\nwritten:\n%s\nread back:\n%s", rowsOf(c), b.String(), a)
 		}
+		spareMarks(t, b.String(), scenes)
 	}
+}
+
+// spareMarks fails for each force mark in text that the reading does
+// not need: without it, text reads the same.
+func spareMarks(t *testing.T, text string, scenes []string) {
+	t.Helper()
+	want := rowsOf(Parse(scenes, strings.NewReader(text)))
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		n := 0
+		switch {
+		case strings.HasPrefix(l, "> ") && !strings.HasSuffix(l, "<"):
+			n = 2
+		case l != "" && strings.ContainsRune("@.!\\", rune(l[0])) && !strings.HasPrefix(l, ".."):
+			n = 1
+		}
+		if n == 0 {
+			continue
+		}
+		try := append([]string(nil), lines...)
+		try[i] = l[n:]
+		if rowsOf(Parse(scenes, strings.NewReader(strings.Join(try, "\n")))) == want {
+			t.Errorf("a mark the reading does not need, line %d %q:\n%s", i+1, l, text)
+		}
+	}
+}
+
+// A mark put back for a line that another mark then made read right is
+// taken off again: dual dialogue, a cue right under a speech, action
+// right under the next (as an import gives them, no blank line between).
+func TestNoSpareMarks(t *testing.T) {
+	scenes := []string{"INT", "EXT"}
+	in := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. ROOM - DAY"}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeAction, Contents: "Bartek waits."}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeDualOpen},
+		{Type: lex.TypeSpeaker, Contents: "BARTEK"}, {Type: lex.TypeDialog, Contents: "Kiel vi kreskis!"},
+		{Type: lex.TypeDualNext},
+		{Type: lex.TypeSpeaker, Contents: "BARTEK"}, {Type: lex.TypeDialog, Contents: "How you have grown!"},
+		{Type: lex.TypeDualClose},
+		{Type: lex.TypeDualOpen},
+		{Type: lex.TypeSpeaker, Contents: "AMOS"}, {Type: lex.TypeDialog, Contents: "Morta."},
+		{Type: lex.TypeDualNext},
+		{Type: lex.TypeSpeaker, Contents: "AMOS"}, {Type: lex.TypeDialog, Contents: "Dead."},
+		{Type: lex.TypeDualClose},
+		{Type: lex.TypeAction, Contents: "BARTEK's joy gives way."}, {Type: lex.TypeEmpty},
+		{Type: lex.TypeSpeaker, Contents: "ZAMENHOF"}, {Type: lex.TypeDialog, Contents: "Yes."},
+		{Type: lex.TypeSpeaker, Contents: "BOURLET"}, {Type: lex.TypeDialog, Contents: "No."},
+		{Type: lex.TypeAction, Contents: "ZAMENHOF is touched."},
+	}
+	var b bytes.Buffer
+	if err := (&FountainWriter{SceneConfig: scenes}).Write(&b, in); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := rowsOf(Parse(scenes, strings.NewReader(b.String()))), rowsOf(in); got != want {
+		t.Fatalf("written:\n%s\nread back:\n%s", b.String(), got)
+	}
+	spareMarks(t, b.String(), scenes)
 }
 
 func rowsOf(s lex.Screenplay) string {

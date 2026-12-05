@@ -107,7 +107,9 @@ func (state *WriteState) markKept(m string, kept bool) error {
 // one on every line that can have one, the reading deciding which stay:
 // all are taken off and the text read again; where a run of lines reads
 // otherwise, the mark nearest before its first line in its paragraph
-// (else the nearest after it there) goes back on, until none does.
+// (else the nearest after it there) goes back on, until none does; then
+// each put back is tried off again (withoutSpare), another mark having
+// perhaps made its line read right.
 func minimalMarks(text string, marks []forceMark, lang rules.Language) string {
 	if len(marks) == 0 {
 		return text
@@ -138,9 +140,110 @@ func minimalMarks(text string, marks []forceMark, lang rules.Language) string {
 			prevDiff = diff
 		}
 		if !restored {
-			return joined
+			return withoutSpare(lines, marks, off, want, lang)
 		}
 	}
+}
+
+// withoutSpare is lines with the marks off takes off taken off, and of
+// the ones put back, each that the reading turns out not to need taken
+// off too (one put back for a line that another mark then made read
+// right: a cue's @ before a speech whose action needed its own !). Each
+// is tried by itself, in the paragraphs around it (one before, one
+// after, read with two more each side: what a line's reading looks at),
+// and stays off where they read the same without it (where they read by
+// themselves as the text does).
+func withoutSpare(lines []string, marks []forceMark, off []bool, want map[int][]lex.Line,
+	lang rules.Language) string {
+	apply := func() []string {
+		try := append([]string(nil), lines...)
+		for k, m := range marks {
+			if off[k] {
+				try[m.line] = try[m.line][m.n:]
+			}
+		}
+		return try
+	}
+	cur := apply()
+	for k, m := range marks {
+		if off[k] || m.kept {
+			continue
+		}
+		from, to := paragraphsAround(cur, m.line, 3)
+		in, out := paragraphsAround(cur, m.line, 1)
+		window := append([]string(nil), cur[from:to]...)
+		with := windowRows(window, lang, in-from, out-from)
+		if !readsAsWant(with, want, from) {
+			continue // the window alone reads otherwise (a title page's lines): left as it is
+		}
+		window[m.line-from] = window[m.line-from][m.n:]
+		if sameWindow(with, windowRows(window, lang, in-from, out-from)) {
+			off[k] = true
+			cur[m.line] = cur[m.line][m.n:]
+		}
+	}
+	return strings.Join(cur, "\n")
+}
+
+// paragraphsAround are the lines [from, to) of the n paragraphs before
+// line's, its own and the n after it.
+func paragraphsAround(lines []string, line, n int) (int, int) {
+	blank := func(i int) bool { return strings.TrimSpace(lines[i]) == "" }
+	from := line
+	for k := 0; k <= n && from > 0; k++ {
+		for from > 0 && !blank(from-1) {
+			from--
+		}
+		for k < n && from > 0 && blank(from-1) {
+			from--
+		}
+	}
+	to := line + 1
+	for k := 0; k <= n && to < len(lines); k++ {
+		for to < len(lines) && !blank(to) {
+			to++
+		}
+		for k < n && to < len(lines) && blank(to) {
+			to++
+		}
+	}
+	return from, to
+}
+
+// windowRows are the rows a window of a script's lines reads as, by its
+// lines (from 1), those of lines [in, out) (from 0) only, read as the
+// body of a script (a forced line of action before it, so that it is no
+// title page).
+func windowRows(window []string, lang rules.Language, in, out int) map[int][]lex.Line {
+	got := rowsByLine("!.\n\n"+strings.Join(window, "\n"), lang)
+	rows := map[int][]lex.Line{}
+	for i := in + 1; i <= out; i++ {
+		rows[i] = got[i+2]
+	}
+	return rows
+}
+
+// readsAsWant: a window's rows (from its line from on) are the text's,
+// want.
+func readsAsWant(rows, want map[int][]lex.Line, from int) bool {
+	for i, r := range rows {
+		if !sameRows(r, want[from+i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameWindow(a, b map[int][]lex.Line) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i, r := range a {
+		if !sameRows(r, b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // markFor is the mark taken off nearest at or before line (from 0) in
