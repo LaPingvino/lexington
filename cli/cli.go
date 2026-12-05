@@ -1023,18 +1023,18 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 		return err
 	}
 	if fw, ok := w.(*fdx.FDXWriter); ok && o.SceneLengths {
-		lw, err := pdfWriter(o, conf)
-		if err != nil {
-			return err
+		lw, werr := pdfWriter(o, conf)
+		if werr != nil {
+			return werr
 		}
 		for _, l := range lw.Measure(screenplay) {
 			fw.Scenes = append(fw.Scenes, fdx.SceneProperty{Page: l.Page, Length: l.Eighths})
 		}
 	}
 	if fw, ok := w.(*fdx.FDXWriter); ok && usesLastPage(screenplay) { // a header's %pp
-		lw, err := pdfWriter(o, conf)
-		if err != nil {
-			return err
+		lw, werr := pdfWriter(o, conf)
+		if werr != nil {
+			return werr
 		}
 		if pages := lw.Pages(screenplay); len(pages) > 0 {
 			fw.LastPage = pages[len(pages)-1].Label

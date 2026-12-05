@@ -65,10 +65,12 @@ func TestPlanDualNames(t *testing.T) {
 		!reflect.DeepEqual(texts(p.labels[0]), []string{"(IN ESPERANTO)"}) || !reflect.DeepEqual(texts(p.labels[1]), []string{"(IN ENGLISH)"}) {
 		t.Errorf("each side its own: common %q, labels %q %q; want each over its column", p.common, texts(p.labels[0]), texts(p.labels[1]))
 	}
-	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); p.shared || len(p.merged) > 0 {
+	if p := tr.planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("TOM"), dlg("Hello.")}}); p.shared ||
+		len(p.merged) > 0 {
 		t.Errorf("two names printed with one: %+v", p)
 	}
-	if p := (&Tree{}).planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("ANNA"), dlg("Hallo.")}}); p.shared || len(p.merged) > 0 {
+	if p := (&Tree{}).planDual([2][]lex.Line{{sp("ANNA"), dlg("Hi.")}, {sp("ANNA"), dlg("Hallo.")}}); p.shared ||
+		len(p.merged) > 0 {
 		t.Errorf("without DualNames, a name printed once: %+v", p)
 	}
 }

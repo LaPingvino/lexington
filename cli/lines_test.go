@@ -76,7 +76,8 @@ func TestPagesWithPictures(t *testing.T) {
 		fmt.Fprintf(&b, "INT. ROOM %d - DAY\n\nShe opens the door.\n[[board: frame.png]]\n\n", i)
 	}
 	s := fountain.ParseLines(fountain.Scene, strings.NewReader(b.String()))
-	o := Options{ConfigFile: filepath.Join(t.TempDir(), "none.toml"), Pictures: map[string][]byte{"frame.png": png.Bytes()}}
+	pics := map[string][]byte{"frame.png": png.Bytes()}
+	o := Options{ConfigFile: filepath.Join(t.TempDir(), "none.toml"), Pictures: pics}
 	pages, err := Pages(s, o)
 	if err != nil {
 		t.Fatal(err)

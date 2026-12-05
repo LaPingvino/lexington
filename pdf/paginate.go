@@ -540,7 +540,10 @@ func cuts(text string) (sentences, words []int) {
 // under it and the name again over its rest (breakPage); between its
 // words only when the row overflows the page and no sentence can; else,
 // with Keep, only when nothing else can.
-func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, paraLen int, afterKeep bool, consider func(breakAt, bool)) {
+//
+//nolint:gocyclo // one walk over the row's lines, part by part
+func (t *Tree) rowBreaks(r lex.Line, j, used, room int, speech string, paraOff, paraLen int, afterKeep bool,
+	consider func(breakAt, bool)) {
 	p := t.pagination
 	parts := t.joinedParts(r)
 	h := t.rowHeight(r)
@@ -629,7 +632,7 @@ func (t *Tree) breakPage(rows lex.Screenplay, blocks []rowInfo, b breakAt) (lex.
 		gen := rowInfo{block: blocks[i].block, origin: -1}
 		addInfo := []rowInfo{gen, gen, gen}
 		after, afterInfo := rows[i:], blocks[i:] // the rest: the row on
-		if b.at > 0 {                            // the row split after a sentence (a joined row's rest with what is on its line)
+		if b.at > 0 {                            // split after a sentence (a joined row's rest with its line's others)
 			first, rest := t.splitJoined(r, b.part, b.at)
 			restInfo := blocks[i]
 			restInfo.word += joinedWords(first)
