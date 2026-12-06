@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.77.1] - 2026-12-06
+
 ### Fixed
 - **Older and TeX-made PDFs read:** LZW-compressed streams (Acrobat Distiller 2–4 and other 90s PDFs: "unknown filter
   LZWDecode" before), ASCIIHex and RunLength, and every PNG and TIFF predictor. TeX's Computer Modern fonts are read
