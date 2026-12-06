@@ -280,15 +280,23 @@ func ReadRevisions(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, []l
 
 // classifyWith classifies the pages with opts' settings.
 func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, []lex.RevisionSet, error) {
+	s, sets, _, err := classifyPages(opts, pages, width)
+	return s, sets, err
+}
+
+// classifyPages classifies the pages with opts' settings, with each
+// page's facts.
+func classifyPages(opts Options, pages [][]line, width float64) (
+	lex.Screenplay, []lex.RevisionSet, []PrintedPage, error) {
 	seq, ok := lex.RevisionSequenceIn(opts.RevisionOrder, opts.RevisionOrders)
 	if !ok {
-		return nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
+		return nil, nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	s, ds, sets := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	s, ds, sets, printed := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	if opts.ImportNotes {
-		s = writeDoubts(s, ds)
+		s = writeDoubts(s, ds) // (notes go into rows: the rows stay)
 	}
-	return s, sets, nil
+	return s, sets, printed, nil
 }
 
 // readPages are the lines of every page that could be read (OCRed if

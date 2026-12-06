@@ -34,18 +34,21 @@ const (
 // set of each line with a mark (its page's header's, else the latest
 // set; when the PDF names none, the first after White in the order seq).
 // merge is when a parenthetical centred across a speech's two columns
-// goes to both sides (translationBlock).
+// goes to both sides (translationBlock). Each page's facts come with it
+// (PrintedPage).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
 func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, doubts, []lex.RevisionSet) {
+	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, doubts, []lex.RevisionSet, []PrintedPage) {
 	var out lex.Screenplay
 	ds := doubts{}
 	sets := revisionSets{seq: seq}
-	start := 0
+	sh := newSheets(pages)
+	start, titles := 0, 0 // (the title page's rows)
 	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok {
 		out = append(out, title...)
-		start = 1
+		start, titles = 1, len(title)
+		sh.pages[0].Title = true
 		rw := newRevisionWords(seq.Colors...)
 		for _, l := range title {
 			if l.Type == revisionsKey {
@@ -63,8 +66,9 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	pageSets := make([]string, len(pages)-start)
 	bodyPages := make([][]line, len(pages)-start)
 	for i, p := range pages[start:] {
-		if s, rest, ok := pageHeader(p, rw); ok {
+		if s, label, rest, ok := pageHeader(p, rw); ok {
 			pageSets[i], p = sets.add(s), rest
+			sh.pages[start+i].Label, sh.pages[start+i].Set = label, lex.RevisionSet{Name: pageSets[i], Date: s.Date}
 		}
 		bodyPages[i] = p
 	}
@@ -75,11 +79,15 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	var body []line
 	inked := false // a set named by its marked lines' colour
 	for i, p := range bodyPages {
-		for _, l := range joinSplitLines(cleanPage(p, running, marks, scene, width)) {
+		clean, label := cleanPage(p, running, marks, scene, width)
+		pg := &sh.pages[start+i]
+		pg.Label, pg.Omitted = cmp.Or(pg.Label, label), omittedPage(clean)
+		for _, l := range joinSplitLines(clean) {
 			if l.revised {
 				if pageSets[i] == "" {
 					if s := revisionByInk(l, seq.Colors); s != "" {
 						pageSets[i], inked = sets.add(lex.RevisionSet{Name: s}), true
+						pg.Set.Name = pageSets[i]
 					}
 				}
 				l.set = cmp.Or(pageSets[i], fallback)
@@ -91,7 +99,10 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 		sets.ordered()
 	}
 	if len(body) == 0 {
-		return out, ds, sets.used(out)
+		used := sets.used(out)
+		sh.empty(out, titles)
+		sh.dates(used)
+		return out, ds, used, sh.pages
 	}
 	// a scan's pages level with each other
 	body = levelPages(body)
@@ -562,12 +573,16 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	parenOpenDoubts(out, ds)
 	twoSpeakers(out, ds)
 	nameVariants(out, ds)
+	blank := blankAfterSpeech
 	if bk.on() {
-		out = blanksBefore(out, ds, bookBlank)
-	} else {
-		out = blanksBefore(out, ds, blankAfterSpeech)
+		blank = bookBlank
 	}
-	return out, ds, sets.used(out)
+	var at []int
+	out, at = blanksBefore(out, ds, blank)
+	used := sets.used(out)
+	sh.rows(out, body, owner, at, titles)
+	sh.dates(used)
+	return out, ds, used, sh.pages
 }
 
 // openParen: text has a parenthesis not closed yet.
@@ -1565,11 +1580,13 @@ func lineStep(ls []line) float64 {
 
 // cleanPage leaves out what is not the script: page numbers, (MORE),
 // CONTINUED; scene numbers in the margins go to the end of their heading.
+// label is the page's number it left out ("12A"; "" none).
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
-func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *regexp.Regexp, width float64) []line {
+func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *regexp.Regexp,
+	width float64) (out []line, label string) {
 	ls = strayNumbers(strayMarks(ls, width))
-	var out []line
+	inRunning := "" // a page number at a running line's end
 	for i, l := range ls {
 		// a revision's mark in the right margin, apart from the text: stars,
 		// or the glyph the script sets there as its mark ("+", "#")
@@ -1594,6 +1611,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		}
 		t := l.text()
 		if running[runningKey(l)] {
+			inRunning = cmp.Or(inRunning, runningLabel(l))
 			continue
 		}
 		// a stray mark alone on a line (a scan's dust: "•", "'")
@@ -1606,33 +1624,11 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		// the right corner or the middle, where scene numbers do not stand
 		top = top || i < 3 && (l.Y < 1.25 && l.x() > 0.4*width || l.Y < 1.5 && l.x() > 0.75*width)
 		bottom = bottom || i >= len(ls)-3 && l.nearFoot(1.25) && l.x() > 0.4*width
-		// CONTINUED between its scene's numbers: 56 CONTINUED: (2) 56
-		core := l.Runs
-		if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
-			core = core[1:]
-		}
-		if len(core) >= 2 && sceneNumber.MatchString(core[len(core)-1].Text) {
-			core = core[:len(core)-1]
-		}
-		ct := strings.ToUpper(joinRuns(core))
-		if m := numberedHeading.FindStringSubmatch(ct); m != nil && len(core) == len(l.Runs)-1 { // 137A CONTINUED: 137A
-			ct = m[2]
-		}
-		cont := continued.MatchString(ct)
-		// or its scene numbers in the same run: "56 CONTINUED: (2) 56"
-		if f := strings.Fields(ct); !cont && len(f) >= 2 {
-			if marginNumber.MatchString(f[0]) {
-				f = f[1:]
-			}
-			if len(f) >= 2 && marginNumber.MatchString(f[len(f)-1]) {
-				f = f[:len(f)-1]
-			}
-			cont = continued.MatchString(strings.Join(f, " "))
-		}
 		switch {
 		case (top || bottom) && pageNumbers(t):
+			label = cmp.Or(label, pageLabel(t))
 			continue
-		case more.MatchString(t), cont, allMore(l):
+		case more.MatchString(t), continuedLine(l), allMore(l):
 			continue
 		}
 		// a scene number before a heading's words in one run: 12. INT. HOUSE
@@ -1682,7 +1678,38 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		}
 		out = append(out, l)
 	}
-	return out
+	return out, cmp.Or(label, inRunning)
+}
+
+// continuedLine: CONTINUED, between its scene's numbers or not: 56
+// CONTINUED: (2) 56.
+func continuedLine(l line) bool {
+	core := l.Runs
+	if len(core) >= 2 && sceneNumber.MatchString(core[0].Text) {
+		core = core[1:]
+	}
+	if len(core) >= 2 && sceneNumber.MatchString(core[len(core)-1].Text) {
+		core = core[:len(core)-1]
+	}
+	ct := strings.ToUpper(joinRuns(core))
+	if m := numberedHeading.FindStringSubmatch(ct); m != nil && len(core) == len(l.Runs)-1 { // 137A CONTINUED: 137A
+		ct = m[2]
+	}
+	if continued.MatchString(ct) {
+		return true
+	}
+	// or its scene numbers in the same run: "56 CONTINUED: (2) 56"
+	f := strings.Fields(ct)
+	if len(f) < 2 {
+		return false
+	}
+	if marginNumber.MatchString(f[0]) {
+		f = f[1:]
+	}
+	if len(f) >= 2 && marginNumber.MatchString(f[len(f)-1]) {
+		f = f[:len(f)-1]
+	}
+	return continued.MatchString(strings.Join(f, " "))
 }
 
 // headingTime is a heading's runs with its time of day, set apart at

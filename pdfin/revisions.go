@@ -228,16 +228,17 @@ func (r *revisionSets) latest() string {
 	return last
 }
 
-// pageHeader is the set a page's header names, and the page without that
-// line: a line at the page's top or foot.
-func pageHeader(ls []line, rw revisionWords) (lex.RevisionSet, []line, bool) {
+// pageHeader is the set a page's header names, the page number on its
+// line ("" none), and the page without that line: a line at the page's
+// top or foot.
+func pageHeader(ls []line, rw revisionWords) (s lex.RevisionSet, label string, rest []line, ok bool) {
 	for i, l := range ls {
 		if !(i < 3 || i >= len(ls)-3) || runningKey(l) == "" {
 			continue
 		}
-		if s, _, ok := rw.find(l.text()); ok {
-			return s, append(append([]line(nil), ls[:i]...), ls[i+1:]...), true
+		if s, at, ok := rw.find(l.text()); ok {
+			return s, headerLabel(l, l.text(), at), append(append([]line(nil), ls[:i]...), ls[i+1:]...), true
 		}
 	}
-	return lex.RevisionSet{}, ls, false
+	return lex.RevisionSet{}, "", ls, false
 }

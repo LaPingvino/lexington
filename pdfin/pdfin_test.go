@@ -64,7 +64,7 @@ func classified(pages [][]line, width float64, scene *regexp.Regexp, exts []stri
 // doubts.
 func classifiedRevisions(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
 	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, []lex.RevisionSet) {
-	s, _, sets := classify(pages, width, scene, exts, seq, merge)
+	s, _, sets, _ := classify(pages, width, scene, exts, seq, merge)
 	return s, sets
 }
 
