@@ -256,11 +256,11 @@ func Read(r io.ReaderAt, size int64) (lex.Screenplay, error) {
 // ReadWith reads the screenplay in a PDF, OCRing scanned pages if opts
 // has an OCR.
 func ReadWith(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, error) {
-	pages, width, err := readPages(r, size, opts)
+	pages, err := readPages(r, size, opts)
 	if err != nil {
 		return nil, err
 	}
-	s, _, err := classifyWith(opts, pages, width)
+	s, _, err := classifyWith(opts, pages)
 	return s, err
 }
 
@@ -271,29 +271,30 @@ func ReadWith(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, error) {
 // its page's header's set; without a header, in the latest set (when the
 // PDF names none, the first after White in opts.RevisionOrder: Blue).
 func ReadRevisions(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, []lex.RevisionSet, error) {
-	pages, width, err := readPages(r, size, opts)
+	pages, err := readPages(r, size, opts)
 	if err != nil {
 		return nil, nil, err
 	}
-	return classifyWith(opts, pages, width)
+	return classifyWith(opts, pages)
 }
 
 // classifyWith classifies the pages with opts' settings.
-func classifyWith(opts Options, pages [][]line, width float64) (lex.Screenplay, []lex.RevisionSet, error) {
-	s, sets, _, err := classifyPages(opts, pages, width)
+func classifyWith(opts Options, pages document) (lex.Screenplay, []lex.RevisionSet, error) {
+	s, sets, _, err := classifyPages(opts, pages)
 	return s, sets, err
 }
 
 // classifyPages classifies the pages with opts' settings, with each
 // page's facts.
-func classifyPages(opts Options, pages [][]line, width float64) (
+func classifyPages(opts Options, d document) (
 	lex.Screenplay, []lex.RevisionSet, []PrintedPage, error) {
 	seq, ok := lex.RevisionSequenceIn(opts.RevisionOrder, opts.RevisionOrders)
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
-	escapeBrackets(pages) // (printed, no notes)
-	s, ds, sets, printed := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	escapeBrackets(d.pages) // (printed, no notes)
+	s, ds, sets, printed := classify(d.pages, d.width, scenePattern(opts.Scenes), opts.Extensions, seq,
+		opts.ParenMerge, d.writer)
 	if opts.Pattern != "" {
 		for i, l := range s {
 			if l.Type == lex.TypeScene {
@@ -308,9 +309,25 @@ func classifyPages(opts Options, pages [][]line, width float64) (
 	return s, sets, printed, nil
 }
 
-// readPages are the lines of every page that could be read (OCRed if
-// opts has an OCR), and the pages' width in inches.
-func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width float64, err error) {
+// document is what a PDF gives to read: its pages' lines, their width
+// in inches, and the program it was written with.
+type document struct {
+	pages  [][]line
+	width  float64
+	writer writer
+}
+
+// readPages is the lines of every page that could be read (OCRed if opts
+// has an OCR), the pages' width in inches, and the PDF's writer.
+func readPages(r io.ReaderAt, size int64, opts Options) (_ document, err error) {
+	pages, width, w, err := readLines(r, size, opts)
+	return document{pages, width, w}, err
+}
+
+// readLines is readPages's reading.
+//
+//nolint:gocyclo // long-standing: readPages's body, its writer added
+func readLines(r io.ReaderAt, size int64, opts Options) (pages [][]line, width float64, w writer, err error) {
 	defer func() {
 		if p := recover(); p != nil { // the PDF library panics on some files
 			err = fmt.Errorf("reading the PDF: %v", p)
@@ -318,7 +335,7 @@ func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width f
 	}()
 	doc, err := pdf.NewReader(r, size)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, writer{}, err
 	}
 	var firstErr error
 	width = 8.5
@@ -332,7 +349,7 @@ func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width f
 	}
 	for i := 1; i <= last; i++ {
 		if err := ctx.Err(); err != nil {
-			return nil, 0, err
+			return nil, 0, writer{}, err
 		}
 		p := doc.Page(i)
 		if p.V.IsNull() {
@@ -347,7 +364,7 @@ func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width f
 			opts.Progress(i, last)
 		}
 		if ctx.Err() != nil {
-			return nil, 0, ctx.Err()
+			return nil, 0, writer{}, ctx.Err()
 		}
 		if err != nil {
 			// a page that cannot be read is left out, not the script
@@ -363,18 +380,19 @@ func readPages(r io.ReaderAt, size int64, opts Options) (pages [][]line, width f
 	}
 	if len(pages) == 0 {
 		if firstErr != nil {
-			return nil, 0, firstErr
+			return nil, 0, writer{}, firstErr
 		}
-		return nil, 0, fmt.Errorf("no pages")
+		return nil, 0, writer{}, fmt.Errorf("no pages")
 	}
 	all := 0
 	for _, p := range pages {
 		all += len(p)
 	}
 	if all == 0 {
-		return nil, 0, fmt.Errorf("the PDF has no text: a scanned document needs OCR")
+		return nil, 0, writer{}, fmt.Errorf("the PDF has no text: a scanned document needs OCR")
 	}
-	return pages, width, nil
+	info := doc.Trailer().Key("Info")
+	return pages, width, writer{info.Key("Creator").Text(), info.Key("Producer").Text()}, nil
 }
 
 // readPage is a page's lines: its text, or what OCR reads in its scan.

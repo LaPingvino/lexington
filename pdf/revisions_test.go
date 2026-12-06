@@ -341,3 +341,71 @@ func TestRevisionMarksDualAndStyled(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "styled.pdf"), data, 0o644)
 	}
 }
+
+// A set's date reads back as Lexington printed it: 01/12/26 in its
+// default header is 1 December (day first), and in a header of one's
+// own layout as that layout has it.
+func TestRevisionDatesReadBack(t *testing.T) {
+	anna3 := lineOf(t, "room 3, slowly")
+	anna11 := lineOf(t, "room 11, slowly")
+	s := revisedScript(t, map[int]string{anna3: "Blue", anna11: "Pink"})
+	for _, layout := range []string{"", "01/02/06", "2006-01-02"} {
+		r := &lex.Revisions{PagesOnly: true, DateLayout: layout, Sets: []lex.RevisionSet{
+			{Name: "White", Date: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "Blue", Date: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+			{Name: "Pink", Date: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)},
+		}}
+		f, err := os.Open(writeRevised(t, s, r))
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, sets, pages, err := pdfin.ReadPages(f, st.Size(), pdfin.Options{})
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got, onPages []string
+		for _, x := range sets {
+			got = append(got, x.Name+" "+x.Date.Format("2006-01-02"))
+		}
+		for _, p := range pages {
+			onPages = append(onPages, p.Set.Name+" "+p.Set.Date.Format("2006-01-02"))
+		}
+		if g, w := strings.Join(got, ", "), "Blue 2026-12-01, Pink 2026-12-05"; g != w {
+			t.Errorf("layout %q: sets %s, want %s", layout, g, w)
+		}
+		if g, w := strings.Join(onPages, ", "), "Blue 2026-12-01, Pink 2026-12-05"; g != w {
+			t.Errorf("layout %q: pages %s, want %s", layout, g, w)
+		}
+	}
+}
+
+// A PDF Lexington wrote before it named itself as the Creator reads back
+// day first too: by gofpdf's Producer and its revision header.
+func TestRevisionDatesReadBackWithoutCreator(t *testing.T) {
+	anna3 := lineOf(t, "room 3, slowly")
+	s := revisedScript(t, map[int]string{anna3: "Blue"})
+	r := &lex.Revisions{PagesOnly: true, Sets: []lex.RevisionSet{
+		{Name: "White", Date: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)},
+		{Name: "Blue", Date: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)},
+	}}
+	data, err := os.ReadFile(writeRevised(t, s, r))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "/Creator ") {
+		t.Fatal("no Creator")
+	}
+	data = []byte(strings.Replace(string(data), "/Creator ", "/Creatox ", 1)) // (the same length: the offsets stay)
+	_, sets, _, err := pdfin.ReadPages(strings.NewReader(string(data)), int64(len(data)), pdfin.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sets) != 1 || sets[0].Date.Format("2006-01-02") != "2026-12-01" {
+		t.Errorf("sets %+v, want Blue 2026-12-01", sets)
+	}
+}

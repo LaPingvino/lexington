@@ -56,6 +56,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Doubts found in a text and not noted in it (`End == At`): `fountain.ApplyDoubt` takes one in place,
   `fountain.NoteDoubts` writes them in as import notes for `Doubts`, `ApplyDoubts` and `DropDoubt`.
 
+### Fixed
+- **A revision set's date reads back as Lexington printed it.** Lexington's revision header writes the date day
+  first (`02/01/06`), but PDF import read every such date month first: a Blue set dated 1 December 2026 came back
+  as 12 January. Lexington's PDFs now name it as their Creator, with the layout of their revision dates ("Lexington;
+  revision dates 02/01/06"), and import reads by that layout. Other PDFs are read on their own evidence, all their
+  dates one way: a date on the title page or in a page's header that reads only one way (20/11/26, 11/20/26) settles
+  it; else the order that keeps the sets' dates in their colours' order (Blue before Pink); else month first, as
+  American scripts write them (day first for a Lexington PDF that names no layout). Dates written 2026-12-01 and
+  Sept. 7, 1999 are read too, and a set whose date the title page writes so that it cannot be read takes the one
+  its pages' headers write.
+- **Revision marks of real revised pages** (found on published production issues): "(X)" in the right margin, as
+  some studios mark a changed line, is read as a mark where the script sets it on three lines or more, and a mark
+  run into a heading's scene number in the margin ("83*", "39A(X)", "12A (X)") marks the heading instead of staying
+  in its text.
+
 ## [1.76.0] - 2026-12-05
 
 ### Added

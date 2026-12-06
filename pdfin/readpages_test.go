@@ -272,7 +272,7 @@ func TestPageFacts(t *testing.T) {
 		"CK 310 Green Production Draft 11.17.19":                     "",
 	} {
 		l := lineOf(text)
-		_, at, ok := rw.find(text)
+		_, _, at, ok := rw.find(text)
 		if !ok {
 			t.Fatalf("%q: no set", text)
 		}

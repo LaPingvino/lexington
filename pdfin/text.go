@@ -879,7 +879,7 @@ func readRows(rows []textRow, opts Options) (lex.Screenplay, []lex.RevisionSet, 
 	if len(pages) == 0 {
 		return nil, nil, errNoText
 	}
-	return classifyWith(opts, pages, width)
+	return classifyWith(opts, document{pages: pages, width: width})
 }
 
 var errNoText = errors.New("the file has no text")
