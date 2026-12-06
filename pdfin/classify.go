@@ -48,7 +48,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	// (a page whose revision header has a page number on it is a revised
 	// page, the first of revised pages only, never a title page)
 	_, numbered, _, header := pageHeader(pages[0], newRevisionWords(seq.Colors...))
-	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok && !(header && numbered != "") {
+	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok && (!header || numbered == "") {
 		out = append(out, title...)
 		start, titles = 1, len(title)
 		sh.pages[0].Title = true
