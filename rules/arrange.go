@@ -31,26 +31,40 @@ const (
 var JoinModes = []string{"", JoinAfter, JoinIndent, JoinRight}
 
 // KeyTime is the format of a scene heading's time of day (the words
-// after its last dash), when a set has it: printed on the heading's
-// line as its Join says (right: at the right of the line), in its style;
-// without it the time is the heading's text.
-const KeyTime ConfigKey = "time"
+// after its last dash), when a set has it: a heading slot (HeadingSlot)
+// printed on the heading's line as its Join says (right: at the right of
+// the line), in its style; without it the time is the heading's text.
+const KeyTime ConfigKey = SlotTime
+
+// headingSlotKeys are the keys of a heading's parts a set may print
+// apart from it (HeadingSlot), each a slot of the heading (Slots).
+var headingSlotKeys = []string{SlotNumber, SlotIO, SlotPlace, SlotTime}
+
+// HeadingSlot tells whether an element's key is a part of a scene
+// heading (one of its slots: KeyTime its time) that a format with that
+// key prints apart from the heading's text: a Continued row of the
+// heading (Arrange), never a row of its own, which continues nothing
+// after the heading's own text does.
+func HeadingSlot(key string) bool { return slices.Contains(headingSlotKeys, key) }
 
 // joinsTo are the elements an element continues when its format does
 // not say (Format.To): a parenthetical and dialogue the cue, a
-// transition the action, a heading's time its heading.
+// transition the action (a heading's part its heading: HeadingSlot).
 var joinsTo = map[string]string{
 	KeyParen.String(): KeySpeaker.String(), KeyDialog.String(): KeySpeaker.String(),
-	KeyTrans.String(): KeyAction.String(), KeyTime.String(): KeyScene.String(),
+	KeyTrans.String(): KeyAction.String(),
 }
 
 // JoinsTo is the element a format's element continues the line of: its
 // To, else the one it follows in a script (a parenthetical and dialogue
-// the cue, a transition the action, a heading's time the heading), else
+// the cue, a transition the action, a heading's part the heading), else
 // any.
 func (s Set) JoinsTo(key string) string {
 	if to := s[key].To; to != "" {
 		return to
+	}
+	if HeadingSlot(key) {
+		return KeyScene.String()
 	}
 	return joinsTo[key]
 }
@@ -77,9 +91,10 @@ func (s Set) JoinFormat(key string) Format {
 // without one numbered in order), not in the margins. A row whose format
 // Joins the element before it (a parenthetical the cue, dialogue the
 // cue, a transition the action, with the blank lines between them) goes
-// in that row's Continued, to be printed on its line (JoinRows); with a
-// time format, a heading's time of day is a Continued row of Type
-// "time". Rows in dual dialogue are left apart here: a writer joins them
+// in that row's Continued, to be printed on its line (JoinRows); a
+// heading's part with a format of its own that Joins (KeyTime: its time
+// of day) is a Continued row of the heading, of the part's Type
+// (HeadingSlot). Rows in dual dialogue are left apart here: a writer joins them
 // in their columns once it knows how the columns print (the name once,
 // a parenthetical across both), with JoinColumn. The script itself is
 // not changed; a set that says none of this gives it back as it is.
@@ -104,15 +119,7 @@ func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
 			l.Contents = Upper(l.Contents)
 		}
 		if l.Type == lex.TypeScene {
-			if f, ok := s[KeyTime.String()]; ok && !f.Hide && f.Join != "" {
-				if head, time, ok := SplitTime(l.Contents); ok {
-					if f.Caps {
-						time = Upper(time)
-					}
-					l.Contents = head
-					l.Continue(KeyTime.String(), time)
-				}
-			}
+			l = s.slotsAside(l)
 		}
 		out = append(out, l)
 	}
@@ -193,10 +200,10 @@ func (s Set) join(rows lex.Screenplay, column bool) (lex.Screenplay, []int) {
 }
 
 // joining reports whether any element of the set Joins the one before
-// it (KeyTime, a heading's time, aside).
+// it (a heading's parts aside: Arrange puts them on its line).
 func (s Set) joining() bool {
 	for k, f := range s {
-		if f.Join != "" && !f.Hide && k != KeyTime.String() {
+		if f.Join != "" && !f.Hide && !HeadingSlot(k) {
 			return true
 		}
 	}
@@ -231,7 +238,7 @@ func (s Set) joins(out lex.Screenplay, anchor int, key, to string) bool {
 	}
 	a := out[anchor]
 	last := string(a.Type)
-	if j := a.Joined(); len(j) > 0 && j[len(j)-1].Type != KeyTime.String() {
+	if j := a.Joined(); len(j) > 0 && !HeadingSlot(j[len(j)-1].Type) {
 		last = string(j[len(j)-1].Type)
 	}
 	if to == "" {
@@ -246,32 +253,69 @@ func (s Set) joins(out lex.Screenplay, anchor int, key, to string) bool {
 	return false
 }
 
+// slotsAside is a heading row with its parts that have a format of
+// their own that Joins (HeadingSlot, not Hide) put aside: each a
+// Continued row of its slot's key, in capitals where its format has
+// Caps, in the order they stand in the heading; the rest is its text.
+func (s Set) slotsAside(l lex.Line) lex.Line {
+	var keys []string
+	for _, k := range headingSlotKeys {
+		if f, ok := s[k]; ok && !f.Hide && f.Join != "" {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return l
+	}
+	rest, aside, ok := headingAside(l.Contents, keys)
+	if !ok {
+		return l
+	}
+	l.Contents = rest
+	for _, a := range aside {
+		if s[a.Type].Caps {
+			a.Contents = Upper(a.Contents)
+		}
+		l.Continue(a.Type, a.Contents)
+	}
+	return l
+}
+
+// headingAside is a heading's text read as Fountain reads a heading
+// (HeadingSlots; a heading in the script whatever its first word, as a
+// forced one), with the slots keys left out with the text that joins
+// each (FillParts), its scene number and notes kept; and those slots,
+// each a row of its slot's Type, in the order they stand in it. Not ok,
+// the heading as it is, when it has none of them, or nothing but them.
+func headingAside(heading string, keys []string) (string, lex.Screenplay, bool) {
+	h := english().readHeading(heading, true)
+	var aside lex.Screenplay
+	var gone []string
+	for _, pt := range h.words {
+		if pt.Slot != "" && slices.Contains(keys, pt.Slot) {
+			aside = append(aside, lex.Line{Type: pt.Slot, Contents: h.values[pt.Slot]})
+			gone = append(gone, pt.Slot)
+		}
+	}
+	rest := h.without(gone...)
+	if len(aside) == 0 || rest == h.tail {
+		return heading, nil, false
+	}
+	return rest, aside, true
+}
+
 // SplitTime is a heading's place and its time of day: the words after
-// its last " - " (INT. HOUSE - NIGHT); not ok when it has none. The
-// heading's scene number and the notes at its end stay with the place
-// (INT. HOUSE #12# and NIGHT): the number is the heading's, printed in
-// its margins, not words of its time.
+// its last dash (INT. HOUSE - NIGHT), as headingAside puts the time
+// aside; not ok when it has none. The heading's scene number and the
+// notes at its end stay with the place (INT. HOUSE #12# and NIGHT): the
+// number is the heading's, printed in its margins, not words of its
+// time.
 func SplitTime(heading string) (string, string, bool) {
-	body, notes := heading, ""
-	if m := endNotes.FindStringIndex(body); m != nil {
-		body, notes = body[:m[0]], body[m[0]:]
-	}
-	num := ""
-	if m := endNumber.FindStringIndex(body); m != nil {
-		body, num = body[:m[0]], strings.TrimSpace(body[m[0]:])
-	}
-	i := strings.LastIndex(body, " - ")
-	if i <= 0 {
+	rest, aside, ok := headingAside(heading, []string{SlotTime})
+	if !ok {
 		return heading, "", false
 	}
-	head, time := strings.TrimRightFunc(body[:i], unicode.IsSpace), strings.TrimSpace(body[i+3:])
-	if time == "" || head == "" {
-		return heading, "", false
-	}
-	if num != "" {
-		head += " " + num
-	}
-	return head + notes, time, true
+	return rest, aside[0].Contents, true
 }
 
 // endNotes are the notes at a heading's end; endNumber its scene number

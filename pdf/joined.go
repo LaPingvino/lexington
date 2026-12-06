@@ -280,9 +280,9 @@ func joinedWords(row lex.Line) int {
 }
 
 // lastType is the element a row ends with: its last joined row's (a
-// heading's time aside), else its own.
+// heading's parts aside: rules.HeadingSlot), else its own.
 func lastType(row lex.Line) string {
-	if j := row.Joined(); len(j) > 0 && j[len(j)-1].Type != rules.KeyTime.String() {
+	if j := row.Joined(); len(j) > 0 && !rules.HeadingSlot(j[len(j)-1].Type) {
 		return j[len(j)-1].Type
 	}
 	return row.Type

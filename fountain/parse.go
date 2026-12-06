@@ -26,13 +26,7 @@ func AllCaps(s string) bool {
 // StartsScene reports whether row starts with a scene heading's word,
 // followed by a space or a dot, or by anything when the word ends in a
 // sign (Japanese headings: ○喫茶店).
-func StartsScene(row, word string) bool {
-	if strings.HasPrefix(row, word+" ") || strings.HasPrefix(row, word+".") {
-		return true
-	}
-	last, _ := utf8.DecodeLastRuneInString(word)
-	return word != "" && !unicode.IsLetter(last) && !unicode.IsDigit(last) && last != '.' && strings.HasPrefix(row, word)
-}
+func StartsScene(row, word string) bool { return rules.StartsScene(row, word) }
 
 // CheckScene determines if a row is a scene heading, by Scene's words.
 func CheckScene(row string) (bool, string, string) {
