@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/rules"
 )
 
 // OCR recognises the text of a scanned page: an image in, hOCR out (the
@@ -87,6 +88,14 @@ type Options struct {
 	// (lex.Doubt: "[[import proper-noun: … — \"jews\" → \"Jews\"]]"),
 	// for the writer to decide (fountain.Doubts, fountain.ApplyDoubt).
 	ImportNotes bool
+	// Pattern is the heading pattern the PDF's format printed its scene
+	// headings by (rules.Format.ScenePattern: "{n}. {io} {place}.
+	// {time}."), when it is known: a heading that reads by it comes back
+	// as the script has it (rules.Language.Unprinted: INT. HOUSE - NIGHT
+	// #12#), read in Language (the zero Language: English). A number
+	// the format gave a heading without one comes back as its own.
+	Pattern  string
+	Language rules.Language
 }
 
 // Tesseract is the tesseract program as OCR, for -l Language ("eng"

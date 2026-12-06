@@ -45,11 +45,37 @@ type Format struct {
 	// To is the element Join continues: speaker, action, ...; "" the
 	// one it follows in a script (Set.JoinsTo).
 	To string `toml:",omitempty"`
-	// Number, on scene, prints a heading's number before it, in the
-	// heading's text, as this pattern makes it ("%s/": 12/INT-…); the
-	// headings without a number of their own are numbered in order.
-	// "" leaves the numbers to the margins (-scenenumbers). (Arrange.)
+	// Pattern, on scene, is how a heading prints: a heading pattern
+	// (heading.go's grammar) whose slots are filled from the heading as
+	// the script's language reads it (HeadingSlots): "{n}. {io} {place}
+	// - {time}" prints INT. KITCHEN - DAY #12# as 12. INT. KITCHEN -
+	// DAY. {n} is the heading's number (the headings without one
+	// numbered in order), printed in the text and not in the margins;
+	// {any} is the heading's words as typed, without the slots the
+	// pattern prints elsewhere ("{n}/{any}": 12/INT-SALON-JOUR). A
+	// slot the heading has no text for drops out with the text that
+	// joins it (FillKept). "" prints the heading as typed, its number in
+	// the margins (-scenenumbers). (ArrangeIn.)
+	Pattern string `toml:",omitempty"`
+	// Number is Pattern as it was written before there was Pattern: the
+	// heading's number before it by this Printf pattern ("%s/"), the
+	// heading as typed after it. It is read as Pattern ("{n}/{any}":
+	// ScenePattern); a set's Pattern goes first.
 	Number string `toml:",omitempty"`
+}
+
+// ScenePattern is the format's Pattern, else its Number read as one
+// ("%s/": "{n}/{any}"), else "".
+func (f Format) ScenePattern() string {
+	if f.Pattern != "" || f.Number == "" {
+		return f.Pattern
+	}
+	before, after, ok := strings.Cut(f.Number, "%s")
+	if !ok {
+		return ""
+	}
+	unescape := func(s string) string { return strings.ReplaceAll(s, "%%", "%") }
+	return unescape(before) + "{" + SlotNumber + "}" + unescape(after) + "{" + SlotAny + "}"
 }
 
 // LineSpacing is how many lines one of the format's lines takes, its
@@ -113,7 +139,7 @@ func (k ConfigKey) String() string {
 // IsValid checks if the key is a valid configuration key
 func (k ConfigKey) IsValid() bool {
 	switch k {
-	case KeyAction, KeySpeaker, KeyDialog, KeyScene, KeyParen, KeyTrans, KeyTime,
+	case KeyAction, KeySpeaker, KeyDialog, KeyScene, KeyParen, KeyTrans, KeyTime, KeyIO, KeySceneNumber, KeyPlace,
 		KeyPrintNotes, KeyNoteColors, KeyAllCaps, KeyEmpty, KeyDualSpeaker, KeyDualDialog,
 		KeyDualParen, KeyTitle, KeyMeta, KeyCenter, KeyLyrics, KeySection, KeyPagination, KeySideBySide:
 		return true
@@ -298,6 +324,9 @@ func (s Set) validateFormat(key ConfigKey, f Format) error {
 	}
 	if f.Number != "" && strings.Count(f.Number, "%s") != 1 {
 		return fmt.Errorf("a scene number's pattern needs one %%s, got %q", f.Number)
+	}
+	if f.Pattern != "" && len(PatternSlots(f.Pattern)) == 0 {
+		return fmt.Errorf("a heading pattern needs a slot ({n}, {io}, {place}, {time}, {any}), got %q", f.Pattern)
 	}
 
 	if !slices.Contains(JoinModes, f.Join) {

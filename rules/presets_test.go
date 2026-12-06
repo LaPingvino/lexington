@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 func TestPresetsAreValid(t *testing.T) {
@@ -133,7 +135,36 @@ func TestTelevisionPresets(t *testing.T) {
 		t.Errorf("screenplay-uk trans %+v", tr)
 	}
 	c := get("continuite")
-	if c.Get("scene").Number != "%s/" || c.Get("paren").Join != JoinAfter || c.Get("dialog").Align != "C" || c.Get("speaker").Align != "C" {
+	if c.Get("scene").ScenePattern() != "{n}/{any}" || c.Get("paren").Join != JoinAfter ||
+		c.Get("dialog").Align != "C" || c.Get("speaker").Align != "C" {
 		t.Errorf("continuite %+v", c)
+	}
+}
+
+// The presets with heading patterns print a heading as their sources
+// do, from the heading as typed in Fountain, in the script's language.
+func TestHeadingPresets(t *testing.T) {
+	get := func(key string) Set {
+		for _, p := range Presets() {
+			if p.Key == key {
+				return p.Elements
+			}
+		}
+		t.Fatalf("no preset %s", key)
+		return nil
+	}
+	c := DefaultConf()
+	for _, x := range []struct{ preset, lang, heading, want string }{
+		{"uk-tv", "en", "INT. NEWSAGENTS - DAY 1. 10.00 #1#", "INT. NEWSAGENTS. DAY 1. 10.00 #1#"},
+		{"uk-tv", "en", "EXT. TOWER BLOCK - NIGHT", "EXT. TOWER BLOCK. NIGHT"},
+		{"drehbuch", "de", "INNEN. KÜCHE - TAG #2#", "KÜCHE - INNEN/TAG #2#"},
+		{"drehbuch", "de", "INT. KÜCHE - NACHT", "KÜCHE - INT/NACHT"},
+		{"scenario-fr", "fr", "INT. CUISINE - JOUR #12#", "12. INT/JOUR – CUISINE"},
+		{"continuite", "fr", "INT. CUISINE - JOUR #12#", "12/INT. CUISINE - JOUR"},
+	} {
+		sp := lex.Screenplay{{Type: lex.TypeScene, Contents: x.heading}}
+		if got := get(x.preset).ArrangeIn(sp, c.Language(x.lang))[0].Contents; got != x.want {
+			t.Errorf("%s %q: %q, want %q", x.preset, x.heading, got, x.want)
+		}
 	}
 }

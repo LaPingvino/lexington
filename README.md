@@ -385,7 +385,11 @@ have them: the one-hour drama with its acts (`tv-drama`), the multi-camera sitco
 double-spaced dialogue, action in capitals), the animated half-hour (`animation`), the daytime
 serial (`daytime`), the British screenplay (`screenplay-uk`), British continuing drama
 (`uk-drama`) and double-spaced serials (`uk-serial`); and the French continuité dialoguée
-(`continuite`: the name and speech centred, a stage direction beside the name). Which templates
+(`continuite`: the name and speech centred, a stage direction beside the name). Three print a scene
+heading's parts in another order, as real scripts of their tradition do: British television with full stops
+(`uk-tv`: INT. KITCHEN. DAY 1. 10.00), the German Drehbuch with the place first (`drehbuch`: KÜCHE -
+INNEN/TAG) and the French scénario (`scenario-fr`: 12. INT/JOUR – CUISINE); a format of one's own does it with
+`Pattern` on `[Elements.scene]` (docs/heading-parts.md). Which templates
 each comes from: [docs/formats.md](docs/formats.md). A Final Draft script (.fdr, .fdt, .fdx) brings
 its own format, its element definitions: it prints by it unless `-e` names another, and
 `-saveformat from-mine.toml` keeps it for a `-formats` folder. They work without a configuration file:

@@ -254,13 +254,22 @@ func Paragraphs(s lex.Screenplay, set rules.Set) []Paragraph {
 // and centre's in Block "title", then an empty paragraph of Block "meta"
 // and the foot's and the free places' (each with its TitleField); dual dialogue printed as
 // the options say (lex.DualPrinted: the name once), as the PDF prints it.
-//
-//nolint:gocyclo,funlen // long-standing; its dual options became a parameter
 func ParagraphsWith(s lex.Screenplay, set rules.Set, tpl titlepage.Template, dual lex.DualOptions) []Paragraph {
+	return ParagraphsIn(s, set, tpl, dual, rules.Language{})
+}
+
+// ParagraphsIn are ParagraphsWith for a script in a language (as the
+// configuration has it): its scene headings read by the language's words
+// and patterns where the set prints their parts (rules.Set.ArrangeIn;
+// the zero Language reads as English).
+//
+//nolint:gocyclo,funlen // long-standing; its dual options and language became parameters
+func ParagraphsIn(s lex.Screenplay, set rules.Set, tpl titlepage.Template, dual lex.DualOptions,
+	lang rules.Language) []Paragraph {
 	if set == nil {
 		set = rules.Default
 	}
-	s = set.Arrange(lex.DualPrinted(lex.Printable(s, set.Hides), dual))
+	s = set.ArrangeIn(lex.DualPrinted(lex.Printable(s, set.Hides), dual), lang)
 	var out []Paragraph
 	var ids []int // the color block of each paragraph (lex.ColorBlocks)
 	add := func(p Paragraph, id int) {

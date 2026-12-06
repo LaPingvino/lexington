@@ -2,6 +2,7 @@ package rules
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"github.com/BurntSushi/toml"
@@ -119,7 +120,7 @@ func TestJoinThroughTOML(t *testing.T) {
 		"speaker": {Left: 1.5, Postfix: ":", Caps: true},
 		"dialog":  {Left: 3, Join: JoinAfter, Separator: " ", To: "speaker", Spacing: 2},
 		"time":    {Left: 1.5, Right: 1, Join: JoinRight},
-		"scene":   {Left: 1.5, Number: "%s/"},
+		"scene":   {Left: 1.5, Number: "%s/", Pattern: "{n}. {io} {place} - {time}"},
 	}}}
 	var b bytes.Buffer
 	if err := toml.NewEncoder(&b).Encode(conf); err != nil {
@@ -187,5 +188,100 @@ func TestSplitTime(t *testing.T) {
 	}
 	if _, _, ok := SplitTime("INT. HOUSE #12#"); ok {
 		t.Error("a heading without a time split")
+	}
+}
+
+// A scene format's Pattern prints each heading by it, its slots filled
+// from the heading as the script's language reads it; the old Number
+// is read as one (continuité); a slot the heading lacks drops out.
+func TestArrangePattern(t *testing.T) {
+	in := lex.Screenplay{
+		{Type: lex.TypeScene, Contents: "INT. KITCHEN - DAY #12#"},
+		{Type: lex.TypeScene, Contents: "EXT. ROOF [[blue]]"},
+		{Type: lex.TypeScene, Contents: "INT. HALL - NIGHT #14A#"},
+		{Type: lex.TypeScene, Contents: "15. INT. HALL - LATER"},
+	}
+	heads := func(s Set, lang Language) []string {
+		var out []string
+		for _, l := range s.ArrangeIn(in, lang) {
+			out = append(out, l.Contents)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		pattern string
+		want    []string
+	}{
+		{"{n}. {io} {place} - {time}", []string{
+			"12. INT. KITCHEN - DAY", "13. EXT. ROOF [[blue]]", "14A. INT. HALL - NIGHT", "15. INT. HALL - LATER"}},
+		{"{n}. {io} {place}. {time}.", []string{
+			"12. INT. KITCHEN. DAY.", "13. EXT. ROOF [[blue]]", "14A. INT. HALL. NIGHT.", "15. INT. HALL. LATER."}},
+		{"{io} {place} - {time}", []string{
+			"INT. KITCHEN - DAY #12#", "EXT. ROOF [[blue]]", "INT. HALL - NIGHT #14A#", "15. INT. HALL - LATER"}},
+		{"{n}/{any}", []string{
+			"12/INT. KITCHEN - DAY", "13/EXT. ROOF [[blue]]", "14A/INT. HALL - NIGHT", "15/15. INT. HALL - LATER"}},
+	} {
+		if got := heads(Set{"scene": {Pattern: c.pattern}}, Language{}); !slices.Equal(got, c.want) {
+			t.Errorf("%s:\n%q\nwant %q", c.pattern, got, c.want)
+		}
+	}
+	// Number is Pattern {n}…{any}: the same headings
+	old, now := Set{"scene": {Number: "%s/", Caps: true}}, Set{"scene": {Pattern: "{n}/{any}", Caps: true}}
+	if a, b := heads(old, Language{}), heads(now, Language{}); !slices.Equal(a, b) {
+		t.Errorf("Number %q, Pattern %q", a, b)
+	}
+	if p := (Format{Number: "SC. %s: "}).ScenePattern(); p != "SC. {n}: {any}" {
+		t.Errorf("Number as Pattern: %q", p)
+	}
+	if err := Default.validateFormat("scene", Format{Pattern: "no slots"}); err == nil {
+		t.Error("a pattern without slots")
+	}
+}
+
+// Heading parts are read by the script's language: a Korean heading's
+// time in brackets and its number put aside; a Chinese one printed by a
+// pattern; English's reading would take neither apart.
+func TestArrangeInLanguage(t *testing.T) {
+	c := DefaultConf()
+	ko := lex.Screenplay{{Type: lex.TypeScene, Contents: "S#14. 거실 (밤)"}}
+	set := Set{"time": {Join: JoinRight}, "n": {Join: JoinAfter}}
+	got := set.ArrangeIn(ko, c.Language("ko"))[0]
+	if j := got.Joined(); got.Contents != "S#. 거실" && got.Contents != "거실" || len(j) != 2 {
+		t.Errorf("ko: %q %+v", got.Contents, j)
+	} else if j[0].Type != "n" || j[0].Contents != "14" || j[1].Type != "time" || j[1].Contents != "밤" {
+		t.Errorf("ko parts %+v", j)
+	}
+	if got := set.Arrange(ko)[0]; len(got.Joined()) != 0 {
+		t.Errorf("read as English: %+v", got)
+	}
+	zh := lex.Screenplay{{Type: lex.TypeScene, Contents: "场景2 厨房 日 内"}}
+	p := Set{"scene": {Pattern: "{n}. {io} {place} - {time}"}}
+	if got := p.ArrangeIn(zh, c.Language("zh"))[0].Contents; got != "2. 内 厨房 - 日" {
+		t.Errorf("zh: %q", got)
+	}
+	// the scene word put aside, at the right
+	kitchen := lex.Screenplay{{Type: lex.TypeScene, Contents: "INT. KITCHEN - DAY #3#"}}
+	en := Set{"io": {Join: JoinRight}}.Arrange(kitchen)[0]
+	if j := en.Joined(); en.Contents != "KITCHEN - DAY #3#" || len(j) != 1 || j[0].Type != "io" ||
+		j[0].Contents != "INT." {
+		t.Errorf("io aside: %q %+v", en.Contents, j)
+	}
+}
+
+// A heading printed by a pattern reads back as the script has it.
+func TestUnprinted(t *testing.T) {
+	en := Language{}
+	for _, c := range []struct{ pattern, line, want string }{
+		{"{n}. {io} {place}. {time}.", "12. INT. KITCHEN. DAY.", "INT. KITCHEN - DAY #12#"},
+		{"{n}. {io} {place}. {time}.", "INT. CAR. MOVING. #4#", "INT. CAR - MOVING #4#"},
+		{"{n}. {io} {place}. {time}.", "INT. ST. LOUIS HOTEL. NIGHT.", "INT. ST. LOUIS HOTEL - NIGHT"},
+		{"{n}/{any}", "12/INT. KITCHEN - DAY", "INT. KITCHEN - DAY #12#"},
+	} {
+		if got, ok := en.Unprinted(c.line, c.pattern); !ok || got != c.want {
+			t.Errorf("%s %q: %q %v, want %q", c.pattern, c.line, got, ok, c.want)
+		}
+	}
+	if got, ok := en.Unprinted("She waits.", "{n}. {io} {place}. {time}."); ok {
+		t.Errorf("no heading read: %q", got)
 	}
 }

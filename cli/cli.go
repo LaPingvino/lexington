@@ -1190,7 +1190,7 @@ func pdfWriter(o Options, conf rules.TOMLConf) (*pdf.PDFWriter, error) {
 	}
 	return &pdf.PDFWriter{Elements: elements, Page: pageFor(o), Revisions: o.Revisions, Lock: o.Lock,
 		Continueds: o.Continueds, MergeOmitted: o.MergeOmitted, RTL: rtlFor(conf, o), Language: fontLanguage(o),
-		Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+		ScriptLanguage: conf.Language(o.SceneIn), Pictures: o.Pictures, TitlePage: o.tpl, TitlePictures: o.TitlePictures,
 		SceneNumbers: o.SceneNumbers, More: o.More, Contd: o.Contd,
 		DualNames: dual.Names, SideParen: dual.SideParen, ParenMerge: dual.ParenMerge, DualContd: contd}, nil
 }
@@ -1662,6 +1662,10 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		}
 		opts.ParenMerge = merge
 		opts.ImportNotes = o.ImportNotes
+		// the format the PDF was printed with (-e), when its headings
+		// print by a pattern: they are read back by it
+		opts.Pattern = conf.Elements[o.Elements][rules.KeyScene.String()].ScenePattern()
+		opts.Language = conf.Language(o.SceneIn)
 		if o.From == formatText {
 			return readText(data, opts)
 		}
@@ -1790,10 +1794,12 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &html.HTMLWriter{Elements: elements, Page: pageFor(o), RTL: rtlFor(conf, o), TitlePage: o.tpl,
+		return &html.HTMLWriter{Elements: elements, ScriptLanguage: conf.Language(o.SceneIn), Page: pageFor(o),
+			RTL: rtlFor(conf, o), TitlePage: o.tpl,
 			TitlePictures: o.TitlePictures, Dual: dual}, nil
 	case internal.FormatLaTeX:
-		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, TitlePage: o.tpl}, nil
+		return &latex.LaTeXWriter{Template: o.TemplatePath, Elements: elements, ScriptLanguage: conf.Language(o.SceneIn),
+			TitlePage: o.tpl}, nil
 	case formatFDR:
 		return &fdr.FDRWriter{Revisions: o.Revisions, Elements: elements}, nil
 	case "osf":
@@ -1811,14 +1817,16 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &office.DOCXWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+		return &office.DOCXWriter{Elements: elements, ScriptLanguage: conf.Language(o.SceneIn), Page: pageFor(o),
+			TitlePage: o.tpl, TitlePictures: o.TitlePictures,
 			Dual: dual}, nil
 	case "odt":
 		dual, err := dualOptions(o, conf)
 		if err != nil {
 			return nil, err
 		}
-		return &office.ODTWriter{Elements: elements, Page: pageFor(o), TitlePage: o.tpl, TitlePictures: o.TitlePictures,
+		return &office.ODTWriter{Elements: elements, ScriptLanguage: conf.Language(o.SceneIn), Page: pageFor(o),
+			TitlePage: o.tpl, TitlePictures: o.TitlePictures,
 			Dual: dual}, nil
 	}
 	return nil, fmt.Errorf("%s is not a supported output type", o.To)

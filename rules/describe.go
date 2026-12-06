@@ -148,7 +148,14 @@ func FormatFields() []Field {
 			"in dual dialogue's columns at the dual element's (whose own Join, if any, goes first). Empty: a line of its own."},
 		{Key: "Separator", Kind: "text", Doc: "Between the two on the line with Join after (a space if empty; \": \" for NAME: text)."},
 		{Key: "To", Kind: "text", Doc: "The element Join continues (speaker, action, ...); empty: the one it follows in a script (a parenthetical and dialogue the cue, a transition the action, time the heading)."},
-		{Key: "Number", Kind: "text", Doc: "For scene: each heading's number printed before it as this pattern makes it (\"%s/\": 12/INT-…), the headings without one numbered in order; empty: in the margins."},
+		{Key: "Pattern", Kind: "text", Doc: "For scene: how a heading prints, in the grammar of heading patterns: " +
+			"its slots {n} (the scene number), {io} (INT., INNEN), {place}, {time} and {any} (the heading as typed, " +
+			"without the slots printed elsewhere) filled from the heading as the script's language reads it: " +
+			"\"{n}. {io} {place} - {time}\" prints INT. KITCHEN - DAY #12# as 12. INT. KITCHEN - DAY. " +
+			"A slot the heading has no text for drops out with the text joining it. {n} prints the number in the text, " +
+			"not in the margins (the headings without one numbered in order). Empty: as typed, numbers in the margins."},
+		{Key: "Number", Kind: "text", Doc: "Old form of Pattern, read as one: \"%s/\" is \"{n}/{any}\". " +
+			"Pattern goes first; write Pattern."},
 	}
 }
 
@@ -172,7 +179,15 @@ func ElementKeys() []Field {
 		{Key: KeyLyrics.String(), Kind: "tables", Doc: "Lyrics: lines starting with ~."},
 		{Key: KeySection.String(), Kind: "tables", Doc: "Sections (# Act One): printed only with a visible rule."},
 		{Key: KeyAllCaps.String(), Kind: "tables", Doc: "Action written all in capitals."},
-		{Key: KeyTime.String(), Kind: "tables", Doc: "A scene heading's time of day (after its last dash), when the set has it: printed on the heading's line as its Join says (right: at the line's right)."},
+		{Key: KeyTime.String(), Kind: "tables", Doc: "A scene heading's time of day (after its last dash), " +
+			"when the set has it and it Joins: printed on the heading's line as its Join says " +
+			"(right: at the line's right), not in the heading's text."},
+		{Key: KeyIO.String(), Kind: "tables", Doc: "A scene heading's word for inside or outside (INT., INNEN), " +
+			"when the set has it and it Joins: printed on the heading's line as its Join says, not in the heading's text."},
+		{Key: KeyPlace.String(), Kind: "tables", Doc: "A scene heading's place, when the set has it and it Joins: " +
+			"printed on the heading's line as its Join says, not in the heading's text."},
+		{Key: KeySceneNumber.String(), Kind: "tables", Doc: "A scene heading's number, when the set has it and it Joins: " +
+			"printed on the heading's line as its Join says, not in the heading's text or the margins."},
 		{Key: KeyEmpty.String(), Kind: "tables", Doc: "Empty lines."},
 		{Key: KeyPrintNotes.String(), Kind: "tables", Doc: "Lines that are only a [[note]]: printed only with a visible rule."},
 		{Key: KeyNoteColors.String(), Kind: "tables", Doc: "A switch: scene headings and sections in the color their notes give ([[red]]); its Style is how."},

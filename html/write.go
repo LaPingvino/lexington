@@ -16,6 +16,10 @@ import (
 type HTMLWriter struct {
 	Elements rules.Set // Configuration for elements (margins, fonts, etc.)
 	Page     string    // the paper to print on: letter (""), a4, a5
+	// ScriptLanguage is the script's language as the configuration has
+	// it: what its scene headings are read by where Elements print their
+	// parts (rules.Set.ArrangeIn); the zero Language reads as English.
+	ScriptLanguage rules.Language
 	// RTL is the script's language's direction (rules.TOMLConf.RTL): a
 	// line with no direction of its own ("…", "2.") reads right to left.
 	// Every other line follows its own letters (dir="auto").
@@ -465,7 +469,7 @@ func (h *HTMLWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	// the name once (DualNames); capitals, numbers, parentheticals beside
 	// the name
 	printable := lex.DualPrinted(lex.Printable(screenplay, printsNot), h.Dual)
-	printable = h.elements().Flat(h.elements().Arrange(printable))
+	printable = h.elements().Flat(h.elements().ArrangeIn(printable, h.ScriptLanguage))
 	config.PageBoxes = pageBoxes(printable)
 	title, to := h.titlePageHTML(printable)
 	if to > 0 { // the title page, laid out by its template (titlepage.go)

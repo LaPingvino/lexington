@@ -1,6 +1,6 @@
 # Scene heading parts, each in its place
 
-Status: design, 2026-12-06. Step 1 built: rules.HeadingSlots (the heading reader moved from fountain into rules), one heading-slot path. Joop: best effort, real samples over copying others.
+Status: steps 1, 2 and 4 built (2026-12-06); step 3 (Accolade) open. Joop: best effort, real samples over copying others.
 
 ## The case
 
@@ -21,7 +21,7 @@ On the **printing** side, a format can only number the heading (`Number = "%s/"`
 (`[Elements.time]`, `Join = "right"`, fixed in 1.76). The time is a special case in three places in
 rules/arrange.go: the fallback map, `join` and `Joined`.
 
-## Decisions (proposed)
+## Decisions
 
 1. **One grammar for reading and printing.** A format's heading is printed by a **pattern**, in the same slot
    grammar the languages read by:
@@ -48,13 +48,29 @@ rules/arrange.go: the fallback map, `join` and `Joined`.
 4. **Import reads patterned headings back.** pdfin already joins a right-hand time back onto its heading
    (1.76). That becomes "the slots a format put aside, read back by the format's pattern", so a round trip
    gives the Fountain heading unchanged.
-5. **No new presets yet.** A German Drehbuch preset, a UK drama full-stop style and a story-day slot (`D3`,
-   `TAG 3`) each need their conventions checked against sources (published scripts, the broadcasters' own
-   format guides) before they are presets. The continuité preset moves from Number to Pattern, with the same
-   output.
-6. **Words are not translated in this step.** Printing `INT.` as `INNEN` for another language's format needs a
-   time-of-day mapping across languages. The Matchup table maps only the scene words, by role. That is a
-   later step on top of this one.
+5. **Presets from the evidence (step 4).** What real scripts and format guides print (sources in each preset's
+   description):
+   - **UK television** (`uk-tv`): BBC shooting scripts (Happy Valley, Line of Duty) set a heading's parts off by
+     full stops, the time last, then the story day and the clock time: `INT. NEWSAGENTS. DAY 1. 10.00`, the
+     numbers in both margins. `Pattern = "{io} {place}. {time}"`.
+   - **German, place first** (`drehbuch`): Bühler's Formatierungsregeln (screenwriter.ch) and Austrian shooting
+     scripts (Große Freiheit, Landkrimi Kärnten) print `KÜCHE - INNEN/TAG`. `Pattern = "{place} - {io}/{time}"`;
+     a scene word's dot gives way to the sign the pattern puts after it. The other German form, `INNEN. KÜCHE -
+     TAG`, is Fountain's own and needs no preset.
+   - **French, INT/JOUR** (`scenario-fr`): the Les 2 Scènes guide and CNC Scénariothèque shorts join the setting
+     and the time (`1- EXT/JOUR - PISCINE`, `SEQ 1 – INT/JOUR – …`). `Pattern = "{n}. {io}/{time} – {place}"`.
+     The continuité keeps `{n}/{any}`, its old output.
+   - **Dutch and Scandinavian:** every guide and script found prints the American order with the language's own
+     time word (`1. EXT. SKOG - DAG`, `INT. KEUKEN - DAG`): the screenplay as it is, no preset.
+   - **Story day:** only UK drama prints it in the heading, and always right after the time word (`DAY 1`,
+     `NIGHT 1`, `SUNSET 1`); French scripts keep their jours de continuité in the scripte's chronology, German
+     software keeps a Spieltag as a field. Typed after the dash it is part of Fountain's `{time}`, so it needs no
+     slot of its own. No source prints `D3` or `TAG 3` codes in a heading.
+6. **No word translation.** In every source the writer types the words: German scripts use INNEN/AUSSEN or
+   INT./EXT., script by script (Bühler: INNEN and AUSSEN are "more usual in Germany"); the time of day is always in
+   the script's language; no guide has a format print other words than those typed. A format is layout, not
+   vocabulary: the words belong to the script and its language (the Matchup table translates scene words between
+   languages where that is wanted).
 7. **Accolade:**
    - the Page tab's format editor shows a heading Pattern box under Scene Heading, with the slots offered as
      chips;
@@ -89,6 +105,9 @@ rules/arrange.go: the fallback map, `join` and `Joined`.
 
 1. **Groundwork (done):** HeadingSlots, with SplitTime a call to it; one heading-slot path in arrange.go. No output
    changes.
-2. **Pattern on scene;** Number read as Pattern; describe; the round-trip tests.
+2. **Pattern on scene (done):** `Format.Pattern`, `Number` read as Pattern (`ScenePattern`), the slot keys `io`,
+   `n`, `place` beside `time`; `Set.ArrangeIn` reads headings in the script's language (the writers'
+   `ScriptLanguage`); describe; pdfin reads a part set at the right back (a time, or a scene word), `12/` as a
+   number, and a pattern's headings by `Options.Pattern` (`Language.Unprinted`; the CLI passes `-e`'s).
 3. **Accolade's editor and Page tab.**
-4. **Research, then presets** (Drehbuch, UK drama, story day), and word translation.
+4. **Research and presets (done):** `uk-tv`, `drehbuch`, `scenario-fr`; no story-day slot, no word translation.

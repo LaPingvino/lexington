@@ -293,6 +293,13 @@ func classifyPages(opts Options, pages [][]line, width float64) (
 		return nil, nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
 	s, ds, sets, printed := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
+	if opts.Pattern != "" {
+		for i, l := range s {
+			if l.Type == lex.TypeScene {
+				s[i].Contents, _ = opts.Language.Unprinted(l.Contents, opts.Pattern)
+			}
+		}
+	}
 	if opts.ImportNotes {
 		s = writeDoubts(s, ds) // (notes go into rows: the rows stay)
 	}
@@ -674,7 +681,7 @@ func lines(page int, p pdf.Page) []line {
 
 var (
 	pageNumber      = regexp.MustCompile(`^\(?\d+[A-Z]?(-\d+[A-Z]?)?\.?\)?$`)                    // 12, 12A., 70A-71.
-	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.?) +(.+)$`)                      // 12. INT., 104A EXT.
+	numberedHeading = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]?\.?)(?: +|/ *)(.+)$`)              // 12. INT., 12/INT.
 	sceneNumber     = regexp.MustCompile(`^[A-Z]?[0-9]+(-?[A-Z]{1,3})?(-[0-9]+[A-Z]{0,3})?\.?$`) // 12, 12A, 4-A, P3, 46-47
 	marginNumber    = regexp.MustCompile(`^[A-Z]{0,3}[0-9]+[A-Z]{0,3}(-[0-9]+[A-Z]{0,3})?\.?$`)  // 12, VX8, AA39, 46-47
 	elementNumber   = regexp.MustCompile(`^[A-Z]{0,2}[0-9]{1,3}[A-Z]{0,3}$`)                     // 3, 3O, 12AB, S1

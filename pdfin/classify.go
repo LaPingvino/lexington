@@ -1712,25 +1712,33 @@ func continuedLine(l line) bool {
 	return continued.MatchString(strings.Join(f, " "))
 }
 
-// headingTime is a heading's runs with its time of day, set apart at
-// the right of its line (a format that places the heading's parts
-// apart: INT. KITCHEN … DAY), after a dash in the heading's run, as one
-// heading reads; its scene number (#12#) after them kept. The runs as
-// they are for any other line.
+// headingTime is a heading's runs with a part a format set apart at
+// the right of its line put back where Fountain has it (the format's
+// heading parts: rules.HeadingSlot): its time of day after a dash (INT.
+// KITCHEN … DAY: one of the words of a time, or any word or two in
+// capitals after a heading's words: MOVING), or its scene word before
+// it (KITCHEN - DAY … INT.); its scene number (#12#) after them kept. The
+// runs as they are for any other line.
 func headingTime(runs []run, scene *regexp.Regexp) []run {
 	n := len(runs)
 	var num []run
 	if n >= 3 && strings.HasPrefix(runs[n-1].Text, "#") {
 		num, n = runs[n-1:], n-1
 	}
-	if n < 2 || !timeAlone.MatchString(strings.TrimSpace(runs[n-1].Text)) || runs[n-1].X-runs[n-2].End < 1.0 {
+	if n < 2 || runs[n-1].X-runs[n-2].End < 1.0 {
 		return runs
 	}
-	head := joinRuns(runs[:n-1])
-	if !scene.MatchString(head) {
+	head, part := joinRuns(runs[:n-1]), strings.TrimSpace(runs[n-1].Text)
+	var text string
+	switch {
+	case !scene.MatchString(head) && len(strings.Fields(part)) == 1 && scene.MatchString(part+" ") &&
+		head == strings.ToUpper(head):
+		text = part + " " + head // its scene word
+	case scene.MatchString(head) && (timeAlone.MatchString(part) || partAlone(part)):
+		text = strings.TrimRight(head, " -–—") + " - " + part
+	default:
 		return runs
 	}
-	text := strings.TrimRight(head, " -–—") + " - " + strings.TrimSpace(runs[n-1].Text)
 	first, last := runs[0], runs[n-2]
 	end := last.End
 	if k := len([]rune(head)); k > 0 { // (where it would end, set on: by its characters' width)
@@ -1739,6 +1747,22 @@ func headingTime(runs []run, scene *regexp.Regexp) []run {
 	joined := first // (its style the heading's)
 	joined.End, joined.Text, joined.Wide = end, text, nil
 	return append([]run{joined}, num...)
+}
+
+// partAlone: t, set apart at the right of a heading's line, is a part of
+// the heading a format put there: a word or two in capitals, letters
+// only (not a scene number, a revision's mark or a bracket's note).
+func partAlone(t string) bool {
+	ws := strings.Fields(t)
+	if len(ws) == 0 || len(ws) > 2 || t != strings.ToUpper(t) || markGlyph(t) != "" {
+		return false
+	}
+	for _, r := range t {
+		if !unicode.IsLetter(r) && r != ' ' && r != '.' && r != '\'' && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // inMarkMargin: a line's last run stands in the right margin, apart from
