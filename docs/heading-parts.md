@@ -1,6 +1,6 @@
 # Scene heading parts, each in its place
 
-Status: design, 2026-12-05. Proposed by Claude; for Joop to look over.
+Status: design, 2026-12-06. Step 1 built: rules.HeadingSlots (the heading reader moved from fountain into rules), one heading-slot path. Joop: best effort, real samples over copying others.
 
 ## The case
 
@@ -87,7 +87,7 @@ rules/arrange.go: the fallback map, `join` and `Joined`.
 
 ## Steps
 
-1. **Groundwork:** HeadingSlots, with SplitTime a call to it; one heading-slot path in arrange.go. No output
+1. **Groundwork (done):** HeadingSlots, with SplitTime a call to it; one heading-slot path in arrange.go. No output
    changes.
 2. **Pattern on scene;** Number read as Pattern; describe; the round-trip tests.
 3. **Accolade's editor and Page tab.**
