@@ -122,7 +122,7 @@ func TestODT(t *testing.T) {
 func TestPresetStyles(t *testing.T) {
 	m, _ := rules.GetPreset("musical")
 	s := fountain.Parse(nil, strings.NewReader("ANNA\n~A LYRIC\n\n> 3. SONG <\n"))
-	d := prepare(s, m.Elements, GetPage(m.Page), nil, nil, lex.DualOptions{})
+	d := prepare(s, m.Elements, GetPage(m.Page), nil, nil, lex.DualOptions{}, rules.Language{})
 	c, l := d.byKey["center"], d.byKey["lyrics"]
 	if c == nil || !c.Bold || !c.Underline || c.Align != 'C' {
 		t.Errorf("center %+v", c)

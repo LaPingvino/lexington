@@ -1,0 +1,17 @@
+Name = "Drehbuch (German, place first)"
+Description = """
+The German-language Drehbuch with the place first and the setting and \
+time joined after it (KÜCHE - INNEN/TAG), from a heading typed \
+INNEN. KÜCHE - TAG or INT. KÜCHE - TAG: the words stay as typed. \
+Urs Bühler's Formatierungsregeln (screenwriter.ch) calls this layout \
+usual in Germany beside INNEN. KÜCHE - TAG; Austrian productions' \
+shooting scripts in the Drehbuchforum Wien's library \
+(drehbuchforum.at/mediathek/drehbuecher: Große Freiheit, Landkrimi \
+Kärnten) print it so, numbered in both margins (-scenenumbers)."""
+Page = "a4"
+
+[Elements.scene]
+Left = 1.5
+Right = 1.0
+Caps = true
+Pattern = "{place} - {io}/{time}"

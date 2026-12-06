@@ -1,0 +1,19 @@
+Name = "UK television drama (full stops)"
+Description = """
+The British screenplay with its headings as BBC dramas print them: \
+the parts of a heading set off by full stops, the time last, the \
+story day and the clock time after it as typed (INT. KITCHEN - DAY 1. \
+10.00 prints INT. KITCHEN. DAY 1. 10.00), the scene numbers in both \
+margins (-scenenumbers). From the BBC Script Library's shooting \
+scripts (Happy Valley series 1 episode 1, Line of Duty series 1 \
+episode 1) and the BBC Writersroom drama template, which calls the \
+day number customary but not essential: \
+bbc.co.uk/writers/resources/medium-and-format/ and \
+bbc.co.uk/writers/documents/bbctapeddrama.pdf."""
+Base = "screenplay-uk"
+
+[Elements.scene]
+Left = 1.5
+Right = 1.0
+Caps = true
+Pattern = "{io} {place}. {time}"

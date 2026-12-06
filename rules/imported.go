@@ -155,7 +155,7 @@ func FormatFile(p Preset) []byte {
 		}
 		for _, s := range []struct{ name, v string }{{"Font", f.Font}, {"Style", f.Style}, {"Align", f.Align},
 			{"Prefix", f.Prefix}, {"Postfix", f.Postfix}, {"Join", f.Join}, {"Separator", f.Separator},
-			{"To", f.To}, {"Number", f.Number}} {
+			{"To", f.To}, {"Pattern", f.Pattern}, {"Number", f.Number}} {
 			if s.v != "" {
 				fmt.Fprintf(&b, "%s = %s\n", s.name, strconv.Quote(s.v))
 			}

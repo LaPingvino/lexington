@@ -1,7 +1,7 @@
 package rules
 
 import (
-	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -36,9 +36,18 @@ var JoinModes = []string{"", JoinAfter, JoinIndent, JoinRight}
 // the line), in its style; without it the time is the heading's text.
 const KeyTime ConfigKey = SlotTime
 
+// The formats of a scene heading's other parts, as KeyTime is of its
+// time: its word for inside or outside (INT.), its scene number (#12#,
+// or one its language's pattern reads), its place.
+const (
+	KeyIO          ConfigKey = SlotIO
+	KeySceneNumber ConfigKey = SlotNumber
+	KeyPlace       ConfigKey = SlotPlace
+)
+
 // headingSlotKeys are the keys of a heading's parts a set may print
 // apart from it (HeadingSlot), each a slot of the heading (Slots).
-var headingSlotKeys = []string{SlotNumber, SlotIO, SlotPlace, SlotTime}
+var headingSlotKeys = []string{string(KeySceneNumber), string(KeyIO), string(KeyPlace), string(KeyTime)}
 
 // HeadingSlot tells whether an element's key is a part of a scene
 // heading (one of its slots: KeyTime its time) that a format with that
@@ -83,24 +92,34 @@ func (s Set) JoinFormat(key string) Format {
 	return f
 }
 
-// Arrange is a screenplay as the set prints it, for the writers that lay
-// a script out (PDF, DOCX, ODT, HTML, LaTeX): what the set's formats say
-// of the text rather than of where it stands. A format with Caps puts
-// its lines in capitals (notes left as they are); a scene format with a
-// Number pattern puts each heading's number before it (the headings
-// without one numbered in order), not in the margins. A row whose format
-// Joins the element before it (a parenthetical the cue, dialogue the
-// cue, a transition the action, with the blank lines between them) goes
-// in that row's Continued, to be printed on its line (JoinRows); a
-// heading's part with a format of its own that Joins (KeyTime: its time
-// of day) is a Continued row of the heading, of the part's Type
-// (HeadingSlot). Rows in dual dialogue are left apart here: a writer joins them
-// in their columns once it knows how the columns print (the name once,
-// a parenthetical across both), with JoinColumn. The script itself is
-// not changed; a set that says none of this gives it back as it is.
-func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
+// Arrange is a screenplay as the set prints it (ArrangeIn), its
+// headings read as Fountain reads English ones.
+func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay { return s.ArrangeIn(sp, Language{}) }
+
+// ArrangeIn is a screenplay in a language as the set prints it, for the
+// writers that lay a script out (PDF, DOCX, ODT, HTML, LaTeX): what the
+// set's formats say of the text rather than of where it stands. A format
+// with Caps puts its lines in capitals (notes left as they are). A scene
+// format with a Pattern prints each heading by it (ScenePattern): its
+// slots filled from the heading as the language reads it (HeadingSlots;
+// a language with no heading words reads as English), {n} the heading's
+// number (the headings without one numbered in order), not in the
+// margins. A heading's part with a format of its own that Joins (time,
+// io, n, place: HeadingSlot) is a Continued row of the heading, of the
+// part's Type, left out of its text. A row whose format Joins the
+// element before it (a parenthetical the cue, dialogue the cue, a
+// transition the action, with the blank lines between them) goes in
+// that row's Continued, to be printed on its line (JoinRows). Rows in
+// dual dialogue are left apart here: a writer joins them in their
+// columns once it knows how the columns print (the name once, a
+// parenthetical across both), with JoinColumn. The script itself is not
+// changed; a set that says none of this gives it back as it is.
+func (s Set) ArrangeIn(sp lex.Screenplay, lang Language) lex.Screenplay {
 	if !s.arranges() {
 		return sp
+	}
+	if len(lang.Scenes) == 0 && len(lang.Headings) == 0 {
+		lang = english()
 	}
 	out := make(lex.Screenplay, 0, len(sp))
 	dual, scenes := false, 0
@@ -112,14 +131,13 @@ func (s Set) Arrange(sp lex.Screenplay) lex.Screenplay {
 		case lex.TypeDualClose:
 			dual = false
 		case lex.TypeScene:
-			l.Contents, scenes = s.numbered(l.Contents, scenes)
+			l, scenes = s.heading(l, lang, scenes)
+			out = append(out, l)
+			continue
 		}
 		key := s.keyOf(l.Type, dual)
 		if f, ok := s[key]; ok && f.Caps {
 			l.Contents = Upper(l.Contents)
-		}
-		if l.Type == lex.TypeScene {
-			l = s.slotsAside(l)
 		}
 		out = append(out, l)
 	}
@@ -253,32 +271,189 @@ func (s Set) joins(out lex.Screenplay, anchor int, key, to string) bool {
 	return false
 }
 
-// slotsAside is a heading row with its parts that have a format of
-// their own that Joins (HeadingSlot, not Hide) put aside: each a
-// Continued row of its slot's key, in capitals where its format has
-// Caps, in the order they stand in the heading; the rest is its text.
-func (s Set) slotsAside(l lex.Line) lex.Line {
+// heading is a heading row as the set prints it, read in lang, and the
+// count of headings so far (ArrangeIn): by the scene format's Pattern,
+// in capitals by its Caps, the parts with a format of their own that
+// Joins (HeadingSlot, not Hide) put aside, each a Continued row of its
+// slot's key, in the order they stand in the heading (capitals where
+// the heading's or the part's format has Caps).
+func (s Set) heading(l lex.Line, lang Language, count int) (lex.Line, int) {
+	scene := s[KeyScene.String()]
+	pattern := scene.ScenePattern()
+	keys := s.asideKeys()
+	caps := func(text string, f Format) string {
+		if scene.Caps || f.Caps {
+			return Upper(text)
+		}
+		return text
+	}
+	if pattern == "" && len(keys) == 0 {
+		l.Contents = caps(l.Contents, scene)
+		return l, count
+	}
+	text := l.Contents
+	parts := ParsePattern(pattern)
+	numbered := slices.Contains(PatternSlots(pattern), SlotNumber)
+	written := ""
+	if numbered {
+		count++
+		if n, rest, ok := writtenNumber(parts, text); ok { // numbered so in the script already
+			written, text = n, rest
+		}
+	}
+	h := lang.readHeading(strings.TrimPrefix(strings.TrimSpace(text), "."), true)
+	if written != "" {
+		h.values[SlotNumber] = written
+	}
+	if numbered {
+		count = numberOf(h, count, written != "")
+	}
+	aside := h.aside(keys)
+	if pattern == "" && len(aside) == 0 {
+		l.Contents = caps(l.Contents, scene)
+		return l, count
+	}
+	gone := make([]string, 0, len(aside))
+	for _, a := range aside {
+		gone = append(gone, a.Type)
+	}
+	l.Contents = caps(h.printed(parts, gone), scene)
+	for _, a := range aside {
+		l.Continue(a.Type, caps(a.Contents, s[a.Type]))
+	}
+	return l, count
+}
+
+// asideKeys are the heading's parts the set puts aside: those with a
+// format of their own that Joins (HeadingSlot), not Hide.
+func (s Set) asideKeys() []string {
 	var keys []string
 	for _, k := range headingSlotKeys {
 		if f, ok := s[k]; ok && !f.Hide && f.Join != "" {
 			keys = append(keys, k)
 		}
 	}
-	if len(keys) == 0 {
-		return l
-	}
-	rest, aside, ok := headingAside(l.Contents, keys)
-	if !ok {
-		return l
-	}
-	l.Contents = rest
-	for _, a := range aside {
-		if s[a.Type].Caps {
-			a.Contents = Upper(a.Contents)
+	return keys
+}
+
+// aside are the heading's parts of keys it has, each a row of its slot's
+// Type, in the order they stand in it (its #12# at its end); none when
+// it has nothing but them.
+func (h headingReading) aside(keys []string) lex.Screenplay {
+	var out lex.Screenplay
+	for _, k := range keys {
+		if strings.TrimSpace(h.values[k]) != "" {
+			out = append(out, lex.Line{Type: k, Contents: h.values[k]})
 		}
-		l.Continue(a.Type, a.Contents)
 	}
-	return l
+	order := func(k string) int {
+		if i := slices.IndexFunc(h.words, func(p PatternPart) bool { return p.Slot == k }); i >= 0 {
+			return i
+		}
+		return len(h.words)
+	}
+	slices.SortStableFunc(out, func(a, b lex.Line) int { return order(a.Type) - order(b.Type) })
+	if len(out) > 0 && FillParts(h.words, without(h.values, keys...)) == "" {
+		return nil // nothing but its parts: the heading as it is
+	}
+	return out
+}
+
+// numberOf is the count of headings so far with a heading a pattern
+// numbers: count, or the heading's own number when it is a number (12;
+// a 12A put in between leaves the count, so the next is 13), or one
+// written where the pattern prints it (12 for 12A/); a heading without
+// one is given count as its number (its values' n).
+func numberOf(h headingReading, count int, written bool) int {
+	n := strings.TrimSpace(h.values[SlotNumber])
+	if n == "" {
+		h.values[SlotNumber] = strconv.Itoa(count)
+		return count
+	}
+	if written {
+		n = strings.TrimRight(n, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+	}
+	if v, err := strconv.Atoi(n); err == nil {
+		return v
+	}
+	return count
+}
+
+// printed is a heading as a pattern (taken apart: parts) prints it,
+// without the slots gone (put aside): each slot's text, {any} the
+// heading's words as typed without the slots printed elsewhere ({io}
+// without its dot where the pattern puts a sign after it), the text
+// between them as FillParts keeps it, its notes after them. Its
+// #12# after its words when the pattern has no {n} and the number is
+// not gone (printed in the margins). No pattern: the heading's words
+// without the slots gone. A pattern that prints nothing of the heading
+// prints the heading as it is.
+func (h headingReading) printed(parts []PatternPart, gone []string) string {
+	values := without(h.values, gone...)
+	number := ""
+	if h.tail != h.notes && !slices.Contains(gone, SlotNumber) {
+		number = strings.TrimSuffix(h.tail, h.notes)
+	}
+	if len(parts) == 0 {
+		return FillParts(h.words, values) + number + h.notes
+	}
+	slots := PatternSlots(JoinPattern(parts))
+	if slices.Contains(slots, SlotAny) {
+		values[SlotAny] = FillParts(h.words, without(values, slots...))
+	}
+	if slices.Contains(slots, SlotNumber) {
+		number = ""
+	}
+	// a scene word's dot gives way to a sign the pattern puts after it
+	// (INNEN. as "{io}/{time}": INNEN/TAG)
+	for i, pt := range parts {
+		if pt.Slot == SlotIO && i+1 < len(parts) && parts[i+1].Slot == "" && closes(parts[i+1].Text) {
+			values[SlotIO] = strings.TrimSuffix(strings.TrimSpace(values[SlotIO]), ".")
+		}
+	}
+	out := FillParts(parts, values)
+	if strings.TrimSpace(out) == "" {
+		return FillParts(h.words, h.values) + h.tail
+	}
+	if number != "" {
+		out += number
+	}
+	return out + h.notes
+}
+
+// without is values without keys (a copy).
+func without(values map[string]string, keys ...string) map[string]string {
+	out := maps.Clone(values)
+	for _, k := range keys {
+		delete(out, k)
+	}
+	return out
+}
+
+// writtenNumber is the number a heading already has where the pattern
+// (taken apart: parts) prints it, when the pattern starts with {n} or
+// with text and {n} ("30/EXT-RUE-AUBE" by "{n}/{any}", "SCENE 4: …" by
+// "SCENE {n}: {any}"), and the heading without it; not ok when it has
+// none there.
+func writtenNumber(parts []PatternPart, heading string) (string, string, bool) {
+	before, after := "", ""
+	at := slices.IndexFunc(parts, func(p PatternPart) bool { return p.Slot == SlotNumber })
+	switch {
+	case at == 0:
+	case at == 1 && parts[0].Slot == "":
+		before = parts[0].Text
+	default:
+		return "", "", false
+	}
+	if at+1 < len(parts) && parts[at+1].Slot == "" {
+		after = parts[at+1].Text
+	}
+	re := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(before) + `([0-9]+[A-Z]?)` + regexp.QuoteMeta(after))
+	m := re.FindStringSubmatchIndex(heading)
+	if m == nil {
+		return "", "", false
+	}
+	return heading[m[2]:m[3]], heading[m[1]:], true
 }
 
 // headingAside is a heading's text read as Fountain reads a heading
@@ -349,7 +524,7 @@ func (s Set) Flat(sp lex.Screenplay) lex.Screenplay {
 // arranges reports whether Arrange changes anything with the set.
 func (s Set) arranges() bool {
 	for k, f := range s {
-		if f.Caps || (f.Join != "" && !f.Hide) || (f.Number != "" && k == KeyScene.String()) {
+		if f.Caps || (f.Join != "" && !f.Hide) || (f.ScenePattern() != "" && k == KeyScene.String()) {
 			return true
 		}
 	}
@@ -366,37 +541,6 @@ func (s Set) keyOf(t lex.ElementType, dual bool) string {
 		}
 	}
 	return key
-}
-
-// numbered is a heading with its number before it, as the scene
-// format's Number pattern makes it, and the count of headings so far.
-func (s Set) numbered(heading string, count int) (string, int) {
-	pattern := s[KeyScene.String()].Number
-	if pattern == "" || strings.Count(pattern, "%s") != 1 {
-		return heading, count
-	}
-	count++
-	before, after, _ := strings.Cut(pattern, "%s")
-	written := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(before) + `([0-9]+[A-Z]?)` + regexp.QuoteMeta(after))
-	if m := written.FindStringSubmatch(heading); m != nil { // numbered so in the script already
-		if n, err := strconv.Atoi(strings.TrimRight(m[1], "ABCDEFGHIJKLMNOPQRSTUVWXYZ")); err == nil {
-			count = n
-		}
-		return heading, count
-	}
-	_, number := lex.SceneNumber(heading)
-	if number != "" {
-		if i := strings.LastIndex(heading, "#"+number+"#"); i >= 0 {
-			heading = strings.TrimSpace(heading[:i] + heading[i+len(number)+2:])
-		}
-		if n, err := strconv.Atoi(number); err == nil {
-			count = n
-		}
-	} else {
-		number = strconv.Itoa(count)
-	}
-	heading = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(heading), "."))
-	return fmt.Sprintf(pattern, number) + heading, count
 }
 
 // Upper is text in capitals, its [[notes]] as they are.

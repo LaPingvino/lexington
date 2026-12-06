@@ -12,7 +12,7 @@ Left = 1.5
 Right = 1.0
 Style = "u"
 Caps = true
-Number = "%s/"
+Pattern = "{n}/{any}"
 
 [Elements.speaker]
 Left = 1.5

@@ -114,7 +114,7 @@ var styleNames = map[string]string{
 
 //nolint:gocyclo,funlen // long-standing; its dual options became a parameter
 func prepare(s lex.Screenplay, set rules.Set, page Page, tp *titlepage.Template, pictures map[string][]byte,
-	dual lex.DualOptions) *doc {
+	dual lex.DualOptions, lang rules.Language) *doc {
 	tpl := titlepage.Standard()
 	if tp != nil {
 		tpl = *tp
@@ -139,7 +139,7 @@ func prepare(s lex.Screenplay, set rules.Set, page Page, tp *titlepage.Template,
 		}
 	}
 
-	paras := layout.ParagraphsWith(s, set, tpl, dual)
+	paras := layout.ParagraphsIn(s, set, tpl, dual, lang)
 	brk, firstMeta := false, false
 	for i := 0; i < len(paras); i++ {
 		p := paras[i]

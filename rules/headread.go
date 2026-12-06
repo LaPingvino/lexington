@@ -137,14 +137,27 @@ func headingPattern(p string, l Language) *regexp.Regexp {
 
 // HeadingRegexp is one heading pattern as a regular expression's body
 // over a line in capitals (Squash), each slot a group of its name.
-func HeadingRegexp(p string, l Language) string {
+func HeadingRegexp(p string, l Language) string { return headingRegexp(p, l, false) }
+
+// headingRegexp is HeadingRegexp; loose, its {time} any text (a time a
+// format printed that is none of the language's words: MOVING, LATER;
+// English has none) and its {place} as long as it can be, as Fountain
+// reads a heading up to its last dash (ST. LOUIS HOTEL. NIGHT.).
+func headingRegexp(p string, l Language, loose bool) string {
 	for _, sep := range []string{"-", "–", "—", "/"} { // the separator takes its spaces
 		p = strings.ReplaceAll(strings.ReplaceAll(p, " "+sep, sep), sep+" ", sep)
 	}
 	var b strings.Builder
 	for _, pt := range ParsePattern(p) {
 		if pt.Slot != "" {
-			b.WriteString(`(?P<` + pt.Slot + `>` + slotRegexp(pt.Slot, l) + `)`)
+			re := slotRegexp(pt.Slot, l)
+			switch {
+			case loose && pt.Slot == SlotTime:
+				re = slotRegexp(SlotPlace, l)
+			case loose && pt.Slot == SlotPlace:
+				re = `\S.*`
+			}
+			b.WriteString(`(?P<` + pt.Slot + `>` + re + `)`)
 			continue
 		}
 		for _, r := range pt.Text {
@@ -271,6 +284,7 @@ type headingReading struct {
 	words  []PatternPart     // its words: the slots read and the text between them, as typed (FillParts)
 	values map[string]string // the slots' text, as typed
 	tail   string            // what follows its words: " #12#" and its notes, as typed
+	notes  string            // its notes at its end, as typed (" [[blue]]"): the tail without its #12#
 }
 
 // without is the heading with the slots keys left out of its words, with
@@ -298,6 +312,7 @@ func (l Language) readHeading(body string, forced bool) headingReading {
 	h := headingReading{values: map[string]string{}}
 	if m := endNotes.FindStringIndex(body); m != nil {
 		body, h.tail = body[:m[0]], body[m[0]:]
+		h.notes = h.tail
 	}
 	if m := endNumber.FindStringIndex(body); m != nil {
 		num := strings.TrimSpace(body[m[0]:])
@@ -414,4 +429,92 @@ func (r *headingReader) byPattern(up string) []slotSpan {
 		}
 	}
 	return first
+}
+
+// Unprinted is a heading a format printed by its pattern (Format.Pattern)
+// as the script has it: read by the pattern, or by it with slots left
+// out (PatternVariants), its {time} one of the language's words or else
+// any text, and written by the language's HeadingForm (Fountain's INT.
+// KITCHEN - DAY), its number as #12# at its end where the form has no
+// {n} (the number the pattern printed, or the #12# the line has: a
+// number an importer read from the margins). {any} is the heading as
+// typed. Not ok, the line as it is, when the pattern does not read it,
+// or reads none of the heading's parts: a line that is no heading by
+// the pattern is left to the importer's reading.
+func (l Language) Unprinted(line, pattern string) (string, bool) {
+	if len(l.Scenes) == 0 && len(l.Headings) == 0 {
+		l = english()
+	}
+	body := strings.TrimSpace(line)
+	notes := ""
+	if m := endNotes.FindStringIndex(body); m != nil {
+		body, notes = body[:m[0]], body[m[0]:]
+	}
+	number := ""
+	if m := endNumber.FindStringIndex(body); m != nil {
+		number = strings.Trim(strings.TrimSpace(body[m[0]:]), "#")
+		body = strings.TrimSpace(body[:m[0]])
+	}
+	values, ok := l.readPrinted(body, pattern)
+	if !ok {
+		return line, false
+	}
+	if values[SlotNumber] == "" {
+		values[SlotNumber] = number
+	}
+	return l.headingOf(values) + notes, true
+}
+
+// readPrinted are the slots of a heading's words (body) a pattern
+// printed, read by the pattern with the most of its slots first
+// (PatternVariants), each with the language's words, then with any;
+// not ok when none reads it, or reads none of the heading's parts.
+func (l Language) readPrinted(body, pattern string) (map[string]string, bool) {
+	up, at := Squashed(body)
+	for _, v := range PatternVariants(pattern) {
+		for _, loose := range []bool{false, true} {
+			re, err := regexp.Compile(`^` + headingRegexp(v, l, loose) + `\s*$`)
+			if err != nil {
+				continue
+			}
+			m := re.FindStringSubmatchIndex(up)
+			if m == nil {
+				continue
+			}
+			values := map[string]string{}
+			for i, name := range re.SubexpNames() {
+				if s, e := m[2*i], m[2*i+1]; name != "" && s >= 0 {
+					if v := strings.TrimSpace(body[at[s]:at[e]]); v != "" {
+						values[name] = v
+					}
+				}
+			}
+			ok := values[SlotIO] != "" || values[SlotPlace] != "" || values[SlotTime] != "" || values[SlotAny] != ""
+			return values, ok
+		}
+	}
+	return nil, false
+}
+
+// headingOf is a heading written by the language's HeadingForm from a
+// heading's slots, its number as #12# at its end where the form has
+// none; {any}, the heading as typed, as it is.
+func (l Language) headingOf(values map[string]string) string {
+	form := l.HeadingForm()
+	text := ""
+	if v := values[SlotAny]; v != "" {
+		text = v
+		if h, ok := l.HeadingSlots(v); ok && h[SlotNumber] != "" {
+			return text
+		}
+	} else {
+		text = FillPattern(form, values)
+		if slices.Contains(PatternSlots(form), SlotNumber) {
+			return text
+		}
+	}
+	if n := values[SlotNumber]; n != "" {
+		text += " #" + n + "#"
+	}
+	return text
 }

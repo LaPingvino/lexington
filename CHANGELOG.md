@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A scene heading printed by a pattern** (`Pattern` on `[Elements.scene]`, the grammar the languages read
+  headings by): `Pattern = "{n}. {io} {place} - {time}"` prints `INT. KITCHEN - DAY #12#` as `12. INT. KITCHEN -
+  DAY`; `{any}` is the heading as typed. The slots are read in the script's language (`-scenein`, the file's
+  language part): a Korean, Chinese or German heading's parts are its own. Each slot can be put aside like the
+  time: `[Elements.io]`, `[Elements.n]`, `[Elements.place]` with `Join` (`io` with `Join = "right"`: the scene
+  word at the line's right). The old `Number = "%s/"` is read as `Pattern = "{n}/{any}"`, with the same output.
+- **Three presets from real scripts and format guides**, their sources in their descriptions: `uk-tv` (BBC
+  dramas' full stops: INT. NEWSAGENTS. DAY 1. 10.00), `drehbuch` (the place first: KÜCHE - INNEN/TAG) and
+  `scenario-fr` (12. INT/JOUR – CUISINE, in bold). A story day typed after the dash (`- DAY 1`) is part of the
+  time, where UK scripts print it; no format translates INT. into INNEN, since no source prints other words
+  than the writer typed (docs/heading-parts.md).
+- **PDF import reads printed heading parts back**: a time or a scene word set at the right of a heading's line,
+  a number before a slash (`12/INT. …`), and with `-e` naming the format the PDF was printed with, its pattern's
+  headings (`INT. KITCHEN. DAY.` back to `INT. KITCHEN - DAY`). A number the format gave a heading comes back as
+  the heading's own (`#13#`).
 - **What each page of a PDF says of itself** (`pdfin.ReadPages`, beside `ReadRevisions`, the same text): its number
   as printed (12, 12A, 12-13; from the header's line too, where a revised page prints it), the revision set and
   date its header names, whether it says only OMITTED, the rows its text went into, and its marked rows. The ground

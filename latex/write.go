@@ -17,6 +17,10 @@ import (
 type LaTeXWriter struct {
 	Template string    // Path to the LaTeX template file
 	Elements rules.Set // Configuration for elements (margins, fonts, etc.)
+	// ScriptLanguage is the script's language as the configuration has
+	// it: what its scene headings are read by where Elements print their
+	// parts (rules.Set.ArrangeIn); the zero Language reads as English.
+	ScriptLanguage rules.Language
 	// TitlePage places the title page's fields (nil: Fountain's); the
 	// LaTeX shows their order and whether they are centred or at the foot.
 	TitlePage *titlepage.Template
@@ -319,7 +323,8 @@ func (l *LaTeXWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 	if elements == nil {
 		elements = rules.Default
 	}
-	screenplay = preprocessDualDialogue(elements.Flat(elements.Arrange(lex.Printable(screenplay, printsNot))))
+	arranged := elements.ArrangeIn(lex.Printable(screenplay, printsNot), l.ScriptLanguage)
+	screenplay = preprocessDualDialogue(elements.Flat(arranged))
 	tpl := titlepage.Standard()
 	if l.TitlePage != nil {
 		tpl = *l.TitlePage

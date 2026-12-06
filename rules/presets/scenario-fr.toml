@@ -1,0 +1,18 @@
+Name = "Scénario (French, INT/JOUR)"
+Description = """
+The French scénario with each sequence's number, setting and time of \
+day first, joined (INT/JOUR), then the place, in bold: \
+INT. CUISINE - JOUR #12# prints 12. INT/JOUR – CUISINE. From the \
+Les 2 Scènes guide for beginning scriptwriters (les2scenes.fr, 2021: \
+1- EXT/JOUR - PISCINE) and short films' scripts in the CNC's \
+Scénariothèque (cnc.fr: SEQ 1 – INT/JOUR – …); Anatomie d'une chute's \
+script (filmlinc.org) puts the same INT/JOUR after the place. For the \
+continuité dialoguée's centred speech, see continuite."""
+Page = "a4"
+
+[Elements.scene]
+Left = 1.5
+Right = 1.0
+Style = "b"
+Caps = true
+Pattern = "{n}. {io}/{time} – {place}"

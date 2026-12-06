@@ -70,6 +70,10 @@ type PDFWriter struct {
 	// characters print in its region's forms (a Japanese face for
 	// Japanese, a Chinese one for Chinese).
 	Language string
+	// ScriptLanguage is the script's language as the configuration has
+	// it: what its scene headings are read by where Elements print their
+	// parts (rules.Set.ArrangeIn); the zero Language reads as English.
+	ScriptLanguage rules.Language
 	// Record, when set, is filled with the pages as Write draws them
 	// (Recorder): what a program shows of the PDF without reading it.
 	Record *Drawing
@@ -1312,8 +1316,8 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 
 	// Courier Badi, with the glyphs it lacks for the script's characters
 	// from the computer's fonts (fallback.go)
-	printed := lex.Printable(screenplay, elements.Hides) // notes are not printed
-	printed = elements.Arrange(printed)                  // capitals, numbers, parentheticals beside the name
+	printed := lex.Printable(screenplay, elements.Hides)    // notes are not printed
+	printed = elements.ArrangeIn(printed, p.ScriptLanguage) // capitals, numbers, parentheticals beside the name
 	runes := fallbackRunes(printed, p.TitlePage, elements, continueds)
 	for _, style := range []string{"", "B", "I", "BI"} {
 		AddFont(pdf, "CourierPrime", style, withFallback(font.GetFont("CourierPrime", style), style, runes, p.Language))

@@ -18,6 +18,10 @@ import (
 type ODTWriter struct {
 	Elements rules.Set // the element rules; rules.Default if nil
 	Page     string    // "letter" (the default), "a4" or "a5"
+	// ScriptLanguage is the script's language as the configuration has
+	// it: what its scene headings are read by where Elements print their
+	// parts (rules.Set.ArrangeIn); the zero Language reads as English.
+	ScriptLanguage rules.Language
 	// TitlePage lays the title page out (nil: Fountain's); TitlePictures
 	// are its pictures' files, by the names its fields give.
 	TitlePage     *titlepage.Template
@@ -28,7 +32,7 @@ type ODTWriter struct {
 }
 
 func (w *ODTWriter) Write(out io.Writer, s lex.Screenplay) error {
-	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures, w.Dual)
+	d := prepare(s, w.Elements, GetPage(w.Page), w.TitlePage, w.TitlePictures, w.Dual, w.ScriptLanguage)
 	z := zip.NewWriter(out)
 	// the mimetype first, uncompressed and without a data descriptor (as
 	// CreateHeader would add), or LibreOffice does not load the file
