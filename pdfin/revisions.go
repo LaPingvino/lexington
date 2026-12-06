@@ -1,7 +1,10 @@
 package pdfin
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -29,8 +32,9 @@ type revisionWords struct {
 
 const (
 	revOrdinal = `(?:(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|double|triple)\s+)?`
-	// a date: 10/31/06, 3-21-03, 11.17.19, March 30, 2016
-	revDate = `(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4})`
+	// a date: 10/31/06, 3-21-03, 11.17.19, March 30, 2016, 2016-03-30
+	revDate = `(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|` +
+		`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*,?\s*\d{4})`
 )
 
 // newRevisionWords knows the colours and the names given.
@@ -57,9 +61,10 @@ func newRevisionWords(names ...string) revisionWords {
 	}
 }
 
-// find is the set a page's header (or a title page's line) names, and
-// where in text it is.
-func (rw revisionWords) find(text string) (s lex.RevisionSet, at []int, ok bool) {
+// find is the set a page's header (or a title page's line) names, the
+// date it gives as written ("" none: dateOrder reads it), and where in
+// text it is.
+func (rw revisionWords) find(text string) (s lex.RevisionSet, date string, at []int, ok bool) {
 	for _, re := range []*regexp.Regexp{rw.a, rw.b, rw.c} {
 		m := re.FindStringSubmatchIndex(text)
 		if m == nil {
@@ -67,11 +72,11 @@ func (rw revisionWords) find(text string) (s lex.RevisionSet, at []int, ok bool)
 		}
 		s.Name = revisionTitle(text[m[2]:m[3]])
 		if m[4] >= 0 {
-			s.Date = revisionDate(text[m[4]:m[5]])
+			date = text[m[4]:m[5]]
 		}
-		return s, m[:2], true
+		return s, date, m[:2], true
 	}
-	return s, nil, false
+	return s, "", nil, false
 }
 
 // decoration is what a title page's list puts around its sets: *FULLY
@@ -82,17 +87,17 @@ var decoration = regexp.MustCompile(`\*[^*]*\*`)
 // does not name its colour: Production Draft - 12/12/14.
 var originalDraft = regexp.MustCompile(`(?i)^(?:production|shooting|final)\s+(?:draft|script)\s*[-–—:]?\s*` + revDate + `$`)
 
-// listed is the set a line of the title page's list is: the whole line
-// one (but for its decoration), else ok false.
+// listed is the set a line of the title page's list is, and its date as
+// written: the whole line one (but for its decoration), else ok false.
 // A Production Draft of no colour is White if original.
-func (rw revisionWords) listed(text string, original bool) (s lex.RevisionSet, ok bool) {
+func (rw revisionWords) listed(text string, original bool) (s lex.RevisionSet, date string, ok bool) {
 	t := strings.TrimSpace(decoration.ReplaceAllString(text, ""))
-	s, at, ok := rw.find(t)
+	s, date, at, ok := rw.find(t)
 	if !ok {
 		if m := originalDraft.FindStringSubmatch(t); m != nil && original {
-			return lex.RevisionSet{Name: lex.RevisionColors[0], Date: revisionDate(m[1])}, true
+			return lex.RevisionSet{Name: lex.RevisionColors[0]}, m[1], true
 		}
-		return s, false
+		return s, "", false
 	}
 	rest := strings.TrimSpace(t[:at[0]] + " " + t[at[1]:])
 	rest = strings.TrimFunc(rest, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
@@ -100,9 +105,9 @@ func (rw revisionWords) listed(text string, original bool) (s lex.RevisionSet, o
 	case rest == "", strings.EqualFold(rest, "full"):
 	case at[0] > 0 && strings.HasPrefix(t[at[0]:], "(") && draftWords.MatchString(rest): // Production Draft (White)
 	default:
-		return s, false
+		return s, "", false
 	}
-	return s, true
+	return s, date, true
 }
 
 var draftWords = regexp.MustCompile(`(?i)^(?:(?:production|shooting|final|prod\.?)\s+)?(?:draft|script)$`)
@@ -144,13 +149,41 @@ func revisionRank(name string) int {
 	return round*100 + pos
 }
 
-// revisionDate reads a set's date as an American script writes it
-// (month first), else day first; zero if it cannot.
-func revisionDate(s string) time.Time {
+// dateOrder is how a file writes its sets' dates: 1/12/26 is 12 January
+// month first, as American scripts write it, and 1 December day first,
+// as Lexington's revision header does by default (lex.DefaultDateLayout).
+type dateOrder struct {
+	layout   string // the layout the file's writer names (Lexington's), tried first
+	dayFirst bool
+}
+
+var (
+	monthFirstLayouts = []string{"1/2/06", "1/2/2006"}
+	dayFirstLayouts   = []string{"2/1/06", "2/1/2006"}
+	otherLayouts      = []string{"2006/1/2", "January 2 2006", "Jan 2 2006", "Jan/ 2 2006"}
+)
+
+// date is a set's date as written (10/31/06, 3-21-03, 11.17.19, March
+// 30th, 2016, 2016-03-30) read in the order, else the other way round; zero if it
+// cannot be read.
+func (o dateOrder) date(s string) time.Time {
+	if s == "" {
+		return time.Time{}
+	}
+	if o.layout != "" {
+		if d, err := time.Parse(o.layout, strings.TrimSpace(s)); err == nil {
+			return d
+		}
+	}
 	s = strings.Join(strings.Fields(strings.ReplaceAll(s, ",", " ")), " ")
 	s = ordinalDay.ReplaceAllString(s, "$1")
+	s = septDay.ReplaceAllString(s, "Sep$1")
 	s = strings.NewReplacer("-", "/", ".", "/").Replace(s)
-	for _, l := range []string{"1/2/06", "1/2/2006", "2/1/06", "2/1/2006", "January 2 2006", "Jan 2 2006", "Jan/ 2 2006"} {
+	first, second := monthFirstLayouts, dayFirstLayouts
+	if o.dayFirst {
+		first, second = second, first
+	}
+	for _, l := range slices.Concat(first, second, otherLayouts) {
 		if d, err := time.Parse(l, s); err == nil {
 			return d
 		}
@@ -158,13 +191,165 @@ func revisionDate(s string) time.Time {
 	return time.Time{}
 }
 
+// septDay is September as some write it short: Sept. 7.
+var septDay = regexp.MustCompile(`(?i)\bsept(\.?\s)`)
+
 var ordinalDay = regexp.MustCompile(`(\d)(?:st|nd|rd|th)\b`)
+
+// numericDate is a date of numbers alone, day and month in either order.
+var numericDate = regexp.MustCompile(`(?:^|[^\d./-])(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?:[^\d./-]|$)`)
+
+// lexingtonCreator is the Creator Lexington's PDFs name, with the layout
+// of their revision dates where they print any (pdf.NewFpdf).
+var lexingtonCreator = regexp.MustCompile(`^Lexington(?:\b.*; revision dates (.+))?`)
+
+// writer is the program a PDF names as its writer: its Creator and
+// Producer.
+type writer struct{ creator, producer string }
+
+// lexingtonHeader is Lexington's revision header, as it prints it by
+// default (lex.DefaultRevisionHeader), with the page's number after it.
+var lexingtonHeader = regexp.MustCompile(`^[\pL\d ]+ Revision – \d\d/\d\d/\d\d(?:\s+\S+\.)?$`)
+
+// creatorOf is the PDF's Creator, Lexington for one written before
+// Lexington named itself there: no Creator, gofpdf's Producer (FPDF),
+// and Lexington's own header on a page (headers).
+func (w writer) creatorOf(headers []string) string {
+	if w.creator != "" || !strings.HasPrefix(w.producer, "FPDF") {
+		return w.creator
+	}
+	for _, h := range headers {
+		if lexingtonHeader.MatchString(strings.TrimSpace(h)) {
+			return "Lexington"
+		}
+	}
+	return ""
+}
+
+// readDateOrder is the order a file's dates are in, by its evidence: the
+// layout Lexington's Creator names; a date on its title page or in a
+// page's header (texts) that reads only one way (13/12/26 is day first)
+// settles it for all; else the order that puts its sets' dates (each
+// set's name and its date as written) in their colours' order (seq's,
+// else the WGA's); else the writer's: Lexington's own day first, all
+// else month first.
+func readDateOrder(texts []string, sets [][2]string, seq lex.RevisionSequence, creator string) dateOrder {
+	var o dateOrder
+	m := lexingtonCreator.FindStringSubmatch(strings.TrimSpace(creator))
+	if m != nil {
+		o.layout = m[1]
+	}
+	dayOnly, monthOnly := oneWay(texts)
+	switch {
+	case dayOnly && !monthOnly:
+		o.dayFirst = true
+		return o
+	case monthOnly && !dayOnly:
+		return o
+	}
+	month, day := setInversions(sets, seq, dateOrder{}), setInversions(sets, seq, dateOrder{dayFirst: true})
+	switch {
+	case day < month:
+		o.dayFirst = true
+	case month < day:
+	default:
+		o.dayFirst = m != nil
+	}
+	return o
+}
+
+// oneWay tells whether the texts have a date of numbers that reads only
+// day first (13/12/26), and one that reads only month first (12/13/26).
+func oneWay(texts []string) (dayFirst, monthFirst bool) {
+	for _, t := range texts {
+		for _, d := range numericDate.FindAllStringSubmatch(t, -1) {
+			a, errA := strconv.Atoi(d[1])
+			b, errB := strconv.Atoi(d[2])
+			if errA != nil || errB != nil {
+				continue
+			}
+			dayFirst = dayFirst || a > 12 && b >= 1 && b <= 12
+			monthFirst = monthFirst || b > 12 && a >= 1 && a <= 12
+		}
+	}
+	return dayFirst, monthFirst
+}
+
+// setInversions counts the pairs of sets whose dates, read in order o,
+// go against their colours' order: Pink dated before Blue.
+func setInversions(sets [][2]string, seq lex.RevisionSequence, o dateOrder) int {
+	n := 0
+	for i, a := range sets {
+		for _, b := range sets[i+1:] {
+			da, db := o.date(a[1]), o.date(b[1])
+			if da.IsZero() || db.IsZero() || da.Equal(db) {
+				continue
+			}
+			if c := colourOrder(seq, a[0], b[0]); c != 0 && (c < 0) != da.Before(db) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// colourOrder compares two sets by their colours: in seq's order where
+// it has both, else in the colours' own; 0 where it cannot tell.
+func colourOrder(seq lex.RevisionSequence, a, b string) int {
+	if ia, ib := seq.Index(a), seq.Index(b); ia >= 0 && ib >= 0 && len(seq.Colors) > 0 {
+		return cmp.Compare(ia, ib)
+	}
+	if ra, rb := revisionRank(a), revisionRank(b); ra >= 0 && rb >= 0 {
+		return cmp.Compare(ra, rb)
+	}
+	return 0
+}
 
 // revisionSets are the sets a script names: the title page's and the
 // pages' headers', one each, oldest first.
 type revisionSets struct {
-	sets []lex.RevisionSet
-	seq  lex.RevisionSequence // the order, before the colours' own
+	sets  []lex.RevisionSet
+	seq   lex.RevisionSequence // the order, before the colours' own
+	dates map[string][]string  // a set's (key's) dates as written, in turn, until dated reads them
+}
+
+// addDated takes in a set as add does, with its date as written (date):
+// dated reads it once all are known.
+func (r *revisionSets) addDated(s lex.RevisionSet, date string) string {
+	k := lex.RevisionKey(s.Name)
+	if r.dates == nil {
+		r.dates = map[string][]string{}
+	}
+	if date != "" && !slices.Contains(r.dates[k], date) {
+		r.dates[k] = append(r.dates[k], date)
+	}
+	return r.add(s)
+}
+
+// written are the sets' names with their dates as written, those that
+// have one (the first).
+func (r *revisionSets) written() [][2]string {
+	var out [][2]string
+	for _, s := range r.sets {
+		if d := r.dates[lex.RevisionKey(s.Name)]; len(d) > 0 {
+			out = append(out, [2]string{s.Name, d[0]})
+		}
+	}
+	return out
+}
+
+// dated reads the sets' dates as written in order o, where they have
+// none: the first that reads (the title page's "Sept. 7, 1999", else a
+// header's 9/7/99).
+func (r *revisionSets) dated(o dateOrder) {
+	for i, s := range r.sets {
+		for _, d := range r.dates[lex.RevisionKey(s.Name)] {
+			if !r.sets[i].Date.IsZero() {
+				break
+			}
+			r.sets[i].Date = o.date(d)
+		}
+	}
 }
 
 // add takes in a set, the name it is known by: the one it had first (a
@@ -190,11 +375,7 @@ func (r *revisionSets) ordered() {
 		if !a.Date.IsZero() && !b.Date.IsZero() && !a.Date.Equal(b.Date) {
 			return a.Date.Before(b.Date)
 		}
-		if ia, ib := r.seq.Index(a.Name), r.seq.Index(b.Name); ia >= 0 && ib >= 0 && len(r.seq.Colors) > 0 {
-			return ia < ib
-		}
-		ra, rb := revisionRank(a.Name), revisionRank(b.Name)
-		return ra >= 0 && rb >= 0 && ra < rb
+		return colourOrder(r.seq, a.Name, b.Name) < 0
 	}
 	for i := 1; i < len(r.sets); i++ { // stable, and it keeps a list's order where it says nothing
 		for j := i; j > 0 && before(r.sets[j], r.sets[j-1]); j-- {
@@ -228,17 +409,25 @@ func (r *revisionSets) latest() string {
 	return last
 }
 
-// pageHeader is the set a page's header names, the page number on its
-// line ("" none), and the page without that line: a line at the page's
-// top or foot.
-func pageHeader(ls []line, rw revisionWords) (s lex.RevisionSet, label string, rest []line, ok bool) {
+// header is what a changed page's header says: its set, the set's date
+// as written ("" none), the page number on its line ("" none), and the
+// line's text.
+type header struct {
+	set               lex.RevisionSet
+	date, label, text string
+}
+
+// pageHeader is the page's header, and the page without its line: a
+// line at the page's top or foot.
+func pageHeader(ls []line, rw revisionWords) (h header, rest []line, ok bool) {
 	for i, l := range ls {
 		if !(i < 3 || i >= len(ls)-3) || runningKey(l) == "" {
 			continue
 		}
-		if s, at, ok := rw.find(l.text()); ok {
-			return s, headerLabel(l, l.text(), at), append(append([]line(nil), ls[:i]...), ls[i+1:]...), true
+		t := l.text()
+		if s, date, at, ok := rw.find(t); ok {
+			return header{s, date, headerLabel(l, t, at), t}, append(append([]line(nil), ls[:i]...), ls[i+1:]...), true
 		}
 	}
-	return lex.RevisionSet{}, "", ls, false
+	return header{}, ls, false
 }

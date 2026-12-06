@@ -34,29 +34,32 @@ const (
 // set of each line with a mark (its page's header's, else the latest
 // set; when the PDF names none, the first after White in the order seq).
 // merge is when a parenthetical centred across a speech's two columns
-// goes to both sides (translationBlock). Each page's facts come with it
-// (PrintedPage).
+// goes to both sides (translationBlock). w is the PDF's writer,
+// evidence of how its dates are written (readDateOrder). Each page's
+// facts come with it (PrintedPage).
 //
 //nolint:gocyclo,funlen // long-standing; its scene pattern became a parameter
 func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string,
-	seq lex.RevisionSequence, merge lex.ParenMerge) (lex.Screenplay, doubts, []lex.RevisionSet, []PrintedPage) {
+	seq lex.RevisionSequence, merge lex.ParenMerge, w writer) (lex.Screenplay, doubts, []lex.RevisionSet, []PrintedPage) {
 	var out lex.Screenplay
 	ds := doubts{}
 	sets := revisionSets{seq: seq}
 	sh := newSheets(pages)
-	start, titles := 0, 0 // (the title page's rows)
+	start, titles := 0, 0           // (the title page's rows)
+	var dateTexts, headers []string // the title page's and the headers': the evidence of the dates' order
 	// (a page whose revision header has a page number on it is a revised
 	// page, the first of revised pages only, never a title page)
-	_, numbered, _, header := pageHeader(pages[0], newRevisionWords(seq.Colors...))
-	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok && (!header || numbered == "") {
+	first, _, isHeader := pageHeader(pages[0], newRevisionWords(seq.Colors...))
+	if title, ok := titlePage(pages[0], width, scene, seq.Colors...); ok && (!isHeader || first.label == "") {
 		out = append(out, title...)
 		start, titles = 1, len(title)
 		sh.pages[0].Title = true
 		rw := newRevisionWords(seq.Colors...)
 		for _, l := range title {
+			dateTexts = append(dateTexts, l.Contents)
 			if l.Type == revisionsKey {
-				if s, ok := rw.listed(l.Contents, true); ok {
-					sets.add(s)
+				if s, date, ok := rw.listed(l.Contents, true); ok {
+					sets.addDated(s, date)
 				}
 			}
 		}
@@ -67,13 +70,20 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 	}
 	rw := newRevisionWords(names...)
 	pageSets := make([]string, len(pages)-start)
+	pageDates := make([]string, len(pages)-start)
 	bodyPages := make([][]line, len(pages)-start)
 	for i, p := range pages[start:] {
-		if s, label, rest, ok := pageHeader(p, rw); ok {
-			pageSets[i], p = sets.add(s), rest
-			sh.pages[start+i].Label, sh.pages[start+i].Set = label, lex.RevisionSet{Name: pageSets[i], Date: s.Date}
+		if h, rest, ok := pageHeader(p, rw); ok {
+			pageSets[i], pageDates[i], p = sets.addDated(h.set, h.date), h.date, rest
+			sh.pages[start+i].Label, sh.pages[start+i].Set.Name = h.label, pageSets[i]
+			dateTexts, headers = append(dateTexts, h.text), append(headers, h.text)
 		}
 		bodyPages[i] = p
+	}
+	order := readDateOrder(dateTexts, sets.written(), seq, w.creatorOf(headers))
+	sets.dated(order)
+	for i, d := range pageDates {
+		sh.pages[start+i].Set.Date = order.date(d)
 	}
 	sets.ordered()
 	fallback := cmp.Or(sets.latest(), seq.Name(1))
@@ -1601,6 +1611,13 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 			last.Text = trailingMark.ReplaceAllString(last.Text, "")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), last)
 			l.revised = true
+		} else if m := numberMark.FindStringSubmatch(last.Text); n >= 2 && m != nil && last.X > 0.75*width &&
+			(m[2][0] == '*' || marks.has(m[2], l)) && numberedLine(l, m[1], scene) {
+			// or run into a heading's scene number there (its stars, or the
+			// script's own mark)
+			last.Text = m[1]
+			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), last)
+			l.revised = true
 		}
 		// or among the words, where a PDF placed it short of the margin
 		// ("floor. * He slips"): one word of stars beside words is a mark,
@@ -1682,6 +1699,15 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		out = append(out, l)
 	}
 	return out, cmp.Or(label, inRunning)
+}
+
+// numberedLine: l is a heading with its scene number num at its right:
+// the same number at its left, or a heading's words before it (not a
+// page's header with its page number, "SHOW YELLOW 3*").
+func numberedLine(l line, num string, scene *regexp.Regexp) bool {
+	first := strings.Fields(l.Runs[0].Text)
+	return len(first) > 0 && strings.TrimSuffix(first[0], ".") == strings.TrimSuffix(num, ".") ||
+		scene.MatchString(joinRuns(l.Runs[:len(l.Runs)-1]))
 }
 
 // continuedLine: CONTINUED, between its scene's numbers or not: 56
@@ -1781,8 +1807,12 @@ func inMarkMargin(l line, width float64) bool {
 
 // markGlyph is the glyph a mark t is made of ("+" of "+" or "++"): one
 // sign, once or a few times over; not a letter, a digit, nor what ends,
-// quotes or brackets text. "" for none.
+// quotes or brackets text; or an X in brackets, "(X)", as some studios
+// mark. "" for none.
 func markGlyph(t string) string {
+	if bracketX.MatchString(t) {
+		return "(X)"
+	}
 	rs := []rune(strings.TrimSpace(t))
 	if len(rs) == 0 || len(rs) > 3 {
 		return ""
@@ -1799,6 +1829,12 @@ func markGlyph(t string) string {
 	return string(r)
 }
 
+var bracketX = regexp.MustCompile(`^\s*\(\s*X\s*\)\s*$`)
+
+// numberMark is a scene number in the right margin with a revision's
+// mark run into it: "83*", "39A(X)", "12A (X)".
+var numberMark = regexp.MustCompile(`^([A-Z]?[0-9]+[A-Z]{0,3}\.?)\s*(\*+|\(\s*X\s*\))$`)
+
 // markColumns are the glyphs other than stars a script sets in its right
 // margin as revision marks, each with where it stands (inches from the
 // page's left edge).
@@ -1809,6 +1845,12 @@ type markColumns map[string]float64
 func (m markColumns) mark(r run, l line) bool {
 	at, ok := m[markGlyph(r.Text)]
 	return ok && !l.scanned && !l.ocr && math.Abs(r.X-at) < 0.2
+}
+
+// has: t is one of the script's marks, wherever it stands.
+func (m markColumns) has(t string, l line) bool {
+	_, ok := m[markGlyph(t)]
+	return ok && !l.scanned && !l.ocr
 }
 
 // marginMarks are the glyphs other than stars ("+", "#", "•") a script
@@ -2115,7 +2157,7 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 	rw := newRevisionWords(names...)
 	coloured := false // the list names a colour: a Production Draft in it is White
 	for _, l := range ls {
-		if _, ok := rw.listed(l.text(), false); ok {
+		if _, _, ok := rw.listed(l.text(), false); ok {
 			coloured = true
 		}
 	}
@@ -2252,7 +2294,7 @@ const revisionsKey = "Revisions"
 // revision sets' list, -1 if it is none.
 func listedFrom(l line, rw revisionWords, original bool) int {
 	for k := range l.Runs {
-		if _, ok := rw.listed(joinRuns(l.Runs[k:]), original); ok {
+		if _, _, ok := rw.listed(joinRuns(l.Runs[k:]), original); ok {
 			return k
 		}
 	}

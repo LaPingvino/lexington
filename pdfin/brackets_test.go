@@ -21,7 +21,7 @@ func TestPrintedBrackets(t *testing.T) {
 			ln(1, 1.0+4*step, at(1.5, "Anna wakes.")),
 		}}
 	}
-	plain, _, err := classifyWith(Options{Scenes: scenes}, page(), 8.5)
+	plain, _, err := classifyWith(Options{Scenes: scenes}, document{pages: page(), width: 8.5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestPrintedBrackets(t *testing.T) {
 		t.Errorf("the brackets are not printed: %v", printed)
 	}
 
-	s, _, err := classifyWith(Options{Scenes: scenes, ImportNotes: true}, page(), 8.5)
+	s, _, err := classifyWith(Options{Scenes: scenes, ImportNotes: true}, document{pages: page(), width: 8.5})
 	if err != nil {
 		t.Fatal(err)
 	}

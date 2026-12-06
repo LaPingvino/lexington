@@ -48,11 +48,11 @@ func ReadProseFile(path string, opts Options) (Prose, error) {
 // ReadProse reads a PDF as prose, OCRing scanned pages if opts has an OCR
 // (opts.Scenes is not used).
 func ReadProse(r io.ReaderAt, size int64, opts Options) (Prose, error) {
-	pages, _, err := readPages(r, size, opts)
+	d, err := readPages(r, size, opts)
 	if err != nil {
 		return nil, err
 	}
-	return proseOf(pages), nil
+	return proseOf(d.pages), nil
 }
 
 var (

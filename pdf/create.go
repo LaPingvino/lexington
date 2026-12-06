@@ -113,15 +113,30 @@ var fixedDate time.Time
 
 // NewFpdf is a gofpdf document as Lexington's writers start one: its
 // fonts in the order of their names, so that the same script makes the
-// same PDF (but for its date).
+// same PDF (but for its date), and Lexington its Creator.
 func NewFpdf(orientation, unit, size string) *gofpdf.Fpdf {
 	f := gofpdf.New(orientation, unit, size, "")
 	f.SetCatalogSort(true)
+	f.SetCreator(Creator, true)
 	if !fixedDate.IsZero() {
 		f.SetCreationDate(fixedDate)
 		f.SetModificationDate(fixedDate)
 	}
 	return f
+}
+
+// Creator is the Creator a Lexington PDF names. One with revisions adds
+// the layout of their dates in its headers ("Lexington; revision dates
+// 02/01/06"), so that reading it back (pdfin) reads 01/12/26 as 1
+// December.
+const Creator = "Lexington"
+
+// creatorFor is the Creator of a PDF with the revisions r.
+func creatorFor(r *lex.Revisions) string {
+	if r == nil {
+		return Creator
+	}
+	return Creator + "; revision dates " + cmp.Or(r.DateLayout, lex.DefaultDateLayout)
 }
 
 // pages are the paper sizes by name, as gofpdf names them.
@@ -1294,6 +1309,7 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		size = "Letter"
 	}
 	fpdf := NewFpdf("P", "in", size)
+	fpdf.SetCreator(creatorFor(p.Revisions), true)
 	var pdf Drawer = fpdf
 	if p.Record != nil || p.Resume != nil {
 		r := NewRecorder(fpdf)

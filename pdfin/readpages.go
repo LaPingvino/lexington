@@ -49,11 +49,11 @@ type PrintedPage struct {
 // same text and sets, with each page's facts (PrintedPage), in the PDF's
 // order.
 func ReadPages(r io.ReaderAt, size int64, opts Options) (lex.Screenplay, []lex.RevisionSet, []PrintedPage, error) {
-	pages, width, err := readPages(r, size, opts)
+	pages, err := readPages(r, size, opts)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return classifyPages(opts, pages, width)
+	return classifyPages(opts, pages)
 }
 
 // sheets gather the pages' facts while classify reads them.
