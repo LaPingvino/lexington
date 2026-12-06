@@ -18,7 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dramas' full stops: INT. NEWSAGENTS. DAY 1. 10.00), `drehbuch` (the place first: KÜCHE - INNEN/TAG) and
   `scenario-fr` (12. INT/JOUR – CUISINE, in bold). A story day typed after the dash (`- DAY 1`) is part of the
   time, where UK scripts print it; no format translates INT. into INNEN, since no source prints other words
-  than the writer typed (docs/heading-parts.md).
+  than the writer typed (docs/heading-parts.md): translating is done in the text (below).
+- **Translating a script's heading words, as a library** (rules/translate.go): `ProposedWords` lists the scene
+  words a script uses with the matchups' proposal in another language (INT. to BIN.), and `TranslatedLines` /
+  `TranslatedHeading` rewrite the headings by a word map (word to word, "" keeps it), a heading the new language
+  would not read getting a dot, an action line it would read as a heading a ! (`ActionLine`). The model of
+  Accolade's Script Language > Translate, for it to call; times of day stay as typed.
 - **PDF import reads printed heading parts back**: a time or a scene word set at the right of a heading's line,
   a number before a slash (`12/INT. …`), and with `-e` naming the format the PDF was printed with, its pattern's
   headings (`INT. KITCHEN. DAY.` back to `INT. KITCHEN - DAY`). A number the format gave a heading comes back as

@@ -1,6 +1,6 @@
 # Scene heading parts, each in its place
 
-Status: steps 1, 2 and 4 built (2026-12-06); step 3 (Accolade) open. Joop: best effort, real samples over copying others.
+Status: steps 1, 2, 4 and 5 built (2026-12-06); step 3 (Accolade) open. Joop: best effort, real samples over copying others.
 
 ## The case
 
@@ -66,11 +66,30 @@ rules/arrange.go: the fallback map, `join` and `Joined`.
      `NIGHT 1`, `SUNSET 1`); French scripts keep their jours de continuité in the scripte's chronology, German
      software keeps a Spieltag as a field. Typed after the dash it is part of Fountain's `{time}`, so it needs no
      slot of its own. No source prints `D3` or `TAG 3` codes in a heading.
-6. **No word translation.** In every source the writer types the words: German scripts use INNEN/AUSSEN or
-   INT./EXT., script by script (Bühler: INNEN and AUSSEN are "more usual in Germany"); the time of day is always in
-   the script's language; no guide has a format print other words than those typed. A format is layout, not
-   vocabulary: the words belong to the script and its language (the Matchup table translates scene words between
-   languages where that is wanted).
+6. **Words are translated in the text, not by a format.** In every source the writer types the words: German
+   scripts use INNEN/AUSSEN or INT./EXT., script by script (Bühler: INNEN and AUSSEN are "more usual in Germany");
+   the time of day is always in the script's language; no guide has a format print other words than those typed.
+   A format is layout, not vocabulary (Joop: keep the translation separate from the format). Translating headings
+   is a rewrite of the text, with one model in Lexington (rules/translate.go) that Accolade's Script Language >
+   Translate dialog is to call (it has its own copy now):
+   - `TOMLConf.ProposedWords(text, from, to)`: the scene words the script uses (`HeadingWord`: INT, I/E, without
+     the last dot), how often, and the matchups' proposal for each (`Translate`: INT. to BIN.).
+   - The writer changes or clears proposals; the result is a word map (`map[string]string`, word to word, "" to
+     keep).
+   - `TOMLConf.TranslatedLines(lines, from, to, words)` / `TranslatedHeading(line, …)`: each heading's word
+     replaced by its map entry (a key may be written INT. too); a word that is cleared or not in the map stays.
+     A heading that is no heading in the new language by itself gets a dot; a forced one keeps its dot.
+     `ActionLine` gives an action line a ! where the new language would read it as a heading (and drops one only
+     the old language needed).
+   - German's matchup has INT./EXT. for inside and outside (one word per role), not INNEN./AUSSEN.: English to
+     German proposes INT., and a script typed INNEN. KÜCHE gets no proposal (INNEN has no role). INNEN comes from
+     the word map until the language data says otherwise.
+   - Times of day stay as typed: the languages list their time words (`Times`) for reading, not by role, so
+     there is no table that says TAG is DAY; the dialog would only propose nothing for them, and the writer
+     types the time in the script's language anyway.
+   - There is no print-time translation (a format or CLI option printing other words than the text has): the
+     text is the script, and a printed word it does not have would also have to be read back on import. Mark
+     the language or translate the text instead.
 7. **Accolade:**
    - the Page tab's format editor shows a heading Pattern box under Scene Heading, with the slots offered as
      chips;
@@ -110,4 +129,7 @@ rules/arrange.go: the fallback map, `join` and `Joined`.
    `ScriptLanguage`); describe; pdfin reads a part set at the right back (a time, or a scene word), `12/` as a
    number, and a pattern's headings by `Options.Pattern` (`Language.Unprinted`; the CLI passes `-e`'s).
 3. **Accolade's editor and Page tab.**
-4. **Research and presets (done):** `uk-tv`, `drehbuch`, `scenario-fr`; no story-day slot, no word translation.
+4. **Research and presets (done):** `uk-tv`, `drehbuch`, `scenario-fr`; no story-day slot, no word translation by a
+   format.
+5. **Heading words translated in the text (done):** rules/translate.go, the model of Accolade's Script Language
+   dialog (decision 6), for Accolade to call instead of its own copy.
