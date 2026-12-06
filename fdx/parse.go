@@ -504,8 +504,8 @@ func (r reader) parseParagraph(p FdxParagraph) lex.Line {
 	case line.Type == lex.TypeScene && strings.TrimSpace(p.Number) != "" && p.Number != "No":
 		// the number before the notes at the end
 		at := len(contents)
-		if m := trailingNotes.FindStringIndex(contents); m != nil {
-			at = m[0]
+		if n := lex.EndNotes(contents); n >= 0 {
+			at = n
 		}
 		line.Contents = strings.TrimRightFunc(contents[:at], unicode.IsSpace) + " #" + strings.TrimSpace(p.Number) + "#" + contents[at:]
 	case line.Type == lex.TypeAction && (p.Alignment == alignCenter || (p.Alignment == "" && set.center)):
@@ -523,9 +523,6 @@ func leadNotes(p FdxParagraph) int {
 	}
 	return n
 }
-
-// trailingNotes are the notes at the end of a text.
-var trailingNotes = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
 
 // hiddenLine is a paragraph of a type Final Draft hides, as the Fountain
 // element that is not printed either.

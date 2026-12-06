@@ -493,12 +493,8 @@ func SplitTime(heading string) (string, string, bool) {
 	return rest, aside[0].Contents, true
 }
 
-// endNotes are the notes at a heading's end; endNumber its scene number
-// there (#12#).
-var (
-	endNotes  = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
-	endNumber = regexp.MustCompile(`\s*#[^#\s]+#\s*$`)
-)
+// endNumber is a heading's scene number at its end (#12#).
+var endNumber = regexp.MustCompile(`\s*#[^#\s]+#\s*$`)
 
 // Flat is a screenplay Arrange made with its Continued rows written into
 // the rows they continue, for a writer that cannot place them (HTML,
@@ -547,7 +543,7 @@ func (s Set) keyOf(t lex.ElementType, dual bool) string {
 func Upper(text string) string {
 	var b strings.Builder
 	for {
-		open := strings.Index(text, "[[")
+		open := lex.NoteOpen(text, 0)
 		if open < 0 {
 			break
 		}

@@ -33,7 +33,7 @@ import (
 //     dual dialogue has ends with " ^". Taking ALT puts its rows in
 //     their place, written as Fountain (fountain.ApplyDoubt).
 
-// The kinds of doubt pdfin records.
+// The kinds of doubt pdfin records (and, the last two, fountain finds).
 const (
 	// DoubtProperNoun: a word in small capitals, read in lower case (small
 	// caps hide the case), that may be a name: "jews" or "Jews".
@@ -74,6 +74,21 @@ const (
 	// DoubtParenOpen: a parenthetical never closed: it may go on in the
 	// row after it, or end where it does.
 	DoubtParenOpen = "paren-open"
+	// DoubtBrackets: text the page prints in double brackets ("[[SFX: a
+	// door slams]]"), read as printed text ("\[[", NoteOpen); the
+	// alternative is the note Fountain writes so, which is not printed.
+	DoubtBrackets = "brackets"
+	// DoubtNoteText: a note a writer may have meant as printed text, a
+	// sound or music cue ("[[SFX: a door slams]]"); the alternative is
+	// the text escaped, printed ("\[[SFX: a door slams]]").
+	// fountain.NotesMeantPrinted finds them.
+	DoubtNoteText = "note-text"
+	// DoubtLoose: a line Lexington before 1.19 read otherwise than the
+	// Fountain spec does; the alternative is the line as
+	// fountain.KeepLoose writes it, so that the spec reads it as the old
+	// reading did. Scope: the old reading's element and the spec's,
+	// "scene>action". fountain.LoosePlaces finds them.
+	DoubtLoose = "loose-reading"
 )
 
 // Doubt is one reading in doubt.
@@ -83,6 +98,9 @@ type Doubt struct {
 	Line int
 	// At is the note's place in the Fountain text, in bytes (its "[["),
 	// and End where it ends (after its "]]"); 0 when not read from text.
+	// End == At (not 0): a doubt found in the text and not noted in it
+	// (fountain.LoosePlaces, fountain.NotesMeantPrinted), its reading
+	// ending at At, where fountain.NoteDoubts writes its note.
 	At, End int
 	// Kind is the doubt's key (DoubtProperNoun, ...), and Scope what
 	// sets a group of its kind apart ("dual-columns"; "" none: see Group).
@@ -243,8 +261,7 @@ func WordAt(s, word string, from int) int {
 		i += from
 		before, _ := utf8.DecodeLastRuneInString(s[:i])
 		after, _ := utf8.DecodeRuneInString(s[i+len(word):])
-		inNote := strings.LastIndex(s[:i], "[[") > strings.LastIndex(s[:i], "]]")
-		if !alnum(before) && !alnum(after) && !inNote {
+		if !alnum(before) && !alnum(after) && !InNote(s, i) {
 			return i
 		}
 		from = i + 1

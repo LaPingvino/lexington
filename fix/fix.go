@@ -504,8 +504,8 @@ func outOfParens(r lex.Line, oldType string) lex.Line {
 		return r
 	}
 	body, notes := r.Contents, ""
-	if m := endNotes.FindStringIndex(body); m != nil {
-		body, notes = body[:m[0]], body[m[0]:]
+	if at := lex.EndNotes(body); at >= 0 {
+		body, notes = body[:at], body[at:]
 	}
 	t := strings.TrimSpace(body)
 	if !strings.HasPrefix(t, "(") || !strings.HasSuffix(t, ")") {
@@ -526,9 +526,6 @@ func outOfParens(r lex.Line, oldType string) lex.Line {
 	r.Contents = strings.TrimSpace(t[1:len(t)-1]) + notes
 	return r
 }
-
-// endNotes are the notes at a row's end.
-var endNotes = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
 
 // contdCue is a cue again over the rest of its speech: its name with
 // (CONT'D), its notes and a dual mark left off.
@@ -740,15 +737,12 @@ func WithCase(s, c string) string {
 // noteRe is a Fountain note.
 var noteRe = regexp.MustCompile(`\[\[.*?\]\]`)
 
-// anyNote is a note with the spaces before it.
-var anyNote = regexp.MustCompile(`\s*\[\[.*?\]\]`)
-
 // withoutNotes is text without its notes (and the spaces before them).
 func withoutNotes(text string) string {
-	if !strings.Contains(text, "[[") {
+	if !lex.HasNotes(text) {
 		return text
 	}
-	return strings.TrimSpace(anyNote.ReplaceAllString(text, ""))
+	return strings.TrimSpace(lex.StripNotes(text))
 }
 
 // exactText is a row's text (of type typ) as Text matches it: without
@@ -842,7 +836,7 @@ func (a applier) correctedRows(t string) string {
 
 // outsideNotes is s with f applied to its text between notes.
 func outsideNotes(s string, f func(string) string) string {
-	locs := noteRe.FindAllStringIndex(s, -1)
+	locs := lex.NoteSpans(s)
 	if len(locs) == 0 {
 		return f(s)
 	}
@@ -863,7 +857,7 @@ func hasEmphasis(s, kind string) bool {
 	if !strings.ContainsAny(s, "*_") {
 		return false
 	}
-	for _, sp := range lex.Emphasis(noteRe.ReplaceAllString(s, "")) {
+	for _, sp := range lex.Emphasis(lex.StripNotes(s)) {
 		if strings.TrimSpace(sp.Text) == "" {
 			continue
 		}

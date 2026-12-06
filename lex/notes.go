@@ -16,15 +16,14 @@ type note struct{ start, end int }
 
 // notes finds the notes in s, in order: from a "[[" to the first "]]"
 // after it. A "[[" without a "]]" after it is no note, nor is anything
-// after it.
+// after it. An escaped "[[" ("\[[", NoteOpen) opens none.
 func notes(s string) []note {
 	var out []note
 	for i := 0; ; {
-		open := strings.Index(s[i:], "[[")
+		open := NoteOpen(s, i)
 		if open < 0 {
 			return out
 		}
-		open += i
 		end := strings.Index(s[open+2:], "]]")
 		if end < 0 {
 			return out
@@ -32,6 +31,91 @@ func notes(s string) []note {
 		end += open + 4
 		out = append(out, note{open, end})
 		i = end
+	}
+}
+
+// Printed double brackets: a "[[" with a backslash right before it,
+// "\[[", opens no note but is printed as it is, without the backslash
+// ("\[[SFX: thunder]]" prints "[[SFX: thunder]]"), as a backslash makes
+// emphasis's markers text (Emphasis). Fountain has no escape of its own
+// for a note; this is Markdown's, which Fountain follows for emphasis.
+
+// NoteOpen is where the first "[[" in s from byte from on is that is not
+// escaped ("\[["): where a note may open; -1 if none.
+func NoteOpen(s string, from int) int {
+	for from <= len(s) {
+		i := strings.Index(s[from:], "[[")
+		if i < 0 {
+			return -1
+		}
+		i += from
+		if i == 0 || s[i-1] != '\\' {
+			return i
+		}
+		from = i + 2
+	}
+	return -1
+}
+
+// NoteSpans are where the notes in s are, in order: s[sp[0]:sp[1]] is a
+// note with its brackets.
+func NoteSpans(s string) [][2]int {
+	ns := notes(s)
+	out := make([][2]int, len(ns))
+	for k, n := range ns {
+		out[k] = [2]int{n.start, n.end}
+	}
+	return out
+}
+
+// InNote: the byte at i in s is inside a note (its brackets included),
+// or after a "[[" never closed.
+func InNote(s string, i int) bool {
+	from := 0
+	for _, n := range notes(s) {
+		if i < n.start {
+			return false
+		}
+		if i < n.end {
+			return true
+		}
+		from = n.end
+	}
+	open := NoteOpen(s, from)
+	return open >= 0 && open <= i
+}
+
+// EndNotes is where the notes at the end of s start, with the white
+// space before them (only white space between them and after the last):
+// -1 if s does not end with a note.
+func EndNotes(s string) int {
+	ns := notes(s)
+	at := -1
+	end := len(strings.TrimRightFunc(s, unicode.IsSpace))
+	for k := len(ns) - 1; k >= 0 && ns[k].end == end; k-- {
+		at = len(strings.TrimRightFunc(s[:ns[k].start], unicode.IsSpace))
+		end = at
+	}
+	return at
+}
+
+// EscapeNotes is text with each "[[" in it escaped ("\[["), so that it
+// is printed as it is and opens no note; one escaped already is left as
+// it is.
+func EscapeNotes(text string) string {
+	if !strings.Contains(text, "[[") {
+		return text
+	}
+	var b strings.Builder
+	for i := 0; ; {
+		open := NoteOpen(text, i)
+		if open < 0 {
+			b.WriteString(text[i:])
+			return b.String()
+		}
+		b.WriteString(text[i:open])
+		b.WriteString("\\[[")
+		i = open + 2
 	}
 }
 

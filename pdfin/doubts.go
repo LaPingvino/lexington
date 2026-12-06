@@ -624,7 +624,7 @@ func parenCaseDoubts(out lex.Screenplay, names *lex.Names, smallParens int, caps
 // starting with one), without the notes after it; "" if none.
 func openingParen(r lex.Line) string {
 	c := strings.TrimSpace(r.Contents)
-	if n := strings.Index(c, "[["); n >= 0 {
+	if n := lex.NoteOpen(c, 0); n >= 0 {
 		c = strings.TrimSpace(c[:n])
 	}
 	if !strings.HasPrefix(c, "(") {
@@ -732,7 +732,7 @@ func parenOpenDoubts(out lex.Screenplay, ds doubts) {
 		}
 		ws := strings.Fields(c)
 		r, _ := utf8.DecodeLastRuneInString(c)
-		if last := ws[len(ws)-1]; len(ws) > 1 && unicode.IsLetter(r) && !strings.Contains(out[k].Contents, "[[") {
+		if last := ws[len(ws)-1]; len(ws) > 1 && unicode.IsLetter(r) && !lex.HasNotes(out[k].Contents) {
 			ds.add(k, lex.Doubt{Kind: lex.DoubtParenOpen, Reason: "a parenthetical not closed; it may end here",
 				Reading: last, Alternatives: []string{last + ")"}})
 		}
