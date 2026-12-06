@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **What each page of a PDF says of itself** (`pdfin.ReadPages`, beside `ReadRevisions`, the same text): its number
+  as printed (12, 12A, 12-13; from the header's line too, where a revised page prints it), the revision set and
+  date its header names, whether it says only OMITTED, the rows its text went into, and its marked rows. The ground
+  for putting revised pages back over the version they revise; nothing uses it yet.
+
 ## [1.76.0] - 2026-12-05
 
 ### Added

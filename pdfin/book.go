@@ -563,10 +563,11 @@ func (b book) element(l line, prev lex.ElementType, open bool, margin float64) (
 // blanksBefore puts a blank line before each row of s that blank says
 // needs one (by its type and the type of the row before it), its doubts
 // going on with it: written as Fountain without it, the row would go on
-// the one before.
-func blanksBefore(s lex.Screenplay, ds doubts, blank func(prev, t lex.ElementType) bool) lex.Screenplay {
+// the one before. at is where each row of s went.
+func blanksBefore(s lex.Screenplay, ds doubts, blank func(prev, t lex.ElementType) bool) (lex.Screenplay, []int) {
 	out := make(lex.Screenplay, 0, len(s))
 	moved := doubts{}
+	at := make([]int, len(s))
 	for i, l := range s {
 		if i > 0 && blank(s[i-1].Type, l.Type) {
 			out = append(out, lex.Line{Type: lex.TypeEmpty})
@@ -574,11 +575,12 @@ func blanksBefore(s lex.Screenplay, ds doubts, blank func(prev, t lex.ElementTyp
 		if d, ok := ds[i]; ok {
 			moved[len(out)] = d
 		}
+		at[i] = len(out)
 		out = append(out, l)
 	}
 	clear(ds)
 	maps.Copy(ds, moved)
-	return out
+	return out, at
 }
 
 // startsBlock: a row of type t starts a block of its own (a name, a
