@@ -259,8 +259,13 @@ func (f Font) getEncoder() TextEncoding {
 			return &nopEncoder{}
 		}
 	case Dict:
-		return &dictEncoder{enc.Key("Differences")}
+		return &dictEncoder{v: enc.Key("Differences"), base: f.baseEncoding(enc.Key("BaseEncoding"))}
 	case Null:
+		if f.V.Key("ToUnicode").Kind() != Stream {
+			if tex := texEncoding(f.BaseFont()); tex != nil { // a TeX font's own (tex.go)
+				return &byteEncoder{tex}
+			}
+		}
 		return f.charmapEncoding()
 	default:
 		if DebugOn {
@@ -283,14 +288,31 @@ func (f *Font) charmapEncoding() TextEncoding {
 	return &byteEncoder{&pdfDocEncoding}
 }
 
+// baseEncoding is what a font's /Differences are differences from: its
+// /BaseEncoding, else the font's own built-in one where Lexington knows it
+// (a TeX font's, tex.go), else nil (the codes as they are).
+func (f Font) baseEncoding(name Value) *[256]rune {
+	switch name.Name() {
+	case "WinAnsiEncoding":
+		return &winAnsiEncoding
+	case "MacRomanEncoding":
+		return &macRomanEncoding
+	}
+	return texEncoding(f.BaseFont())
+}
+
 type dictEncoder struct {
-	v Value
+	v    Value
+	base *[256]rune // nil: a code is its own character
 }
 
 func (e *dictEncoder) Decode(raw string) (text string) {
 	r := make([]rune, 0, len(raw))
 	for i := 0; i < len(raw); i++ {
 		ch := rune(raw[i])
+		if e.base != nil && e.base[raw[i]] != 0 {
+			ch = e.base[raw[i]]
+		}
 		n := -1
 		for j := 0; j < e.v.Len(); j++ {
 			x := e.v.Index(j)
@@ -1033,7 +1055,7 @@ func (p Page) Content() Content {
 							w = w0 / 1000 * Trm[0][0]
 						}
 						first = false
-						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, string(ch), g.fill, g.colored})
+						text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, unligature(ch), g.fill, g.colored})
 					}
 				}
 				tx := (w0/1000*g.Tfs + g.Tc) * g.Th
@@ -1060,7 +1082,8 @@ func (p Page) Content() Content {
 
 			Trm := matrix{{g.Tfs * g.Th, 0, 0}, {0, g.Tfs, 0}, {0, g.Trise, 1}}.mul(g.Tm).mul(g.CTM)
 			if !dup {
-				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w0 / 1000 * Trm[0][0], string(ch), g.fill, g.colored})
+				w := w0 / 1000 * Trm[0][0]
+				text = append(text, Text{f, Trm[0][0], Trm[2][0], Trm[2][1], w, unligature(ch), g.fill, g.colored})
 			}
 
 			tx := w0/1000*g.Tfs + g.Tc

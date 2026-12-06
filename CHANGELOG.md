@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Older and TeX-made PDFs read:** LZW-compressed streams (Acrobat Distiller 2–4 and other 90s PDFs: "unknown filter
+  LZWDecode" before), ASCIIHex and RunLength, and every PNG and TIFF predictor. TeX's Computer Modern fonts are read
+  in their own encodings (OT1, the typewriter's, math italic and symbols) where the PDF leaves the encoding to the
+  font, so ligatures, quotes, dashes and bullets come out ("Jaffe", “…”, —, •, not "Ja e", \…", |). Ligatures read as
+  their letters (ﬁ → fi), so words search and spell as typed. The 585-PDF test set reads the same as before.
+
 ## [1.77.0] - 2026-12-06
 
 ### Added

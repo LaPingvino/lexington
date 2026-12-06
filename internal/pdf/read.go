@@ -891,20 +891,23 @@ func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 		if err != nil {
 			panic(err)
 		}
-		pred := param.Key("Predictor")
-		if pred.Kind() == Null {
+		if param.Key("Predictor").Int64() <= 1 {
 			return zr
 		}
-		columns := param.Key("Columns").Int64()
-		switch pred.Int64() {
-		default:
-			if DebugOn {
-				fmt.Println("unknown predictor", pred)
+		return decoded(zr, func(b []byte) ([]byte, error) { return unpredict(b, param) })
+	case "LZWDecode":
+		early := intOr(param.Key("EarlyChange"), 1)
+		return decoded(rd, func(b []byte) ([]byte, error) {
+			out, err := lzwDecode(b, early)
+			if err != nil {
+				return out, err
 			}
-			panic("pred")
-		case 12:
-			return &pngUpReader{r: zr, hist: make([]byte, 1+columns), tmp: make([]byte, 1+columns)}
-		}
+			return unpredict(out, param)
+		})
+	case "ASCIIHexDecode":
+		return decoded(rd, asciiHexDecode)
+	case "RunLengthDecode":
+		return decoded(rd, runLengthDecode)
 	case "ASCII85Decode":
 		cleanASCII85 := newAlphaReader(rd)
 		decoder := ascii85.NewDecoder(cleanASCII85)
@@ -919,38 +922,6 @@ func applyFilter(rd io.Reader, name string, param Value) io.Reader {
 			return decoder
 		}
 	}
-}
-
-type pngUpReader struct {
-	r    io.Reader
-	hist []byte
-	tmp  []byte
-	pend []byte
-}
-
-func (r *pngUpReader) Read(b []byte) (int, error) {
-	n := 0
-	for len(b) > 0 {
-		if len(r.pend) > 0 {
-			m := copy(b, r.pend)
-			n += m
-			b = b[m:]
-			r.pend = r.pend[m:]
-			continue
-		}
-		_, err := io.ReadFull(r.r, r.tmp)
-		if err != nil {
-			return n, err
-		}
-		if r.tmp[0] != 2 {
-			return n, fmt.Errorf("malformed PNG-Up encoding")
-		}
-		for i, b := range r.tmp {
-			r.hist[i] += b
-		}
-		r.pend = r.hist[1:]
-	}
-	return n, nil
 }
 
 var passwordPad = []byte{
