@@ -2,7 +2,6 @@ package fountain
 
 import (
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,18 +18,16 @@ import (
 // line the same. It holds no state of a script: a script's names are
 // its Cast.
 type Dialect struct {
-	Lang     rules.Language
-	headings []*regexp.Regexp
-	ext      map[string]bool
-	trans    map[string]bool
-	maxWord  int // the longest scene word, in bytes
+	Lang  rules.Language
+	ext   map[string]bool
+	trans map[string]bool
 
 	formsOnce sync.Once
 	forms     []numberForm // the patterns' forms with a number or without (heading_number.go)
 }
 
-// maxShort is how long (in bytes) a line read as a heading by a pattern,
-// a transition or a cue can be: a paragraph is none of them, and is not
+// maxShort is how long (in bytes) a line read as a transition or a cue
+// can be: a paragraph is none of them, and is not
 // read through for them on every key.
 const maxShort = 240
 
@@ -43,16 +40,8 @@ func NewDialect(l rules.Language) *Dialect {
 		return d.(*Dialect)
 	}
 	d := &Dialect{Lang: l, ext: map[string]bool{}, trans: map[string]bool{}}
-	for _, p := range l.Headings {
-		if re := headingPattern(p, l); re != nil {
-			d.headings = append(d.headings, re)
-		}
-	}
 	for _, e := range l.Extensions {
 		d.ext[squash(e)] = true
-	}
-	for _, w := range l.Scenes {
-		d.maxWord = max(d.maxWord, len(strings.ToUpper(w)))
 	}
 	for _, t := range l.Transitions {
 		d.trans[squash(t)] = true
@@ -79,215 +68,29 @@ func dialectKey(l rules.Language) string {
 }
 
 // squash is a word to compare: in capitals, its spaces one, dots kept.
-func squash(s string) string { return strings.ToUpper(strings.Join(strings.Fields(s), " ")) }
-
-// numberSlot is what a scene number in a heading pattern is: digits
-// (Western, Arabic, Persian, Chinese), letters after them or before
-// them (15B, A15, 15AA, 15aA, AB15: a locked script's scenes put in
-// between, lex.NumberStyle).
-const numberSlot = `[A-Za-z]{0,4}[0-9٠-٩۰-۹零〇一二三四五六七八九十百]+[A-Za-z]{0,4}`
-
-// headingPattern is a heading pattern as a regular expression over a
-// line in capitals, nil for one that cannot be read: the pattern, or it
-// with slots left out (rules.PatternVariants: "场景2 厨房 内", no time).
-func headingPattern(p string, l rules.Language) *regexp.Regexp {
-	var alts []string
-	for _, v := range rules.PatternVariants(p) {
-		alts = append(alts, headingBody(v, l))
-	}
-	re, err := regexp.Compile(`^(?:` + strings.Join(alts, "|") + `)\s*$`)
-	if err != nil {
-		return nil
-	}
-	return re
-}
-
-// headingBody is one pattern as a regular expression's body.
-func headingBody(p string, l rules.Language) string {
-	words := func(ws ...[]string) string {
-		var alts []string
-		for _, list := range ws {
-			for _, w := range list {
-				if w = strings.TrimSuffix(strings.TrimSpace(w), "."); w != "" {
-					alts = append(alts, regexp.QuoteMeta(squash(w)))
-				}
-			}
-		}
-		if len(alts) == 0 {
-			return `(?:\x00)` // matches nothing
-		}
-		return `(?:` + strings.Join(alts, "|") + `)\.?`
-	}
-	for _, sep := range []string{"-", "–", "—", "/"} { // the separator takes its spaces
-		p = strings.ReplaceAll(strings.ReplaceAll(p, " "+sep, sep), sep+" ", sep)
-	}
-	var b strings.Builder
-	for p != "" {
-		switch {
-		case strings.HasPrefix(p, "{n}"):
-			b.WriteString(`(?P<n>` + numberSlot + `)`)
-			p = p[3:]
-		case strings.HasPrefix(p, "{io}"):
-			b.WriteString(`(?P<io>` + words(l.Settings, l.Scenes) + `)`)
-			p = p[4:]
-		case strings.HasPrefix(p, "{time}"):
-			b.WriteString(`(?P<time>` + words(l.Times) + `)`)
-			p = p[6:]
-		case strings.HasPrefix(p, "{place}"):
-			b.WriteString(`(?P<place>\S.*?)`)
-			p = p[7:]
-		case strings.HasPrefix(p, "{any}"):
-			b.WriteString(`(?P<any>.*?)`)
-			p = p[5:]
-		default:
-			r := []rune(p)[0]
-			switch {
-			case unicode.IsSpace(r):
-				b.WriteString(`\s+`)
-			case r == '-' || r == '–' || r == '—':
-				b.WriteString(`\s*[-–—]\s*`)
-			case r == '/':
-				b.WriteString(`\s*/\s*`)
-			default:
-				b.WriteString(regexp.QuoteMeta(string(unicode.ToUpper(r))))
-			}
-			p = p[len(string(r)):]
-		}
-	}
-	return b.String()
-}
+func squash(s string) string { return rules.Squash(s) }
 
 // HasPatterns tells whether the language has heading patterns.
-func (d *Dialect) HasPatterns() bool { return len(d.headings) > 0 }
-
-// sceneNumberAtEnd is a scene number written at a heading's end (#12#).
-var sceneNumberAtEnd = regexp.MustCompile(`\s*#[^#\s]+#\s*$`)
+func (d *Dialect) HasPatterns() bool { return d.Lang.HasHeadingPatterns() }
 
 // Heading tells whether a line (forced or not: a leading . is no word)
-// is a scene heading by the language's words or patterns.
-func (d *Dialect) Heading(row string) bool {
-	row = strings.TrimSpace(row)
-	// a scene word is at the start: only so much of the line is read
-	head := row
-	if len(head) > d.maxWord+8 {
-		head = head[:d.maxWord+8]
-	}
-	upper := strings.ToUpper(head)
-	for _, w := range d.Lang.Scenes {
-		if StartsScene(upper, w) {
-			return true
-		}
-	}
-	if len(d.headings) == 0 || len(row) > maxShort {
-		return false // a paragraph is no heading
-	}
-	upper = strings.ToUpper(row)
-	bare := squash(sceneNumberAtEnd.ReplaceAllString(upper, ""))
-	for _, re := range d.headings {
-		if re.MatchString(bare) {
-			return true
-		}
-	}
-	return false
-}
-
-// numberedPattern tells whether a heading pattern with a number reads
-// upper: such a pattern's parts go before a scene word's (Korean's
-// "S#14. 거실 (밤)" is scene 14, not the place "14. 거실" after S#).
-func (d *Dialect) numberedPattern(upper string) bool {
-	for _, re := range d.headings {
-		if m := re.FindStringSubmatch(upper); m != nil {
-			if i := re.SubexpIndex(rules.SlotNumber); i >= 0 && strings.TrimSpace(m[i]) != "" {
-				return true
-			}
-		}
-	}
-	return false
-}
+// is a scene heading by the language's words or patterns
+// (rules.Language.IsHeading).
+func (d *Dialect) Heading(row string) bool { return d.Lang.IsHeading(row) }
 
 // HeadingParts are a scene heading's parts by the slot they are in
 // (rules.Slots: "io", "place", "time", "n", "any"), in capitals, and
-// whether the line is a heading (Heading). A heading by a scene word
-// has the word as its io, the rest up to its last dash as its place and
-// what follows the dash as its time (INT. KITCHEN - DAY); one by a
-// pattern has the slots of the pattern that read it. A #12# at the end
-// is its n where it has none of its own.
+// whether the line is a heading: rules.Language.HeadingSlots, each part
+// squashed (INT. KITCHEN - DAY: io INT., place KITCHEN, time DAY).
 func (d *Dialect) HeadingParts(row string) (map[string]string, bool) {
-	if !d.Heading(row) {
+	slots, ok := d.Lang.HeadingSlots(row)
+	if !ok {
 		return nil, false
 	}
-	upper := squash(strings.TrimPrefix(strings.TrimSpace(row), "."))
-	out := map[string]string{}
-	if m := sceneNumberAtEnd.FindString(upper); m != "" {
-		upper = strings.TrimSpace(strings.TrimSuffix(upper, m))
-		out[rules.SlotNumber] = strings.Trim(strings.TrimSpace(m), "#")
+	for k, v := range slots {
+		slots[k] = squash(v)
 	}
-	word := ""
-	for _, w := range d.Lang.Scenes {
-		if StartsScene(upper, w) && len(w) > len(word) {
-			word = w
-		}
-	}
-	if word != "" && !d.numberedPattern(upper) {
-		w := strings.ToUpper(strings.TrimSuffix(word, "."))
-		rest := strings.TrimPrefix(upper[len(w):], ".")
-		out[rules.SlotIO] = strings.TrimSpace(upper[:len(upper)-len(rest)])
-		rest = strings.TrimSpace(rest)
-		cut, at := -1, ""
-		for _, dash := range []string{" - ", " – ", " — ", " -- "} {
-			if i := strings.LastIndex(rest, dash); i > cut {
-				cut, at = i, dash
-			}
-		}
-		if cut >= 0 {
-			out[rules.SlotPlace], out[rules.SlotTime] = strings.TrimSpace(rest[:cut]), strings.TrimSpace(rest[cut+len(at):])
-		} else if place, time := bracketedTime(rest, d.Lang.Times); time != "" {
-			out[rules.SlotPlace], out[rules.SlotTime] = place, time // ○駅（朝）
-		} else if rest != "" {
-			out[rules.SlotPlace] = rest
-		}
-		return out, true
-	}
-	// the first pattern that reads it, one that reads a number in it
-	// before one without ("3. रसोई/दिन/अंदर" is scene 3 in रसोई, not in "3.
-	// रसोई")
-	var first map[string]string
-	for _, re := range d.headings {
-		m := re.FindStringSubmatch(upper)
-		if m == nil {
-			continue
-		}
-		parts := maps.Clone(out)
-		numbered := false
-		for i, name := range re.SubexpNames() {
-			if v := strings.TrimSpace(m[i]); name != "" && v != "" {
-				parts[name] = v
-				numbered = numbered || name == rules.SlotNumber
-			}
-		}
-		if numbered {
-			return parts, true
-		}
-		if first == nil {
-			first = parts
-		}
-	}
-	if first != nil {
-		return first, true
-	}
-	return out, true
-}
-
-// bracketedTime is a heading's rest split at a time word in brackets at
-// its end ("駅（朝）": "駅", "朝"), "" for none.
-func bracketedTime(rest string, times []string) (place, time string) {
-	place, in := splitExtension(rest)
-	for _, t := range times {
-		if in != "" && squash(t) == in {
-			return place, in
-		}
-	}
-	return rest, ""
+	return slots, true
 }
 
 // Transition tells whether a line is a transition by the language's
@@ -339,17 +142,7 @@ func CueName(cue string) string {
 // splitExtension is a cue's name and what is in the brackets at its end
 // ("ANNA (V.O.)": "ANNA", "V.O."; "张三（画外音）": "张三", "画外音"), "" for
 // none.
-func splitExtension(s string) (string, string) {
-	s = strings.TrimSpace(s)
-	for _, br := range [][2]string{{"(", ")"}, {"（", "）"}, {"[", "]"}, {"【", "】"}} {
-		if strings.HasSuffix(s, br[1]) {
-			if i := strings.LastIndex(s, br[0]); i > 0 {
-				return strings.TrimSpace(s[:i]), strings.TrimSpace(s[i+len(br[0]) : len(s)-len(br[1])])
-			}
-		}
-	}
-	return s, ""
-}
+func splitExtension(s string) (string, string) { return rules.SplitBrackets(s) }
 
 // shaped tells whether a line is shaped like a name by the shape rule.
 func (d *Dialect) shaped(row string) bool {

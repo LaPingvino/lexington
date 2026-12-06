@@ -33,7 +33,7 @@ import (
 type numberForm struct {
 	pattern []rules.PatternPart // the language's pattern
 	form    []rules.PatternPart // this form of it
-	re      *regexp.Regexp      // the form over a squashed line (squash)
+	re      *regexp.Regexp      // the form over a squashed line (rules.Squashed)
 	hasN    bool                // the form has the number
 }
 
@@ -64,7 +64,7 @@ func numberForms(l rules.Language) []numberForm {
 			forms = append(forms, f)
 		}
 		for _, f := range forms {
-			re, err := regexp.Compile(`^(?:` + headingBody(f, l) + `)\s*$`)
+			re, err := regexp.Compile(`^(?:` + rules.HeadingRegexp(f, l) + `)\s*$`)
 			if err != nil {
 				continue
 			}
@@ -96,35 +96,6 @@ func splitRow(row string) (lead, body, tail string) {
 	return lead, trimmed, body[len(trimmed):] + tail
 }
 
-// squashed is squash(s), and where each of its bytes came from in s:
-// at[k] is the byte of s its k-th byte was written for (a space for the
-// run of spaces it stands for), at[len] the end of s's last word.
-func squashed(s string) (string, []int) {
-	var b strings.Builder
-	var at []int
-	space, end := -1, 0
-	for i, r := range s {
-		if unicode.IsSpace(r) {
-			if space < 0 && b.Len() > 0 {
-				space = i
-			}
-			continue
-		}
-		if space >= 0 {
-			b.WriteByte(' ')
-			at = append(at, space)
-			space = -1
-		}
-		u := string(unicode.ToUpper(r))
-		b.WriteString(u)
-		for range len(u) {
-			at = append(at, i)
-		}
-		end = i + len(string(r))
-	}
-	return b.String(), append(at, end)
-}
-
 // reading is a heading's words read by a form: the slots' spans in the
 // words (bytes), in the form's order.
 type reading struct {
@@ -136,7 +107,7 @@ type reading struct {
 // not, ok false for none.
 func (d *Dialect) readNumbered(body string, n bool) (reading, bool) {
 	d.formsOnce.Do(func() { d.forms = numberForms(d.Lang) })
-	up, at := squashed(body)
+	up, at := rules.Squashed(body)
 	for _, f := range d.forms {
 		if f.hasN != n {
 			continue
