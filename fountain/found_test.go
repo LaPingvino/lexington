@@ -45,10 +45,10 @@ func TestPrintedBracketsRoundTrip(t *testing.T) {
 }
 
 // A note that reads as a sound or music cue is offered as printed text,
-// found or noted; other notes are not.
+// found or noted; other notes are not, nor one only in capitals.
 func TestNotesMeantPrinted(t *testing.T) {
 	text := "INT. HOUSE - DAY [[blue]]\n\n[[SFX: a door slams]]\n\n" +
-		"Anna wakes. [[Music swells]] [[check this]]\n\n[[THUNDER CRASHES]] [[TODO]]\n"
+		"Anna wakes. [[Music swells]] [[check this]]\n\n[[SOUND: THUNDER]] [[TODO FIX THIS]] [[TODO]]\n"
 	ds := NotesMeantPrinted(text)
 	var got []string
 	for _, d := range ds {
@@ -57,7 +57,7 @@ func TestNotesMeantPrinted(t *testing.T) {
 			t.Errorf("doubt %+v", d)
 		}
 	}
-	if want := "[[SFX: a door slams]]|[[Music swells]]|[[THUNDER CRASHES]]"; strings.Join(got, "|") != want {
+	if want := "[[SFX: a door slams]]|[[Music swells]]|[[SOUND: THUNDER]]"; strings.Join(got, "|") != want {
 		t.Fatalf("found %q, want %q", got, want)
 	}
 	if ds[1].Line != 5 {
@@ -93,7 +93,7 @@ func TestNotesMeantPrinted(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "INT. HOUSE - DAY [[blue]]\n\n\\[[SFX: a door slams]]\n\n" +
-		"Anna wakes. \\[[Music swells]] [[check this]]\n\n\\[[THUNDER CRASHES]] [[TODO]]\n"
+		"Anna wakes. \\[[Music swells]] [[check this]]\n\n\\[[SOUND: THUNDER]] [[TODO FIX THIS]] [[TODO]]\n"
 	if all != want {
 		t.Errorf("all taken:\n%s\nwant\n%s", all, want)
 	}

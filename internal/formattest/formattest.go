@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,4 +133,55 @@ func Dump(s lex.Screenplay) string {
 	var b bytes.Buffer
 	_ = (&lex.LexWriter{}).Write(&b, s)
 	return b.String()
+}
+
+// Brackets is a script with double brackets printed ("\[[", lex.NoteOpen)
+// beside a note, on its title page, in action and in a speech: a format
+// without Fountain's notes keeps them as text, a "[[" in its own file
+// read as printed.
+const Brackets = `Title: The \[[Bracket]] Show
+Author: Jo Doe
+
+INT. HALL - DAY
+
+Thunder. \[[SFX: a door slams]] Rain falls. [[a real note]]
+
+JOHN
+Say \[[hello]] *now*.
+`
+
+// PrintedBrackets fails the test unless back, Brackets written in a
+// format (data, its file; nil when it cannot be searched, a zip) and
+// read again, has its printed double brackets printed still, the file
+// with them as they print ("[[", no backslash); and, when the format
+// keeps notes, its note a note.
+func PrintedBrackets(t *testing.T, data []byte, back lex.Screenplay, notes bool) {
+	t.Helper()
+	if data != nil && (!bytes.Contains(data, []byte("[[SFX: a door slams]]")) || bytes.Contains(data, []byte(`\[[`))) {
+		t.Errorf("the file does not have the brackets as they print:\n%s", data)
+	}
+	fields, paras := lex.Paragraphs(back)
+	var text, title []string
+	note := false
+	for _, f := range fields {
+		if f.Key == "Title" {
+			title = append(title, f.Value)
+		}
+	}
+	for _, p := range paras {
+		text = append(text, p.Text)
+		note = note || slices.Contains(p.Notes, "a real note") || slices.Contains(p.Before, "a real note")
+	}
+	all := strings.Join(text, "\n")
+	for _, want := range []string{`Thunder. \[[SFX: a door slams]] Rain falls.`, `Say \[[hello]] *now*.`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("read back without %q:\n%s", want, Dump(back))
+		}
+	}
+	if !slices.Contains(title, `The \[[Bracket]] Show`) {
+		t.Errorf("title read back as %q", title)
+	}
+	if notes && !note {
+		t.Errorf("the note is lost:\n%s", Dump(back))
+	}
 }

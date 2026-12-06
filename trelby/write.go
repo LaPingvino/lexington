@@ -261,8 +261,9 @@ func styleFlags(v string) string {
 }
 
 // needlessEscapes drops the backslashes before asterisks and underscores
-// that read as text without them (snake\_case, 2 \* 3), Trelby showing
-// them as they are.
+// that read as text without them (snake\_case, 2 \* 3), and before
+// double brackets ("\[[", lex.NoteOpen), which Trelby, without Fountain's
+// notes, reads as text: Trelby shows them as they are.
 func needlessEscapes(text string) string {
 	if !strings.Contains(text, `\`) {
 		return text
@@ -270,6 +271,11 @@ func needlessEscapes(text string) string {
 	want := lex.Emphasis(text)
 	for i := 0; i < len(text)-1; i++ {
 		if text[i] != '\\' {
+			continue
+		}
+		if strings.HasPrefix(text[i+1:], "[[") {
+			text = text[:i] + text[i+1:]
+			i++
 			continue
 		}
 		if c := text[i+1]; c != '*' && c != '_' {

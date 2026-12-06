@@ -402,9 +402,9 @@ func otherFields(contact string) ([]lex.TitleField, string) {
 		if !ok || !slices.ContainsFunc(otherKeys, func(k string) bool { return strings.EqualFold(k, key) }) {
 			break
 		}
-		f := lex.TitleField{Key: key, Value: lex.EscapeEmphasis(strings.TrimSpace(value))}
+		f := lex.TitleField{Key: key, Value: lex.EscapeText(strings.TrimSpace(value))}
 		for i++; i < len(lines) && strings.HasPrefix(lines[i], "    "); i++ {
-			f.Value += "\n" + lex.EscapeEmphasis(strings.TrimSpace(lines[i]))
+			f.Value += "\n" + lex.EscapeText(strings.TrimSpace(lines[i]))
 		}
 		out = append(out, f)
 	}
@@ -416,7 +416,7 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 	var b lex.Builder
 	var title []lex.TitleField
 	if t := strings.TrimSpace(doc.title); t != "" {
-		title = append(title, lex.TitleField{Key: "Title", Value: lex.EscapeEmphasis(t)})
+		title = append(title, lex.TitleField{Key: "Title", Value: lex.EscapeText(t)})
 	}
 	for _, m := range titleMetas {
 		v := strings.TrimSpace(doc.meta[m.meta])
@@ -426,7 +426,7 @@ func (p *Project) build(sc Script, doc *document) (lex.Screenplay, *lex.TagSet, 
 			title = append(title, others...)
 		}
 		if v != "" {
-			title = append(title, lex.TitleField{Key: m.key, Value: lex.EscapeEmphasis(v)})
+			title = append(title, lex.TitleField{Key: m.key, Value: lex.EscapeText(v)})
 		}
 	}
 	b.TitlePage(title)
@@ -665,7 +665,7 @@ func paragraph(kind string, cp para, tr *tagReader) (*lex.Paragraph, []placedTag
 			p.Text, p.Number = strings.TrimSpace(text), n
 		}
 	case lex.TypeSection:
-		p.Level, p.Text = max(cp.level, 1), lex.EscapeEmphasis(strings.TrimSpace(strings.Join(plain, " ")))
+		p.Level, p.Text = max(cp.level, 1), lex.EscapeText(strings.TrimSpace(strings.Join(plain, " ")))
 	case lex.TypeAction:
 		if marked := fromMarks(p); marked != nil {
 			return marked, nil
@@ -703,7 +703,7 @@ func classType(cp para) lex.ElementType {
 func fromMarks(p *lex.Paragraph) *lex.Paragraph {
 	if p.Text == "" && len(p.Notes) == 1 {
 		if m := noteSection.FindStringSubmatch(p.Notes[0]); m != nil {
-			return &lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeEmphasis(m[2])}
+			return &lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeText(m[2])}
 		}
 		if m := noteSynopsis.FindStringSubmatch(p.Notes[0]); m != nil {
 			return &lex.Paragraph{Type: lex.TypeSynopsis, Text: m[1]}

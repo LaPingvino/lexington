@@ -101,7 +101,7 @@ func Parse(r io.Reader) (lex.Screenplay, error) {
 		}
 		for _, k := range titleKeys {
 			if v := strings.TrimSpace(values[k.data]); v != "" {
-				title = append(title, lex.TitleField{Key: k.key, Value: lex.EscapeEmphasis(v)})
+				title = append(title, lex.TitleField{Key: k.key, Value: lex.EscapeText(v)})
 			}
 		}
 	}
