@@ -57,3 +57,24 @@ func TestPrintedBrackets(t *testing.T) {
 		t.Errorf("the note not taken:\n%s", got)
 	}
 }
+
+// TestPrintedBracketsAsText: a typescript's text and a web page's script
+// have no Fountain notes either: their double brackets are printed.
+func TestPrintedBracketsAsText(t *testing.T) {
+	for name, read := range map[string]func() (lex.Screenplay, []lex.RevisionSet, error){
+		"text": func() (lex.Screenplay, []lex.RevisionSet, error) {
+			return ReadText([]byte(strings.Replace(spacedText, "Bram strolls in", "[[SFX]] Bram strolls in", 1)), Options{})
+		},
+		"html": func() (lex.Screenplay, []lex.RevisionSet, error) {
+			return ReadHTML([]byte(strings.Replace(boldPage, "A biscuit tin", "[[SFX]] A biscuit tin", 1)), Options{})
+		},
+	} {
+		s, _, err := read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fountainOf(t, s); !strings.Contains(got, `\[[SFX]] `) {
+			t.Errorf("%s: read as\n%s", name, got)
+		}
+	}
+}

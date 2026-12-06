@@ -86,8 +86,9 @@ func LooseTypes(d lex.Doubt) (was, is string) {
 
 // NotesMeantPrinted are the notes in text a writer may have meant as
 // printed text: a sound or music cue in double brackets ("[[SFX: a door
-// slams]]", "[[Music swells]]", "[[THUNDER CRASHES]]"), which Fountain
-// reads as a note and prints nowhere. Each is a doubt
+// slams]]", "[[Music swells]]"), which Fountain reads as a note and
+// prints nowhere. A note in capitals is no cue by that alone ("[[TODO
+// FIX THIS]]" is the writer's). Each is a doubt
 // (lex.DoubtNoteText): Reading the note, the alternative it escaped as
 // printed text ("\[[SFX: a door slams]]", lex.NoteOpen). A note is the
 // writer's choice: these are only offered. Import notes, colors
@@ -117,18 +118,12 @@ var cueWords = map[string]bool{
 }
 
 // meantPrinted: a note's inside reads as a cue meant printed: it opens
-// with a cue word ("SFX:", "Music swells"), or is two words or more, all in
-// capitals.
+// with a cue word ("SFX:", "Music swells").
 func meantPrinted(inside string) bool {
 	s := strings.TrimSpace(inside)
 	first := strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) })
-	if len(first) == 0 {
-		return false
-	}
-	if cueWords[strings.ToLower(first[0])] && strings.HasPrefix(strings.ToLower(s), strings.ToLower(first[0])) {
-		return true
-	}
-	return len(strings.Fields(s)) >= 2 && strings.ToUpper(s) == s && strings.ToLower(s) != s
+	return len(first) > 0 && cueWords[strings.ToLower(first[0])] &&
+		strings.HasPrefix(strings.ToLower(s), strings.ToLower(first[0]))
 }
 
 // NoteDoubts is text with the doubts ds found in it (End == At:

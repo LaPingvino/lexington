@@ -230,6 +230,8 @@ var centred = regexp.MustCompile(`^>\s*([^\n]*?)\s*<$`)
 
 // add adds an element: in capitals for the types Trelby prints so, its
 // Fountain markers read as emphasis, a speaker's caret as dual dialogue.
+// Trelby has no Fountain notes (a note is an element of its own): double
+// brackets in its text are printed, and escaped ("\[[", lex.NoteOpen).
 func (r *reader) add(typ byte, text string) {
 	t, caps := elementType(typ)
 	padded := t == lex.TypeAction && r.centred(text)
@@ -237,6 +239,11 @@ func (r *reader) add(typ byte, text string) {
 	if caps {
 		text = strings.ToUpper(text)
 	}
+	if t == lex.TypeNote {
+		r.addNote(typ, text)
+		return
+	}
+	text = lex.EscapeNotes(text)
 	p := lex.Paragraph{Type: t, Text: text}
 	switch t {
 	case lex.TypeScene:
@@ -244,16 +251,6 @@ func (r *reader) add(typ byte, text string) {
 	case lex.TypeSection:
 		p.Level = 1
 		p.Text = lex.EscapeEmphasis(text) // an act break is plain
-	case lex.TypeNote:
-		if m := noteSection.FindStringSubmatch(text); m != nil {
-			p = lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeEmphasis(m[2])}
-			break
-		}
-		if m := noteSynopsis.FindStringSubmatch(text); m != nil {
-			p = lex.Paragraph{Type: lex.TypeSynopsis, Text: m[1]}
-			break
-		}
-		p = lex.Paragraph{Type: lex.TypeAction, Notes: []string{text}}
 	case lex.TypeAction:
 		if padded {
 			lines := strings.Split(text, "\n")
@@ -281,6 +278,21 @@ func (r *reader) add(typ byte, text string) {
 				p.Dual = lex.DualSecond
 			} // a caret with no speech before it to pair with: an ordinary speech
 		}
+	}
+	if f := r.styles[typ]; f != "" && p.Text != "" {
+		p.Text = styled(p.Text, f)
+	}
+	r.paras = append(r.paras, p)
+}
+
+// addNote adds a note element: a section or a synopsis as the writer
+// writes them in one, else a note of its own.
+func (r *reader) addNote(typ byte, text string) {
+	p := lex.Paragraph{Type: lex.TypeAction, Notes: []string{text}}
+	if m := noteSection.FindStringSubmatch(text); m != nil {
+		p = lex.Paragraph{Type: lex.TypeSection, Level: len(m[1]), Text: lex.EscapeText(m[2])}
+	} else if m := noteSynopsis.FindStringSubmatch(text); m != nil {
+		p = lex.Paragraph{Type: lex.TypeSynopsis, Text: m[1]}
 	}
 	if f := r.styles[typ]; f != "" && p.Text != "" {
 		p.Text = styled(p.Text, f)
@@ -434,13 +446,13 @@ func titlePage(ts []titleString) []lex.TitleField {
 		lines := t.lines
 		if t.bold || t.italic || t.underln {
 			for i, l := range lines {
-				if l = lex.EscapeEmphasis(strings.TrimSpace(l)); l != "" {
+				if l = lex.EscapeText(strings.TrimSpace(l)); l != "" {
 					lines[i] = mark(l, t.bold, t.italic, t.underln)
 				}
 			}
 		} else {
 			for i, l := range lines {
-				lines[i] = lex.EscapeEmphasis(l)
+				lines[i] = lex.EscapeText(l)
 			}
 		}
 		switch {

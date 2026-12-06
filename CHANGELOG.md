@@ -39,9 +39,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A PDF's printed double brackets stay printed**: text a page prints in `[[…]]` was read as a note and vanished
   from every output; it is read as printed text (`\[[`), and with `-importnotes` an import note (`brackets`)
   offers the note instead.
+- **Only Fountain has notes**: a `[[` in the text of every other format Lexington reads is printed text, escaped
+  on the way in (`\[[`), as a PDF's: Final Draft (FDX and 5–7), OSF and Fade In, Trelby, KIT Scenarist, Celtx
+  (project and script HTML), a typescript's text and a web page's script, on the title page too. Each format's
+  own notes (script notes, a paragraph's note, comments, note elements) stay Fountain notes. Written back, the
+  brackets are as they print, no backslash (Trelby's writer drops it). Read as Fountain: `.fountain`, Highland,
+  `.accolade`, TextBundle and Lexington's own `.lex`. `lex.EscapeText` is plain text as Fountain that reads as it
+  is (its emphasis markers and double brackets escaped); `lex.FountainRuns` escapes a `[[` in the runs' text.
 - **Notes that may be meant printed** (`fountain.NotesMeantPrinted`): a note that reads as a sound or music cue
-  (`[[SFX: …]]`, `[[Music …]]`, `[[THUNDER CRASHES]]`) is offered as printed text (`note-text`), never changed by
-  itself.
+  (`[[SFX: …]]`, `[[Music …]]`, `[[Sound of rain]]`) is offered as printed text (`note-text`), never changed by
+  itself. A note in capitals alone is not one (`[[TODO FIX THIS]]` is the writer's).
 - **Each place of the old, looser reading** (`fountain.LoosePlaces`): every line Lexington before 1.19 read
   otherwise than the spec, with what each reading makes of it (`fountain.LooseTypes`) and the edit `KeepLoose`
   makes there (`loose-reading`), to keep or change one by one. `KeepLoose` still takes them all; its count of

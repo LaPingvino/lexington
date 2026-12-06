@@ -329,7 +329,7 @@ func parseFile(file io.Reader) (lex.Screenplay, fileRevisions, *FdxFile, map[*Fd
 		out = append(out, noteRows(line)...)
 		if line.Type == lex.TypeScene && p.SceneProperties != nil && p.SceneProperties.Summary != nil {
 			for _, sp := range p.SceneProperties.Summary.Paragraphs {
-				if text := strings.TrimSpace(r.text(sp)); text != "" {
+				if text := strings.TrimSpace(unescapeBrackets(r.text(sp))); text != "" {
 					out = append(out, lex.Line{Type: lex.TypeEmpty}, lex.Line{Type: lex.TypeSynopsis, Contents: text})
 				}
 			}
@@ -540,9 +540,16 @@ func hiddenLine(fdType, text string, notes []string) lex.Line {
 	}
 	switch fdType {
 	case "Summary", "Outline Body":
-		return lex.Line{Type: lex.TypeSynopsis, Contents: text}
+		return lex.Line{Type: lex.TypeSynopsis, Contents: unescapeBrackets(text)}
 	}
-	return lex.Line{Type: lex.TypeNote, Contents: noteText(text)}
+	return lex.Line{Type: lex.TypeNote, Contents: noteText(unescapeBrackets(text))}
+}
+
+// unescapeBrackets is text with its printed double brackets ("\[[",
+// lex.NoteOpen) as typed, for a synopsis or a note, which Fountain reads
+// no notes in.
+func unescapeBrackets(text string) string {
+	return strings.ReplaceAll(text, `\[[`, "[[")
 }
 
 // noteText is a Fountain note of a text: [[text]], a blank line in it

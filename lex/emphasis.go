@@ -69,6 +69,15 @@ func EscapeEmphasis(text string) string {
 	return r.Replace(text)
 }
 
+// EscapeText is plain text as Fountain text that reads as it is: its
+// emphasis markers escaped (EscapeEmphasis) and its double brackets
+// ("\[[", NoteOpen), which Fountain alone reads as a note. A reader of
+// a format without Fountain's notes puts its text in with it, so that a
+// "[[" its writer typed stays printed.
+func EscapeText(text string) string {
+	return EscapeNotes(EscapeEmphasis(text))
+}
+
 // appendSpan adds a span, joining it to the last one if they look alike.
 func appendSpan(out []Span, s Span) []Span {
 	if s.Text == "" {
@@ -294,5 +303,8 @@ func CutStyled(text string, at int) (string, string) {
 		}
 		pos += len(s.Text)
 	}
-	return strings.TrimSpace(FountainRuns(runs[0])), strings.TrimSpace(FountainRuns(runs[1]))
+	// the spans' double brackets: printed ones if the text has no notes
+	// (else they are its notes, and a printed one among them reads as one)
+	printed := len(NoteSpans(text)) == 0
+	return strings.TrimSpace(fountainRuns(runs[0], printed)), strings.TrimSpace(fountainRuns(runs[1], printed))
 }
