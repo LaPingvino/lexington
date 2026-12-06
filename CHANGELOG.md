@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.77.0] - 2026-12-06
+
 ### Added
 - **A scene heading printed by a pattern** (`Pattern` on `[Elements.scene]`, the grammar the languages read
   headings by): `Pattern = "{n}. {io} {place} - {time}"` prints `INT. KITCHEN - DAY #12#` as `12. INT. KITCHEN -
