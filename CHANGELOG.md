@@ -32,6 +32,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as printed (12, 12A, 12-13; from the header's line too, where a revised page prints it), the revision set and
   date its header names, whether it says only OMITTED, the rows its text went into, and its marked rows. The ground
   for putting revised pages back over the version they revise; nothing uses it yet.
+- **Printed double brackets, `\[[`**: a backslash before `[[` makes it printed text, no note (`\[[SFX: a door
+  slams]]` prints `[[SFX: a door slams]]`), as a backslash makes Fountain's emphasis markers text. This changes
+  the reading of a script that wrote `\[[`: before, it was a backslash and a note. Written back as it is, and
+  every output prints it without the backslash.
+- **A PDF's printed double brackets stay printed**: text a page prints in `[[…]]` was read as a note and vanished
+  from every output; it is read as printed text (`\[[`), and with `-importnotes` an import note (`brackets`)
+  offers the note instead.
+- **Notes that may be meant printed** (`fountain.NotesMeantPrinted`): a note that reads as a sound or music cue
+  (`[[SFX: …]]`, `[[Music …]]`, `[[THUNDER CRASHES]]`) is offered as printed text (`note-text`), never changed by
+  itself.
+- **Each place of the old, looser reading** (`fountain.LoosePlaces`): every line Lexington before 1.19 read
+  otherwise than the spec, with what each reading makes of it (`fountain.LooseTypes`) and the edit `KeepLoose`
+  makes there (`loose-reading`), to keep or change one by one. `KeepLoose` still takes them all; its count of
+  places is now theirs (a blank line added before a line counted with it).
+- Doubts found in a text and not noted in it (`End == At`): `fountain.ApplyDoubt` takes one in place,
+  `fountain.NoteDoubts` writes them in as import notes for `Doubts`, `ApplyDoubts` and `DropDoubt`.
 
 ## [1.76.0] - 2026-12-05
 

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/LaPingvino/lexington/lex"
 )
 
 // Reading a scene heading by its slots. A language reads a heading by
@@ -310,8 +312,8 @@ func (l Language) readHeading(body string, forced bool) headingReading {
 	r := l.reader()
 	body = strings.TrimSpace(body)
 	h := headingReading{values: map[string]string{}}
-	if m := endNotes.FindStringIndex(body); m != nil {
-		body, h.tail = body[:m[0]], body[m[0]:]
+	if at := lex.EndNotes(body); at >= 0 {
+		body, h.tail = body[:at], body[at:]
 		h.notes = h.tail
 	}
 	if m := endNumber.FindStringIndex(body); m != nil {
@@ -447,8 +449,8 @@ func (l Language) Unprinted(line, pattern string) (string, bool) {
 	}
 	body := strings.TrimSpace(line)
 	notes := ""
-	if m := endNotes.FindStringIndex(body); m != nil {
-		body, notes = body[:m[0]], body[m[0]:]
+	if at := lex.EndNotes(body); at >= 0 {
+		body, notes = body[:at], body[at:]
 	}
 	number := ""
 	if m := endNumber.FindStringIndex(body); m != nil {

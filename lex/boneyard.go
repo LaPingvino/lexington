@@ -122,7 +122,7 @@ func SplitRows(text string) []string {
 	depth, from := 0, 0
 	for i := 0; i < len(text); i++ {
 		switch {
-		case strings.HasPrefix(text[i:], "[["):
+		case strings.HasPrefix(text[i:], "[[") && (i == 0 || text[i-1] != '\\'):
 			depth++
 			i++
 		case strings.HasPrefix(text[i:], "]]") && depth > 0:

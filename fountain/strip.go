@@ -364,11 +364,10 @@ func spansOf(text string, o StripOptions) []span {
 		}
 	}
 	for i := 0; i < len(text); {
-		n := strings.Index(text[i:], "[[")
-		if n < 0 {
+		start := lex.NoteOpen(text, i)
+		if start < 0 {
 			break
 		}
-		start := i + n
 		end := noteEnd(text, start)
 		if end < 0 {
 			i = start + 2

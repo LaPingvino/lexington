@@ -383,11 +383,10 @@ func onlySpaces(row string) bool {
 func openNote(s string) int {
 	at := 0
 	for {
-		open := strings.Index(s[at:], "[[")
+		open := lex.NoteOpen(s, at)
 		if open < 0 {
 			return -1
 		}
-		open += at
 		end := strings.Index(s[open+2:], "]]")
 		if end < 0 {
 			return open
@@ -433,22 +432,20 @@ const maskBase = '\uE000'
 
 // maskNotes masks the notes in row and returns them, in order.
 func maskNotes(row string) (string, []string) {
-	ns := lex.Notes(row)
+	ns := lex.NoteSpans(row)
 	if len(ns) == 0 || strings.ContainsFunc(row, isMask) || len(ns) > 6400 {
 		return row, nil
 	}
 	var b strings.Builder
 	var out []string
-	rest := row
+	last := 0
 	for i, n := range ns {
-		note := "[[" + n + "]]"
-		at := strings.Index(rest, note)
-		b.WriteString(rest[:at])
+		b.WriteString(row[last:n[0]])
 		b.WriteRune(maskBase + rune(i))
-		rest = rest[at+len(note):]
-		out = append(out, note)
+		out = append(out, row[n[0]:n[1]])
+		last = n[1]
 	}
-	b.WriteString(rest)
+	b.WriteString(row[last:])
 	return b.String(), out
 }
 

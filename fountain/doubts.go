@@ -22,6 +22,10 @@ func Doubts(text string) []lex.Doubt {
 			return out
 		}
 		open += i
+		if open > 0 && text[open-1] == '\\' { // printed text, no note
+			i = open + 2
+			continue
+		}
 		end := strings.Index(text[open+2:], "]]")
 		if end < 0 {
 			return out
@@ -48,10 +52,18 @@ var ErrStale = errors.New("the text is no longer the note's reading")
 // rows doubt's rows are written anew as Fountain (Splice), the other
 // notes they had kept on the first (not other doubts': their readings go
 // with the rows). ErrStale when the reading is not
-// where the note says.
+// where the note says. A doubt found in the text and not noted (End ==
+// At: LoosePlaces, NotesMeantPrinted) has its reading, ending at At,
+// replaced so.
 func ApplyDoubt(text string, lang rules.Language, d lex.Doubt, alt int) (string, error) {
 	if alt < 0 || alt >= len(d.Alternatives) {
 		return "", fmt.Errorf("doubt has no alternative %d", alt)
+	}
+	if d.At == d.End && d.End > 0 && !d.Rows {
+		if !foundAt(text, d) {
+			return "", ErrStale
+		}
+		return text[:d.At-len(d.Reading)] + d.Alternatives[alt] + text[d.At:], nil
 	}
 	if err := sameNote(text, d); err != nil {
 		return "", err
@@ -66,8 +78,15 @@ func ApplyDoubt(text string, lang rules.Language, d lex.Doubt, alt int) (string,
 	return before[:len(before)-len(d.Reading)] + d.Alternatives[alt] + after, nil
 }
 
-// DropDoubt is text with the doubt's note taken out: its reading kept.
+// DropDoubt is text with the doubt's note taken out: its reading kept
+// (a doubt not noted, End == At, has none: text as it is).
 func DropDoubt(text string, d lex.Doubt) (string, error) {
+	if d.At == d.End && d.End > 0 && !d.Rows {
+		if !foundAt(text, d) {
+			return "", ErrStale
+		}
+		return text, nil
+	}
 	if err := sameNote(text, d); err != nil {
 		return "", err
 	}

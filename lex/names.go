@@ -495,7 +495,7 @@ func (n *Names) Recase(text string, c Case) string {
 		start := k == 0 || sentenceEnd(before, c == CaseTitle)
 		out := w
 		switch g, name := n.Guess(w); {
-		case strings.LastIndex(text[:m[0]], "[[") > strings.LastIndex(text[:m[0]], "]]"):
+		case InNote(text, m[0]):
 			out = text[m[0]:m[1]] // (a note's, as it is)
 		case inside:
 		case name:

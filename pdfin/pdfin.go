@@ -292,6 +292,7 @@ func classifyPages(opts Options, pages [][]line, width float64) (
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("no revision order %q (%s)", opts.RevisionOrder, lex.RevisionSequenceKeys())
 	}
+	escapeBrackets(pages) // (printed, no notes)
 	s, ds, sets, printed := classify(pages, width, scenePattern(opts.Scenes), opts.Extensions, seq, opts.ParenMerge)
 	if opts.Pattern != "" {
 		for i, l := range s {
@@ -301,6 +302,7 @@ func classifyPages(opts Options, pages [][]line, width float64) (
 		}
 	}
 	if opts.ImportNotes {
+		bracketDoubts(s, ds)
 		s = writeDoubts(s, ds) // (notes go into rows: the rows stay)
 	}
 	return s, sets, printed, nil

@@ -1,7 +1,6 @@
 package lex
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -334,8 +333,8 @@ func before(lower *string, next label, taken *takenSet) string {
 // one it has, else at its end, before the notes there ("" takes it out).
 func WithSceneNumber(heading, n string) string {
 	body, notes := heading, ""
-	if m := trailingNotes.FindStringIndex(heading); m != nil {
-		body, notes = heading[:m[0]], heading[m[0]:]
+	if at := EndNotes(heading); at >= 0 {
+		body, notes = heading[:at], heading[at:]
 	}
 	if m := sceneNumber.FindStringIndex(body); m != nil {
 		body = body[:m[0]]
@@ -349,8 +348,6 @@ func WithSceneNumber(heading, n string) string {
 	}
 	return body + notes
 }
-
-var trailingNotes = regexp.MustCompile(`(?s)(\s*\[\[.*?\]\])+\s*$`)
 
 // Omitted is the heading text of an omitted scene, OMITTED, as the
 // shooting script prints it: in Fountain ".OMITTED #12#", the old scene

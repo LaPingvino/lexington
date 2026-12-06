@@ -26,7 +26,8 @@ func (s Span) SameStyle(o Span) bool {
 // ("_**THE END**_"). As in Markdown the spaces count: a marker opens only
 // before text and closes only after it ("He dialed *69 and then *23" has
 // none). A backslash makes a marker plain text ("**\*9765\***" is bold
-// *9765*); other backslashes are text. Emphasis does not go over a line
+// *9765*), and double brackets printed ones ("\[[", NoteOpen); other
+// backslashes are text. Emphasis does not go over a line
 // break; the line breaks are in the spans' text. An underscore within a
 // word (snake_case) is no marker, an asterisk is (un*frigging*believable).
 // Markers that are not closed are text.
@@ -131,6 +132,9 @@ func tokenize(line string) []node {
 		case c == '\\' && i+1 < len(line) && (line[i+1] == '*' || line[i+1] == '_'):
 			text.WriteByte(line[i+1])
 			i += 2
+		case c == '\\' && strings.HasPrefix(line[i+1:], "[["): // printed brackets (NoteOpen)
+			text.WriteString("[[")
+			i += 3
 		case c == '*' || c == '_':
 			j := i
 			for j < len(line) && line[j] == c {
