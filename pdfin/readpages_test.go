@@ -284,3 +284,40 @@ func TestPageFacts(t *testing.T) {
 		t.Errorf("a number before the header: %q", got)
 	}
 }
+
+// Revised pages only whose first page is an A-page of new paragraphs
+// alone (centred enough to pass for a title page): a numbered revision
+// header says it is a page of the script.
+func TestReadPagesFirstNotTitle(t *testing.T) {
+	src := pagesSource(12)
+	white := fountain.ParseLines(fountain.Scene, strings.NewReader(src))
+	lock := (&pdf.PDFWriter{}).LockPages(white)
+	start := white[lex.LocatePages(white, &lock)[3].Row].Contents // page 4's first row
+	var extra strings.Builder
+	for n := 1; n <= 5; n++ {
+		fmt.Fprintf(&extra, "XA%d Something new happens here and it goes on for a while: the windows rattle, "+
+			"the door opens by itself and a cold wind comes in from the garden, where nothing has grown for years.\n\n", n)
+	}
+	at := strings.Index(src, start) // before it: a page of new paragraphs alone after page 3
+	src = src[:at] + extra.String() + src[at:]
+	s := fountain.ParseLines(fountain.Scene, strings.NewReader(src))
+	for k := range s {
+		if strings.HasPrefix(s[k].Contents, "XA") {
+			s[k].Revision = "Blue"
+		}
+	}
+	file := filepath.Join(t.TempDir(), "revised.pdf")
+	revs := &lex.Revisions{PagesOnly: true, Sets: []lex.RevisionSet{{Name: "White"}, {Name: "Blue"}}}
+	if err := (&pdf.PDFWriter{OutputFile: file, Lock: &lock, Revisions: revs}).Write(nil, s); err != nil {
+		t.Fatal(err)
+	}
+	_, pages := readPagesOf(t, file)
+	if len(pages) != 1 {
+		t.Fatalf("%d pages, want an A-page alone", len(pages))
+	}
+	for _, p := range pages {
+		if p.Title || p.Label == "" || p.Set.Name != "Blue" {
+			t.Errorf("page %d: %+v", p.Number, p)
+		}
+	}
+}
