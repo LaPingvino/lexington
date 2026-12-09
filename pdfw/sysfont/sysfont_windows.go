@@ -190,8 +190,8 @@ func locale(l fallbackLang) []uint16 {
 func osFallback(runes []rune, bold bool, l fallbackLang) map[rune][]string {
 	dwInit()
 	if dwFallback == nil || len(runes) == 0 {
-		if traceFonts && dwFallback == nil {
-			fmt.Fprintf(os.Stderr, "lexington font: DirectWrite has no system font fallback: %s\n", dwErr)
+		if Trace && dwFallback == nil {
+			fmt.Fprintf(os.Stderr, "sysfont: DirectWrite has no system font fallback: %s\n", dwErr)
 		}
 		return nil
 	}
@@ -212,8 +212,8 @@ func osFallback(runes []rune, bold bool, l fallbackLang) map[rune][]string {
 			uintptr(unsafe.Pointer(&mapped)), uintptr(unsafe.Pointer(&font)), uintptr(unsafe.Pointer(&scale)))
 		runtime.KeepAlive(as)
 		if failed(hr) {
-			if traceFonts {
-				fmt.Fprintf(os.Stderr, "lexington font: DirectWrite MapCharacters failed: HRESULT %#x\n", uint32(hr))
+			if Trace {
+				fmt.Fprintf(os.Stderr, "sysfont: DirectWrite MapCharacters failed: HRESULT %#x\n", uint32(hr))
 			}
 			return 0, ""
 		}

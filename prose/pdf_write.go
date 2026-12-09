@@ -20,6 +20,7 @@ import (
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/pdfw"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/LaPingvino/lexington/images"
 	"golang.org/x/image/font/gofont/gobold"
@@ -1131,6 +1132,10 @@ func (p *pdfWriter) lines(ps []piece, width float64) [][]piece {
 	return p.hangingLines(ps, width, width)
 }
 
+// fits is how far past a line's width text still fits it: the rounding
+// of a width worked out from the text's own (a table's column's).
+const fits = 1e-6
+
 // hangingLines are lines of ps, the first width wide, the others rest:
 // wrapped in logical order, each shown in visual order (visual).
 //
@@ -1175,7 +1180,7 @@ func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 		for ; j < len(ps) && !ps[j].space && !ps[j].brk; j++ {
 			ww += ps[j].w
 		}
-		if w+ww <= width || len(line) == 0 && ww <= width {
+		if w+ww <= width+fits || len(line) == 0 && ww <= width+fits {
 			line = append(line, ps[i:j]...)
 			w += ww
 			i = j
@@ -1192,7 +1197,7 @@ func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 		for k := i; k < j; k++ {
 			pc := ps[k]
 			if pc.pic != nil {
-				if w+pc.w > width && len(line) > 0 {
+				if w+pc.w > width+fits && len(line) > 0 {
 					end()
 				}
 				line = append(line, pc)
@@ -1211,13 +1216,13 @@ func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 				if joins {
 					merged := line[n-1].join(c)
 					merged.w = p.width(merged)
-					if w-line[n-1].w+merged.w <= width {
+					if w-line[n-1].w+merged.w <= width+fits {
 						w += merged.w - line[n-1].w
 						line[n-1] = merged
 						continue
 					}
 				}
-				if w+c.w > width && len(line) > 0 {
+				if w+c.w > width+fits && len(line) > 0 {
 					end()
 				}
 				line = append(line, c)
@@ -1389,6 +1394,10 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 // links them: a link's text where it is on the line, a note's number to
 // the note (the note's number back to its first reference).
 func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
+	if p.tag.Tagged() && slices.ContainsFunc(line, func(pc piece) bool { return pc.rtl }) {
+		p.drawLogical(line, x, y, lh)
+		return
+	}
 	for i := 0; i < len(line); {
 		pc := line[i]
 		if pc.note != nil {
@@ -1417,6 +1426,44 @@ func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
 		p.link(pc.st.href, at, y, w, lh)
 		closeLink()
 		i = j
+	}
+}
+
+// drawLogical draws a line that reads right to left where it is, as
+// drawLine, but in the order it is read (its pieces' in their paragraph),
+// so that a screen reader reads it so: each piece on its own, a link
+// over each linked one.
+func (p *pdfWriter) drawLogical(line []piece, x, y, lh float64) {
+	xs := make([]float64, len(line))
+	for i, pc := range line {
+		xs[i] = x
+		x += pc.w
+	}
+	order := make([]int, len(line))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return line[a].off - line[b].off })
+	for _, i := range order {
+		pc := line[i]
+		switch {
+		case pc.note != nil:
+			closeLink := p.open("Link")
+			p.draw(pc, xs[i], y, lh)
+			p.d.Link(xs[i], y-pc.st.rise, pc.w, lh, pc.note.dest)
+			closeLink()
+			if !pc.note.backSet {
+				pc.note.backSet = true
+				p.d.SetLink(pc.note.back, y, -1)
+			}
+		case p.linkable(pc.st.href) && !pc.space:
+			closeLink := p.open("Link")
+			p.draw(pc, xs[i], y, lh)
+			p.link(pc.st.href, xs[i], y, pc.w, lh)
+			closeLink()
+		default:
+			p.draw(pc, xs[i], y, lh)
+		}
 	}
 }
 
@@ -1472,6 +1519,12 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		pdf.DrawImage(d, pc.pic.name, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph)
 		return
 	}
+	if pc.rtl || complexText(pc.text) { // what is shown is not the text as written: read the text
+		if span := p.tag.OpenStruct("Span"); span != nil {
+			span.ActualText = asWritten(pc.text)
+			defer p.tag.CloseStruct()
+		}
+	}
 	p.setFont(pc.face, pc.st)
 	d.SetTextColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
 	d.SetXY(x, y-pc.st.rise)
@@ -1492,6 +1545,32 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		}
 	}
 	d.SetTextColor(0, 0, 0)
+}
+
+// asWritten is text with Arabic's presentation forms (the shapes the
+// PDF's font prints) as the letters they are.
+func asWritten(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if r >= 0xFB50 && r <= 0xFDFF || r >= 0xFE70 && r <= 0xFEFF {
+			b.WriteString(norm.NFKC.String(string(r)))
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// complexText tells whether text is shown other than as its characters
+// one by one: it has marks set on letters, or letters that combine
+// (Indic scripts).
+func complexText(text string) bool {
+	for _, r := range text {
+		if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || r >= 0x0900 && r <= 0x0DFF {
+			return true
+		}
+	}
+	return false
 }
 
 // blocks prints blocks indent points in; quoted text is in italic.

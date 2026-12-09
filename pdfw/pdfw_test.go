@@ -138,3 +138,35 @@ func TestWriteReadBack(t *testing.T) {
 		}
 	}
 }
+
+// The cmap read here gives every character the glyph go-text's does.
+func TestCmapAsGoText(t *testing.T) {
+	paths, err := filepath.Glob("/usr/share/fonts/*/*.[ot]tf")
+	if err != nil || len(paths) == 0 {
+		t.Skip("no fonts here")
+	}
+	n := 0
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		f, err := ParseFont(data, 0)
+		if err != nil || f.uni == nil || f.parse() != nil {
+			continue
+		}
+		n++
+		for r := rune(0); r < 0x30000; r++ {
+			want, wok := f.font.NominalGlyph(r)
+			wok = wok && want != 0 // glyph 0 is none
+			got, gok := f.uni.lookup(r)
+			if wok != gok || wok && want != got {
+				t.Errorf("%s %U: %v %v, go-text %v %v", filepath.Base(p), r, got, gok, want, wok)
+				break
+			}
+		}
+		if n == 25 {
+			break
+		}
+	}
+}

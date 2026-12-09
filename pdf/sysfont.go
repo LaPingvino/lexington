@@ -16,8 +16,6 @@ func systemGlyphs(runes []rune, bold bool, lang string) map[rune]sysGlyph {
 
 func systemHas(runes []rune) map[rune]bool { return sysfont.Has(runes) }
 
-func splitFace(face string) (string, int) { return sysfont.SplitFace(face) }
-
 // fontLang is a language as the computer's fonts are asked in it.
 func fontLang(lang string) string {
 	if strings.EqualFold(strings.TrimSpace(lang), rules.Hekaya) {

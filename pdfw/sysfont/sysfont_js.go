@@ -10,3 +10,6 @@ func Glyphs([]rune, bool, string) map[rune]Glyph { return nil }
 func Has([]rune) map[rune]bool { return nil }
 
 func SplitFace(face string) (string, int) { return face, 0 }
+
+// Trace writes the fonts looked in (none here).
+var Trace bool

@@ -25,12 +25,16 @@ import (
 // measure, shape and embed it. It does not change once made, and may be
 // shared by several documents and goroutines.
 type FontFile struct {
-	data   []byte
-	index  int
-	tables map[ot.Tag][]byte
-	font   *gofont.Font
-	face   *gofont.Face
-	isCFF  bool
+	data      []byte
+	index     int
+	tables    map[ot.Tag][]byte
+	font      *gofont.Font // go-text's reading, made when needed (parse)
+	face      *gofont.Face
+	loader    *ot.Loader
+	parseOnce sync.Once
+	parseErr  error
+	uni       *cmapTable // its Unicode cmap (nil: go-text's)
+	isCFF     bool
 
 	// PostScriptName is the font's PostScript name (name ID 6).
 	PostScriptName string
@@ -75,10 +79,13 @@ func ParseFont(data []byte, index int) (*FontFile, error) {
 			f.tables[t] = b
 		}
 	}
-	if f.font, err = gofont.NewFont(ld); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrFont, err)
+	f.loader = ld
+	f.uni = unicodeCmap(f.table("cmap"))
+	if f.uni == nil { // a cmap of another kind: go-text's reading of it
+		if err = f.parse(); err != nil {
+			return nil, err
+		}
 	}
-	f.face = gofont.NewFace(f.font)
 	_, f.isCFF = f.tables[ot.MustNewTag("CFF ")]
 	if !f.isCFF && (f.tables[ot.MustNewTag("glyf")] == nil || f.tables[ot.MustNewTag("loca")] == nil) {
 		return nil, fmt.Errorf("%w: no outlines (glyf or CFF)", ErrFont)
@@ -204,7 +211,13 @@ func (f *FontFile) GlyphIndex(r rune) (uint16, bool) {
 	if ok {
 		return g, g != 0
 	}
-	gid, has := f.font.NominalGlyph(r)
+	var gid gofont.GID
+	has := false
+	if f.uni != nil {
+		gid, has = f.uni.lookup(r)
+	} else {
+		gid, has = f.font.NominalGlyph(r)
+	}
 	if !has || int(gid) >= f.NumGlyphs || gid > 0xFFFF {
 		gid = 0
 	}
@@ -240,8 +253,28 @@ func (f *FontFile) AdvanceUnits(gid uint16) int {
 	return int(f.advances[gid])
 }
 
-// Face is the font for a shaper (go-text/typesetting's).
-func (f *FontFile) Face() *gofont.Face { return f.face }
+// Face is the font for a shaper (go-text/typesetting's), read when first
+// asked for (nil if go-text cannot read it).
+func (f *FontFile) Face() *gofont.Face {
+	if f.parse() != nil {
+		return nil
+	}
+	return f.face
+}
+
+// parse reads the font with go-text, once: what shaping needs, and a
+// cmap of a kind unicodeCmap does not read.
+func (f *FontFile) parse() error {
+	f.parseOnce.Do(func() {
+		f.font, f.parseErr = gofont.NewFont(f.loader)
+		if f.parseErr != nil {
+			f.parseErr = fmt.Errorf("%w: %v", ErrFont, f.parseErr)
+			return
+		}
+		f.face = gofont.NewFace(f.font)
+	})
+	return f.parseErr
+}
 
 // Data is the font file's bytes and its index in a collection.
 func (f *FontFile) Data() ([]byte, int) { return f.data, f.index }

@@ -108,9 +108,9 @@ type sysKey struct {
 // replace it.)
 var systemFallback = osFallback
 
-// traceFonts, set by LEXINGTON_FONT_TRACE, writes each font looked in and
+// Trace, set by PDFW_FONT_TRACE, writes each font looked in and
 // what it gave to standard error.
-var traceFonts = os.Getenv("LEXINGTON_FONT_TRACE") != ""
+var Trace = os.Getenv("PDFW_FONT_TRACE") != ""
 
 // systemGlyphs are the glyphs on the computer for runes in a language
 // (a BCP 47 tag, "" for the system's default; bold if asked, where a bold
@@ -174,8 +174,9 @@ func Glyphs(runes []rune, bold bool, lang string) map[rune]Glyph {
 // taken in the language's design (regional).
 func lookRanked(rank map[rune][]string, runes []rune, bold bool, l fallbackLang, out map[rune]Glyph) []rune {
 	if len(rank) == 0 {
-		if traceFonts {
-			fmt.Fprintf(os.Stderr, "lexington font: %s (language %q) gave nothing for %d characters\n", osFallbackName, l.tag, len(runes))
+		if Trace {
+			fmt.Fprintf(os.Stderr, "sysfont: %s (language %q) gave nothing for %d characters\n",
+				osFallbackName, l.tag, len(runes))
 		}
 		return runes
 	}
@@ -208,11 +209,11 @@ func lookRanked(rank map[rune][]string, runes []rune, bold bool, l fallbackLang,
 			left = append(left, r)
 		}
 	}
-	if traceFonts {
+	if Trace {
 		for _, face := range order {
-			fmt.Fprintf(os.Stderr, "lexington font: %s (%s, language %q) gives %d\n", face, osFallbackName, l.tag, given[face])
+			fmt.Fprintf(os.Stderr, "sysfont: %s (%s, language %q) gives %d\n", face, osFallbackName, l.tag, given[face])
 		}
-		fmt.Fprintf(os.Stderr, "lexington font: %s placed %d of %d characters\n", osFallbackName, len(runes)-len(left), len(runes))
+		fmt.Fprintf(os.Stderr, "sysfont: %s placed %d of %d characters\n", osFallbackName, len(runes)-len(left), len(runes))
 	}
 	return left
 }
@@ -253,7 +254,9 @@ func families(path string) []string {
 			if f := openFont(fmt.Sprintf("%s#%d", path, i)); f != nil {
 				name, err := f.Name(&buf, sfnt.NameIDTypographicFamily)
 				if err != nil || name == "" {
-					name, _ = f.Name(&buf, sfnt.NameIDFamily)
+					if fam, ferr := f.Name(&buf, sfnt.NameIDFamily); ferr == nil {
+						name = fam
+					}
 				}
 				sf.families[i] = name
 			}
@@ -273,6 +276,7 @@ func familyOf(face string) string {
 
 // lookIn takes glyphs for runes from faces, by cover, into out (and
 // sys.found); those none of them has are left.
+//
 //nolint:gocyclo // moved from pdf as it was: one pass, the cover then each character's face
 func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[rune]Glyph) []rune {
 	if len(runes) == 0 || len(faces) == 0 {
@@ -289,8 +293,8 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 	for _, name := range faces {
 		f := openFont(name)
 		if f == nil {
-			if traceFonts {
-				fmt.Fprintf(os.Stderr, "lexington font: %s unreadable\n", name)
+			if Trace {
+				fmt.Fprintf(os.Stderr, "sysfont: %s unreadable\n", name)
 			}
 			continue
 		}
@@ -313,8 +317,8 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 				left = append(left, r)
 				continue
 			}
-			g, _ := fonts[i].f.GlyphIndex(&buf, r)
-			if !outlined(fonts[i].f, g) {
+			g, gerr := fonts[i].f.GlyphIndex(&buf, r)
+			if gerr != nil || !outlined(fonts[i].f, g) {
 				fonts[i].bad[r] = true // asked of the others next round
 				left = append(left, r)
 				continue
@@ -324,7 +328,7 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 		}
 		runes = left
 	}
-	if traceFonts {
+	if Trace {
 		n := map[int]int{}
 		for _, r := range out {
 			for i, fc := range fonts {
@@ -335,10 +339,10 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 		}
 		for i, fc := range fonts {
 			if n[i] > 0 {
-				fmt.Fprintf(os.Stderr, "lexington font: %s (font folders, language %q) gives %d\n", fc.name, l.tag, n[i])
+				fmt.Fprintf(os.Stderr, "sysfont: %s (font folders, language %q) gives %d\n", fc.name, l.tag, n[i])
 			}
 		}
-		fmt.Fprintf(os.Stderr, "lexington font: %d faces looked in, %d characters left\n", len(fonts), len(runes))
+		fmt.Fprintf(os.Stderr, "sysfont: %d faces looked in, %d characters left\n", len(fonts), len(runes))
 	}
 	return runes
 }
@@ -430,7 +434,10 @@ func openFont(face string) *sfnt.Font {
 	}
 	f, ok := sf.faces[index]
 	if !ok {
-		f, _ = sf.c.Font(index)
+		var err error
+		if f, err = sf.c.Font(index); err != nil {
+			f = nil
+		}
 		sf.faces[index] = f
 	}
 	return f
@@ -481,7 +488,10 @@ func cmpBool(a, b bool) int {
 }
 
 func homeDir() string {
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
 	return home
 }
 
@@ -497,8 +507,9 @@ func fontDirs(goos, root, home string, getenv func(string) string) []string {
 	case "darwin":
 		dirs := []string{sysDir("/System/Library/Fonts")}
 		for _, assets := range []string{"/System/Library/AssetsV2", "/System/Library/Assets"} {
-			m, _ := filepath.Glob(filepath.Join(sysDir(assets), "com_apple_MobileAsset_Font*"))
-			dirs = append(dirs, m...)
+			if m, err := filepath.Glob(filepath.Join(sysDir(assets), "com_apple_MobileAsset_Font*")); err == nil {
+				dirs = append(dirs, m...)
+			}
 		}
 		dirs = append(dirs, sysDir("/Library/Fonts"), sysDir("/Network/Library/Fonts"))
 		if home != "" {
@@ -538,6 +549,7 @@ func folderFonts(dirs []string) []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, d := range dirs {
+		//nolint:errcheck // a folder that cannot be read has no fonts
 		filepath.WalkDir(d, func(path string, e os.DirEntry, err error) error {
 			if err != nil || e.IsDir() || !fontFile(path) || seen[path] {
 				return nil

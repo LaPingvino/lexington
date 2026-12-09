@@ -3,6 +3,7 @@
 package prose
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/lexington/pdfw"
 )
 
 const scripts = "# Scripts\n\nA star 🟙, Chinese 中文, Arabic مرحبا, Devanagari नमस्ते.\n\n" +
@@ -51,6 +53,12 @@ func TestPDFScriptsAndStructure(t *testing.T) {
 			t.Errorf("no %s", s)
 		}
 	}
+	// right to left and Devanagari: read as written, in the order written
+	for _, s := range []string{"مرحبا", "नमस्ते"} {
+		if !bytes.Contains(b, []byte("/ActualText "+pdfw.TextString(s))) {
+			t.Errorf("%s: no ActualText", s)
+		}
+	}
 	if _, err := exec.LookPath("pdftotext"); err != nil {
 		return
 	}
@@ -79,4 +87,15 @@ func TestPDFScriptsAndStructure(t *testing.T) {
 			t.Errorf("structure without %s:\n%s", s, out)
 		}
 	}
+}
+
+// A table's column is as wide as its widest text: none of it wraps.
+func TestTableColumnFitsItsText(t *testing.T) {
+	_, d := written(t, FromMarkdown("| Name | Value |\n| --- | --- |\n| alpha | 1 |\n"))
+	for _, m := range d.Pages[0].Marks {
+		if tx, ok := m.(pdf.Text); ok && tx.Text == "Value" {
+			return
+		}
+	}
+	t.Error("Value wrapped")
 }

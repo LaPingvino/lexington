@@ -3,47 +3,28 @@ package pdf
 import (
 	"os"
 	"strings"
-	"sync"
 
 	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/lexington/pdfw/sysfont"
 )
 
 // System fonts as fallbacks at printing time: a character the text's
-// font has not got prints in the computer's font for it (sysfont.go
+// font has not got prints in the computer's font for it (pdfw/sysfont
 // finds it, in the text's language), embedded beside the text's font and
 // subset to what it prints: the text is measured and printed in it, not
 // grafted into the text's font.
 
-var sysFiles sync.Map // a face ("path#index") to its *pdfw.FontFile, nil if unreadable
-
-// SystemFont is the computer's font for r in a language (a BCP 47 tag, ""
-// the computer's), bold if asked and it has one; nil if none has r (and
-// always in the browser).
-func SystemFont(r rune, bold bool, lang string) *pdfw.FontFile {
-	g, ok := systemGlyphs([]rune{r}, bold, lang)[r]
-	if !ok || g.Face == "" {
-		return nil
+func init() {
+	if os.Getenv("LEXINGTON_FONT_TRACE") != "" {
+		sysfont.Trace = true
 	}
-	return faceFile(g.Face)
 }
 
-// faceFile is a face's font file, read once.
-func faceFile(face string) *pdfw.FontFile {
-	if f, ok := sysFiles.Load(face); ok {
-		if ff, ok := f.(*pdfw.FontFile); ok {
-			return ff
-		}
-		return nil
-	}
-	path, index := splitFace(face)
-	var ff *pdfw.FontFile
-	if data, err := os.ReadFile(path); err == nil {
-		if got, perr := pdfw.ParseFont(data, index); perr == nil {
-			ff = got
-		}
-	}
-	sysFiles.Store(face, ff)
-	return ff
+// SystemFont is the computer's font for r in a language (a BCP 47 tag,
+// Lexington's "hekaya", "" the computer's), bold if asked and it has
+// one; nil if none has r (and always in the browser).
+func SystemFont(r rune, bold bool, lang string) *pdfw.FontFile {
+	return sysfont.Font(r, bold, fontLang(lang))
 }
 
 // SystemFallback is a Doc's Fallback from the computer's fonts, in a

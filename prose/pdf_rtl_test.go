@@ -166,7 +166,7 @@ func TestPDFLamAlefMark(t *testing.T) {
 	for _, wrap := range []string{"", "**", "*", "***"} {
 		// a word each: its fatha drawn right after it
 		_, d := written(t, FromMarkdown(wrap+"لَا لاَ"+wrap+"\n"))
-		var dxs []float64 // in visual order: لاَ, then لَا
+		var dxs []float64 // in the order read (a tagged PDF draws so): لَا, then لاَ
 		var lig *pdf.Text
 		for _, m := range d.Pages[0].Marks {
 			if tx, ok := m.(pdf.Text); ok && lamAlef(tx) {
@@ -178,9 +178,9 @@ func TestPDFLamAlefMark(t *testing.T) {
 		if len(dxs) != 2 {
 			t.Fatalf("%q: fathas after a lam-alef: %v", wrap, dxs)
 		}
-		if dxs[0] > -0.05 || dxs[1] < 0.05 {
+		if dxs[1] > -0.05 || dxs[0] < 0.05 {
 			t.Errorf("%q: the fatha of لاَ at %+.3f em, of لَا at %+.3f: want the alef's half (< -0.05) and the lam's (> 0.05)",
-				wrap, dxs[0], dxs[1])
+				wrap, dxs[1], dxs[0])
 		}
 		// beside Latin, and a long word over lines: each fatha on its
 		// ligature's lam, inside the ligature's cell, one for each
