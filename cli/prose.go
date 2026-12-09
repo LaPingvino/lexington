@@ -23,6 +23,9 @@ import (
 	"github.com/LaPingvino/lexington/pdfin"
 )
 
+// Lexington names itself the maker of the DOCX and ODT files it writes.
+func init() { prose.Generator = "Lexington" }
+
 // Markdown documents (prose, not a screenplay): a .md file, or a bundle
 // holding Markdown (a .textbundle's, an .accolade of Accolade's Markdown
 // documents, a version of a document beside a script), written as a web
