@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.78.0] - 2026-12-09
+
 ### Added
 - **Help by topic:** `lexington -h` is the common uses and the topics (files, formats, batch, settings, page,
   revisions, colors, sides, dual, fountain, language, fix, import, reports), not 140 lines of flags. `lexington
