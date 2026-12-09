@@ -17,7 +17,6 @@ import (
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/titlepage"
-
 )
 
 // PDFWriter implements the writer.Writer interface for PDF output.
