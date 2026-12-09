@@ -483,6 +483,9 @@ func Main(ctx context.Context, args []string) int {
 	if len(args) > 0 && args[0] == "check" {
 		return checkBundles(args[1:])
 	}
+	if len(args) > 0 && args[0] == helpCommand {
+		return helpMain(args[1:])
+	}
 	if len(args) > 0 && args[0] == "serve" {
 		return serveMain(ctx, args[1:])
 	}
@@ -564,13 +567,8 @@ type flagState struct {
 func newFlagSet(st *flagState) *flag.FlagSet {
 	name := progName()
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "usage: %s [flags] IN [OUT], or %s -i IN -o OUT [flags]: "+
-			"each format as its name, else (IN) its content, says\n", name, name)
-		fmt.Fprintf(fs.Output(), "       %s [flags] IN... FOLDER|PATTERN, or -i FOLDER|'GLOB' -o FOLDER|PATTERN -to FORMAT: many files at once\n", name)
-		fmt.Fprintf(fs.Output(), "       %s --celtx-render [addr]: print Celtx 2.9's scripts (%s --celtx-render -help)\n",
-			name, name)
-		fs.PrintDefaults()
+	fs.Usage = func() { // after a flag it does not know: where the help is, not all of it
+		fmt.Fprintf(fs.Output(), "%s -h: the common uses and the help's topics; %s help FLAG: one flag\n", name, name)
 	}
 	fs.StringVar(&st.o.ConfigFile, "config", rules.DefaultConfigName, "Configuration file to use.")
 	fs.StringVar(&st.o.FormatDir, "formats", "", "Folders of format files of your own (name.toml, as Lexington's presets), as a path list, to use with -e.")
@@ -729,7 +727,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Path to a custom template file (e.g., for HTML, FDX, or LaTeX output).")
 	fs.StringVar(&st.status, "status-file", "",
 		"Write why the run failed to this file (and remove it first): for a caller that cannot see the exit code.")
-	fs.BoolVar(&st.help, "help", false, "Show this help message")
+	fs.BoolVar(&st.help, "help", false, "Show the help: the common uses and the topics; -help TOPIC a topic's flags.")
+	fs.BoolVar(&st.help, "h", false, "Short for -help.")
 	fs.BoolVar(&st.version, "version", false, "Show version information")
 	return fs
 }
@@ -750,6 +749,13 @@ func parseFlags(args []string) (o Options, ok bool, err error) {
 			break
 		}
 		files, args = append(files, fs.Arg(0)), fs.Args()[1:]
+	}
+	if st.help { // -h TOPIC: the words after it are the topic
+		if herr := printHelp(os.Stdout, fs, files); herr != nil {
+			fmt.Fprintln(fs.Output(), herr)
+			return st.o, false, herr
+		}
+		return st.o, false, nil
 	}
 	if len(files) > 0 {
 		named := false
@@ -780,8 +786,6 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 		o.Revisions = &lex.Revisions{}
 	}
 	switch {
-	case st.help:
-		fs.Usage()
 	case st.presets:
 		list, err := rules.PresetsIn(filepath.SplitList(o.FormatDir)...)
 		if err != nil {

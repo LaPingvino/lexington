@@ -14,13 +14,13 @@ func TestHelpNamesProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stderr := os.Stderr
-	os.Stderr = w
+	stdout := os.Stdout
+	os.Stdout = w
 	args := os.Args
 	os.Args = []string{`/opt/accolade/accolade.exe`}
 	code := Main(t.Context(), []string{"-help"})
 	os.Args = args
-	os.Stderr = stderr
+	os.Stdout = stdout
 	if cerr := w.Close(); cerr != nil || code != 0 {
 		t.Fatalf("exit %d, %v", code, cerr)
 	}
