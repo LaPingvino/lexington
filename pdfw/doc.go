@@ -121,10 +121,13 @@ func (w *writer) obj(n int, dict string) {
 func (w *writer) stream(n int, dict string, data []byte, filtered bool) {
 	if w.d.Compress && !filtered && len(data) > 0 {
 		var z bytes.Buffer
-		zw, _ := zlib.NewWriterLevel(&z, w.d.CompressLevel)
-		_, _ = zw.Write(data)
-		_ = zw.Close()
-		if z.Len() < len(data) {
+		zw, err := zlib.NewWriterLevel(&z, w.d.CompressLevel)
+		if err != nil {
+			zw = zlib.NewWriter(&z)
+		}
+		_, werr := zw.Write(data)
+		cerr := zw.Close()
+		if werr == nil && cerr == nil && z.Len() < len(data) {
 			data = z.Bytes()
 			dict = "/Filter /FlateDecode " + dict
 		}
@@ -141,6 +144,43 @@ func ref(n int) string { return strconv.Itoa(n) + " 0 R" }
 func (d *Document) Write(out io.Writer) error {
 	w := &writer{d: d, offsets: []int{0}}
 	w.buf.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+	pages := d.written()
+	catalog, pagesObj := w.alloc(), w.alloc()
+	gs := w.number(pages)
+	var structRoot int
+	if d.structs != nil {
+		structRoot = w.alloc()
+		d.structs.number(w)
+	}
+	kids := make([]string, len(pages))
+	for i, p := range pages {
+		kids[i] = ref(p.obj)
+		w.page(p, pagesObj, gs)
+	}
+	w.obj(pagesObj, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages)))
+	if err := w.resources(gs); err != nil {
+		return err
+	}
+	w.obj(catalog, w.catalog(pages, pagesObj, structRoot))
+	info := w.alloc()
+	w.obj(info, d.Info.dict())
+
+	// the cross-reference table
+	xref := w.buf.Len()
+	fmt.Fprintf(&w.buf, "xref\n0 %d\n0000000000 65535 f \n", len(w.offsets))
+	for _, off := range w.offsets[1:] {
+		fmt.Fprintf(&w.buf, "%010d 00000 n \n", off)
+	}
+	id := md5.Sum(w.buf.Bytes())
+	fmt.Fprintf(&w.buf, "trailer\n<< /Size %d /Root %s /Info %s /ID [<%x> <%x>] >>\nstartxref\n%d\n%%%%EOF\n",
+		len(w.offsets), ref(catalog), ref(info), id, id, xref)
+	_, err := out.Write(w.buf.Bytes())
+	return err
+}
+
+// written are the pages written: those not removed (a blank Letter page
+// if none is).
+func (d *Document) written() []*Page {
 	pages := make([]*Page, 0, len(d.pages))
 	for _, p := range d.pages {
 		if !d.removed[p] {
@@ -150,7 +190,13 @@ func (d *Document) Write(out io.Writer) error {
 	if len(pages) == 0 {
 		pages = append(pages, &Page{doc: d, W: 612, H: 792})
 	}
-	catalog, pagesObj := w.alloc(), w.alloc()
+	return pages
+}
+
+// number gives the pages, fonts, pictures and graphics states their
+// objects; the graphics states' by their resource names.
+func (w *writer) number(pages []*Page) map[string]int {
+	d := w.d
 	for _, p := range pages {
 		p.obj = w.alloc()
 	}
@@ -170,20 +216,12 @@ func (d *Document) Write(out io.Writer) error {
 	for _, k := range d.gsOrder {
 		gs[d.gstates[k]] = w.alloc()
 	}
-	var structRoot int
-	if d.structs != nil {
-		structRoot = w.alloc()
-		d.structs.number(w)
-	}
+	return gs
+}
 
-	// pages
-	kids := make([]string, len(pages))
-	for i, p := range pages {
-		kids[i] = ref(p.obj)
-		w.page(p, pagesObj, gs)
-	}
-	w.obj(pagesObj, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(kids, " "), len(pages)))
-
+// resources writes the fonts, pictures and graphics states.
+func (w *writer) resources(gs map[string]int) error {
+	d := w.d
 	for _, f := range d.fonts {
 		if f.obj != 0 {
 			if err := f.write(w); err != nil {
@@ -200,20 +238,26 @@ func (d *Document) Write(out io.Writer) error {
 	for _, k := range d.gsOrder {
 		w.obj(gs[d.gstates[k]], k.dict())
 	}
+	return nil
+}
 
+// catalog writes what the catalog refers to (outline, structure,
+// metadata) and is the catalog.
+func (w *writer) catalog(pages []*Page, pagesObj, structRoot int) string {
+	d := w.d
 	var cat strings.Builder
 	fmt.Fprintf(&cat, "<< /Type /Catalog /Pages %s", ref(pagesObj))
+	mode := d.PageMode
 	if o := w.outlines(pages); o != 0 {
 		fmt.Fprintf(&cat, " /Outlines %s", ref(o))
-		if d.PageMode == "" {
-			cat.WriteString(" /PageMode /UseOutlines")
+		if mode == "" {
+			mode = "UseOutlines"
 		}
 	}
-	if d.PageMode != "" {
-		fmt.Fprintf(&cat, " /PageMode /%s", d.PageMode)
-	}
-	if d.PageLayout != "" {
-		fmt.Fprintf(&cat, " /PageLayout /%s", d.PageLayout)
+	for _, e := range []struct{ k, v string }{{"PageMode", mode}, {"PageLayout", d.PageLayout}} {
+		if e.v != "" {
+			fmt.Fprintf(&cat, " /%s /%s", e.k, e.v)
+		}
 	}
 	if l := w.pageLabels(pages); l != "" {
 		fmt.Fprintf(&cat, " /PageLabels %s", l)
@@ -234,22 +278,7 @@ func (d *Document) Write(out io.Writer) error {
 		fmt.Fprintf(&cat, " /Metadata %s", ref(meta))
 	}
 	cat.WriteString(" >>")
-	w.obj(catalog, cat.String())
-
-	info := w.alloc()
-	w.obj(info, d.Info.dict())
-
-	// the cross-reference table
-	xref := w.buf.Len()
-	fmt.Fprintf(&w.buf, "xref\n0 %d\n0000000000 65535 f \n", len(w.offsets))
-	for _, off := range w.offsets[1:] {
-		fmt.Fprintf(&w.buf, "%010d 00000 n \n", off)
-	}
-	id := md5.Sum(w.buf.Bytes())
-	fmt.Fprintf(&w.buf, "trailer\n<< /Size %d /Root %s /Info %s /ID [<%x> <%x>] >>\nstartxref\n%d\n%%%%EOF\n",
-		len(w.offsets), ref(catalog), ref(info), id, id, xref)
-	_, err := out.Write(w.buf.Bytes())
-	return err
+	return cat.String()
 }
 
 func (i Info) dict() string {
@@ -289,64 +318,47 @@ func pdfDate(t time.Time) string {
 // xmp is the document's XMP metadata: its title and the rest, and that
 // it is tagged for PDF/UA when it is.
 func (d *Document) xmp() []byte {
-	esc := func(s string) string {
-		var b strings.Builder
-		for _, r := range s {
-			switch r {
-			case '<':
-				b.WriteString("&lt;")
-			case '>':
-				b.WriteString("&gt;")
-			case '&':
-				b.WriteString("&amp;")
-			default:
-				b.WriteRune(r)
-			}
-		}
-		return b.String()
-	}
 	var b strings.Builder
 	b.WriteString(`<?xpacket begin="` + "\ufeff" + `" id="W5M0MpCehiHzreSzNTczkc9d"?>` + "\n")
-	b.WriteString(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` + "\n")
-	b.WriteString(`<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">` + "\n")
+	b.WriteString(`<x:xmpmeta xmlns:x="adobe:ns:meta/">` +
+		`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">` + "\n")
+	b.WriteString(`<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" ` +
+		`xmlns:pdf="http://ns.adobe.com/pdf/1.3/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" ` +
+		`xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/">` + "\n")
 	b.WriteString("<dc:format>application/pdf</dc:format>\n")
-	if d.Info.Title != "" {
-		lang := d.Lang
-		if lang == "" {
-			lang = "x-default"
+	i := d.Info
+	alt := `<rdf:Alt><rdf:li xml:lang="x-default">%s</rdf:li></rdf:Alt>`
+	for _, e := range []struct{ format, v string }{
+		{"<dc:title>" + alt + "</dc:title>", i.Title},
+		{"<dc:creator><rdf:Seq><rdf:li>%s</rdf:li></rdf:Seq></dc:creator>", i.Author},
+		{"<dc:description>" + alt + "</dc:description>", i.Subject},
+		{"<dc:language><rdf:Bag><rdf:li>%s</rdf:li></rdf:Bag></dc:language>", d.Lang},
+		{"<pdf:Keywords>%s</pdf:Keywords>", i.Keywords},
+		{"<pdf:Producer>%s</pdf:Producer>", i.Producer},
+		{"<xmp:CreatorTool>%s</xmp:CreatorTool>", i.Creator},
+		{"<xmp:CreateDate>%s</xmp:CreateDate>", xmpDate(i.CreationDate)},
+		{"<xmp:ModifyDate>%s</xmp:ModifyDate>", xmpDate(i.ModDate)},
+	} {
+		if e.v != "" {
+			fmt.Fprintf(&b, e.format+"\n", xmlEscape(e.v))
 		}
-		fmt.Fprintf(&b, `<dc:title><rdf:Alt><rdf:li xml:lang="x-default">%s</rdf:li></rdf:Alt></dc:title>`+"\n", esc(d.Info.Title))
-		_ = lang
-	}
-	if d.Info.Author != "" {
-		fmt.Fprintf(&b, "<dc:creator><rdf:Seq><rdf:li>%s</rdf:li></rdf:Seq></dc:creator>\n", esc(d.Info.Author))
-	}
-	if d.Info.Subject != "" {
-		fmt.Fprintf(&b, `<dc:description><rdf:Alt><rdf:li xml:lang="x-default">%s</rdf:li></rdf:Alt></dc:description>`+"\n", esc(d.Info.Subject))
-	}
-	if d.Lang != "" {
-		fmt.Fprintf(&b, "<dc:language><rdf:Bag><rdf:li>%s</rdf:li></rdf:Bag></dc:language>\n", esc(d.Lang))
-	}
-	if d.Info.Keywords != "" {
-		fmt.Fprintf(&b, "<pdf:Keywords>%s</pdf:Keywords>\n", esc(d.Info.Keywords))
-	}
-	if d.Info.Producer != "" {
-		fmt.Fprintf(&b, "<pdf:Producer>%s</pdf:Producer>\n", esc(d.Info.Producer))
-	}
-	if d.Info.Creator != "" {
-		fmt.Fprintf(&b, "<xmp:CreatorTool>%s</xmp:CreatorTool>\n", esc(d.Info.Creator))
-	}
-	if !d.Info.CreationDate.IsZero() {
-		fmt.Fprintf(&b, "<xmp:CreateDate>%s</xmp:CreateDate>\n", d.Info.CreationDate.Format(time.RFC3339))
-	}
-	if !d.Info.ModDate.IsZero() {
-		fmt.Fprintf(&b, "<xmp:ModifyDate>%s</xmp:ModifyDate>\n", d.Info.ModDate.Format(time.RFC3339))
 	}
 	if d.structs != nil {
 		b.WriteString("<pdfuaid:part>1</pdfuaid:part>\n")
 	}
 	b.WriteString("</rdf:Description></rdf:RDF></x:xmpmeta>\n<?xpacket end=\"w\"?>")
 	return []byte(b.String())
+}
+
+func xmpDate(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
+
+func xmlEscape(s string) string {
+	return strings.NewReplacer("<", "&lt;", ">", "&gt;", "&", "&amp;").Replace(s)
 }
 
 // textString is s as a PDF text string: PDFDocEncoding's ASCII as it
@@ -405,6 +417,16 @@ func num(f float64) string {
 	}
 	if s == "-0" {
 		s = "0"
+	}
+	return s
+}
+
+// pos is a position or length in a page's content: in hundredths of a
+// point, as fixed as PDF writers have long written them.
+func pos(f float64) string {
+	s := strconv.FormatFloat(f, 'f', 2, 64)
+	if s == "-0.00" {
+		s = "0.00"
 	}
 	return s
 }

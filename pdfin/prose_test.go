@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/phpdave11/gofpdf"
+	"github.com/LaPingvino/lexington/pdf"
 )
 
 // prosePDF is a short story printed as a book is: a title and chapter
@@ -14,7 +14,7 @@ import (
 // and page numbers.
 func prosePDF(t *testing.T) []byte {
 	t.Helper()
-	f := gofpdf.New("P", "pt", "A4", "")
+	f := pdf.NewDoc("P", "pt", "A4")
 	f.SetMargins(72, 72, 72)
 	f.SetAutoPageBreak(true, 72)
 	f.SetHeaderFunc(func() {

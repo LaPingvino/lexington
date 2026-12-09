@@ -4,7 +4,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/phpdave11/gofpdf"
 
 	"github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/rules"
@@ -13,7 +12,7 @@ import (
 // A format's lines further apart (Spacing) print as the pagination
 // counts them: the space between the lines, not after the last.
 func TestSpacedLinesAsPrinted(t *testing.T) {
-	pdf := gofpdf.New("P", "in", "Letter", "")
+	pdf := NewDoc("P", "in", "Letter")
 	for _, s := range []string{"", "B", "I", "BI"} {
 		pdf.AddUTF8FontFromBytes("CourierPrime", s, font.GetFont("CourierPrime", s))
 	}

@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"github.com/LaPingvino/lexington/lex"
-	"github.com/phpdave11/gofpdf"
+	"github.com/LaPingvino/lexington/pdf"
 )
 
 // A word processor's layout: names centred and in bold, parentheticals
@@ -294,7 +294,7 @@ func TestNoColumnsOnScans(t *testing.T) {
 // sentence, the right one after a full stop.
 func columnsPDF(t *testing.T) []byte {
 	t.Helper()
-	f := gofpdf.New("P", "pt", "A4", "")
+	f := pdf.NewDoc("P", "pt", "A4")
 	f.SetAutoPageBreak(false, 0)
 	f.SetFont("Courier", "", 12)
 	const step = 13.7
@@ -369,7 +369,7 @@ func TestTranslationColumnsAcrossPages(t *testing.T) {
 // small caps show no difference.
 func smallCapsPDF(t *testing.T, lines ...string) []byte {
 	t.Helper()
-	f := gofpdf.New("P", "pt", "A4", "")
+	f := pdf.NewDoc("P", "pt", "A4")
 	f.SetAutoPageBreak(false, 0)
 	f.AddPage()
 	f.SetFont("Courier", "", 12)

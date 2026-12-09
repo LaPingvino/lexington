@@ -2,22 +2,15 @@ package pdf
 
 import (
 	"strings"
-	"sync"
 
-	"github.com/phpdave11/gofpdf"
+	"github.com/LaPingvino/lexington/pdfw"
 )
 
 // The standard fonts (Courier, Helvetica, Times) need not list their
 // glyphs' widths: every reader knows them. Without them every glyph of a
 // string was drawn where the string began, and a line indented with
 // spaces or justified with word spacing (Tw) stood in the wrong place.
-// Their metrics come from gofpdf, which has them.
-
-var (
-	stdMu     sync.Mutex
-	stdPDF    *gofpdf.Fpdf
-	stdTables = map[string]*[256]float64{}
-)
+// Their metrics are the Adobe Core 14's (pdfw has them).
 
 // standardWidth is the width of the code in the standard font named base
 // (a subset's prefix, Arial for Helvetica and Times New Roman for Times
@@ -48,19 +41,35 @@ func standardWidth(base string, code int) float64 {
 	if strings.Contains(name, "italic") || strings.Contains(name, "oblique") {
 		style += "I"
 	}
-	stdMu.Lock()
-	defer stdMu.Unlock()
-	t := stdTables[family+style]
-	if t == nil {
-		if stdPDF == nil {
-			stdPDF = gofpdf.New("P", "pt", "Letter", "")
-		}
-		stdPDF.SetFont(family, style, 1000)
-		t = new([256]float64)
-		for c := 32; c < 256; c++ {
-			t[c] = stdPDF.GetStringWidth(string([]byte{byte(c)}))
-		}
-		stdTables[family+style] = t
+	if code < 32 {
+		return 0
 	}
-	return t[code]
+	t := pdfw.StdWidths(StdName(family, style))
+	if t == nil {
+		return 0
+	}
+	return float64(t[code])
+}
+
+// StdName is the PostScript name of a standard font: family Courier,
+// Helvetica or Times in a style ("", "B", "I", "BI").
+func StdName(family, style string) string {
+	names := map[string][4]string{
+		"Courier":   {"Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"},
+		"Helvetica": {"Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"},
+		"Times":     {"Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"},
+	}
+	n, ok := names[family]
+	if !ok {
+		return ""
+	}
+	switch style {
+	case "B":
+		return n[1]
+	case "I":
+		return n[2]
+	case "BI", "IB":
+		return n[3]
+	}
+	return n[0]
 }

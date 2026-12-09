@@ -1,11 +1,7 @@
 package pdf
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/lexington/lex"
@@ -255,37 +251,3 @@ func (p *PDFWriter) revisionsOrEmpty() *lex.Revisions {
 
 // ErrNoRevisedPages is PagesOnly's error when no page has a change.
 var ErrNoRevisedPages = errors.New("no page has a revision on it")
-
-var (
-	kidsList  = regexp.MustCompile(`(?s)1 0 obj\n<</Type /Pages\n/Kids \[([0-9 R]*)\]\n/Count (\d+)`)
-	kidObject = regexp.MustCompile(`(\d+) 0 R `)
-)
-
-// onlyPages is a PDF gofpdf wrote with only the pages keep tells (by
-// number from 1) in its page tree: the others stay in the file, unshown.
-// The page tree is written over in place, padded with spaces, so that
-// the cross-reference's offsets hold.
-func onlyPages(data []byte, keep func(page int) bool) ([]byte, error) {
-	m := kidsList.FindSubmatchIndex(data)
-	if m == nil {
-		return nil, errors.New("the PDF's page tree was not found")
-	}
-	kids := kidObject.FindAllSubmatch(data[m[2]:m[3]], -1)
-	var b strings.Builder
-	n := 0
-	for i, k := range kids {
-		if keep(i + 1) {
-			fmt.Fprintf(&b, "%s 0 R ", k[1])
-			n++
-		}
-	}
-	if n == 0 {
-		return nil, ErrNoRevisedPages
-	}
-	list := b.String()
-	count := strconv.Itoa(n)
-	out := bytes.Clone(data)
-	copy(out[m[2]:m[3]], list+strings.Repeat(" ", m[3]-m[2]-len(list)))
-	copy(out[m[4]:m[5]], count+strings.Repeat(" ", m[5]-m[4]-len(count)))
-	return out, nil
-}

@@ -6,7 +6,6 @@ import (
 
 	"github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/phpdave11/gofpdf"
 )
 
 // Making PDFs leaves the embedded fonts as they were: gofpdf writes into
@@ -37,7 +36,7 @@ func TestPDFLeavesTheFontsAlone(t *testing.T) {
 func TestAddFontKeepsIdentityInARecorder(t *testing.T) {
 	var held [][]byte
 	for range 2 {
-		r := pdf.NewRecorder(gofpdf.New("P", "pt", "Letter", ""))
+		r := pdf.NewRecorder(pdf.NewDoc("P", "pt", "Letter"))
 		pdf.AddFont(r, "CourierBadi", "", font.CourierBadiRegular)
 		held = append(held, r.Drawing().Fonts["courierbadi"])
 	}

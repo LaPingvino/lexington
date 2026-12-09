@@ -195,7 +195,7 @@ func lookRanked(rank map[rune][]string, runes []rune, bold bool, l fallbackLang,
 			if err != nil || g == 0 || !outlined(f, g) {
 				continue
 			}
-			out[r] = sysGlyph{f, g}
+			out[r] = sysGlyph{f, g, face}
 			sys.found[sysKey{r, bold, l.tag}] = out[r]
 			if given[face] == 0 {
 				order = append(order, face)
@@ -318,7 +318,7 @@ func lookIn(faces []string, runes []rune, bold bool, l fallbackLang, out map[run
 				left = append(left, r)
 				continue
 			}
-			out[r] = sysGlyph{fonts[i].f, g}
+			out[r] = sysGlyph{fonts[i].f, g, fonts[i].name}
 			sys.found[sysKey{r, bold, l.tag}] = out[r]
 		}
 		runes = left

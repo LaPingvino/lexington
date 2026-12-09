@@ -8,20 +8,15 @@ import (
 	"image/draw"
 	_ "image/gif" // the formats AddImage reads
 	_ "image/jpeg"
-	"image/png"
-	"io"
 	"math"
 
-	"github.com/phpdave11/gofpdf"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
 
 // Pictures in a PDF: AddImage reads a picture into the PDF (PNG, JPEG,
-// GIF or WebP; what gofpdf cannot read as it is — a GIF, a WebP, an
-// interlaced or 16-bit PNG — made an 8-bit PNG first), so a bad file is
-// an error of its own, never gofpdf's (whose errors stick to the whole
-// PDF). DrawImage places it. A Recorder records the picture (Image) and
+// GIF or WebP), so a bad file is an error of its own, never the
+// document's (whose errors stick to the whole PDF). DrawImage places it. A Recorder records the picture (Image) and
 // keeps it decoded in the Drawing's Images, which the Rasterizer paints.
 
 // ErrImage is a picture AddImage cannot read.
@@ -37,33 +32,22 @@ func ImageSize(data []byte) (w, h int, err error) {
 }
 
 // AddImage reads the picture data into d under name (once: a name added
-// already is kept), and gives its size in pixels.
+// already is kept), and gives its size in pixels. A JPEG goes into the
+// PDF as it is; any other picture (PNG, GIF, WebP) as its pixels.
 func AddImage(d Drawer, name string, data []byte) (w, h int, err error) {
 	img, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return 0, 0, ErrImage
 	}
 	b := img.Bounds()
-	tp := "png"
-	switch {
-	case format == "jpeg" && jpegFits(img):
-		tp = "jpg"
-	case format == "png" && pngFits(data):
-	default: // as an 8-bit PNG, non-interlaced
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, flat(img)); err != nil {
-			return 0, 0, err
-		}
-		data = buf.Bytes()
+	if format != "jpeg" || !jpegFits(img) {
+		data = nil
 	}
-	if r, ok := d.(*Recorder); ok {
-		r.drawing.Images[name] = img
-	}
-	d.RegisterImageOptionsReader(name, gofpdf.ImageOptions{ImageType: tp}, bytes.NewReader(data))
+	d.RegisterImage(name, img, data)
 	return b.Dx(), b.Dy(), nil
 }
 
-// jpegFits: gofpdf takes the JPEG as it is (grey, RGB or CMYK).
+// jpegFits: the PDF takes the JPEG as it is (grey, RGB or CMYK).
 func jpegFits(img image.Image) bool {
 	switch img.(type) {
 	case *image.Gray, *image.YCbCr, *image.CMYK:
@@ -72,80 +56,10 @@ func jpegFits(img image.Image) bool {
 	return false
 }
 
-// pngFits: gofpdf reads the PNG as it is: 8 bits a channel (or fewer, in
-// a palette or grey), not interlaced.
-func pngFits(data []byte) bool {
-	// the IHDR chunk: 8 bytes of signature, length, "IHDR", width,
-	// height, then bit depth, colour type, compression, filter, interlace
-	if len(data) < 29 || string(data[12:16]) != "IHDR" {
-		return false
-	}
-	depth, interlace := data[24], data[28]
-	return depth <= 8 && interlace == 0
-}
-
-// flat is img with 8 bits a channel: as it is if it has them.
-func flat(img image.Image) image.Image {
-	switch img.(type) {
-	case *image.NRGBA, *image.RGBA, *image.Gray, *image.Paletted:
-		return img
-	}
-	out := image.NewNRGBA(img.Bounds())
-	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Src)
-	return out
-}
-
 // DrawImage places the picture added as name in the rectangle x, y, w, h
 // (in the document's unit) on the page.
 func DrawImage(d Drawer, name string, x, y, w, h float64) {
-	d.ImageOptions(name, x, y, w, h, false, gofpdf.ImageOptions{}, 0, "")
-}
-
-// RegisterImageOptionsReader reads a picture into the PDF as gofpdf's,
-// keeping it decoded for the drawing (AddImage does that too, and better:
-// it reads what gofpdf cannot).
-func (r *Recorder) RegisterImageOptionsReader(name string, options gofpdf.ImageOptions, rd io.Reader) *gofpdf.ImageInfoType {
-	if _, ok := r.drawing.Images[name]; ok {
-		return r.Fpdf.RegisterImageOptionsReader(name, options, rd)
-	}
-	data, err := io.ReadAll(rd)
-	if err != nil {
-		r.SetError(err)
-		return nil
-	}
-	if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
-		r.drawing.Images[name] = img
-	}
-	return r.Fpdf.RegisterImageOptionsReader(name, options, bytes.NewReader(data))
-}
-
-// ImageOptions places a picture as gofpdf's, and records it.
-func (r *Recorder) ImageOptions(name string, x, y, w, h float64, flow bool, options gofpdf.ImageOptions, link int, linkURL string) {
-	r.Fpdf.ImageOptions(name, x, y, w, h, flow, options, link, linkURL)
-	img := r.drawing.Images[name]
-	if r.Err() || img == nil || w < 0 || h < 0 {
-		return // (one placed by its dots per inch is not recorded)
-	}
-	px, py := float64(img.Bounds().Dx()), float64(img.Bounds().Dy())
-	k := r.GetConversionRatio()
-	switch {
-	case w == 0 && h == 0: // at 96 dpi, as gofpdf
-		w, h = px*72/96/k, py*72/96/k
-	case w == 0:
-		w = h * px / py
-	case h == 0:
-		h = w * py / px
-	}
-	if flow {
-		y = r.GetY() - h
-		if x < 0 {
-			x = r.GetX()
-		}
-	}
-	r.add(Image{X: x * k, Y: y * k, W: w * k, H: h * k, Name: name, Paint: r.paint()})
-	if link > 0 || linkURL != "" {
-		r.link(x, y, w, h, link, linkURL)
-	}
+	d.PlaceImage(name, x, y, w, h)
 }
 
 // image paints a picture, scaled into its rectangle.

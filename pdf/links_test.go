@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/phpdave11/gofpdf"
 )
 
 // linked draws two pages with links: an address over a cell's text, an
@@ -14,7 +13,7 @@ import (
 // rectangle linked to an address; through a Recorder if rec.
 func linked(t *testing.T, rec bool) ([]byte, pdf.Drawing) {
 	t.Helper()
-	f := gofpdf.New("P", "pt", "A4", "")
+	f := pdf.NewDoc("P", "pt", "A4")
 	var d pdf.Drawer = f
 	var r *pdf.Recorder
 	if rec {

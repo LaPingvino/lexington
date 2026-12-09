@@ -43,10 +43,10 @@ type StructElem struct {
 	// /Table /Scope /Column >>"); "" none.
 	Attrs string
 
-	parent        *StructElem
-	treeRef       *StructTree // the root's
-	kids          []structKid
-	obj           int
+	parent  *StructElem
+	treeRef *StructTree // the root's
+	kids    []structKid
+	obj     int
 }
 
 type structKid struct {

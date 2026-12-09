@@ -197,8 +197,9 @@ func outlineOf(s sysGlyph, upem, adv float64) ([]byte, glyphBox) {
 
 // sysGlyph is where a character's glyph is found: a font and its glyph.
 type sysGlyph struct {
-	f *sfnt.Font
-	g sfnt.GlyphIndex
+	f    *sfnt.Font
+	g    sfnt.GlyphIndex
+	face string // its face, "path#index"
 }
 
 // mergeGlyphs is base (a TrueType file: glyf outlines) with a glyph for

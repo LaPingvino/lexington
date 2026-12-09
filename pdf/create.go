@@ -18,7 +18,6 @@ import (
 	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/titlepage"
 
-	"github.com/phpdave11/gofpdf"
 )
 
 // PDFWriter implements the writer.Writer interface for PDF output.
@@ -111,19 +110,10 @@ type PDFWriter struct {
 // that two PDFs of the same are the same.
 var fixedDate time.Time
 
-// NewFpdf is a gofpdf document as Lexington's writers start one: its
-// fonts in the order of their names, so that the same script makes the
-// same PDF (but for its date), and Lexington its Creator.
-func NewFpdf(orientation, unit, size string) *gofpdf.Fpdf {
-	f := gofpdf.New(orientation, unit, size, "")
-	f.SetCatalogSort(true)
-	f.SetCreator(Creator, true)
-	if !fixedDate.IsZero() {
-		f.SetCreationDate(fixedDate)
-		f.SetModificationDate(fixedDate)
-	}
-	return f
-}
+// NewFpdf is NewDoc: a document as Lexington's writers start one,
+// Lexington its Creator; the same script makes the same PDF (but for
+// its date).
+func NewFpdf(orientation, unit, size string) *Doc { return NewDoc(orientation, unit, size) }
 
 // Creator is the Creator a Lexington PDF names. One with revisions adds
 // the layout of their dates in its headers ("Lexington; revision dates
@@ -1260,20 +1250,24 @@ func (p *PDFWriter) Render(screenplay lex.Screenplay) ([]byte, error) {
 		*p.Record = f.drawing()
 		return nil, nil
 	}
+	keep := func(int) bool { return true }
+	if p.Revisions != nil && p.Revisions.PagesOnly {
+		revised := f.revisedPages()
+		keep = func(page int) bool { return revised[page] != "" }
+		any := false
+		for n := 1; n <= f.PDF.PageCount(); n++ {
+			any = any || keep(n)
+		}
+		if !any {
+			return nil, ErrNoRevisedPages
+		}
+		docOf(f.PDF).RemovePages(keep)
+	}
 	var buf bytes.Buffer
 	if err := f.PDF.Output(&buf); err != nil {
 		return nil, err
 	}
-	keep := func(int) bool { return true }
 	data := buf.Bytes()
-	if p.Revisions != nil && p.Revisions.PagesOnly {
-		revised := f.revisedPages()
-		keep = func(page int) bool { return revised[page] != "" }
-		var err error
-		if data, err = onlyPages(data, keep); err != nil {
-			return nil, err
-		}
-	}
 	if p.Record != nil {
 		d := f.drawing()
 		kept := d.Pages[:0:0]
@@ -1313,7 +1307,6 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 	var pdf Drawer = fpdf
 	if p.Record != nil || p.Resume != nil {
 		r := NewRecorder(fpdf)
-		r.lazy = p.Resume != nil
 		pdf = r
 	}
 	width, height := pdf.GetPageSize()

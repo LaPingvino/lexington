@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -84,8 +85,9 @@ func TestSheetsPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	pdf := buf.String()
-	if !strings.HasPrefix(pdf, "%PDF-") || strings.Count(pdf, "/Type /Page\n") != 4 {
-		t.Errorf("%d pages", strings.Count(pdf, "/Type /Page\n"))
+	pages := len(regexp.MustCompile(`/Type /Page\b[^s]`).FindAllString(pdf, -1))
+	if !strings.HasPrefix(pdf, "%PDF-") || pages != 4 {
+		t.Errorf("%d pages", pages)
 	}
 	if p := os.Getenv("SHEET_PDF"); p != "" {
 		_ = os.WriteFile(p, buf.Bytes(), 0o644)

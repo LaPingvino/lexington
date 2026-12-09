@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/phpdave11/gofpdf"
 
 	"github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/rules"
@@ -15,7 +14,7 @@ import (
 // plain text (MultiCell), styled (Write), another font, words longer
 // than the line.
 func TestLinesAsPrinted(t *testing.T) {
-	pdf := gofpdf.New("P", "in", "Letter", "")
+	pdf := NewDoc("P", "in", "Letter")
 	for _, s := range []string{"", "B", "I", "BI"} {
 		pdf.AddUTF8FontFromBytes("CourierPrime", s, font.GetFont("CourierPrime", s))
 	}

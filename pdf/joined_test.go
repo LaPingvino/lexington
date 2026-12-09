@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/phpdave11/gofpdf"
 
 	"github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/lex"
@@ -15,7 +14,7 @@ import (
 // A row with others on its line prints as many lines as the pagination
 // counts, each joined row where its Join puts it.
 func TestJoinedRowsAsPrinted(t *testing.T) {
-	pdf := gofpdf.New("P", "in", "Letter", "")
+	pdf := NewDoc("P", "in", "Letter")
 	for _, s := range []string{"", "B", "I", "BI"} {
 		pdf.AddUTF8FontFromBytes("CourierPrime", s, font.GetFont("CourierPrime", s))
 	}

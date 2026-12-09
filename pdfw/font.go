@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf16"
+	"unsafe"
 
 	gofont "github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -225,6 +226,10 @@ func (f *FontFile) Advance(gid uint16) float64 {
 	return float64(f.advances[gid]) * 1000 / float64(f.UnitsPerEm)
 }
 
+// Width is glyph gid's advance in whole thousandths of an em: as the
+// PDF's widths have it, and as text is placed by them.
+func (f *FontFile) Width(gid uint16) float64 { return math.Round(f.Advance(gid)) }
+
 // AdvanceUnits is glyph gid's advance in the font's design units.
 func (f *FontFile) AdvanceUnits(gid uint16) int {
 	if int(gid) >= len(f.advances) {
@@ -319,7 +324,7 @@ func (f *Font) write(w *writer) error {
 		sub, fileKey, extra = "/CIDFontType0", "/FontFile3", ""
 	}
 	w.obj(cid, fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont %s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %s /DW %s /W %s%s >>",
-		sub, name(base), ref(desc), num(math.Round(ff.Advance(0))), f.widths(gids), extra))
+		sub, name(base), ref(desc), num(ff.Width(0)), f.widths(gids), extra))
 	flags := 4 // symbolic
 	if ff.FixedPitch {
 		flags |= 1
@@ -353,7 +358,7 @@ func (f *Font) widths(gids []uint16) string {
 			if k > i {
 				b.WriteByte(' ')
 			}
-			b.WriteString(num(math.Round(f.file.Advance(gids[k]))))
+			b.WriteString(num(f.file.Width(gids[k])))
 		}
 		b.WriteString("] ")
 		i = j
@@ -555,4 +560,46 @@ func checksum(b []byte) uint32 {
 		sum += binary.BigEndian.Uint32(w[:])
 	}
 	return sum
+}
+
+var (
+	fontsByAddr sync.Map // fontAddr to *FontFile
+	fontsBySum  sync.Map // [32]byte+index to *FontFile
+)
+
+type fontAddr struct {
+	p     *byte
+	n     int
+	index int
+}
+
+type fontSum struct {
+	sum   [32]byte
+	index int
+}
+
+// CachedFont is ParseFont's font for data, read once for the same bytes
+// (by their address, then their contents) and shared.
+func CachedFont(data []byte, index int) (*FontFile, error) {
+	if len(data) == 0 {
+		return nil, ErrFont
+	}
+	addr := fontAddr{unsafe.SliceData(data), len(data), index}
+	if f, ok := fontsByAddr.Load(addr); ok {
+		return f.(*FontFile), nil
+	}
+	key := fontSum{sha256.Sum256(data), index}
+	if f, ok := fontsBySum.Load(key); ok {
+		ff := f.(*FontFile)
+		return ff, nil
+	}
+	ff, err := ParseFont(data, index)
+	if err != nil {
+		return nil, err
+	}
+	if prev, loaded := fontsBySum.LoadOrStore(key, ff); loaded {
+		ff = prev.(*FontFile)
+	}
+	fontsByAddr.Store(addr, ff)
+	return ff, nil
 }

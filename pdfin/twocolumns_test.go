@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/phpdave11/gofpdf"
+	"github.com/LaPingvino/lexington/pdf"
 )
 
 // bilingual is a page of a script in a word processor's layout, its
@@ -106,7 +106,7 @@ func page_(cols map[int]bool) page {
 // under the name's parenthetical.
 func typedColumnsPDF(t *testing.T) []byte {
 	t.Helper()
-	f := gofpdf.New("P", "pt", "A4", "")
+	f := pdf.NewDoc("P", "pt", "A4")
 	f.SetAutoPageBreak(false, 0)
 	f.AddPage()
 	f.SetFont("Courier", "", 12)

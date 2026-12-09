@@ -8,3 +8,5 @@ package pdf
 func systemGlyphs([]rune, bool, string) map[rune]sysGlyph { return nil }
 
 func systemHas([]rune) map[rune]bool { return nil }
+
+func splitFace(face string) (string, int) { return face, 0 }

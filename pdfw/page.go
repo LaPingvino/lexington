@@ -27,6 +27,16 @@ type Page struct {
 	// content, by MCID
 	mcids  []*StructElem
 	marked []bool // open marked content: whether each is a structure element's
+	// the text state as set in the content (it outlasts BT … ET), and
+	// those saved by Save
+	ts    textState
+	saved []textState
+}
+
+// textState is the text state parameters TextOptions set.
+type textState struct {
+	hscale, charSpacing, wordSpacing, rise float64
+	render                                 int
 }
 
 // Index is the page's place in the document, from 0.
@@ -53,8 +63,18 @@ func (p *Page) Raw(s string) {
 func (p *Page) Content() []byte { return p.content.Bytes() }
 
 // Save and Restore push and pop the graphics state (q, Q).
-func (p *Page) Save()    { p.op("q") }
-func (p *Page) Restore() { p.op("Q") }
+func (p *Page) Save() {
+	p.op("q")
+	p.saved = append(p.saved, p.ts)
+}
+
+func (p *Page) Restore() {
+	p.op("Q")
+	if n := len(p.saved); n > 0 {
+		p.ts = p.saved[n-1]
+		p.saved = p.saved[:n-1]
+	}
+}
 
 // SetFillRGB sets the fill colour (text is filled), 0–255 a channel.
 func (p *Page) SetFillRGB(r, g, b uint8) { p.op("%s rg", rgb(r, g, b)) }
@@ -63,15 +83,15 @@ func (p *Page) SetFillRGB(r, g, b uint8) { p.op("%s rg", rgb(r, g, b)) }
 func (p *Page) SetStrokeRGB(r, g, b uint8) { p.op("%s RG", rgb(r, g, b)) }
 
 // SetFillGray and SetStrokeGray set a grey, 0 black to 1 white.
-func (p *Page) SetFillGray(g float64)   { p.op("%s g", num(g)) }
-func (p *Page) SetStrokeGray(g float64) { p.op("%s G", num(g)) }
+func (p *Page) SetFillGray(g float64)   { p.op("%.3f g", g) }
+func (p *Page) SetStrokeGray(g float64) { p.op("%.3f G", g) }
 
 func rgb(r, g, b uint8) string {
-	return num(float64(r)/255) + " " + num(float64(g)/255) + " " + num(float64(b)/255)
+	return fmt.Sprintf("%.3f %.3f %.3f", float64(r)/255, float64(g)/255, float64(b)/255)
 }
 
 // SetLineWidth sets the stroke's width.
-func (p *Page) SetLineWidth(w float64) { p.op("%s w", num(w)) }
+func (p *Page) SetLineWidth(w float64) { p.op("%s w", pos(w)) }
 
 // SetLineCap and SetLineJoin set how lines end and meet (0, 1, 2).
 func (p *Page) SetLineCap(c int)  { p.op("%d J", c) }
@@ -127,20 +147,20 @@ func (k Paint) op() string {
 
 // Rect draws a rectangle, its top left corner at x, y.
 func (p *Page) Rect(x, y, w, h float64, paint Paint) {
-	p.op("%s %s %s %s re %s", num(x), num(p.y(y)), num(w), num(-h), paint.op())
+	p.op("%s %s %s %s re %s", pos(x), pos(p.y(y)), pos(w), pos(-h), paint.op())
 }
 
 // Line strokes a line.
 func (p *Page) Line(x1, y1, x2, y2 float64) {
-	p.op("%s %s m %s %s l S", num(x1), num(p.y(y1)), num(x2), num(p.y(y2)))
+	p.op("%s %s m %s %s l S", pos(x1), pos(p.y(y1)), pos(x2), pos(p.y(y2)))
 }
 
 // MoveTo, LineTo, CurveTo and ClosePath build a path, painted by
 // PaintPath or made the clip by Clip.
-func (p *Page) MoveTo(x, y float64) { p.op("%s %s m", num(x), num(p.y(y))) }
-func (p *Page) LineTo(x, y float64) { p.op("%s %s l", num(x), num(p.y(y))) }
+func (p *Page) MoveTo(x, y float64) { p.op("%s %s m", pos(x), pos(p.y(y))) }
+func (p *Page) LineTo(x, y float64) { p.op("%s %s l", pos(x), pos(p.y(y))) }
 func (p *Page) CurveTo(x1, y1, x2, y2, x3, y3 float64) {
-	p.op("%s %s %s %s %s %s c", num(x1), num(p.y(y1)), num(x2), num(p.y(y2)), num(x3), num(p.y(y3)))
+	p.op("%s %s %s %s %s %s c", pos(x1), pos(p.y(y1)), pos(x2), pos(p.y(y2)), pos(x3), pos(p.y(y3)))
 }
 func (p *Page) ClosePath()            { p.op("h") }
 func (p *Page) PaintPath(paint Paint) { p.op("%s", paint.op()) }
@@ -157,7 +177,7 @@ func (p *Page) Clip(evenOdd bool) {
 
 // ClipRect clips to a rectangle.
 func (p *Page) ClipRect(x, y, w, h float64) {
-	p.op("%s %s %s %s re W n", num(x), num(p.y(y)), num(w), num(-h))
+	p.op("%s %s %s %s re W n", pos(x), pos(p.y(y)), pos(w), pos(-h))
 }
 
 // Transform concatenates a matrix to the transformation (in the PDF's
@@ -173,7 +193,7 @@ func (p *Page) DrawImage(im *Image, x, y, w, h float64) {
 		p.xobjs = map[string]bool{}
 	}
 	p.xobjs[im.res] = true
-	p.op("q %s 0 0 %s %s %s cm /%s Do Q", num(w), num(h), num(x), num(p.y(y+h)), im.res)
+	p.op("q %s 0 0 %s %s %s cm /%s Do Q", pos(w), pos(h), pos(x), pos(p.y(y+h)), im.res)
 }
 
 // TextOptions are how a run of text is shown.
@@ -190,22 +210,29 @@ type TextOptions struct {
 }
 
 func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions) {
-	p.op("BT /%s %s Tf %s %s Td", res, num(size), num(x), num(p.y(y)))
-	if o.HScale != 0 && o.HScale != 100 {
+	p.op("BT /%s %s Tf %s %s Td", res, pos(size), pos(x), pos(p.y(y)))
+	if o.HScale == 0 {
+		o.HScale = 100
+	}
+	if p.ts.hscale == 0 {
+		p.ts.hscale = 100
+	}
+	if o.HScale != p.ts.hscale {
 		p.op("%s Tz", num(o.HScale))
 	}
-	if o.Render != 0 {
+	if o.Render != p.ts.render {
 		p.op("%d Tr", o.Render)
 	}
-	if o.CharSpacing != 0 {
+	if o.CharSpacing != p.ts.charSpacing {
 		p.op("%s Tc", num(o.CharSpacing))
 	}
-	if o.WordSpacing != 0 {
+	if o.WordSpacing != p.ts.wordSpacing {
 		p.op("%s Tw", num(o.WordSpacing))
 	}
-	if o.Rise != 0 {
+	if o.Rise != p.ts.rise {
 		p.op("%s Ts", num(o.Rise))
 	}
+	p.ts = textState{hscale: o.HScale, charSpacing: o.CharSpacing, wordSpacing: o.WordSpacing, rise: o.Rise, render: o.Render}
 }
 
 // Glyph is a glyph placed: its ID in its font, its advance and offsets
@@ -213,10 +240,10 @@ func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions) 
 // move the glyph without moving what follows), and the text it stands
 // for (its cluster's, on the cluster's first glyph; "" on the rest).
 type Glyph struct {
-	ID          uint16
-	Advance     float64
-	XOff, YOff  float64
-	Text        string
+	ID         uint16
+	Advance    float64
+	XOff, YOff float64
+	Text       string
 }
 
 // Glyphs is a font's glyphs for text as its cmap maps the characters,
@@ -227,7 +254,7 @@ func (f *Font) Glyphs(text string) []Glyph {
 	out := make([]Glyph, 0, len(text))
 	for _, r := range text {
 		gid, _ := f.file.GlyphIndex(r)
-		out = append(out, Glyph{ID: gid, Advance: f.file.Advance(gid), Text: string(r)})
+		out = append(out, Glyph{ID: gid, Advance: f.file.Width(gid), Text: string(r)})
 	}
 	return out
 }
@@ -261,7 +288,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 	}
 	for _, g := range glyphs {
 		f.use(g.ID, g.Text)
-		nat := f.file.Advance(g.ID)
+		nat := f.file.Width(g.ID)
 		if g.YOff != 0 || rise != o.Rise {
 			want := o.Rise + g.YOff*size/1000
 			if want != rise {
@@ -284,6 +311,7 @@ func (p *Page) ShowGlyphs(f *Font, size, x, y float64, glyphs []Glyph, o TextOpt
 	}
 	flush()
 	b.WriteString("] TJ ET")
+	p.ts.rise = rise
 	p.content.WriteString(b.String())
 	p.content.WriteByte('\n')
 }
