@@ -121,3 +121,24 @@ func TestLayoutFrameChainShifts(t *testing.T) {
 		t.Errorf("the last paragraph is not in the second frame: %+v", last)
 	}
 }
+
+// Without a layout, endnotes print where they always did (laid out
+// outside a block, they must not be shifted).
+func TestNoLayoutEndnotesUnshifted(t *testing.T) {
+	doc := &Doc{NotesAt: NotesAtEnd, Blocks: []*Block{{Kind: Para, Spans: []Span{{Text: "Text"},
+		{Note: []*Block{{Kind: Para, Spans: []Span{{Text: "Notetext"}}}}}}}}}
+	var buf bytes.Buffer
+	d, err := doc.WritePDF(&buf, PDFFonts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note *pdf.Text
+	for _, pg := range d.Pages {
+		if n := find(texts(pg), "Notetext"); n != nil {
+			note = n
+		}
+	}
+	if note == nil || note.X < 72 || note.X > 110 {
+		t.Errorf("endnote at %+v", note)
+	}
+}

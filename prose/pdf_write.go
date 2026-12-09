@@ -392,6 +392,7 @@ func (p *pdfWriter) setup() {
 	p.left, p.right, p.top, p.bottom = margin, p.pageW-margin, margin, p.pageH-margin
 	d.SetMargins(p.left, p.top, p.pageW-p.right)
 	d.SetFont(faceText, "", textSize)
+	p.origin = p.left
 }
 
 // chapterLevel is the level of the headings that start chapters, 0 for
@@ -595,7 +596,7 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	} else if p.y+h+p.notesRoom(news) > p.limit()+0.01 && !p.atTop && !p.fixed {
 		p.advance(false)
 	}
-	if dx := p.left - p.origin; dx != 0 && !p.fixed {
+	if dx := p.left - p.origin; dx != 0 && !p.fixed && p.doc.Layout != nil {
 		d := p.d
 		p.d = shifted{d, dx}
 		line(p.y)
