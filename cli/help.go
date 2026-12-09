@@ -24,6 +24,8 @@ const helpCommand = "help"
 // A helpTopic is a group of flags, with what they are for.
 type helpTopic struct {
 	Key, Title string
+	// Aliases are other names people look for it by (help pdf).
+	Aliases []string
 	// Intro says what the topic is about, before its flags.
 	Intro string
 	Flags []string
@@ -34,7 +36,7 @@ type helpTopic struct {
 
 // helpTopics are the topics, in the order -h lists them.
 var helpTopics = []helpTopic{
-	{Key: "files", Title: "Files, bundles and the run",
+	{Key: "files", Aliases: []string{"output", "input", "bundles"}, Title: "Files, bundles and the run",
 		Intro: "The files can be given as IN [OUT], or as -i IN -o OUT; - is standard input or output. " +
 			"A file's format is what its name says (script.pdf), else its content. " +
 			"A bundle (.accolade, .highland, .textbundle, .textpack) is read for its script and written with it.",
@@ -53,13 +55,13 @@ var helpTopics = []helpTopic{
 			"help settings KEY says what one of its keys is.",
 		Flags: []string{"config", "dumpconfig", "formats", "e", "presets"},
 		More:  listSettings},
-	{Key: pageColumn, Title: "The page: paper, breaks, numbers, title page",
+	{Key: pageColumn, Aliases: []string{"pdf", "paper"}, Title: "The page: paper, breaks, numbers, title page",
 		Intro: "How pdf (and docx, odt, printed html where they can) lays the script out.",
 		Flags: []string{"page", "pagination", "scenenumbers", "number", "more", "contd", "continueds",
 			"header", "footer", "titlepage", "titlepages", "notitlepage", "mergeomitted", "lock", "lockpages"}},
 	{Key: "revisions", Title: "Revisions and their colours",
 		Flags: []string{"revisions", "revisionorder", "revisionorders", "nextrevision"}},
-	{Key: "colors", Title: "Colors of scenes and sections",
+	{Key: "colors", Aliases: []string{"colours"}, Title: "Colors of scenes and sections",
 		Intro: "A note's color ([[red]], [[COLOR BLUE]], [[#3366ff]]) on a heading or a section, printed.",
 		Flags: []string{"colors", "colorstyle", "colorscope", "colortint", "colorpatterns"}},
 	{Key: "sides", Title: "Sides and tags: part of the script",
@@ -68,16 +70,16 @@ var helpTopics = []helpTopic{
 		Flags: []string{"dualnames", "parenmerge", "sideparen", "dualcontd"}},
 	{Key: internal.FormatFountain, Title: "Fountain: reading, cleaning, linting",
 		Flags: []string{"loose", "keeploose", "strip", "lint"}},
-	{Key: "language", Title: "Languages of the scene headings",
+	{Key: "language", Aliases: []string{"languages", "translate"}, Title: "Languages of the scene headings",
 		Intro: "A script's language is its file name's (script.eo.fountain), else -scenein's, else English: " +
 			"it says which lines are scene headings, cues and transitions.",
 		Flags: []string{"scenein", "sceneout", "languages", "translate", "words"}},
-	{Key: "fix", Title: "Corrections: fixing a script's lines",
+	{Key: "fix", Aliases: []string{"corrections"}, Title: "Corrections: fixing a script's lines",
 		Intro: "See docs/corrections.md.",
 		Flags: []string{"fix", "fixes", "dryrun", "corrections"}},
-	{Key: "import", Title: "Reading PDFs and scans: OCR, import notes, pages",
+	{Key: "import", Aliases: []string{"ocr", "notes", "scans"}, Title: "Reading PDFs and scans: OCR, import notes, pages",
 		Flags: []string{"ocr", "ocrlanguages", "importnotes", "doubts", "pages"}},
-	{Key: "reports", Title: "Reports instead of the script",
+	{Key: "reports", Aliases: []string{"report"}, Title: "Reports instead of the script",
 		Flags: []string{"report", "lengths"}},
 }
 
@@ -95,7 +97,7 @@ var helpCommon = [][2]string{
 // helpTopic is the topic with key.
 func topicFor(key string) (helpTopic, bool) {
 	for _, t := range helpTopics {
-		if t.Key == key {
+		if t.Key == key || slices.Contains(t.Aliases, key) {
 			return t, true
 		}
 	}
@@ -125,6 +127,14 @@ func printHelp(w io.Writer, fs *flag.FlagSet, args []string) error {
 	}
 	if key == "settings" && len(args) > 1 {
 		return describeSetting(w, args[1])
+	}
+	switch key {
+	case "check":
+		checkUsage(w)
+		return nil
+	case "serve":
+		serveUsage(w)
+		return nil
 	}
 	if key == "all" {
 		usageLines(w)
@@ -213,11 +223,53 @@ func flagHelp(w io.Writer, f *flag.Flag) {
 	if kind != "" {
 		head += " " + kind
 	}
-	if def := f.DefValue; def != "" && def != "false" && def != "0" && def != "[]" {
+	if def := flagDefault(f); def != "" {
 		usage += fmt.Sprintf(" (default %q)", def)
 	}
 	fmt.Fprintln(w, head)
 	fmt.Fprint(w, wrapText(usage, helpWidth, "      "))
+}
+
+// flagDefault is a flag's default as the help gives it: "" for none
+// (empty, false, 0).
+func flagDefault(f *flag.Flag) string {
+	if def := f.DefValue; def != "false" && def != "0" && def != "[]" {
+		return def
+	}
+	return ""
+}
+
+// HelpFlag is one of the command line's flags, as its help has it.
+type HelpFlag struct {
+	Name    string // without the dash: config
+	Kind    string // what it takes (string, int, value), "" for a switch
+	Usage   string // what it does
+	Default string // "" for none
+}
+
+// HelpTopic is a topic of the command line's help (help TOPIC): its
+// flags, in order.
+type HelpTopic struct {
+	Key, Title, Intro string
+	Flags             []HelpFlag
+}
+
+// Help is the command line's flags by topic, in the help's order: every
+// flag once. For a program that documents them (Accolade's help pages):
+// the text -h prints is for people.
+func Help() []HelpTopic {
+	fs := newFlagSet(&flagState{})
+	out := make([]HelpTopic, len(helpTopics))
+	for i, t := range helpTopics {
+		out[i] = HelpTopic{Key: t.Key, Title: t.Title, Intro: t.Intro}
+		for _, name := range t.Flags {
+			if f := fs.Lookup(name); f != nil {
+				kind, usage := flag.UnquoteUsage(f)
+				out[i].Flags = append(out[i].Flags, HelpFlag{Name: f.Name, Kind: kind, Usage: usage, Default: flagDefault(f)})
+			}
+		}
+	}
+	return out
 }
 
 // wrapText is text in lines of at most width (but for a word longer),

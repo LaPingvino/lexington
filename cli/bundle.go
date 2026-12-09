@@ -201,7 +201,7 @@ func (c *carried) presets(o Options) []rules.Preset {
 // is written anew (as Fountain), not copied as it is.
 func transforms(o Options) bool {
 	return o.Strip != "" || o.KeepLoose || o.Loose || len(o.Tags) > 0 || o.Character != "" || o.Number != "" ||
-		fixing(o) ||
+		fixing(o) || o.Translate != "" ||
 		(o.From != "" && o.From != internal.FormatFountain) ||
 		(o.SceneOut != "" && o.SceneOut != o.SceneIn)
 }
@@ -324,11 +324,17 @@ func writeToBundle(ctx context.Context, screenplay lex.Screenplay, o Options) er
 	return saveBundle(base, o.Output, form, buf.Bytes(), bundle.Fountain)
 }
 
+// checkUsage is check's help.
+func checkUsage(w io.Writer) {
+	fmt.Fprintf(w, "usage: %s check file... (a bundle: .accolade, .highland, .textbundle, .textpack, "+
+		"zipped or a folder; or a script, for its {{INCLUDE}}s)\n", progName())
+}
+
 // checkBundles is `lexington check bundle...`: each bundle's outline and
 // what is wrong with it; the exit code 1 if anything is.
 func checkBundles(args []string) int {
 	if len(args) == 0 || args[0] == "-help" || args[0] == "-h" {
-		fmt.Fprintln(os.Stderr, "usage: lexington check file... (a bundle: .accolade, .highland, .textbundle, .textpack, zipped or a folder; or a script, for its {{INCLUDE}}s)")
+		checkUsage(os.Stderr)
 		if len(args) == 0 {
 			return 2
 		}

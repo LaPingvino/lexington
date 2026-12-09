@@ -112,3 +112,33 @@ func TestListLanguages(t *testing.T) {
 		t.Error("no OCR languages, not even the built-in English")
 	}
 }
+
+// -translate into a bundle puts the translated text in it; -dryrun
+// writes no bundle.
+func TestTranslateIntoBundle(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "s.fountain")
+	if err := os.WriteFile(in, []byte(translateScript), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	conf := filepath.Join(dir, "none.toml")
+	dry := filepath.Join(dir, "dry.highland")
+	if code := Main(context.Background(), []string{"-config", conf, "-translate", "eo", "-dryrun", in, dry}); code != 0 {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(dry); !os.IsNotExist(err) {
+		t.Errorf("-dryrun wrote the bundle: %v", err)
+	}
+	out := filepath.Join(dir, "out.highland")
+	back := filepath.Join(dir, "back.fountain")
+	if code := Main(context.Background(), []string{"-config", conf, "-translate", "eo", in, out}); code != 0 {
+		t.Fatal(code)
+	}
+	args := []string{"-config", conf, "-scenein", "eo", "-sceneout", "eo", out, back}
+	if code := Main(context.Background(), args); code != 0 {
+		t.Fatal(code)
+	}
+	if b, err := os.ReadFile(back); err != nil || !strings.Contains(string(b), "\nEN. KITCHEN - DAY\n") {
+		t.Errorf("the bundle's text: %v\n%s", err, b)
+	}
+}

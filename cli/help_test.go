@@ -30,12 +30,14 @@ func TestEveryFlagHasATopic(t *testing.T) {
 			t.Errorf("-%s is in %d help topics: %v", f.Name, n, topics[f.Name])
 		}
 	})
-	seen := map[string]bool{}
+	seen := map[string]bool{"all": true, "check": true, "serve": true}
 	for _, tp := range helpTopics {
-		if seen[tp.Key] || tp.Key == "all" {
-			t.Errorf("help topic %q twice, or the name of all", tp.Key)
+		for _, k := range append([]string{tp.Key}, tp.Aliases...) {
+			if seen[k] {
+				t.Errorf("help topic name %q twice, or a command's", k)
+			}
+			seen[k] = true
 		}
-		seen[tp.Key] = true
 	}
 }
 
@@ -94,6 +96,11 @@ func TestPrintHelp(t *testing.T) {
 		{args: []string{"settings", "dualnames"}, want: []string{"DualNames (bool)"}},
 		{args: []string{"settings"}, want: []string{"-dumpconfig", "RevisionOrders"}},
 		{args: []string{"all"}, want: []string{"-dualcontd", "-status-file", "-revisionorders"}},
+		{args: []string{"pdf"}, want: []string{"(page)", "-pagination"}},
+		{args: []string{"output"}, want: []string{"(files)", "-form"}},
+		{args: []string{"ocr"}, want: []string{"(import)", "-ocrlanguages"}},
+		{args: []string{"check"}, want: []string{"check file..."}},
+		{args: []string{"serve"}, want: []string{"--celtx-render"}},
 		{args: []string{"nonesuch"}, err: true},
 		{args: []string{"settings", "nonesuch"}, err: true},
 	} {
@@ -150,5 +157,30 @@ func TestWrapText(t *testing.T) {
 	}
 	if wrapText("", 10, "  ") != "" {
 		t.Error("empty text wrapped to a line")
+	}
+}
+
+// Help is every flag once, by topic, with what the help says of it.
+func TestHelpExported(t *testing.T) {
+	seen := map[string]bool{}
+	for _, tp := range Help() {
+		for _, f := range tp.Flags {
+			if seen[f.Name] || f.Usage == "" {
+				t.Errorf("-%s twice, or without its text", f.Name)
+			}
+			seen[f.Name] = true
+		}
+	}
+	n := 0
+	newFlagSet(&flagState{}).VisitAll(func(*flag.Flag) { n++ })
+	if len(seen) != n {
+		t.Errorf("Help has %d flags of %d", len(seen), n)
+	}
+	for _, tp := range Help() {
+		for _, f := range tp.Flags {
+			if f.Name == "config" && (f.Default != "lexington.toml" || f.Kind != "string") {
+				t.Errorf("-config: %+v", f)
+			}
+		}
 	}
 }

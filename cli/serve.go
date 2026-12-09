@@ -27,16 +27,19 @@ const CeltxRenderAddr = "127.0.0.1:7290"
 // maxCeltxBody is the largest script a render takes.
 const maxCeltxBody = 64 << 20
 
+// serveUsage is serve's help.
+func serveUsage(w io.Writer) {
+	fmt.Fprintf(w, "usage: %s --celtx-render [addr] (or %s serve --celtx-render [addr])\n"+
+		"  Print Celtx 2.9's scripts as render.celtx.com did, at http://addr (default %s):\n"+
+		"  POST /as/pdf the PDF, POST /as/html its pages in HTML (the print preview).\n"+
+		"  A port alone (7290, :7290) is this computer's.\n", progName(), progName(), CeltxRenderAddr)
+}
+
 // serveMain runs serve: --celtx-render [addr], the server that stands
 // in for render.celtx.com, which Celtx 2.9 sent its scripts to be
 // printed to.
 func serveMain(ctx context.Context, args []string) int {
-	usage := func() {
-		fmt.Fprintf(os.Stderr, "usage: %s --celtx-render [addr] (or %s serve --celtx-render [addr])\n"+
-			"  Print Celtx 2.9's scripts as render.celtx.com did, at http://addr (default %s):\n"+
-			"  POST /as/pdf the PDF, POST /as/html its pages in HTML (the print preview).\n"+
-			"  A port alone (7290, :7290) is this computer's.\n", progName(), progName(), CeltxRenderAddr)
-	}
+	usage := func() { serveUsage(os.Stderr) }
 	render, addr := false, ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]

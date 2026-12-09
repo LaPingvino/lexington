@@ -385,8 +385,10 @@ type Options struct {
 	// Lexington's PDF would (Pages).
 	ListPages bool
 
+	// printed, if not nil, is set to a PDF input's pages as it prints them (-pages).
+	printed *[]pdfin.PrintedPage
+
 	fixOut     io.Writer      // where -dryrun reports (nil: standard output)
-	printed    *[]pdfin.PrintedPage // if not nil, set to a PDF input's pages as it prints them (-pages)
 	imported   *rules.Preset  // the format a Final Draft input brings, when no -e names one (cli/imported.go)
 	in         []byte         // the input's text, read from a bundle (nil: Input's)
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
@@ -659,7 +661,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"A file of corrections ([Corrections.name] tables as in the settings file, or [[Correction]]s): "+
 			"all of them applied, in its order, or with -fix the ones it names.")
 	fs.BoolVar(&st.o.DryRun, "dryrun", false,
-		"With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff.")
+		"With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff; "+
+			"with -doubts, what each note taken would change; with -translate, the words proposed.")
 	fs.BoolVar(&st.corrections, "corrections", false,
 		"List the corrections for -fix (the presets and your own), each in plain words.")
 	fs.BoolVar(&st.o.Lint, "lint", false, "Run the Fountain linter on the input file")
@@ -758,7 +761,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"List the languages OCR reads scans in (tesseract's installed ones); a script's language says which.")
 	fs.BoolVar(&st.o.ListPages, "pages", false,
 		"Write the script's pages as CSV instead of the script: a PDF's as it prints them "+
-			"(number, label, revision, omitted, first line), any other's as -to pdf would.")
+			"(page, label, revision, kind: title or omitted, marked lines, first line), "+
+			"any other's as -to pdf would (page, label, revision, kind: new for an A-page).")
 	fs.StringVar(&st.status, "status-file", "",
 		"Write why the run failed to this file (and remove it first): for a caller that cannot see the exit code.")
 	fs.BoolVar(&st.help, "help", false, "Show the help: the common uses and the topics; -help TOPIC a topic's flags.")
