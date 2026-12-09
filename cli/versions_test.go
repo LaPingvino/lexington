@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/lexington/bundle"
+	"github.com/LaPingvino/lexington/fountain"
+	"github.com/LaPingvino/lexington/scriptdiff"
 	"github.com/LaPingvino/lexington/versions"
 )
 
@@ -197,5 +199,23 @@ func TestMergeTheirs(t *testing.T) {
 	run(t, Options{Input: acc, Merge: theirs, Conflicts: "theirs", Output: filepath.Join(dir, "o.txt")})
 	if _, text := read(t, acc); !strings.Contains(text, "Anna runs in.") || strings.Contains(text, "strolls") {
 		t.Errorf("merged:\n%s", text)
+	}
+}
+
+// A conflict of several paragraphs stays whole in its note: a blank line
+// in it is two spaces, as Fountain keeps them in a note.
+func TestTheirsNote(t *testing.T) {
+	c := scriptdiff.Change{Ours: "Anna strolls in.", Theirs: "Anna runs in.\n\nBob follows [[quietly]]."}
+	got := withTheirsNote(c, "t.fountain", false)
+	if got != "Anna strolls in.\n\n[[t.fountain: Anna runs in.\n  \nBob follows (quietly).]]" {
+		t.Errorf("note: %q", got)
+	}
+	for _, l := range fountain.Parse(nil, strings.NewReader("INT. HOUSE - DAY\n\n"+got+"\n")) {
+		if strings.Contains(l.Contents, "Bob follows") && !strings.Contains(l.Contents, "[[") {
+			t.Errorf("theirs spilled into the script: %+v", l)
+		}
+	}
+	if c.Ours = ""; withTheirsNote(c, "t", true) != "<!-- t: Anna runs in.\n\nBob follows [[quietly]]. -->" {
+		t.Errorf("markdown, ours cut: %q", withTheirsNote(c, "t", true))
 	}
 }

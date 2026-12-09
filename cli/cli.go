@@ -421,6 +421,7 @@ type Options struct {
 	src        *bundle.Bundle // the bundle the input was read from
 	tpl        *titlepage.Template
 	sink       *bytes.Buffer // where the output goes, to be put in a bundle
+	final      string        // the output's own name, Output a temporary file's (convertAtomic): pictures go beside it
 	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
 	encoding   *string       // if not nil, set to the input's codepage where its reader knows it (FDR's)
 	inputs     []string      // the inputs, when more than one is given (-i twice, IN... OUT): a batch (cli/batch.go)

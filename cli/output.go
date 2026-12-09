@@ -65,7 +65,7 @@ func convertAtomic(ctx context.Context, o Options) error {
 		return Convert(ctx, o) // a folder not to be written in: said when it is
 	}
 	defer os.RemoveAll(dir)
-	o.Output = filepath.Join(dir, filepath.Base(final))
+	o.Output, o.final = filepath.Join(dir, filepath.Base(final)), final
 	if err := Convert(ctx, o); err != nil {
 		return err
 	}

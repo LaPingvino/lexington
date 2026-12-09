@@ -527,9 +527,10 @@ func mergeCopy(ctx context.Context, o Options, src *bundle.Bundle, h *versions.H
 	fmt.Fprintf(&out, "Merging %s, made from %s: %s\n", name, baseName, ms.Summary())
 	listChanges(&out, ms)
 	if o.DryRun || conflicts == conflictsRefuse && len(clash) > 0 {
-		if werr := writeOutputText(o, out.String()); werr != nil || o.DryRun {
-			return werr
+		if o.DryRun {
+			return writeOutputText(o, out.String())
 		}
+		fmt.Fprint(os.Stderr, out.String()) // the output is not written: the run fails
 		return fmt.Errorf("%s (you changed it too): nothing merged; "+
 			"-conflicts ours, theirs or notes says what to do with them", plural(len(clash), "conflict", "conflicts"))
 	}
@@ -620,11 +621,26 @@ func (s overlayStore) ReadExtra(rel string) ([]byte, error) {
 
 // withTheirsNote is a conflict's text as -conflicts notes merges it:
 // ours, theirs beside it in a note (a Markdown document's: a comment).
+// A Fountain note keeps its blank lines as lines of two spaces, as the
+// spec has them, so that theirs stays in it.
 func withTheirsNote(c scriptdiff.Change, from string, markdown bool) string {
+	var note string
 	if markdown {
-		return c.Ours + "\n\n<!-- " + from + ": " + strings.ReplaceAll(c.Theirs, "--", "- -") + " -->"
+		note = "<!-- " + from + ": " + strings.ReplaceAll(c.Theirs, "--", "- -") + " -->"
+	} else {
+		theirs := strings.NewReplacer("[[", "(", "]]", ")").Replace(strings.TrimSpace(c.Theirs))
+		lines := strings.Split(theirs, "\n")
+		for i, l := range lines {
+			if strings.TrimSpace(l) == "" {
+				lines[i] = "  "
+			}
+		}
+		note = "[[" + from + ": " + strings.Join(lines, "\n") + "]]"
 	}
-	return c.Ours + "\n\n[[" + from + ": " + strings.ReplaceAll(strings.ReplaceAll(c.Theirs, "[[", "("), "]]", ")") + "]]"
+	if strings.TrimSpace(c.Ours) == "" {
+		return note
+	}
+	return c.Ours + "\n\n" + note
 }
 
 // choiceMarks mark a change as -merge lists it: taken, left, edited.

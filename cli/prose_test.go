@@ -184,3 +184,43 @@ func TestMarkdownBundle(t *testing.T) {
 		t.Errorf("back: %q", got)
 	}
 }
+
+// A PDF is read back as prose, into Markdown.
+func TestMarkdownFromPDF(t *testing.T) {
+	dir, md := writeNotes(t)
+	pdf := filepath.Join(dir, "notes.pdf")
+	run(t, Options{Input: md, Output: pdf})
+	back := filepath.Join(dir, "back.md")
+	run(t, Options{Input: pdf, Output: back, OCR: "off"})
+	if got := mustRead(t, back); !strings.Contains(got, "Chapter one") || !strings.Contains(got, "Some text with a note") {
+		t.Errorf("back: %s", got)
+	}
+}
+
+// A document's pictures read into Markdown go beside the output itself,
+// not beside the temporary file the output is written as first.
+func TestMarkdownPicturesBeside(t *testing.T) {
+	dir := t.TempDir()
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde" +
+		"\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82")
+	if err := os.WriteFile(filepath.Join(dir, "dot.png"), png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	md := filepath.Join(dir, "p.md")
+	if err := os.WriteFile(md, []byte("# Pic\n\n![a dot](dot.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	docx := filepath.Join(dir, "p.docx")
+	run(t, Options{Input: md, Output: docx})
+	out := filepath.Join(t.TempDir(), "back.md")
+	o := Options{Input: docx, Output: out, ConfigFile: "none.toml"}
+	if err := convertAtomic(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustRead(t, out); !strings.Contains(got, "back.assets/") {
+		t.Errorf("back: %s", got)
+	}
+	if es, err := os.ReadDir(filepath.Join(filepath.Dir(out), "back.assets")); err != nil || len(es) != 1 {
+		t.Errorf("pictures: %v %v", es, err)
+	}
+}

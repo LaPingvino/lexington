@@ -131,8 +131,8 @@ func proseText(ctx context.Context, o Options) (text string, err error) {
 			return prosePDF(ctx, o)
 		}
 		var save func(name string, data []byte) (string, error)
-		if o.Output != "" && o.Output != "-" && !isBundleOutput(o.Output) {
-			save = mddoc.PicturesBeside(o.Output, func(name string, data []byte) error {
+		if out := cmpOr(o.final, o.Output); out != "-" && !isBundleOutput(out) {
+			save = mddoc.PicturesBeside(out, func(name string, data []byte) error {
 				return os.WriteFile(name, data, 0o644)
 			})
 		}
