@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.79.0] - 2026-12-09
+
 ### Added
 - **Markdown documents:** `lexington notes.md notes.pdf` (or `.docx`, `.odt`, `.html`, `.txt`; with pandoc
   EPUB, RTF, LaTeX…), as Accolade exports them: Noto Sans embedded in the PDF, `-doctitlepage`, `-docnotes
