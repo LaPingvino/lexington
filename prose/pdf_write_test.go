@@ -82,8 +82,10 @@ func TestPDFMissing(t *testing.T) {
 			t.Errorf("%s: %q", text, m)
 		}
 	}
-	if m := FromMarkdown("日本語").PDFMissing(PDFFonts{}); !strings.Contains(m, "日") {
-		t.Errorf("Japanese: %q", m)
+	// Japanese prints in a font of the computer's, if it has one
+	m := FromMarkdown("日本語").PDFMissing(PDFFonts{})
+	if has := pdf.SystemFont('日', false, "") != nil; has == (m != "") || !has && !strings.Contains(m, "日") {
+		t.Errorf("Japanese (a system font: %v): %q", has, m)
 	}
 }
 

@@ -4,7 +4,6 @@ package pdfw
 
 import (
 	"unicode"
-	"unicode/utf8"
 )
 
 // Chain is a fallback chain: the fonts tried, in order, for each
@@ -44,6 +43,8 @@ func (c *Chain) FontFor(r rune) *FontFile {
 
 // Runs splits text into runs, each in the first font of the chain that
 // has its characters. Spaces and controls go with what is around them.
+//
+//nolint:gocyclo,funlen // one walk over the text; marks, joiners and spaces stay with their neighbours
 func (c *Chain) Runs(text string) []Run {
 	var out []Run
 	var first *FontFile
@@ -55,7 +56,8 @@ func (c *Chain) Runs(text string) []Run {
 	for i, r := range text {
 		var f *FontFile
 		switch {
-		case cur != nil && (joins(r) && cur.Has(r) || unicode.IsSpace(r) && cur.Has(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && cur.Has(r)):
+		case cur != nil && (unicode.IsControl(r) ||
+			(joins(r) || unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)) && cur.Has(r)):
 			f = cur
 		default:
 			f = c.FontFor(r)
@@ -80,10 +82,4 @@ func (c *Chain) Runs(text string) []Run {
 		out[0].Font = first
 	}
 	return out
-}
-
-// firstRune is s's first character.
-func firstRune(s string) rune {
-	r, _ := utf8.DecodeRuneInString(s)
-	return r
 }

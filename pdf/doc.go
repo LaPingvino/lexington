@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 
+	ipdf "github.com/LaPingvino/lexington/internal/pdf"
 	"github.com/LaPingvino/lexington/pdfw"
 )
 
@@ -77,6 +78,8 @@ type Doc struct {
 	// (a font from a file, of style "", "B", "I" or "BI") has not got;
 	// nil if there is none.
 	Fallback func(r rune, style string) *pdfw.FontFile
+
+	tags *tagState // when tagged (Tag)
 
 	// recording (NewRecorder)
 	record  bool
@@ -158,6 +161,14 @@ func NewDoc(orientation, unit, size string) *Doc {
 	if !fixedDate.IsZero() {
 		d.created = fixedDate
 	}
+	return d
+}
+
+// NewDocSize is a Doc in points whose pages are w by h points.
+func NewDocSize(w, h float64) *Doc {
+	d := NewDoc("P", "pt", "a4")
+	d.defW, d.defH = w, h
+	d.w, d.h = w, h
 	return d
 }
 
@@ -291,10 +302,7 @@ func (d *Doc) accept() bool {
 
 // fontKey is a font's key: its family in lower case and its style.
 func fontKey(family, style string) string {
-	style = strings.ToUpper(style)
-	if style == "IB" {
-		style = "BI"
-	}
+	style = normStyle(style)
 	return strings.ToLower(strings.ReplaceAll(family, " ", "#20")) + style
 }
 
@@ -321,18 +329,40 @@ func (d *Doc) AddUTF8FontFromBytes(family, style string, b []byte) {
 	}
 }
 
-var stdNames = map[string]string{
-	"courier": "Courier", "courierB": "Courier-Bold", "courierI": "Courier-Oblique", "courierBI": "Courier-BoldOblique",
-	"helvetica": "Helvetica", "helveticaB": "Helvetica-Bold", "helveticaI": "Helvetica-Oblique",
-	"helveticaBI": "Helvetica-BoldOblique", "times": "Times-Roman", "timesB": "Times-Bold", "timesI": "Times-Italic",
-	"timesBI": "Times-BoldItalic", "zapfdingbats": "ZapfDingbats",
+// stdName is the PostScript name of the standard font with key (family
+// and style: "helveticaBI"), "" if none is.
+func stdName(key string) string {
+	if key == "zapfdingbats" {
+		return "ZapfDingbats"
+	}
+	for _, f := range stdFamilies {
+		if style, ok := strings.CutPrefix(key, f); ok && (style == "" || style == "B" ||
+			style == "I" || style == styleBI) {
+			return ipdf.StdName(strings.ToUpper(f[:1])+f[1:], style)
+		}
+	}
+	return ""
 }
 
-// noLines and noUpperLines take underline and strikeout out of a style.
-var (
-	noLines      = strings.NewReplacer("U", "", "u", "", "S", "", "s", "")
-	noUpperLines = strings.NewReplacer("U", "", "S", "")
-)
+// helvetica is the standard sans serif's family; stdFamilies are the
+// standard fonts' with styles.
+const helvetica = "helvetica"
+
+var stdFamilies = strings.Fields("courier " + helvetica + " times")
+
+// styleBI is bold italic; normStyle the style in capitals, "IB" as "BI".
+const styleBI = "BI"
+
+func normStyle(style string) string {
+	style = strings.ToUpper(style)
+	if style == "IB" {
+		return styleBI
+	}
+	return style
+}
+
+// noUpperLines takes underline and strikeout out of a style.
+var noUpperLines = strings.NewReplacer("U", "", "S", "")
 
 // SetFont sets the font: family ("" the current), style ("", "B", "I",
 // "BI", with "U" underlined) and size in points (0 the current).
@@ -345,14 +375,11 @@ func (d *Doc) SetFont(family, style string, size float64) {
 	}
 	family = strings.ToLower(strings.ReplaceAll(family, " ", "#20"))
 	if family == "arial" {
-		family = "helvetica"
+		family = helvetica
 	}
 	style = strings.ToUpper(style)
 	d.underline = strings.Contains(style, "U")
-	style = noUpperLines.Replace(style)
-	if style == "IB" {
-		style = "BI"
-	}
+	style = normStyle(noUpperLines.Replace(style))
 	if size == 0 {
 		size = d.sizePt
 	}
@@ -362,8 +389,8 @@ func (d *Doc) SetFont(family, style string, size float64) {
 	}
 	f, ok := d.fonts[key]
 	if !ok {
-		ps, std := stdNames[key]
-		if !std {
+		ps := stdName(key)
+		if ps == "" {
 			d.err = fmt.Errorf("pdf: undefined font: %s %s", family, style)
 			return
 		}
@@ -569,6 +596,8 @@ func (d *Doc) Cell(w, h float64, text string) { d.CellFormat(w, h, text, "", 0, 
 // the cursor goes to its right (ln 0), the next line's start (1) or
 // below it (2). A cell that would cross the bottom margin goes to a new
 // page first, when a break is accepted.
+//
+//nolint:gocyclo,funlen // gofpdf's layout, ported as it is so that the pages stay the same
 func (d *Doc) CellFormat(w, h float64, text, border string, ln int, align string, fill bool, link int, linkURL string) {
 	if d.err != nil {
 		return
@@ -629,6 +658,8 @@ func (d *Doc) CellFormat(w, h float64, text, border string, ln int, align string
 }
 
 // cellText prints a cell's text.
+//
+//nolint:gocyclo,funlen // gofpdf's layout, ported as it is so that the pages stay the same
 func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL string) {
 	sw := d.GetStringWidth(text)
 	var dx, dy float64
@@ -672,7 +703,7 @@ func (d *Doc) cellText(w, h float64, text, align string, link int, linkURL strin
 		uw := sw + d.ws*float64(strings.Count(text, " "))
 		uy := base - f.up/1000*d.size
 		uh := f.ut / 1000 * d.size
-		p.Rect(x*d.k, uy*d.k, uw*d.k, uh*d.k, pdfw.Fill)
+		d.content(false, func() { p.Rect(x*d.k, uy*d.k, uw*d.k, uh*d.k, pdfw.Fill) })
 		if d.record {
 			d.add(Box{X: x * d.k, Y: uy * d.k, W: sw * d.k, H: uh * d.k, Fill: true,
 				FillColor: rgbaOf(d.txt), Paint: d.paint()})
@@ -694,8 +725,13 @@ func (d *Doc) textOptions() pdfw.TextOptions {
 func (d *Doc) show(x, y float64, text string, width float64) {
 	p := d.cur()
 	f := d.font
+	if d.linking() != nil && d.render != 3 && d.render != 7 {
+		d.tags.link.WriteString(text)
+	}
 	if f.std != nil {
-		p.ShowStd(d.pdf.StdFont(f.stdPS), d.sizePt, x*d.k, y*d.k, text, d.textOptions())
+		d.content(true, func() {
+			p.ShowStd(d.pdf.StdFont(f.stdPS), d.sizePt, x*d.k, y*d.k, text, d.textOptions())
+		})
 		if d.record && d.render != 3 && d.render != 7 {
 			d.add(Text{X: x * d.k, Y: y * d.k, Font: f.key, Size: d.sizePt,
 				Width: (width + d.ws*float64(strings.Count(text, " "))) * d.k,
@@ -706,7 +742,7 @@ func (d *Doc) show(x, y float64, text string, width float64) {
 	at := x
 	for _, run := range d.runs(text) {
 		pf := d.pdf.AddFont(run.file)
-		p.ShowGlyphs(pf, d.sizePt, at*d.k, y*d.k, run.glyphs, d.textOptions())
+		d.content(true, func() { p.ShowGlyphs(pf, d.sizePt, at*d.k, y*d.k, run.glyphs, d.textOptions()) })
 		if d.record && d.render != 3 && d.render != 7 {
 			key := f.key
 			if run.file != f.file {
@@ -806,7 +842,7 @@ func (d *Doc) justified(w, x, y float64, text string) {
 // line strokes a line in the unit, and records it as the box it covers.
 func (d *Doc) line(x1, y1, x2, y2 float64) {
 	d.ensure(false, true)
-	d.cur().Line(x1*d.k, y1*d.k, x2*d.k, y2*d.k)
+	d.content(false, func() { d.cur().Line(x1*d.k, y1*d.k, x2*d.k, y2*d.k) })
 	if d.record {
 		lw := d.lineWidth
 		x, y, w, h := x1-lw/2, y1, lw, y2-y1
@@ -835,7 +871,7 @@ func (d *Doc) Rect(x, y, w, h float64, style string) {
 		paint = pdfw.Stroke
 	}
 	d.ensure(paint&pdfw.Fill != 0, paint&pdfw.Stroke != 0)
-	d.cur().Rect(x*d.k, y*d.k, w*d.k, h*d.k, paint)
+	d.content(false, func() { d.cur().Rect(x*d.k, y*d.k, w*d.k, h*d.k, paint) })
 	if d.record {
 		k := d.k
 		d.add(Box{X: x * k, Y: y * k, W: w * k, H: h * k, Fill: paint&pdfw.Fill != 0, FillColor: rgbaOf(d.fill),
@@ -847,6 +883,8 @@ func (d *Doc) Rect(x, y, w, h float64, style string) {
 // high, broken after spaces (or Chinese characters, or in a word too
 // long), aligned by align ("" justified: J); border and fill as
 // CellFormat's around the whole.
+//
+//nolint:gocyclo,funlen // gofpdf's layout, ported as it is so that the pages stay the same
 func (d *Doc) MultiCell(w, h float64, text, border, align string, fill bool) {
 	if d.err != nil || d.font == nil {
 		if d.font == nil {
@@ -973,23 +1011,30 @@ func (d *Doc) chars(s string) []string {
 	return cs
 }
 
+// chineseRanges are the characters gofpdf's MultiCell may break after
+// (CJK radicals, kana, Han, Yi, Hangul, compatibility and full-width
+// forms).
+var chineseRanges = [][2]rune{{0x2E80, 0x2FDF}, {0x2FF0, 0x2FFF}, {0x3000, 0x9FFF}, {0xA000, 0xA4FF},
+	{0xAC00, 0xD7AF}, {0xF900, 0xFAFF}, {0xFE30, 0xFE4F}, {0xFF00, 0xFFEF}}
+
 // isChinese is gofpdf's test of a character MultiCell may break after.
 func isChinese(c string) bool {
-	for _, r := range c {
-		return (r >= 0x2E80 && r <= 0x2EFF) || (r >= 0x2F00 && r <= 0x2FDF) || (r >= 0x2FF0 && r <= 0x2FFF) ||
-			(r >= 0x3000 && r <= 0x303F) || (r >= 0x3040 && r <= 0x309F) || (r >= 0x30A0 && r <= 0x30FF) ||
-			(r >= 0x3100 && r <= 0x312F) || (r >= 0x3130 && r <= 0x318F) || (r >= 0x3190 && r <= 0x319F) ||
-			(r >= 0x31A0 && r <= 0x31BF) || (r >= 0x31C0 && r <= 0x31EF) || (r >= 0x31F0 && r <= 0x31FF) ||
-			(r >= 0x3200 && r <= 0x32FF) || (r >= 0x3300 && r <= 0x33FF) || (r >= 0x3400 && r <= 0x4DBF) ||
-			(r >= 0x4DC0 && r <= 0x4DFF) || (r >= 0x4E00 && r <= 0x9FFF) || (r >= 0xA000 && r <= 0xA48F) ||
-			(r >= 0xA490 && r <= 0xA4CF) || (r >= 0xA4D0 && r <= 0xA4FF) || (r >= 0xAC00 && r <= 0xD7AF) ||
-			(r >= 0xF900 && r <= 0xFAFF) || (r >= 0xFE30 && r <= 0xFE4F) || (r >= 0xFF00 && r <= 0xFFEF)
+	r, n := utf8.DecodeRuneInString(c)
+	if n == 0 {
+		return false
+	}
+	for _, rg := range chineseRanges {
+		if r >= rg[0] && r <= rg[1] {
+			return true
+		}
 	}
 	return false
 }
 
 // Write prints text from the cursor as flowing text h high, wrapping at
 // the right margin to the left one.
+//
+//nolint:gocyclo,funlen // gofpdf's layout, ported as it is so that the pages stay the same
 func (d *Doc) Write(h float64, text string) {
 	if d.err != nil || d.font == nil {
 		if d.font == nil {
@@ -1308,13 +1353,21 @@ func (d *Doc) newLink(x, y, w, h float64, link int, url string, rec bool) {
 		return
 	}
 	k := d.k
+	var a *pdfw.Annot
 	switch {
 	case url != "":
-		p.LinkURI(x*k, y*k, w*k, h*k, url)
+		a = p.LinkURI(x*k, y*k, w*k, h*k, url)
 	case link >= 1 && link <= len(d.links):
-		p.LinkDest(x*k, y*k, w*k, h*k, d.links[link-1])
+		a = p.LinkDest(x*k, y*k, w*k, h*k, d.links[link-1])
 	default:
 		return
+	}
+	if e := d.linking(); e != nil {
+		a.SetStruct(e)
+		a.Contents = strings.TrimSpace(d.tags.link.String())
+		if a.Contents == "" {
+			a.Contents = url
+		}
 	}
 	if d.record && rec {
 		if pg := d.recorded(d.page); pg != nil {
@@ -1335,7 +1388,9 @@ func (d *Doc) RegisterImage(name string, img image.Image, data []byte) {
 	var im *pdfw.Image
 	if len(data) > 0 && bytes.HasPrefix(data, []byte("\xff\xd8")) {
 		if _, err := jpeg.DecodeConfig(bytes.NewReader(data)); err == nil {
-			im, _ = d.pdf.AddImageData(data)
+			if got, err := d.pdf.AddImageData(data); err == nil {
+				im = got
+			}
 		}
 	}
 	if im == nil {
@@ -1364,7 +1419,8 @@ func (d *Doc) PlaceImage(name string, x, y, w, h float64) {
 	case h == 0:
 		h = w * py / px
 	}
-	p.DrawImage(im, x*d.k, y*d.k, w*d.k, h*d.k)
+	figure := d.tags != nil && d.tags.cur != nil && d.tags.cur.Type == "Figure"
+	d.content(figure, func() { p.DrawImage(im, x*d.k, y*d.k, w*d.k, h*d.k) })
 	if d.record {
 		k := d.k
 		d.add(Image{X: x * k, Y: y * k, W: w * k, H: h * k, Name: name, Paint: d.paint()})

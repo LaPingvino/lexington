@@ -71,7 +71,7 @@ func ParseFont(data []byte, index int) (*FontFile, error) {
 	ld := lds[index]
 	f := &FontFile{data: data, index: index, tables: map[ot.Tag][]byte{}, cmap: map[rune]uint16{}}
 	for _, t := range ld.Tables() {
-		if b, err := ld.RawTable(t); err == nil {
+		if b, terr := ld.RawTable(t); terr == nil {
 			f.tables[t] = b
 		}
 	}
@@ -117,7 +117,9 @@ func (f *FontFile) readMetrics() error {
 		f.UnitsPerEm = 1000
 	}
 	em := 1000 / float64(f.UnitsPerEm)
-	f.BBox = [4]float64{float64(i16(head, 36)) * em, float64(i16(head, 38)) * em, float64(i16(head, 40)) * em, float64(i16(head, 42)) * em}
+	for i := range f.BBox {
+		f.BBox[i] = float64(i16(head, 36+2*i)) * em
+	}
 	f.NumGlyphs = int(u16(maxp, 4))
 	f.Ascent = float64(i16(hhea, 4)) * em
 	f.Descent = float64(i16(hhea, 6)) * em
@@ -305,7 +307,7 @@ func (f *Font) write(w *writer) error {
 	}
 	h := sha256.New()
 	for _, g := range gids {
-		_ = binary.Write(h, binary.BigEndian, g)
+		h.Write([]byte{byte(g >> 8), byte(g)})
 	}
 	h.Write([]byte(ff.PostScriptName))
 	sum := h.Sum(nil)
@@ -316,14 +318,16 @@ func (f *Font) write(w *writer) error {
 	base := string(tag) + "+" + ff.PostScriptName
 
 	desc, fileObj, cid, toUni := w.alloc(), w.alloc(), w.alloc(), w.alloc()
-	w.obj(f.obj, fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont %s /Encoding /Identity-H /DescendantFonts [%s] /ToUnicode %s >>",
+	w.obj(f.obj, fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont %s /Encoding /Identity-H "+
+		"/DescendantFonts [%s] /ToUnicode %s >>",
 		name(base), ref(cid), ref(toUni)))
 	sub, fileKey := "/CIDFontType2", "/FontFile2"
 	extra := " /CIDToGIDMap /Identity"
 	if ff.isCFF {
 		sub, fileKey, extra = "/CIDFontType0", "/FontFile3", ""
 	}
-	w.obj(cid, fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont %s /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %s /DW %s /W %s%s >>",
+	w.obj(cid, fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont %s "+
+		"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %s /DW %s /W %s%s >>",
 		sub, name(base), ref(desc), num(ff.Width(0)), f.widths(gids), extra))
 	flags := 4 // symbolic
 	if ff.FixedPitch {
@@ -332,9 +336,11 @@ func (f *Font) write(w *writer) error {
 	if ff.ItalicAngle != 0 {
 		flags |= 64
 	}
-	w.obj(desc, fmt.Sprintf("<< /Type /FontDescriptor /FontName %s /Flags %d /FontBBox [%s %s %s %s] /ItalicAngle %s /Ascent %s /Descent %s /CapHeight %s /StemV 80 %s %s >>",
-		name(base), flags, num(math.Round(ff.BBox[0])), num(math.Round(ff.BBox[1])), num(math.Round(ff.BBox[2])), num(math.Round(ff.BBox[3])),
-		num(ff.ItalicAngle), num(math.Round(ff.Ascent)), num(math.Round(ff.Descent)), num(math.Round(ff.CapHeight)), fileKey, ref(fileObj)))
+	w.obj(desc, fmt.Sprintf("<< /Type /FontDescriptor /FontName %s /Flags %d /FontBBox [%s %s %s %s] "+
+		"/ItalicAngle %s /Ascent %s /Descent %s /CapHeight %s /StemV 80 %s %s >>",
+		name(base), flags, num(math.Round(ff.BBox[0])), num(math.Round(ff.BBox[1])), num(math.Round(ff.BBox[2])),
+		num(math.Round(ff.BBox[3])), num(ff.ItalicAngle), num(math.Round(ff.Ascent)), num(math.Round(ff.Descent)),
+		num(math.Round(ff.CapHeight)), fileKey, ref(fileObj)))
 	if ff.isCFF {
 		w.stream(fileObj, "/Subtype /CIDFontType0C ", file, false)
 	} else {
@@ -398,6 +404,8 @@ func (f *Font) toUnicode(gids []uint16) []byte {
 // subsetTrueType is the font with only the glyphs kept (and the glyphs
 // they are made of) outlined, the others empty; glyph IDs unchanged, the
 // glyphs after the last kept left out.
+//
+//nolint:gocyclo,funlen // one pass over the tables a subset rewrites: glyf, loca, head, maxp, hhea, hmtx
 func subsetTrueType(ff *FontFile, keep map[uint16]bool) ([]byte, error) {
 	head, loca, glyf := ff.table("head"), ff.table("loca"), ff.table("glyf")
 	long := i16(head, 50) != 0
@@ -586,19 +594,24 @@ func CachedFont(data []byte, index int) (*FontFile, error) {
 	}
 	addr := fontAddr{unsafe.SliceData(data), len(data), index}
 	if f, ok := fontsByAddr.Load(addr); ok {
-		return f.(*FontFile), nil
+		if ff, ok := f.(*FontFile); ok {
+			return ff, nil
+		}
 	}
 	key := fontSum{sha256.Sum256(data), index}
 	if f, ok := fontsBySum.Load(key); ok {
-		ff := f.(*FontFile)
-		return ff, nil
+		if ff, ok := f.(*FontFile); ok {
+			return ff, nil
+		}
 	}
 	ff, err := ParseFont(data, index)
 	if err != nil {
 		return nil, err
 	}
 	if prev, loaded := fontsBySum.LoadOrStore(key, ff); loaded {
-		ff = prev.(*FontFile)
+		if p, ok := prev.(*FontFile); ok {
+			ff = p
+		}
 	}
 	fontsByAddr.Store(addr, ff)
 	return ff, nil

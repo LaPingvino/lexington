@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-
 	"github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/rules"
@@ -58,5 +57,14 @@ func TestPaperSize(t *testing.T) {
 	b, _ := os.ReadFile(out)
 	if !strings.Contains(string(b), "595.28") || strings.Contains(string(b), " 792.00") {
 		t.Error("not an A5 page")
+	}
+}
+
+// A Doc of a size of its own has pages that size.
+func TestNewDocSize(t *testing.T) {
+	d := NewDocSize(300, 400)
+	d.AddPage()
+	if w, h := d.GetPageSize(); w != 300 || h != 400 {
+		t.Errorf("page %v×%v", w, h)
 	}
 }

@@ -124,6 +124,8 @@ func (t *StructTree) number(w *writer) {
 
 // write writes the tree: its root (root) and elements, and the parent
 // tree that maps the pages' marked content back to them.
+//
+//nolint:gocyclo,funlen // the elements, their kids of three kinds, and the parent tree in one walk
 func (t *StructTree) write(w *writer, root int, pages []*Page) {
 	written := map[*Page]bool{}
 	for _, p := range pages {
@@ -152,7 +154,8 @@ func (t *StructTree) write(w *writer, root int, pages []*Page) {
 		if len(kids) > 0 {
 			fmt.Fprintf(&b, " /K [%s]", strings.Join(kids, " "))
 		}
-		for _, a := range []struct{ k, v string }{{"Alt", e.Alt}, {"ActualText", e.ActualText}, {"Lang", e.Lang}, {"T", e.Title}} {
+		texts := []struct{ k, v string }{{"Alt", e.Alt}, {"ActualText", e.ActualText}, {"Lang", e.Lang}, {"T", e.Title}}
+		for _, a := range texts {
 			if a.v != "" {
 				fmt.Fprintf(&b, " /%s %s", a.k, textString(a.v))
 			}

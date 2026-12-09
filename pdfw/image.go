@@ -80,7 +80,7 @@ func (d *Document) AddImage(img image.Image) *Image {
 	opaque := true
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
+			c, _ := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA) //nolint:errcheck // NRGBAModel gives an NRGBA
 			if gray {
 				im.data = append(im.data, c.R)
 			} else {
@@ -105,13 +105,17 @@ func (d *Document) addImage(im *Image) *Image {
 }
 
 func (im *Image) write(w *writer) {
-	dict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent %d ", im.W, im.H, im.cs, im.bits)
+	dict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent %d ",
+		im.W, im.H, im.cs, im.bits)
 	if im.decode != "" {
 		dict += "/Decode " + im.decode + " "
 	}
 	if im.alpha != nil {
 		mask := w.alloc()
-		w.stream(mask, fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 ", im.W, im.H), im.alpha, false)
+		maskDict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d "+
+			"/ColorSpace /DeviceGray /BitsPerComponent 8 ",
+			im.W, im.H)
+		w.stream(mask, maskDict, im.alpha, false)
 		dict += "/SMask " + ref(mask) + " "
 	}
 	if im.dct {

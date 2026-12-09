@@ -232,7 +232,8 @@ func (p *Page) beginText(res string, size float64, x, y float64, o TextOptions) 
 	if o.Rise != p.ts.rise {
 		p.op("%s Ts", num(o.Rise))
 	}
-	p.ts = textState{hscale: o.HScale, charSpacing: o.CharSpacing, wordSpacing: o.WordSpacing, rise: o.Rise, render: o.Render}
+	p.ts = textState{hscale: o.HScale, charSpacing: o.CharSpacing, wordSpacing: o.WordSpacing,
+		rise: o.Rise, render: o.Render}
 }
 
 // Glyph is a glyph placed: its ID in its font, its advance and offsets
@@ -440,6 +441,8 @@ func (w *writer) destArray(d *Dest) string {
 }
 
 // page writes the page object, its content and annotations.
+//
+//nolint:gocyclo,funlen // the page dictionary, one optional entry a case
 func (w *writer) page(p *Page, parent int, gs map[string]int) {
 	content := w.alloc()
 	w.stream(content, "", p.content.Bytes(), false)

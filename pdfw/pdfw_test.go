@@ -74,7 +74,9 @@ func TestWriteReadBack(t *testing.T) {
 	}
 	img.Set(0, 0, color.NRGBA{255, 0, 0, 255})
 	var pngData bytes.Buffer
-	_ = png.Encode(&pngData, img)
+	if err := png.Encode(&pngData, img); err != nil {
+		t.Fatal(err)
+	}
 	im, err := d.AddImageData(pngData.Bytes())
 	if err != nil {
 		t.Fatal(err)
@@ -97,15 +99,15 @@ func TestWriteReadBack(t *testing.T) {
 	d.SetPageLabel(PageLabel{Page: p2, Style: "D"})
 
 	var out bytes.Buffer
-	if err := d.Write(&out); err != nil {
+	if err = d.Write(&out); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	file := filepath.Join(dir, "t.pdf")
-	if err := os.WriteFile(file, out.Bytes(), 0o644); err != nil {
+	if err = os.WriteFile(file, out.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := exec.LookPath("pdftotext"); err != nil {
+	if _, err = exec.LookPath("pdftotext"); err != nil {
 		t.Skip("no poppler")
 	}
 	txt, err := exec.Command("pdftotext", file, "-").CombinedOutput()
@@ -117,12 +119,12 @@ func TestWriteReadBack(t *testing.T) {
 			t.Errorf("text %q not read back from:\n%s", want, txt)
 		}
 	}
-	if q, err := exec.LookPath("qpdf"); err == nil {
-		if o, err := exec.Command(q, "--check", file).CombinedOutput(); err != nil {
-			t.Errorf("qpdf --check: %v\n%s", err, o)
+	if q, lerr := exec.LookPath("qpdf"); lerr == nil {
+		if o, qerr := exec.Command(q, "--check", file).CombinedOutput(); qerr != nil {
+			t.Errorf("qpdf --check: %v\n%s", qerr, o)
 		}
 	}
-	if o, err := exec.Command("pdfinfo", "-struct-text", file).CombinedOutput(); err == nil {
+	if o, perr := exec.Command("pdfinfo", "-struct-text", file).CombinedOutput(); perr == nil {
 		s := string(o)
 		for _, want := range []string{"H1", "Figure", "Link"} {
 			if !strings.Contains(s, want) {
@@ -131,6 +133,8 @@ func TestWriteReadBack(t *testing.T) {
 		}
 	}
 	if os.Getenv("PDFW_KEEP") != "" {
-		_ = os.WriteFile(os.Getenv("PDFW_KEEP"), out.Bytes(), 0o644)
+		if err = os.WriteFile(os.Getenv("PDFW_KEEP"), out.Bytes(), 0o644); err != nil {
+			t.Error(err)
+		}
 	}
 }

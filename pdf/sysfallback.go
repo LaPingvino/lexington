@@ -30,13 +30,17 @@ func SystemFont(r rune, bold bool, lang string) *pdfw.FontFile {
 // faceFile is a face's font file, read once.
 func faceFile(face string) *pdfw.FontFile {
 	if f, ok := sysFiles.Load(face); ok {
-		ff, _ := f.(*pdfw.FontFile)
-		return ff
+		if ff, ok := f.(*pdfw.FontFile); ok {
+			return ff
+		}
+		return nil
 	}
 	path, index := splitFace(face)
 	var ff *pdfw.FontFile
 	if data, err := os.ReadFile(path); err == nil {
-		ff, _ = pdfw.ParseFont(data, index)
+		if got, perr := pdfw.ParseFont(data, index); perr == nil {
+			ff = got
+		}
 	}
 	sysFiles.Store(face, ff)
 	return ff

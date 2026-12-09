@@ -19,6 +19,7 @@ import (
 	lexfont "github.com/LaPingvino/lexington/font"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/lexington/pdfw"
 
 	"github.com/LaPingvino/lexington/images"
 	"golang.org/x/image/font/gofont/gobold"
@@ -68,9 +69,15 @@ import (
 // marks and note numbers on the right. Hebrew is in Noto Sans Hebrew,
 // Arabic in Courier Badi, unless the text's face has them (scriptFaces).
 //
-// Not yet: scripts no font here has (CJK…). PDFMissing says what a
-// document has of those; the caller prints such a document through a
-// browser instead.
+// A character none of those has prints in a font of the computer's that
+// has it (pdf.SystemFallback: 🟙 in Noto Sans Symbols 2, Han in Noto
+// CJK), glyph by glyph. PDFMissing says what no font has, the computer's
+// included; the caller prints such a document through a browser instead.
+//
+// The PDF is tagged: headings, paragraphs, lists, tables, figures (with
+// their alt text), links and notes are its structure, in reading order
+// and in the document's language (Lang), for a screen reader; page
+// numbers and rules are left out of it.
 
 // PDFFonts are the proportional face's files for the text: regular, bold,
 // italic, bold italic (TrueType). nil: the Go fonts (BSD licence). Code
@@ -180,7 +187,8 @@ func glyphs(data []byte) func(rune) bool {
 }
 
 // PDFMissing says what of the document its PDF cannot print as written:
-// characters no font of the PDF has ("" if it prints well).
+// characters no font of the PDF has, nor any of the computer's ("" if it
+// prints well).
 func (d *Doc) PDFMissing(f PDFFonts) string {
 	f = f.orGo()
 	has := []func(rune) bool{glyphs(f.Regular), glyphs(lexfont.GetFont(lexfont.CourierBadiName, ""))}
@@ -191,7 +199,8 @@ func (d *Doc) PDFMissing(f PDFFonts) string {
 	seen := map[rune]bool{}
 	for _, r := range d.Plain() + strings.Join(d.TitlePage, "\n") {
 		if unicode.IsSpace(r) || unicode.IsControl(r) || seen[r] ||
-			slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) {
+			slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) ||
+			pdf.SystemFont(r, false, d.Lang) != nil {
 			continue
 		}
 		seen[r] = true
@@ -215,8 +224,10 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 	if !ok {
 		size = "A4"
 	}
-	rec := pdf.NewRecorder(pdf.NewFpdf("P", "pt", size))
-	p := &pdfWriter{d: rec, f: f, doc: d}
+	rec := pdf.NewRecorder(pdf.NewDoc("P", "pt", size))
+	rec.Fallback = pdf.SystemFallback(d.Lang)
+	rec.Tag(d.Lang)
+	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
 	p.setup()
 	p.prepare()
 	if d.Title != "" {
@@ -242,6 +253,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 	}
 	p.finishPage()
 	p.pageNumbers(len(d.TitlePage) > 0)
+	p.pageLabels(len(d.TitlePage) > 0)
 	var b bytes.Buffer
 	if err := rec.Output(&b); err != nil {
 		return pdf.Drawing{}, err
@@ -255,6 +267,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 // pdfWriter lays a document out on pages.
 type pdfWriter struct {
 	d                        pdf.Drawer
+	tag                      *pdf.Doc // its structure: what a screen reader reads
 	f                        PDFFonts
 	doc                      *Doc
 	has                      map[string]func(rune) bool
@@ -297,6 +310,7 @@ type pic struct {
 	name string
 	w, h int
 	err  error
+	alt  string // what it shows, in words
 }
 
 // pic is img's picture, read into the PDF once.
@@ -311,7 +325,8 @@ func (p *pdfWriter) pic(img *Image) *pic {
 	if p.pics == nil {
 		p.pics = map[string]*pic{}
 	}
-	pc := &pic{name: "pic" + strconv.Itoa(len(p.pics)+1)}
+	pc := &pic{name: "pic" + strconv.Itoa(len(p.pics)+1),
+		alt: cmp.Or(strings.TrimSpace(img.Alt), strings.TrimSpace(img.Title))}
 	p.pics[key] = pc
 	got := p.doc.picture(img)
 	if pc.err = got.Err; pc.err == nil {
@@ -555,11 +570,14 @@ func (p *pdfWriter) gap(h float64) {
 func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	decor, rtl := p.decor, p.lineRTL
 	p.decor = nil
+	el := p.tag.Struct() // drawn into the element it is laid out in
 	line := func(y float64) {
+		was := p.tag.SetStruct(el)
 		for _, d := range decor {
 			d(y, rtl)
 		}
 		draw(y)
+		p.tag.SetStruct(was)
 	}
 	if p.collect != nil {
 		*p.collect = append(*p.collect, footLine{gap: p.gapNext, h: h, draw: line})
@@ -651,11 +669,15 @@ func (p *pdfWriter) noteLines(n *note) *note {
 	var refs []*note
 	saved, savedRefs, savedGap, savedDecor := p.collect, p.collected, p.gapNext, p.decor
 	p.collect, p.collected, p.gapNext = &lines, &refs, noteSize*0.3
-	p.decor = []func(float64, bool){p.noteMark(n)}
+	closeNote := p.open("Note")
+	lbl := p.tag.OpenStruct("Lbl") // its number, a link back to its reference
+	p.tag.CloseStruct()
+	p.decor = []func(float64, bool){p.noteMark(n, lbl)}
 	p.noteBlocks(n.blocks, indentStp)
 	if len(lines) == 0 || len(p.decor) > 0 {
 		p.emit(noteSize*leading, nil, func(float64) {})
 	}
+	closeNote()
 	p.collect, p.collected, p.gapNext, p.decor = saved, savedRefs, savedGap, savedDecor
 	lines[0].gap = noteSize * 0.3
 	n.lines = lines
@@ -670,8 +692,13 @@ func (p *pdfWriter) noteLines(n *note) *note {
 // noteMark draws a note's number before its first line (on its right,
 // ".1", when it reads right to left), a link back to its reference, and
 // is where the references link to.
-func (p *pdfWriter) noteMark(n *note) func(y float64, rtl bool) {
+func (p *pdfWriter) noteMark(n *note, lbl *pdfw.StructElem) func(y float64, rtl bool) {
 	return func(y float64, rtl bool) {
+		was := p.tag.SetStruct(lbl)
+		defer p.tag.SetStruct(was)
+		if n.backSet {
+			defer p.open("Link")()
+		}
 		st := style{size: noteSize}
 		mark := strconv.Itoa(n.num) + "."
 		if rtl {
@@ -739,13 +766,16 @@ func (p *pdfWriter) titlePage(lines []string) {
 	y := p.pageH * 0.3
 	for i, l := range lines {
 		st := style{size: 14}
+		kind := "P"
 		if i == 0 {
-			st = style{size: 26, bold: true}
+			st, kind = style{size: 26, bold: true}, "H1"
 		}
+		closeLine := p.open(kind)
 		for _, line := range p.lines(p.pieces([]Span{{Text: l}}, st), p.right-p.left) {
 			p.drawLine(line, p.left+p.centred(line, p.right-p.left), y, st.size*leading)
 			y += st.size * leading
 		}
+		closeLine()
 		y += st.size * 0.8
 	}
 }
@@ -1362,8 +1392,10 @@ func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
 	for i := 0; i < len(line); {
 		pc := line[i]
 		if pc.note != nil {
+			closeLink := p.open("Link")
 			p.draw(pc, x, y, lh)
 			p.d.Link(x, y-pc.st.rise, pc.w, lh, pc.note.dest)
+			closeLink()
 			if !pc.note.backSet {
 				pc.note.backSet = true
 				p.d.SetLink(pc.note.back, y, -1)
@@ -1373,12 +1405,17 @@ func (p *pdfWriter) drawLine(line []piece, x, y, lh float64) {
 			continue
 		}
 		at, w, j := x, 0.0, i
+		closeLink := func() {}
+		if p.linkable(pc.st.href) {
+			closeLink = p.open("Link")
+		}
 		for ; j < len(line) && line[j].note == nil && line[j].st.href == pc.st.href; j++ {
 			p.draw(line[j], x, y, lh)
 			x += line[j].w
 			w += line[j].w
 		}
 		p.link(pc.st.href, at, y, w, lh)
+		closeLink()
 		i = j
 	}
 }
@@ -1397,6 +1434,15 @@ func (p *pdfWriter) link(href string, x, y, w, h float64) {
 	case safeAddress(href):
 		p.d.LinkString(x, y, w, h, href)
 	}
+}
+
+// linkable reports whether link makes a link of href.
+func (p *pdfWriter) linkable(href string) bool {
+	if strings.HasPrefix(href, "#") {
+		_, ok := p.anchors[href[1:]]
+		return ok
+	}
+	return href != "" && safeAddress(href)
 }
 
 // safeAddress reports whether href is a web or mail address.
@@ -1418,6 +1464,10 @@ func safeAddress(href string) bool {
 func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 	d := p.d
 	if pc.pic != nil { // on the line's baseline, a little below
+		if fig := p.tag.OpenStruct("Figure"); fig != nil {
+			fig.Alt = cmp.Or(pc.pic.alt, "Picture")
+			defer p.tag.CloseStruct()
+		}
 		base := y + lh/2 + 0.3*pc.st.size
 		pdf.DrawImage(d, pc.pic.name, x, base+0.15*pc.st.size-pc.ph, pc.w, pc.ph)
 		return
@@ -1464,6 +1514,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			p.picture(img, b.Spans, left)
 			return
 		}
+		defer p.open("P")()
 		if b.Hanging { // a bibliography's entry
 			p.flowHanging(b.Spans, body, left, p.right, 2*indentStp, alignLeft, nil)
 			return
@@ -1475,6 +1526,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		if !first {
 			p.gap(st.size * 0.9)
 		}
+		defer p.open("H" + strconv.Itoa(lv))()
 		// with two lines of what follows on its page
 		p.keep(st.size*leading + 2*textSize*leading)
 		p.flow(b.Spans, st, left, p.right, alignLeft, p.headingPlace(b, indent == 0 && !quoted && p.collect == nil))
@@ -1483,6 +1535,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		if !first {
 			p.gap(textSize * 0.6)
 		}
+		defer p.open("BlockQuote")()
 		p.blocks(b.Children, indent+indentStp, true)
 	case List:
 		if !first {
@@ -1492,12 +1545,17 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		if n == 0 {
 			n = 1
 		}
+		defer p.open("L")()
 		for i, it := range b.Children {
 			num := strconv.Itoa(n + i)
 			if i > 0 {
 				p.gap(textSize * 0.25)
 			}
 			p.keep(textSize * leading)
+			closeItem := p.open("LI")
+			lbl := p.tag.OpenStruct("Lbl") // the mark's, drawn with the item's first line
+			p.tag.CloseStruct()
+			closeBody := p.open("LBody")
 			// the mark with the item's first line, wherever it lands: on its
 			// right when it reads right to left (".1")
 			p.decor = append(p.decor, func(y float64, rtl bool) {
@@ -1514,12 +1572,16 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 				if rtl {
 					x = p.right - (left - p.left) - indentStp + 6
 				}
+				was := p.tag.SetStruct(lbl)
 				p.draw(piece{text: mark, face: faceText, st: body, w: mw}, x, y, textSize*leading)
+				p.tag.SetStruct(was)
 			})
 			if len(it.Children) == 0 {
 				p.emit(textSize*leading, nil, func(float64) {})
 			}
 			p.blocks(it.Children, indent+indentStp, quoted)
+			closeBody()
+			closeItem()
 		}
 	case Code:
 		if !first {
@@ -1527,6 +1589,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 		st := style{size: codeSize, mono: true}
 		lh := codeSize * leading
+		defer p.open("Code")()
 		for _, l := range strings.Split(strings.TrimRight(b.Text, "\n"), "\n") {
 			l = strings.ReplaceAll(l, "\t", "    ")
 			ps := p.runs(l, st)
@@ -1547,6 +1610,8 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 	case Rule:
 		p.gap(textSize * 0.6)
+		was := p.tag.SetStruct(nil) // a rule is not read
+		defer p.tag.SetStruct(was)
 		p.emit(textSize*leading, nil, func(y float64) {
 			w := (p.right - left) / 3
 			p.d.SetFillColor(140, 140, 140)
@@ -1556,8 +1621,16 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		if !first {
 			p.gap(textSize * 0.6)
 		}
+		defer p.open("Table")()
 		p.table(b, left)
 	}
+}
+
+// open opens an element of the PDF's structure (what a screen reader
+// reads), and is what closes it.
+func (p *pdfWriter) open(typ string) func() {
+	p.tag.OpenStruct(typ)
+	return p.tag.CloseStruct
 }
 
 // picture prints a picture on a line of its own, from left to the text's
@@ -1578,7 +1651,8 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 		}
 	}
 	pc := p.pic(img)
-	if pc.err != nil {
+	if pc.err != nil { // its alt text and where it is, read as a paragraph
+		defer p.open("P")()
 		lh := noteSize * leading
 		label := cmp.Or(strings.TrimSpace(img.Alt), "Picture")
 		where := img.Src
@@ -1621,12 +1695,18 @@ func (p *pdfWriter) picture(img *Image, spans []Span, left float64) {
 	}
 	p.room(h + capH + 4)
 	x := left + (width-w)/2
+	fig := p.tag.OpenStruct("Figure")
+	defer p.tag.CloseStruct()
+	if fig != nil {
+		fig.Alt = cmp.Or(pc.alt, caption, "Picture")
+	}
 	p.emit(h, nil, func(y float64) {
 		pdf.DrawImage(p.d, pc.name, x, y, w, h)
 		p.link(href, x, y, w, h)
 	})
 	if caption != "" {
 		p.gap(4)
+		defer p.open("Caption")()
 		p.flow([]Span{{Text: caption}}, capSt, left, p.right, alignCenter, nil)
 	}
 }
@@ -1733,6 +1813,22 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			}
 		}
 		h += 2 * pad
+		// the row's cells, in the structure: a header row's TH (for their
+		// column), the rest TD
+		closeRow := p.open("TR")
+		cellEls := make([]*pdfw.StructElem, cols)
+		for c := range cellEls {
+			if ri == 0 {
+				cellEls[c] = p.tag.OpenStruct("TH")
+				if cellEls[c] != nil {
+					cellEls[c].Attrs = "<< /O /Table /Scope /Column >>"
+				}
+			} else {
+				cellEls[c] = p.tag.OpenStruct("TD")
+			}
+			p.tag.CloseStruct()
+		}
+		closeRow()
 		p.emit(h, notes, func(top float64) {
 			x := left
 			if rtl { // its first column on the right, from the right edge (mirrored)
@@ -1751,6 +1847,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					p.d.Rect(x, top, widths[c], h, "D")
 				}
 				y := top + pad
+				was := p.tag.SetStruct(cellEls[c])
 				for _, line := range cells[c] {
 					at := x + pad
 					if cellRTL[c] { // set from the right
@@ -1759,6 +1856,7 @@ func (p *pdfWriter) table(b *Block, left float64) {
 					p.drawLine(line, at, y, lh)
 					y += lh
 				}
+				p.tag.SetStruct(was)
 				if !rtl {
 					x += widths[c]
 				}
@@ -1793,11 +1891,30 @@ func (p *pdfWriter) pageNumbers(titlePage bool) {
 		return
 	}
 	st := style{size: 9, color: [3]int{90, 90, 90}}
+	was := p.tag.SetStruct(nil) // not read: the reader numbers the pages (pageLabels)
+	defer p.tag.SetStruct(was)
 	for i := first; i <= n; i++ {
 		d.SetPage(i)
 		s := strconv.Itoa(i - first + 1)
 		p.setFont(faceText, st)
 		w := d.GetStringWidth(s)
 		p.draw(piece{text: s, face: faceText, st: st, w: w}, (p.pageW-w)/2, p.bottom+(p.pageH-p.bottom)/2-9, 18)
+	}
+}
+
+// pageLabels number the pages in a reader as they are printed: the
+// title page "Title", the rest from 1.
+func (p *pdfWriter) pageLabels(titlePage bool) {
+	pages := p.tag.PDF().Pages()
+	if len(pages) == 0 {
+		return
+	}
+	first := 0
+	if titlePage {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[0], Prefix: "Title"})
+		first = 1
+	}
+	if first < len(pages) {
+		p.tag.PDF().SetPageLabel(pdfw.PageLabel{Page: pages[first], Style: "D"})
 	}
 }

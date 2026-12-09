@@ -68,7 +68,8 @@ func (w *writer) outlines(pages []*Page) int {
 				fmt.Fprintf(&b, " /Next %s", ref(n.children[i+1].obj))
 			}
 			if len(c.children) > 0 {
-				fmt.Fprintf(&b, " /First %s /Last %s /Count %d", ref(c.children[0].obj), ref(c.children[len(c.children)-1].obj), len(c.children))
+				kids := c.children
+				fmt.Fprintf(&b, " /First %s /Last %s /Count %d", ref(kids[0].obj), ref(kids[len(kids)-1].obj), len(kids))
 			}
 			b.WriteString(" >>")
 			w.obj(c.obj, b.String())

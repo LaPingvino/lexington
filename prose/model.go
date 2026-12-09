@@ -139,6 +139,11 @@ type Doc struct {
 	// AltCaptions: a block picture without a title has its alt text as
 	// its caption.
 	AltCaptions bool
+	// Lang is the document's language, a BCP 47 tag ("en", "ar"; "": not
+	// known): what a screen reader reads its PDF in, and the language the
+	// computer's fonts are asked in for the characters the PDF's fonts
+	// have not got (Han characters in its region's forms).
+	Lang string
 }
 
 // picture is the picture img names, read.
