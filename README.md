@@ -1007,6 +1007,26 @@ lexington -report scenes -i script.fountain -o scenes.csv
 lexington -report cast script.fountain cast.html
 ```
 
+An `.accolade`'s production is reported as Accolade's Reports… makes it
+(the `production` package): its breakdown (`assets/production/breakdown.json`,
+each tag found again in the script by its words) as `-report breakdown`
+(the breakdown sheets) and `elements`; its shooting schedule
+(`schedule.json`) as `oneliner` and `dood` (Day Out of Days), and `ics`,
+its dated shoot days as a calendar. `breakdown`, `oneliner` and `dood`
+are drawn as a PDF with `-to pdf` (or an output `.pdf`). A plain Fountain
+script's Beat tags are its breakdown. A Fountain script's cast, in every
+report, is who speaks and who is introduced in capitals in the action
+(a character who speaks somewhere). An FDX or Celtx project written from
+an `.accolade` carries its breakdown's tags (an FDX the cast from the
+cues too), as Accolade's export does:
+
+```bash
+lexington -report breakdown film.accolade sheets.pdf
+lexington -report oneliner film.accolade oneliner.html
+lexington -report ics film.accolade shoot.ics
+lexington film.accolade film.fdx
+```
+
 Locked pages: `-lockpages` writes where each page starts (by its words,
 so edits elsewhere do not move it); `-lock` keeps those pages after
 edits, text that grows going onto A-pages (12A, 12B) and a page whose

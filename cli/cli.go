@@ -399,6 +399,7 @@ type Options struct {
 	in         []byte         // the input's text, read from a bundle (nil: Input's)
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
 	src        *bundle.Bundle // the bundle the input was read from
+	script     string         // a Fountain input's text, kept for its breakdown (cli/production.go)
 	tpl        *titlepage.Template
 	sink       *bytes.Buffer // where the output goes, to be put in a bundle
 	carried    *carried      // the settings an .accolade input brought (cli/bundle.go)
@@ -701,7 +702,11 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Number the scenes without a number: count (on from the last whole number), or as a locked script, keeping the numbers there are: 10A (a new scene after 10 is 10A, the default style) or A11 (before 11).")
 	fs.StringVar(&st.o.Report, "report", "",
 		"Write a report as CSV instead of the script: scenes (number, heading, page, length in eighths, who speaks), "+
-			"locations, characters or cast (numbered by size); with -to html (or OUT a .html) as a page to print. "+
+			"locations, characters or cast (numbered by size); breakdown (the breakdown sheets), elements, "+
+			"oneliner or dood (Day Out of Days) of an .accolade's breakdown and shooting schedule (else Beat's tags); "+
+			"ics, its shoot days as a calendar. With -to html (or OUT a .html) as a page to print; "+
+			"breakdown, oneliner and dood with -to pdf (or OUT a .pdf) as Accolade prints them. "+
+			"A Fountain script's cast is who speaks and who is introduced in capitals in the action. "+
 			"Pages are measured as -e and -page print them.")
 	fs.StringVar(&st.o.LockFile, "lock", "",
 		"Keep the locked pages in this file (as -lockpages writes them): each page's breaks and number, A-pages (12A) for text that grew; the FDX gets them as <LockedPages>.")
@@ -1021,8 +1026,14 @@ func convert(ctx context.Context, o Options) error {
 	if o.ListPages {
 		o.printed = &printed
 	}
+	if in, err = keepScript(&o, in); err != nil {
+		return err
+	}
 	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
+		return err
+	}
+	if err = withBundleTags(&o, conf); err != nil {
 		return err
 	}
 	if o.ListPages && o.From == internal.FormatPDF {
@@ -1379,11 +1390,22 @@ func Lines(ctx context.Context, screenplay lex.Screenplay, o Options) ([]layout.
 
 // writeReport writes o.Report as CSV to o.Output.
 func writeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
+	kind := strings.ToLower(o.Report)
+	if !slices.Contains(reportKinds(), kind) {
+		return fmt.Errorf("no report %q: choose from %s", o.Report, strings.Join(reportKinds(), ", "))
+	}
+	if o.script != "" || slices.Contains(productionKinds, kind) {
+		rd, err := productionReports(o, conf, screenplay)
+		if err != nil {
+			return err
+		}
+		return writeProductionReport(o, rd, kind)
+	}
 	r, err := makeReport(o, conf, screenplay, report.Options{})
 	if err != nil {
 		return err
 	}
-	t, err := r.Table(strings.ToLower(o.Report))
+	t, err := r.Table(kind)
 	if err != nil {
 		return err
 	}
