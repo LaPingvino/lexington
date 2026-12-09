@@ -76,7 +76,8 @@ func checkRoundTrip(t *testing.T, md string) {
 	for _, want := range []string{
 		"# The Lighthouse Keeper\n\n## One\n\n",
 		"The wind came in from the *west*, and the rain followed it **hard and grey**. Nobody went out that night.[^1]",
-		"He kept three things:\n\n- a brass compass\n- a letter from his *sister*\n  1. read once\n  2. read twice\n- a key\n",
+		"He kept three things:\n\n- a brass compass\n- a letter from his *sister*\n  1. read once\n  2. read twice\n" +
+			"- a key\n",
 		"> The sea gives back what it takes, said his mother, *always*.",
 		"## Two\n\n1. Climb the stairs.\n2. Light the lamp.\n",
 		"See [the harbour](https://example.org/harbour) at ***dawn***.",
@@ -90,7 +91,8 @@ func checkRoundTrip(t *testing.T, md string) {
 
 func TestMarkdownEscapes(t *testing.T) {
 	d := &Doc{Blocks: []*Block{
-		{Kind: Para, Spans: []Span{{Text: "# not a heading, 2*3 = 6 and [this] "}, {Text: "bold ", Bold: true}, {Text: "end"}}},
+		{Kind: Para, Spans: []Span{{Text: "# not a heading, 2*3 = 6 and [this] "},
+			{Text: "bold ", Bold: true}, {Text: "end"}}},
 		{Kind: Para, Spans: []Span{{Text: "1. not a list"}}},
 		{Kind: Para, Spans: []Span{{Text: "a"}, {Text: "b", Italic: true}, {Text: "c", Italic: true, Bold: true}}},
 	}}
@@ -102,7 +104,8 @@ func TestMarkdownEscapes(t *testing.T) {
 
 func TestPlain(t *testing.T) {
 	p := FromMarkdown(story).Plain()
-	for _, want := range []string{"The Lighthouse Keeper\n\nOne\n\n", "- a brass compass\n", "    The sea gives back", "[1] Not even the fishermen."} {
+	for _, want := range []string{"The Lighthouse Keeper\n\nOne\n\n", "- a brass compass\n", "    The sea gives back",
+		"[1] Not even the fishermen."} {
 		if !strings.Contains(p, want) {
 			t.Errorf("missing %q in:\n%s", want, p)
 		}
@@ -130,7 +133,8 @@ func TestPandocFixtures(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		md := d.Markdown()
-		for _, want := range []string{"# The Lighthouse Keeper", "## One", "*west*", "**hard and grey**", "- a brass compass", "1. Climb the stairs.", "> The sea gives back", "[^1]: Not even the fishermen."} {
+		for _, want := range []string{"# The Lighthouse Keeper", "## One", "*west*", "**hard and grey**", "- a brass compass",
+			"1. Climb the stairs.", "> The sea gives back", "[^1]: Not even the fishermen."} {
 			if !strings.Contains(md, want) {
 				t.Errorf("%s: missing %q in:\n%s", name, want, md)
 			}
@@ -164,7 +168,8 @@ func TestPandocReadsOurs(t *testing.T) {
 			t.Fatalf("%s: %v: %s", f, err, out)
 		}
 		md := string(out)
-		for _, want := range []string{"# The Lighthouse Keeper", "## One", "*west*", "**hard and grey**", "- a brass compass", "1.  Climb the stairs.", "> The sea gives back", "[^1]", "Not even the fishermen."} {
+		for _, want := range []string{"# The Lighthouse Keeper", "## One", "*west*", "**hard and grey**", "- a brass compass",
+			"1.  Climb the stairs.", "> The sea gives back", "[^1]", "Not even the fishermen."} {
 			if !strings.Contains(strings.ReplaceAll(md, "1. Climb", "1.  Climb"), want) {
 				t.Errorf("%s: pandoc read no %q in:\n%s", f, want, md)
 			}
@@ -182,7 +187,9 @@ func zipOf(t *testing.T, parts map[string]string) []byte {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.Write([]byte(body))
+		if _, err := f.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	z.Close()
 	return buf.Bytes()
@@ -192,17 +199,22 @@ func zipOf(t *testing.T, parts map[string]string) []byte {
 // (found by its outline level), bold switched off, tracked changes, a
 // content control, an image.
 func TestDOCXWordsOwn(t *testing.T) {
-	w := `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`
+	w := `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ` +
+		`xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`
 	b := zipOf(t, map[string]string{
-		"word/styles.xml": `<w:styles ` + w + `><w:style w:type="paragraph" w:styleId="berschrift1"><w:name w:val="Kopfzeile Eins"/>` +
+		"word/styles.xml": `<w:styles ` + w + `><w:style w:type="paragraph" w:styleId="berschrift1">` +
+			`<w:name w:val="Kopfzeile Eins"/>` +
 			`<w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>` +
 			`<w:style w:type="character" w:styleId="Fett"><w:name w:val="Strong"/></w:style></w:styles>`,
 		"word/document.xml": `<w:document ` + w + `><w:body>` +
 			`<w:p><w:pPr><w:pStyle w:val="berschrift1"/></w:pPr><w:r><w:t>Kapitel</w:t></w:r></w:p>` +
-			`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">bold </w:t></w:r><w:r><w:rPr><w:b w:val="0"/></w:rPr><w:t>plain</w:t></w:r>` +
-			`<w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins><w:r><w:t xml:space="preserve"> added</w:t></w:r></w:ins>` +
+			`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">bold </w:t></w:r><w:r><w:rPr><w:b w:val="0"/></w:rPr>` +
+			`<w:t>plain</w:t></w:r>` +
+			`<w:del><w:r><w:delText>gone</w:delText></w:r></w:del><w:ins><w:r><w:t xml:space="preserve"> added</w:t></w:r>` +
+			`</w:ins>` +
 			`<w:r><w:rPr><w:rStyle w:val="Fett"/></w:rPr><w:t xml:space="preserve"> strong</w:t></w:r></w:p>` +
-			`<w:sdt><w:sdtContent><w:p><w:r><w:t>In a control.</w:t></w:r><w:r><w:drawing><wp:inline><wp:docPr id="1" name="Bild 1" descr="a map"/></wp:inline></w:drawing></w:r></w:p></w:sdtContent></w:sdt>` +
+			`<w:sdt><w:sdtContent><w:p><w:r><w:t>In a control.</w:t></w:r><w:r><w:drawing><wp:inline>` +
+			`<wp:docPr id="1" name="Bild 1" descr="a map"/></wp:inline></w:drawing></w:r></w:p></w:sdtContent></w:sdt>` +
 			`</w:body></w:document>`,
 	})
 	d, err := ReadDOCX(bytes.NewReader(b), int64(len(b)))
@@ -219,7 +231,8 @@ func TestDOCXWordsOwn(t *testing.T) {
 }
 
 func TestReadHTML(t *testing.T) {
-	page := `<!doctype html><html><head><title>The Keeper</title><style>p{}</style><script>var x = "<p>no</p>";</script></head>
+	page := `<!doctype html><html><head><title>The Keeper</title><style>p{}</style><script>var x = "<p>no</p>";</script>` +
+		`</head>
 <body><nav><a href="/">Home</a></nav>
 <article>
   <h1>The Lighthouse Keeper</h1>
@@ -279,7 +292,8 @@ func TestListsGoOn(t *testing.T) {
 // collapse is a loop now; it does what the regexp `[ \t\r\n]+` → " " did.
 func TestCollapseAsBefore(t *testing.T) {
 	re := regexp.MustCompile(`[ \t\r\n]+`)
-	for _, s := range []string{"", " ", "a", "a b", "a  b", " a\t\tb\r\nc ", "\n\n", "é  ü\t中", "x \t \n y", "a\fb", "ab  "} {
+	for _, s := range []string{"", " ", "a", "a b", "a  b", " a\t\tb\r\nc ", "\n\n", "é  ü\t中", "x \t \n y",
+		"a\fb", "ab  "} {
 		if got, want := collapse(s), re.ReplaceAllString(s, " "); got != want {
 			t.Errorf("collapse(%q) = %q, want %q", s, got, want)
 		}

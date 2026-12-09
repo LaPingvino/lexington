@@ -50,41 +50,60 @@ func norm(s string) string {
 	}
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, ".") && !strings.HasPrefix(l, "..") { // a forced heading
-			l = l[1:]
-		}
-		l = strings.TrimLeft(l, "!@~>") // forced action, cue, lyrics; centred or a transition
-		l = strings.TrimSuffix(l, "<")
-		if strings.HasSuffix(l, "#") {
-			l = nNumber.ReplaceAllString(l, "")
-		}
-		if strings.Contains(l, "(") {
-			l = nContd.ReplaceAllString(l, "")
-		}
-		if i == 0 { // a section or synopsis: what it says
-			l = strings.TrimLeft(l, "#=")
-		}
-		lines[i] = strings.TrimSpace(l)
+		lines[i] = normLine(l, i == 0)
 	}
 	s = strings.ToLower(nForm.Replace(strings.Join(lines, " ")))
-	s = strings.Join(strings.Fields(s), " ")
-	if strings.HasPrefix(s, "i") || strings.HasPrefix(s, "e") { // INT – , INT. , INT/EXT, EXT./INT.: one way
-		if m := nHead.FindStringSubmatch(s); m != nil {
-			h := strings.ReplaceAll(strings.ReplaceAll(m[1], ".", ""), " ", "")
-			if h == "ext/int" || h == "e/i" || h == "int/ext" {
-				h = "i/e"
-			}
-			s = h + ". " + s[len(m[0]):]
-		}
-	}
+	s = normHeading(strings.Join(strings.Fields(s), " "))
 	if strings.Contains(s, "- ") {
 		s = nWrapDsh.ReplaceAllString(s, "$1-$2")
 	}
 	if strings.Contains(s, "--") {
 		s = nDashes.ReplaceAllString(s, "-")
 	}
-	var b strings.Builder // no space before , . ; : ! ? ) or after (
+	return tightPunctuation(s)
+}
+
+// normLine is a line of an element as norm reads it: without what marks
+// its kind, its scene number or a CONT'D (first: the element's first
+// line, where a section or synopsis mark goes).
+func normLine(l string, first bool) string {
+	l = strings.TrimSpace(l)
+	if strings.HasPrefix(l, ".") && !strings.HasPrefix(l, "..") { // a forced heading
+		l = l[1:]
+	}
+	l = strings.TrimLeft(l, "!@~>") // forced action, cue, lyrics; centred or a transition
+	l = strings.TrimSuffix(l, "<")
+	if strings.HasSuffix(l, "#") {
+		l = nNumber.ReplaceAllString(l, "")
+	}
+	if strings.Contains(l, "(") {
+		l = nContd.ReplaceAllString(l, "")
+	}
+	if first { // a section or synopsis: what it says
+		l = strings.TrimLeft(l, "#=")
+	}
+	return strings.TrimSpace(l)
+}
+
+// normHeading writes a heading's INT – , INT. , INT/EXT, EXT./INT. one
+// way.
+func normHeading(s string) string {
+	if !strings.HasPrefix(s, "i") && !strings.HasPrefix(s, "e") {
+		return s
+	}
+	if m := nHead.FindStringSubmatch(s); m != nil {
+		h := strings.ReplaceAll(strings.ReplaceAll(m[1], ".", ""), " ", "")
+		if h == "ext/int" || h == "e/i" || h == "int/ext" {
+			h = "i/e"
+		}
+		s = h + ". " + s[len(m[0]):]
+	}
+	return s
+}
+
+// tightPunctuation drops a space before , . ; : ! ? ) or after (.
+func tightPunctuation(s string) string {
+	var b strings.Builder
 	for i := 0; i < len(s); i++ {
 		if s[i] == ' ' && (i+1 < len(s) && strings.IndexByte(",.;:!?)", s[i+1]) >= 0 || i > 0 && s[i-1] == '(') {
 			continue
@@ -315,6 +334,8 @@ func uniquePairs(a, b []string) [][2]int {
 // that has the most words in common, each pair at least so alike; the
 // removed before the added between the pairs. A long run is cut in
 // stretches along its diagonal, each paired so.
+//
+//nolint:gocyclo,funlen // one table filled over the run and read back, its closures sharing it
 func pairUp(ao, an []alEl, del, ins []int, reading bool) []idxRow {
 	n, m := len(del), len(ins)
 	if n == 0 || m == 0 {
@@ -463,29 +484,11 @@ func runRows(del, ins []int, pairs []idxRow) []idxRow {
 // of the word before them (the first part's, before any). Each piece
 // keeps whole's own text, its spaces trimmed at the cuts.
 func cut(whole string, parts []string) []string {
-	type wd struct {
-		w        string
-		from, to int
-	}
-	split := func(s string) []wd {
-		var ws []wd
-		start := -1
-		for i, r := range s + " " {
-			in := unicode.IsLetter(r) || unicode.IsDigit(r)
-			if in && start < 0 {
-				start = i
-			} else if !in && start >= 0 {
-				ws = append(ws, wd{strings.ToLower(s[start:i]), start, i})
-				start = -1
-			}
-		}
-		return ws
-	}
-	ww := split(whole)
+	ww := cutWords(whole)
 	var pw []string
 	var of []int // the part of each of pw
 	for p, s := range parts {
-		for _, x := range split(norm(s)) {
+		for _, x := range cutWords(norm(s)) {
 			pw, of = append(pw, x.w), append(of, p)
 		}
 	}
@@ -514,24 +517,52 @@ func cut(whole string, parts []string) []string {
 		}
 		last = owner[i]
 	}
+	return piecesOf(whole, len(parts), ww, owner)
+}
+
+// cutWord is a word as cut finds it: lower case, with where it is.
+type cutWord struct {
+	w        string
+	from, to int
+}
+
+// cutWords are a text's words, for cut.
+func cutWords(s string) []cutWord {
+	var ws []cutWord
+	start := -1
+	for i, r := range s + " " {
+		in := unicode.IsLetter(r) || unicode.IsDigit(r)
+		if in && start < 0 {
+			start = i
+		} else if !in && start >= 0 {
+			ws = append(ws, cutWord{strings.ToLower(s[start:i]), start, i})
+			start = -1
+		}
+	}
+	return ws
+}
+
+// piecesOf cuts whole in n pieces by its words ww, each word's piece
+// being owner's.
+func piecesOf(whole string, n int, ww []cutWord, owner []int) []string {
 	// a piece starts at its first word (the first piece at the start)
-	starts := make([]int, len(parts)+1)
-	for p := 1; p <= len(parts); p++ {
+	starts := make([]int, n+1)
+	for p := 1; p <= n; p++ {
 		starts[p] = -1
 	}
-	starts[len(parts)] = len(whole)
+	starts[n] = len(whole)
 	for i, p := range owner {
 		if p > 0 && starts[p] < 0 {
 			starts[p] = ww[i].from
 		}
 	}
-	for p := len(parts) - 1; p > 0; p-- {
+	for p := n - 1; p > 0; p-- {
 		if starts[p] < 0 { // no word of its own: empty, where the next starts
 			starts[p] = starts[p+1]
 		}
 	}
-	out := make([]string, len(parts))
-	for p := range parts {
+	out := make([]string, n)
+	for p := range n {
 		out[p] = strings.TrimSpace(whole[starts[p]:starts[p+1]])
 	}
 	return out

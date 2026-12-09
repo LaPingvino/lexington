@@ -14,6 +14,8 @@ import (
 // RenderWith is Render in a CSL style (nil: Accolade's own): the
 // citations numbered in reading order (a footnote's where its mark is),
 // the bibliography in the style's order.
+//
+//nolint:gocyclo,funlen // one pass in steps that share the occurrences: number, cite, then the bibliography
 func RenderWith(body string, lib *Library, nocite []string, st *Style) string {
 	if st == nil {
 		return Render(body, lib, nocite)
@@ -131,9 +133,9 @@ func RenderWith(body string, lib *Library, nocite []string, st *Style) string {
 
 var noteDef = regexp.MustCompile(`^\[\^([^\]\s]+)\]:`)
 
-// readingOrder is where a citation (line, rune) is read: a footnote
-// definition's where its first mark is, else where it is written.
-func readingOrder(lines []string) func(line, col int) [4]int {
+// noteDefLines is, for each line in a footnote definition, the note's
+// label.
+func noteDefLines(lines []string) map[int]string {
 	defOf := map[int]string{}
 	cur := ""
 	for i, l := range lines {
@@ -146,6 +148,13 @@ func readingOrder(lines []string) func(line, col int) [4]int {
 			defOf[i] = cur
 		}
 	}
+	return defOf
+}
+
+// readingOrder is where a citation (line, rune) is read: a footnote
+// definition's where its first mark is, else where it is written.
+func readingOrder(lines []string) func(line, col int) [4]int {
+	defOf := noteDefLines(lines)
 	mark := map[string][2]int{}
 	for i, l := range lines {
 		off := 0 // l's start in lines[i], in bytes
@@ -184,14 +193,15 @@ func readingOrder(lines []string) func(line, col int) [4]int {
 // locatorLabels are the locator labels written before a locator, as
 // CSL's terms.
 var locatorLabels = []struct{ pre, term string }{
-	{"pp.", "page"}, {"p.", "page"}, {"pages", "page"}, {"page", "page"}, {"pg.", "page"},
-	{"chaps.", "chapter"}, {"chap.", "chapter"}, {"chapter", "chapter"}, {"ch.", "chapter"},
-	{"secs.", "section"}, {"sec.", "section"}, {"section", "section"}, {"§§", "section"}, {"§", "section"},
-	{"paras.", "paragraph"}, {"para.", "paragraph"}, {"paragraph", "paragraph"}, {"¶¶", "paragraph"}, {"¶", "paragraph"},
-	{"figs.", "figure"}, {"fig.", "figure"}, {"figure", "figure"}, {"vols.", "volume"}, {"vol.", "volume"},
-	{"nn.", "note"}, {"n.", "note"}, {"note", "note"}, {"ll.", "line"}, {"l.", "line"}, {"line", "line"},
-	{"vv.", "verse"}, {"v.", "verse"}, {"verse", "verse"}, {"cols.", "column"}, {"col.", "column"},
-	{"bk.", "book"}, {"book", "book"}, {"no.", "number"}, {"nos.", "number"}, {"pts.", "part"}, {"pt.", "part"},
+	{"pp.", locPage}, {"p.", locPage}, {"pages", locPage}, {"page", locPage}, {"pg.", locPage},
+	{"chaps.", locChapter}, {"chap.", locChapter}, {"chapter", locChapter}, {"ch.", locChapter},
+	{"secs.", locSection}, {"sec.", locSection}, {"section", locSection}, {"§§", locSection}, {"§", locSection},
+	{"paras.", locParagraph}, {"para.", locParagraph}, {"paragraph", locParagraph},
+	{"¶¶", locParagraph}, {"¶", locParagraph},
+	{"figs.", locFigure}, {"fig.", locFigure}, {"figure", locFigure}, {"vols.", locVolume}, {"vol.", locVolume},
+	{"nn.", locNote}, {"n.", locNote}, {"note", locNote}, {"ll.", locLine}, {"l.", locLine}, {"line", locLine},
+	{"vv.", locVerse}, {"v.", locVerse}, {"verse", locVerse}, {"cols.", "column"}, {"col.", "column"},
+	{"bk.", locBook}, {"book", locBook}, {"no.", locNumber}, {"nos.", locNumber}, {"pts.", "part"}, {"pt.", "part"},
 	{"s.v.", "sub-verbo"}, {"s.vv.", "sub-verbo"}, {"op.", "opus"}, {"fols.", "folio"}, {"fol.", "folio"},
 	{"ts.", "timestamp"}, {"t.", "timestamp"},
 }
@@ -207,10 +217,11 @@ func cslLocator(loc, suffix string) (label, value, after string) {
 	if i := strings.Index(loc, ", "); i > 0 && i+2 < len(loc) && (loc[i+2] < '0' || loc[i+2] > '9') {
 		loc, after = loc[:i], loc[i:]
 	}
-	label = "page"
+	label = locPage
 	low := strings.ToLower(loc)
 	for _, l := range locatorLabels {
-		if strings.HasPrefix(low, l.pre) && (len(low) == len(l.pre) || strings.ContainsRune(" .0123456789", rune(low[len(l.pre)])) || strings.HasSuffix(l.pre, ".")) {
+		if strings.HasPrefix(low, l.pre) && (len(low) == len(l.pre) ||
+			strings.ContainsRune(" .0123456789", rune(low[len(l.pre)])) || strings.HasSuffix(l.pre, ".")) {
 			label, loc = l.term, strings.TrimSpace(loc[len(l.pre):])
 			break
 		}

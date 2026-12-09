@@ -66,7 +66,8 @@ func OutlineElement(s string) bool {
 // compared for a merge: heading tells a scene's heading (a Markdown
 // document's: a # heading), body where the script proper ends (nil: all
 // of it).
-func MergeOptions(theirs string, lossy, markdown bool, heading func(string) bool, body func(string) int) scriptdiff.MergeOptions {
+func MergeOptions(theirs string, lossy, markdown bool, heading func(string) bool,
+	body func(string) int) scriptdiff.MergeOptions {
 	c := CarriedBy(theirs, lossy, heading)
 	o := scriptdiff.MergeOptions{IsHeading: heading, Key: c.Key(markdown), Carry: c.Carry()}
 	if !markdown {
@@ -200,7 +201,8 @@ func (h *History) GuessBase(read func(Version) (string, bool), nowText, text str
 		try(d.ID, t)
 	}
 	if h.Head != "" && nowText != "" {
-		if same, other := scriptdiff.Resemblance(nowText, text, o); same > bestSame || (same == bestSame && other < bestOther) {
+		same, other := scriptdiff.Resemblance(nowText, text, o)
+		if same > bestSame || (same == bestSame && other < bestOther) {
 			best = h.Head // the script now: what it continues from
 		}
 	}
@@ -234,9 +236,11 @@ type MergeState struct {
 
 // NewMergeState compares base, ours and theirs: the merge, nothing
 // taken yet. key names what was compared.
-func NewMergeState(from, baseID, theirsID, key, base, ours, theirs string, lossy bool, o scriptdiff.MergeOptions) *MergeState {
-	return &MergeState{From: from, BaseID: baseID, TheirsID: theirsID, Ours: ours, Lossy: lossy, Base: base, Theirs: theirs,
-		Key: key, Take: map[int]bool{}, Edits: map[int]string{}, M: scriptdiff.NewMerge(base, ours, theirs, o)}
+func NewMergeState(from, baseID, theirsID, key, base, ours, theirs string, lossy bool,
+	o scriptdiff.MergeOptions) *MergeState {
+	return &MergeState{From: from, BaseID: baseID, TheirsID: theirsID, Ours: ours, Lossy: lossy,
+		Base: base, Theirs: theirs, Key: key, Take: map[int]bool{}, Edits: map[int]string{},
+		M: scriptdiff.NewMerge(base, ours, theirs, o)}
 }
 
 // Choose sets change id's choice: Take, Leave, or Edit with its text.
@@ -336,7 +340,8 @@ func (ms *MergeState) Summary() string {
 		return s
 	}
 	n := ms.Taken()
-	s := T("%s from %s in %s", TN(len(m.Changes), "%d change", "%d changes"), ms.From, TN(len(m.Scenes), "%d scene", "%d scenes"))
+	s := T("%s from %s in %s", TN(len(m.Changes), "%d change", "%d changes"), ms.From,
+		TN(len(m.Scenes), "%d scene", "%d scenes"))
 	if conflicts := ms.Conflicts(); conflicts > 0 {
 		s += T(", %s (you changed it too)", TN(conflicts, "%d conflict", "%d conflicts"))
 	}
@@ -386,3 +391,6 @@ func (ms *MergeState) MergedVersion() Version {
 	}
 	return like
 }
+
+// WithoutNumber is a heading's line without its scene number (#12A#).
+func WithoutNumber(line string) string { return mergeNumberRe.ReplaceAllString(line, "") }

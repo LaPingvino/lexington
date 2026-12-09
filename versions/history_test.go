@@ -35,12 +35,18 @@ func (m memExtras) write(files []bundle.File) {
 // withdrawn Pink, a merge, a source lock, an FDX's imported issue first.
 func oldStore(t *testing.T) memExtras {
 	t.Helper()
-	at := func(s string) time.Time { tm, _ := time.Parse(time.RFC3339, s); return tm }
+	at := func(s string) time.Time {
+		tm, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tm
+	}
 	ds := []Version{
-		{ID: "01-blue-imported", Name: "Blue (imported)", Date: at("2026-11-01T09:15:42Z"), Kind: KindIssue, Colour: "Blue", Issued: "2026-10-30",
-			Text: "assets/drafts/01-blue-imported/text.fountain"},
-		{ID: "02-first", Name: "First", Date: at("2026-11-02T10:00:01Z"), Kind: KindDraft, Text: "assets/drafts/02-first/text.fountain",
-			Source: "assets/drafts/02-first/source.md"},
+		{ID: "01-blue-imported", Name: "Blue (imported)", Date: at("2026-11-01T09:15:42Z"), Kind: KindIssue,
+			Colour: "Blue", Issued: "2026-10-30", Text: "assets/drafts/01-blue-imported/text.fountain"},
+		{ID: "02-first", Name: "First", Date: at("2026-11-02T10:00:01Z"), Kind: KindDraft,
+			Text: "assets/drafts/02-first/text.fountain", Source: "assets/drafts/02-first/source.md"},
 		{ID: "03-pink", Name: "Pink", Date: at("2026-11-03T11:30:00Z"), Kind: KindIssue, Colour: "Pink", Issued: "2026-11-03",
 			Text: "assets/drafts/03-pink/text.fountain", Withdrawn: "2026-11-04",
 			Made: &IssueMade{Revision: "Blue, 2026-10-30", PageLock: true, PagesBefore: "1 INT. HOUSE\n2 \"Night\""}},
@@ -48,8 +54,9 @@ func oldStore(t *testing.T) memExtras {
 			Text: "assets/drafts/04-merged/text.fountain", MergedFrom: "anna.fountain", Base: "02-first"},
 		{ID: "05-source", Name: "Source lock", Date: at("2026-11-06T08:00:00Z"), Kind: KindSource,
 			Text: "assets/drafts/04-merged/text.fountain", Source: "assets/drafts/05-source/source.md"},
-		{ID: "06-yellow", Name: "Yellow", Date: at("2026-11-07T08:00:00Z"), Kind: KindIssue, Colour: "Yellow", Issued: "2026-11-07",
-			Text: "assets/drafts/06-yellow/text.fountain", Made: &IssueMade{Revision: "Pink, 2026-11-03", SceneLock: true}},
+		{ID: "06-yellow", Name: "Yellow", Date: at("2026-11-07T08:00:00Z"), Kind: KindIssue,
+			Colour: "Yellow", Issued: "2026-11-07", Text: "assets/drafts/06-yellow/text.fountain",
+			Made: &IssueMade{Revision: "Pink, 2026-11-03", SceneLock: true}},
 	}
 	m := memExtras{}
 	for _, d := range ds {
@@ -58,9 +65,15 @@ func oldStore(t *testing.T) memExtras {
 			m[d.Source] = []byte("# " + d.ID + "\n")
 		}
 	}
-	idx, _ := json.MarshalIndent(Index{Version: 1, Drafts: ds}, "", "  ")
+	idx, err := json.MarshalIndent(Index{Version: 1, Drafts: ds}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
 	m[IndexName] = idx
-	imp, _ := json.Marshal(revisionsFile{Version: 1, Imported: &MarkSet{From: "office.fdx", Draft: "01-blue-imported"}})
+	imp, err := json.Marshal(RevisionsFile{Version: 1, Imported: &MarkSet{From: "office.fdx", Draft: "01-blue-imported"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	m[RevisionsName] = imp
 	return m
 }
@@ -79,12 +92,15 @@ func TestHistoryMigration(t *testing.T) {
 		t.Fatalf("Migrated: official %q head %q, %d versions", h.Official, h.Head, len(h.Versions))
 	}
 	var idx Index
-	json.Unmarshal(m[IndexName], &idx)
+	if err = json.Unmarshal(m[IndexName], &idx); err != nil {
+		t.Fatal(err)
+	}
 	for i, d := range h.Versions {
 		o := idx.Drafts[i]
 		// what drafts.json had, as it had it
-		if d.ID != o.ID || d.Name != o.Name || !d.Date.Equal(o.Date) || d.Kind != o.Kind || d.Colour != o.Colour || d.Issued != o.Issued ||
-			d.Text != o.Text || d.Source != o.Source || d.Withdrawn != o.Withdrawn || d.MergedFrom != o.MergedFrom || d.Base != o.Base ||
+		if d.ID != o.ID || d.Name != o.Name || !d.Date.Equal(o.Date) || d.Kind != o.Kind ||
+			d.Colour != o.Colour || d.Issued != o.Issued || d.Text != o.Text || d.Source != o.Source ||
+			d.Withdrawn != o.Withdrawn || d.MergedFrom != o.MergedFrom || d.Base != o.Base ||
 			!reflect.DeepEqual(d.Made, o.Made) {
 			t.Errorf("%s changed:\n%+v\n%+v", o.ID, d, o)
 		}
@@ -100,10 +116,10 @@ func TestHistoryMigration(t *testing.T) {
 			t.Errorf("%s based on %v, want %v", d.ID, d.Parents, parents[d.ID])
 		}
 	}
-	if d := h.Versions[0]; !d.Received || d.From != "office.fdx" || KindName(d) != tomlReceived {
+	if d := h.Versions[0]; !d.Received || d.From != "office.fdx" || KindName(d) != ReceivedKind {
 		t.Errorf("the imported issue: %+v", d)
 	}
-	kinds := []string{tomlReceived, tomlSaved, tomlWithdrawn, tomlSaved, tomlSource, tomlSent}
+	kinds := []string{ReceivedKind, Saved, WithdrawnKind, Saved, SourceKind, Sent}
 	for i, d := range h.Versions {
 		if KindName(d) != kinds[i] {
 			t.Errorf("%s is %s, want %s", d.ID, KindName(d), kinds[i])
@@ -117,25 +133,28 @@ func TestHistoryMigration(t *testing.T) {
 	}
 	m.write(files)
 	var proj Index
-	if err := json.Unmarshal(m[IndexName], &proj); err != nil {
+	if err = json.Unmarshal(m[IndexName], &proj); err != nil {
 		t.Fatal(err)
 	}
 	var was Index
-	json.Unmarshal([]byte(old), &was)
+	if err = json.Unmarshal([]byte(old), &was); err != nil {
+		t.Fatal(err)
+	}
 	if len(proj.Drafts) != len(was.Drafts) {
 		t.Fatalf("drafts.json: %d drafts, was %d", len(proj.Drafts), len(was.Drafts))
 	}
 	for i, d := range was.Drafts {
 		p := proj.Drafts[i]
-		if p.ID != d.ID || p.Name != d.Name || !p.Date.Equal(d.Date) || p.Kind != d.Kind || p.Text != d.Text || p.Source != d.Source ||
-			p.Colour != d.Colour || p.Issued != d.Issued || p.Withdrawn != d.Withdrawn || p.Base != d.Base || !reflect.DeepEqual(p.Made, d.Made) {
+		if p.ID != d.ID || p.Name != d.Name || !p.Date.Equal(d.Date) || p.Kind != d.Kind ||
+			p.Text != d.Text || p.Source != d.Source || p.Colour != d.Colour || p.Issued != d.Issued ||
+			p.Withdrawn != d.Withdrawn || p.Base != d.Base || !reflect.DeepEqual(p.Made, d.Made) {
 			t.Errorf("drafts.json's %s: %+v, was %+v", d.ID, p, d)
 		}
 	}
 	// and only history.toml is read: drafts.json changed by hand is not
 	m[IndexName] = []byte(`{"version":1,"drafts":[]}`)
-	if h3, err := Read(m); err != nil || len(h3.Versions) != 6 {
-		t.Errorf("drafts.json read back over history.toml: %v", err)
+	if h3, err3 := Read(m); err3 != nil || len(h3.Versions) != 6 {
+		t.Errorf("drafts.json read back over history.toml: %v", err3)
 	}
 	h2, err := Read(m)
 	if err != nil {
@@ -150,7 +169,8 @@ func TestHistoryMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(is) != 3 || is[0].Colour != "Blue" || is[1].Colour != "Pink" || is[1].Withdrawn == "" || is[2].Colour != "Yellow" {
+	if len(is) != 3 || is[0].Colour != "Blue" || is[1].Colour != "Pink" || is[1].Withdrawn == "" ||
+		is[2].Colour != "Yellow" {
 		t.Errorf("issues: %+v", is)
 	}
 }
@@ -198,7 +218,10 @@ func TestHistoryImmutable(t *testing.T) {
 			t.Errorf("%s changed", k)
 		}
 	}
-	h, _ := Read(m)
+	h, err := Read(m)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if y, _ := h.ByID("06-yellow"); y.Colour != "Goldenrod" || y.Parents[0] != "02-first" {
 		t.Errorf("edit lost: %+v", y)
 	}
@@ -248,11 +271,13 @@ artifact = "assets/drafts/b/sent.pdf"
 		t.Errorf("an unknown key is not written back:\n%s", h.Encode())
 	}
 	cases := []struct{ name, from, to, want string }{
-		{"missing parent", `parents = ["a"]`, `parents = ["x"]`, `line 17: version “b” is based on “x”, which is not in the history`},
+		{"missing parent", `parents = ["a"]`, `parents = ["x"]`,
+			`line 17: version “b” is based on “x”, which is not in the history`},
 		{"cycle", `parents = []`, `parents = ["b"]`, "in a circle: a → b → a"},
 		{"itself", `parents = ["a"]`, `parents = ["b"]`, "“b” is based on itself"},
 		{"duplicate", `id = "b"`, `id = "a"`, "two versions have the id “a”"},
-		{"missing snapshot", `assets/drafts/b/text.fountain"`, `assets/drafts/z/text.fountain"`, "line 17: version “b”: its snapshot assets/drafts/z/text.fountain is not there"},
+		{"missing snapshot", `assets/drafts/b/text.fountain"`, `assets/drafts/z/text.fountain"`,
+			"line 17: version “b”: its snapshot assets/drafts/z/text.fountain is not there"},
 		{"official unknown", `official = "me"`, `official = "office"`, "no version is on that line"},
 		{"another line", `line = "me"
 date = 2026-11-02`, `line = "other"
@@ -263,9 +288,9 @@ date = 2026-11-02`, ""},
 		{"syntax", `parents = ["a"]`, `parents = ["a"`, "line 22: expected a comma"},
 	}
 	for _, c := range cases {
-		m := base()
-		m[HistoryName] = []byte(strings.Replace(ok, c.from, c.to, 1))
-		_, err := Read(m)
+		mc := base()
+		mc[HistoryName] = []byte(strings.Replace(ok, c.from, c.to, 1))
+		_, err := Read(mc)
 		var he *Error
 		switch {
 		case c.want == "" && err != nil:
@@ -314,7 +339,10 @@ func TestHistoryHead(t *testing.T) {
 	if !reflect.DeepEqual(b.Parents, []string{a.ID}) {
 		t.Errorf("B based on %v", b.Parents)
 	}
-	h, _ := Read(m)
+	h, err := Read(m)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if h.Official != MainLine {
 		t.Errorf("the first sent out made no line official: %q", h.Official)
 	}
@@ -334,7 +362,9 @@ func TestHistoryHead(t *testing.T) {
 	}
 	_ = gone
 	m.write(files)
-	h, _ = Read(m)
+	if h, err = Read(m); err != nil {
+		t.Fatal(err)
+	}
 	if h.Official != "" || len(h.Versions) != 2 {
 		t.Errorf("after the undo: official %q, %d versions", h.Official, len(h.Versions))
 	}
@@ -343,7 +373,9 @@ func TestHistoryHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.write(files)
-	h, _ = Read(m)
+	if h, err = Read(m); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := h.ByID(d.ID); !reflect.DeepEqual(got.Parents, []string{a.ID}) || h.Official != MainLine {
 		t.Errorf("redone: %+v official %q", got, h.Official)
 	}
@@ -408,7 +440,10 @@ snapshot = "assets/drafts/b/text.fountain"
 	if got := sets(); !reflect.DeepEqual(got, []string{"White", "Blue", "Pink"}) {
 		t.Errorf("sets %v", got)
 	}
-	is, _ := ReadIssues(m)
+	is, err := ReadIssues(m)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(is) != 3 || is[2].ID != "p" {
 		t.Errorf("issues %v", is)
 	}
@@ -423,7 +458,8 @@ snapshot = "assets/drafts/b/text.fountain"
 		t.Errorf("no official line named: %v", err)
 	}
 	// re-based: Blue after Pink now
-	m[HistoryName] = []byte(strings.Replace(strings.Replace(file, `parents = ["b"]`, `parents = ["w"]`, 1), `parents = ["w"]
+	rebased := strings.Replace(file, `parents = ["b"]`, `parents = ["w"]`, 1)
+	m[HistoryName] = []byte(strings.Replace(rebased, `parents = ["w"]
 date = 2026-11-03`, `parents = ["p"]
 date = 2026-11-03`, 1))
 	if got := sets(); !reflect.DeepEqual(got, []string{"White", "Pink", "Blue"}) {
@@ -481,18 +517,21 @@ func TestHistorySentOutOnOfficialLine(t *testing.T) {
 	}
 	keep("White", KindIssue, "w")
 	notes := keep("Notes", KindDraft, "n")
-	files, _ := WriteWith(m, func(h *History) error {
+	files, err := WriteWith(m, func(h *History) error {
 		h.Versions[1].Line = "anna"
 		h.EnsureLine("anna")
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	m.write(files)
 	blue := keep("Blue", KindIssue, "b")
 	if blue.Line != MainLine || blue.Parents[0] != notes.ID {
 		t.Errorf("Blue on %q, based on %v", blue.Line, blue.Parents)
 	}
-	if is, _ := ReadIssues(m); len(is) != 2 {
-		t.Errorf("the official line's sets: %d", len(is))
+	if is, err := ReadIssues(m); err != nil || len(is) != 2 {
+		t.Errorf("the official line's sets: %d (%v)", len(is), err)
 	}
 }
 
@@ -511,7 +550,8 @@ func TestHistoryWithdrawnReceived(t *testing.T) {
 			t.Fatal(err)
 		}
 		d, _ := h.ByID("01-blue-imported")
-		if !d.Received || d.From != "office.fdx" || d.Withdrawn != "2026-12-03" || KindName(d) != tomlWithdrawn || d.Colour != "Blue" {
+		if !d.Received || d.From != "office.fdx" || d.Withdrawn != "2026-12-03" || KindName(d) != WithdrawnKind ||
+			d.Colour != "Blue" {
 			t.Fatalf("withdrawn import: %+v\n%s", d, m[HistoryName])
 		}
 		files, err := h.Files()

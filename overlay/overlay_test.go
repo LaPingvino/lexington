@@ -98,13 +98,19 @@ func revised(t *testing.T, white string, c change) (blue string, pages []Page, b
 		t.Fatal(err)
 	}
 	defer f.Close()
-	st, _ := f.Stat()
+	st, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
 	sp, _, printed, err := pdfin.ReadPages(f, st.Size(), pdfin.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if testing.Verbose() {
-		pp, _ := pdfin.Pages(file)
+		pp, perr := pdfin.Pages(file)
+		if perr != nil {
+			t.Fatal(perr)
+		}
 		for _, p := range pp {
 			for _, l := range p[:min(4, len(p))] {
 				t.Logf("  %.80q", l.Text)
@@ -218,7 +224,8 @@ func noFlags(t *testing.T, rep Report) {
 	t.Helper()
 	for _, p := range rep.Pages {
 		if p.Flagged() || p.Skipped {
-			t.Errorf("page %q: problems %b, skipped %v, confidence %.2f, seams %d %d", p.Label, p.Problems, p.Skipped, p.Confidence, p.Before, p.After)
+			t.Errorf("page %q: problems %b, skipped %v, confidence %.2f, seams %d %d",
+				p.Label, p.Problems, p.Skipped, p.Confidence, p.Before, p.After)
 		}
 	}
 }
@@ -271,7 +278,8 @@ func run(t *testing.T, c change, mod func([]Page, []Break) ([]Page, []Break)) ([
 	t.Logf("pages %q, breaks used %v", labels(pages), rep.BreaksUsed)
 	if testing.Verbose() {
 		for i, p := range pages {
-			t.Logf("page %d %q omitted %v joined %v %v marked %v:\n%s\n-> %+v", i, p.Label, p.Omitted, p.JoinedBefore, p.JoinedAfter, p.Marked, short(p.Text), rep.Pages[i])
+			t.Logf("page %d %q omitted %v joined %v %v marked %v:\n%s\n-> %+v",
+				i, p.Label, p.Omitted, p.JoinedBefore, p.JoinedAfter, p.Marked, short(p.Text), rep.Pages[i])
 		}
 	}
 	checkResult(t, got, blue, rep, c)
@@ -469,7 +477,8 @@ func TestOverlaySkip(t *testing.T) {
 		o.Place[i] = Skip
 	}
 	got, rep := Overlay(white, pages, o)
-	if got != white || len(rep.Marks) != 0 || slices.ContainsFunc(rep.Pages, func(p PageReport) bool { return !p.Skipped }) {
+	if got != white || len(rep.Marks) != 0 ||
+		slices.ContainsFunc(rep.Pages, func(p PageReport) bool { return !p.Skipped }) {
 		t.Errorf("all skipped, yet: %+v", rep)
 	}
 	// the place chosen (the only one) taken as it is
@@ -504,10 +513,12 @@ func TestLabels(t *testing.T) {
 
 func TestFragments(t *testing.T) {
 	base := "ANNA\nOne two three four five six seven eight nine ten eleven twelve."
-	if cut, ok, sure := tailFragment("eight nine ten eleven twelve.", base); !ok || !sure || base[cut:] != "eight nine ten eleven twelve." {
+	if cut, ok, sure := tailFragment("eight nine ten eleven twelve.", base); !ok || !sure ||
+		base[cut:] != "eight nine ten eleven twelve." {
 		t.Errorf("tail: %d %v %v", cut, ok, sure)
 	}
-	if cut, ok, sure := headFragment("ANNA\nOne two three four", base); !ok || !sure || base[cut:] != " five six seven eight nine ten eleven twelve." {
+	if cut, ok, sure := headFragment("ANNA\nOne two three four", base); !ok || !sure ||
+		base[cut:] != " five six seven eight nine ten eleven twelve." {
 		t.Errorf("head: %d %v %v", cut, ok, sure)
 	}
 	if _, ok, _ := tailFragment("Something else entirely here.", base); ok {
@@ -535,7 +546,10 @@ func short(s string) string {
 // what the text settles goes in, the rest is flagged; a page not flagged
 // is never a wrong splice.
 func TestOverlayWithoutBreaks(t *testing.T) {
-	for name, c := range map[string]change{"changed": changedSet, "seam": seamSet, "a-page": aPageSet, "omitted": omittedSet, "range": rangeSet, "all new": allNewSet} {
+	for name, c := range map[string]change{
+		"changed": changedSet, "seam": seamSet, "a-page": aPageSet,
+		"omitted": omittedSet, "range": rangeSet, "all new": allNewSet,
+	} {
 		t.Run(name, func(t *testing.T) {
 			white := source(12)
 			blue, pages, _ := revised(t, white, c)
@@ -545,7 +559,8 @@ func TestOverlayWithoutBreaks(t *testing.T) {
 				checkResult(t, got, blue, rep, c)
 			}
 			for _, p := range rep.Pages {
-				t.Logf("page %q: problems %b, skipped %v, confidence %.2f, seams %d %d", p.Label, p.Problems, p.Skipped, p.Confidence, p.Before, p.After)
+				t.Logf("page %q: problems %b, skipped %v, confidence %.2f, seams %d %d",
+					p.Label, p.Problems, p.Skipped, p.Confidence, p.Before, p.After)
 			}
 		})
 	}
@@ -562,12 +577,16 @@ func TestPartialAndLabels(t *testing.T) {
 	for _, c := range []struct {
 		labels  []string
 		partial bool
-	}{{[]string{"", "2", "3", "3A", "4"}, false}, {[]string{"12", "12A"}, true}, {[]string{"2", "3", "7"}, true}, {[]string{"1", "2-3", "4"}, false}} {
+	}{
+		{[]string{"", "2", "3", "3A", "4"}, false}, {[]string{"12", "12A"}, true},
+		{[]string{"2", "3", "7"}, true}, {[]string{"1", "2-3", "4"}, false},
+	} {
 		if got := Partial(pages(c.labels...)); got != c.partial {
 			t.Errorf("%q: partial %v", c.labels, got)
 		}
 	}
-	if got := Labels(pages("12", "12A", "30", "31", "32", "40-41"), 10); !slices.Equal(got, []string{"12", "12A", "30–32", "40-41"}) {
+	got := Labels(pages("12", "12A", "30", "31", "32", "40-41"), 10)
+	if !slices.Equal(got, []string{"12", "12A", "30–32", "40-41"}) {
 		t.Errorf("labels %q", got)
 	}
 }
@@ -580,7 +599,8 @@ func TestOverlayChoices(t *testing.T) {
 		"She sits down by the door and folds her hands in her lap.\n\n"
 	base := "INT. KITCHEN - DAY\n\nBread on the table, still warm from the oven this morning.\n\n" + block +
 		"INT. GARDEN - NIGHT\n\nRain on the leaves, and a light in the window upstairs.\n\n" + block
-	page := Page{Label: "", Set: "Blue", Text: strings.Replace(strings.TrimSpace(block), "twelve", "one", 1), Marked: []int{2}}
+	page := Page{Label: "", Set: "Blue", Text: strings.Replace(strings.TrimSpace(block), "twelve", "one", 1),
+		Marked: []int{2}}
 	o := testOptions(nil)
 	_, rep := Overlay(base, []Page{page}, o)
 	p := rep.Pages[0]
@@ -656,12 +676,15 @@ func TestOverlayJoinedNonNeighbours(t *testing.T) {
 	para := func(tok string, seed int) string { return tok + " " + prose(seed, 60) }
 	x, y := para("XLONG", 1), para("YLONG", 2)
 	base := strings.Join([]string{"INT. ROOM - DAY", para("A1", 3), para("A2", 4), para("A3", 5), x,
-		para("M1", 6), para("M2", 7), "INT. HALL - NIGHT", para("M3", 8), y, para("B1", 9), para("B2", 10), para("B3", 11)}, "\n\n") + "\n"
+		para("M1", 6), para("M2", 7), "INT. HALL - NIGHT", para("M3", 8), y,
+		para("B1", 9), para("B2", 10), para("B3", 11)}, "\n\n") + "\n"
 	xw, yw := strings.Fields(x), strings.Fields(y)
 	joined := strings.Join(xw[:25], " ") + " " + strings.Join(yw[40:], " ")
-	p12 := Page{Label: "12", Set: "Blue", Text: para("A2", 4) + "\n\n" + strings.Replace(para("A3", 5), "A3 ", "A3 Changed: ", 1) + "\n\n" + joined,
+	p12 := Page{Label: "12", Set: "Blue",
+		Text:   para("A2", 4) + "\n\n" + strings.Replace(para("A3", 5), "A3 ", "A3 Changed: ", 1) + "\n\n" + joined,
 		Marked: []int{2}, JoinedAfter: true}
-	p30 := Page{Label: "30", Set: "Blue", Text: joined + "\n\n" + para("B1", 9) + "\n\n" + strings.Replace(para("B2", 10), "B2 ", "B2 Changed: ", 1),
+	p30 := Page{Label: "30", Set: "Blue",
+		Text:   joined + "\n\n" + para("B1", 9) + "\n\n" + strings.Replace(para("B2", 10), "B2 ", "B2 Changed: ", 1),
 		Marked: []int{4}, JoinedBefore: true}
 	got, rep := Overlay(base, []Page{p12, p30}, testOptions(nil))
 	want := strings.Replace(strings.Replace(base, "A3 ", "A3 Changed: ", 1), "B2 ", "B2 Changed: ", 1)

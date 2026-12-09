@@ -14,12 +14,15 @@ type word struct {
 	at, end int
 }
 
+// notWordRune tells a rune that is neither a letter nor a digit.
+func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+
 // wordsOf are a text's words (a word of punctuation only left out).
 func wordsOf(s string) []word {
 	var out []word
 	start := -1
 	add := func(end int) {
-		w := strings.ToLower(strings.TrimFunc(s[start:end], func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
+		w := strings.ToLower(strings.TrimFunc(s[start:end], notWordRune))
 		if w != "" {
 			out = append(out, word{w, start, end})
 		}
@@ -50,16 +53,6 @@ func sameWords(a, b []word) bool {
 		}
 	}
 	return true
-}
-
-// find is where needle's words are in hay, from from on (-1 none).
-func find(hay, needle []word, from int) int {
-	for s := max(from, 0); s+len(needle) <= len(hay); s++ {
-		if sameWords(hay[s:s+len(needle)], needle) {
-			return s
-		}
-	}
-	return -1
 }
 
 // anchorLen is how many words a part's edge is found by.

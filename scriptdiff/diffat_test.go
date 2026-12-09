@@ -13,11 +13,13 @@ import (
 // a version of it with a change every few scenes: a word, a cut, an
 // addition, a join.
 func bigScript(n int) (version, now string) {
-	words := strings.Fields("the harbour light rain boat waits letter Anna Bram door quay night morning sea rope bell gull")
+	words := strings.Fields("the harbour light rain boat waits letter Anna Bram door quay night morning" +
+		" sea rope bell gull")
 	var v, w strings.Builder
 	for s := range n {
 		head := fmt.Sprintf("INT. ROOM %d - NIGHT", s)
-		act := fmt.Sprintf("%s %s and %s by the %s, scene %d.", words[s%17], words[(s*3)%17], words[(s*5)%17], words[(s*7)%17], s)
+		act := fmt.Sprintf("%s %s and %s by the %s, scene %d.",
+			words[s%17], words[(s*3)%17], words[(s*5)%17], words[(s*7)%17], s)
 		cue := "ANNA"
 		line := fmt.Sprintf("We wait for the %s, %d times.", words[(s*11)%17], s)
 		act2 := fmt.Sprintf("She looks at the %s. It is %d past.", words[(s*13)%17], s)
@@ -44,9 +46,9 @@ func bigScript(n int) (version, now string) {
 // DiffAt places every row: a new element in order, each once (its
 // pieces sharing it), and an old one likewise.
 func TestDiffAtPlaces(t *testing.T) {
-	heading := func(l string) bool { return strings.HasPrefix(l, "INT.") || strings.HasPrefix(l, "int.") }
+	isHead := func(l string) bool { return strings.HasPrefix(l, "INT.") || strings.HasPrefix(l, "int.") }
 	v, n := bigScript(60)
-	old, new := Split(v, heading), Split(n, heading)
+	old, new := Split(v, isHead), Split(n, isHead)
 	rows, ats := DiffAt(old, new)
 	if len(rows) != len(ats) {
 		t.Fatalf("%d rows, %d places", len(rows), len(ats))
@@ -78,9 +80,9 @@ func TestDiffAtPlaces(t *testing.T) {
 // typing: the step through the differences computes it in the background
 // after each one.
 func TestDiffLargeIsQuick(t *testing.T) {
-	heading := func(l string) bool { return strings.HasPrefix(l, "INT.") || strings.HasPrefix(l, "int.") }
+	isHead := func(l string) bool { return strings.HasPrefix(l, "INT.") || strings.HasPrefix(l, "int.") }
 	v, n := bigScript(520)
-	old, new := Split(v, heading), Split(n, heading)
+	old, new := Split(v, isHead), Split(n, isHead)
 	if len(new) < 2000 {
 		t.Fatalf("%d paragraphs", len(new))
 	}
@@ -103,10 +105,10 @@ func TestDiffLargeIsQuick(t *testing.T) {
 }
 
 func BenchmarkDiffLarge(b *testing.B) {
-	heading := func(l string) bool { return strings.HasPrefix(l, "INT.") }
+	isHead := func(l string) bool { return strings.HasPrefix(l, "INT.") }
 	v, n := bigScript(520)
-	old := Split(v, heading)
+	old := Split(v, isHead)
 	for b.Loop() {
-		DiffAt(old, Split(n, heading))
+		DiffAt(old, Split(n, isHead))
 	}
 }

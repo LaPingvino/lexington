@@ -21,6 +21,8 @@ const (
 )
 
 // ClassifyMarkdown returns the kind of each line of a Markdown text.
+//
+//nolint:gocyclo // one case a kind of line
 func ClassifyMarkdown(lines []string) []Kind {
 	kinds := make([]Kind, len(lines))
 	i := 0
@@ -207,6 +209,8 @@ type Span struct {
 
 // MarkdownInline finds the emphasis, code and links in a line of text.
 // Emphasis is not looked for inside other emphasis.
+//
+//nolint:gocyclo,funlen // one walk over the runes; the editor's hot path, kept in one piece
 func MarkdownInline(line string) []Span {
 	r := []rune(line)
 	var spans []Span
@@ -250,7 +254,8 @@ func MarkdownInline(line string) []Span {
 					continue
 				}
 			}
-			if at && (i+1 < len(r) && r[i+1] == '^' || i > 0 && r[i-1] == ']') { // a note's mark [^label], a reference link's [label]
+			// a note's mark [^label], a reference link's [label]
+			if at && (i+1 < len(r) && r[i+1] == '^' || i > 0 && r[i-1] == ']') {
 				if j := closeBracket(r, i); j > 0 {
 					i = j
 				}

@@ -34,7 +34,8 @@ const (
 )
 
 // SceneStarts are the English scene heading starts: Classify's.
-var SceneStarts = []string{"INT.", "EXT.", "EST.", "INT./EXT.", "INT/EXT.", "I/E.", "INT ", "EXT ", "EST ", "INT/EXT ", "I/E "}
+var SceneStarts = []string{"INT.", "EXT.", "EST.", "INT./EXT.", "INT/EXT.", "I/E.",
+	"INT ", "EXT ", "EST ", "INT/EXT ", "I/E "}
 
 // Classify returns the kind of each line, with English scene headings.
 // spaceOrMark: a space, or a direction mark (a line's left-to-right or
@@ -92,6 +93,7 @@ func ClassifyTypingCached(lines []string, sceneStarts []string, c *fountain.Cast
 	return ClassifyCached(lines, sceneStarts, c)
 }
 
+//nolint:gocyclo,funlen // one case a kind of line
 func classify(lines []string, sceneStarts []string, d *fountain.Dialect, cast *fountain.Cast) []Kind {
 	kinds := make([]Kind, len(lines))
 	trimmed := func(i int) string {
@@ -124,7 +126,7 @@ body:
 	inDialogue := false
 	for ; i < len(lines); i++ {
 		t := trimmed(i)
-		if strings.Contains(t, "[[") && !(strings.HasPrefix(t, "[[") && strings.HasSuffix(t, "]]")) {
+		if strings.Contains(t, "[[") && (!strings.HasPrefix(t, "[[") || !strings.HasSuffix(t, "]]")) {
 			// a note on a line is not its element's text (as Lexington
 			// reads it): "FURHMANN [[…]]" is a cue, "(in German) [[…]]"
 			// a parenthetical
@@ -159,7 +161,8 @@ body:
 		case strings.HasPrefix(t, ">") && strings.HasSuffix(t, "<"):
 			kinds[i] = Centered
 		case strings.HasPrefix(t, ">"), afterBlank && trimmed(i+1) == "" &&
-			(d == nil && t == upper && strings.HasSuffix(t, "TO:") && t != strings.ToLower(t) || d != nil && t == upper && d.Transition(t)):
+			(d == nil && t == upper && strings.HasSuffix(t, "TO:") && t != strings.ToLower(t) ||
+				d != nil && t == upper && d.Transition(t)):
 			// a transition: forced, or in capitals with blank lines around it
 			kinds[i] = Transition
 		case strings.HasPrefix(t, ".") && !strings.HasPrefix(t, "..") && len(t) > 1,

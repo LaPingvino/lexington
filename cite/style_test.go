@@ -10,16 +10,22 @@ import (
 // styleBib is a library with one entry of each common type, two works
 // of one author in one year, one with four authors, one with none.
 const styleBib = `
-@book{doe20a, author = {Doe, Jane}, title = {Winter Light}, year = 2020, publisher = {Harbor Press}, address = {Boston}, edition = {2}}
+@book{doe20a, author = {Doe, Jane}, title = {Winter Light}, year = 2020, publisher = {Harbor Press}, address = {Boston},
+  edition = {2}}
 @book{doe20b, author = {Doe, Jane}, title = {Autumn Rain}, year = 2020, publisher = {Harbor Press}, address = {Boston}}
 @book{doe18, author = {Doe, Jane}, title = {Early Work}, year = 2018, publisher = {Harbor Press}}
-@article{roe01, author = {Roe, Richard and Poe, Ann}, title = {On Tides}, journal = {Journal of the Sea}, volume = 12, number = 3, pages = {45--67}, year = 2001, doi = {10.1000/tides}}
-@incollection{moe15, author = {Moe, Mary}, title = {A Chapter}, booktitle = {The Big Book}, editor = {Smith, Sam and Jones, Jo}, pages = {101-120}, publisher = {Univ. Press}, address = {Leiden}, year = 2015}
+@article{roe01, author = {Roe, Richard and Poe, Ann}, title = {On Tides}, journal = {Journal of the Sea}, volume = 12,
+  number = 3, pages = {45--67}, year = 2001, doi = {10.1000/tides}}
+@incollection{moe15, author = {Moe, Mary}, title = {A Chapter}, booktitle = {The Big Book},
+  editor = {Smith, Sam and Jones, Jo}, pages = {101-120}, publisher = {Univ. Press}, address = {Leiden}, year = 2015}
 @phdthesis{lee10, author = {Lee, Li}, title = {Deep Waters}, school = {University of Utrecht}, year = 2010}
-@online{web19, author = {Kim, Kay}, title = {A Page}, howpublished = {Example Site}, url = {https://example.org/page}, year = 2019}
-@techreport{rep05, author = {{World Health Organization}}, title = {Health Report}, institution = {WHO}, address = {Geneva}, year = 2005}
+@online{web19, author = {Kim, Kay}, title = {A Page}, howpublished = {Example Site}, url = {https://example.org/page},
+  year = 2019}
+@techreport{rep05, author = {{World Health Organization}}, title = {Health Report}, institution = {WHO},
+  address = {Geneva}, year = 2005}
 @misc{misc99, author = {Fox, Fay}, title = {Some Data}, year = 1999}
-@book{four12, author = {Ash, A. and Birch, B. and Cedar, C. and Dogwood, D.}, title = {Trees}, year = 2012, publisher = {Wood}}
+@book{four12, author = {Ash, A. and Birch, B. and Cedar, C. and Dogwood, D.}, title = {Trees}, year = 2012,
+  publisher = {Wood}}
 @book{anon, title = {Anonymous Classic: A Subtitle}, year = 1800}
 @book{nodate, author = {Nobody, Ned}, title = {Timeless}}
 `
@@ -90,8 +96,10 @@ func TestStyleBibliographyTypes(t *testing.T) {
 	lib := styleLib(t)
 	for _, c := range []struct{ key, want string }{
 		{"doe20a", "Doe, Jane. 2020. *Winter Light*. 2nd ed. Boston: Harbor Press."},
-		{"roe01", "Roe, Richard, and Ann Poe. 2001. “On Tides.” *Journal of the Sea* 12 (3): 45–67. <https://doi.org/10.1000/tides>."},
-		{"moe15", "Moe, Mary. 2015. “A Chapter.” In *The Big Book*, edited by Sam Smith and Jo Jones, 101–120. Leiden: Univ. Press."},
+		{"roe01",
+			"Roe, Richard, and Ann Poe. 2001. “On Tides.” *Journal of the Sea* 12 (3): 45–67. <https://doi.org/10.1000/tides>."},
+		{"moe15",
+			"Moe, Mary. 2015. “A Chapter.” In *The Big Book*, edited by Sam Smith and Jo Jones, 101–120. Leiden: Univ. Press."},
 		{"lee10", "Lee, Li. 2010. “Deep Waters.” PhD diss., University of Utrecht."},
 		{"web19", "Kim, Kay. 2019. “A Page.” Example Site. <https://example.org/page>."},
 		{"rep05", "World Health Organization. 2005. *Health Report*. Geneva: WHO."},
@@ -108,10 +116,16 @@ func TestStyleBibliographyTypes(t *testing.T) {
 
 func TestStyleEditorsAndCSL(t *testing.T) {
 	es, err := ParseCSLJSON([]byte(`[
- {"id": "ed", "type": "book", "title": "Collected", "editor": [{"family": "Roe", "given": "R."}, {"family": "Poe", "given": "P."}], "issued": {"date-parts": [[1990]]}, "publisher": "P"},
- {"id": "th", "type": "thesis", "genre": "Master's thesis", "title": "Small Waters", "author": [{"family": "Ng", "given": "N."}], "publisher": "Leiden University", "issued": {"date-parts": [[2011]]}},
- {"id": "vg", "type": "book", "title": "Letters", "author": [{"family": "Gogh", "given": "Vincent", "non-dropping-particle": "van"}], "issued": {"date-parts": [[1890]]}},
- {"id": "q", "type": "article-journal", "title": "Why Tides?", "author": [{"family": "Wu", "given": "W."}], "container-title": "Sea", "page": "3-4", "issued": {"date-parts": [[2002]]}}
+ {"id": "ed", "type": "book", "title": "Collected",
+  "editor": [{"family": "Roe", "given": "R."}, {"family": "Poe", "given": "P."}],
+  "issued": {"date-parts": [[1990]]}, "publisher": "P"},
+ {"id": "th", "type": "thesis", "genre": "Master's thesis", "title": "Small Waters",
+  "author": [{"family": "Ng", "given": "N."}], "publisher": "Leiden University", "issued": {"date-parts": [[2011]]}},
+ {"id": "vg", "type": "book", "title": "Letters",
+  "author": [{"family": "Gogh", "given": "Vincent", "non-dropping-particle": "van"}],
+  "issued": {"date-parts": [[1890]]}},
+ {"id": "q", "type": "article-journal", "title": "Why Tides?", "author": [{"family": "Wu", "given": "W."}],
+  "container-title": "Sea", "page": "3-4", "issued": {"date-parts": [[2002]]}}
 ]`))
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +162,8 @@ func TestStyleBibliographyOrderAndNocite(t *testing.T) {
 		}
 	}
 	at := -1
-	for _, w := range []string{"Doe, Jane. 2020a.", "Doe, Jane. 2020b.", "Fox, Fay. 1999.", "Roe, Richard, and Ann Poe. 2001."} {
+	for _, w := range []string{"Doe, Jane. 2020a.", "Doe, Jane. 2020b.", "Fox, Fay. 1999.",
+		"Roe, Richard, and Ann Poe. 2001."} {
 		i := strings.Index(refs, w)
 		if i <= at {
 			t.Errorf("%q out of order (or missing):\n%s", w, refs)
@@ -185,7 +200,8 @@ func TestStyleBibliographyPlace(t *testing.T) {
 	}
 	// a References heading: at its section's end, before the next one
 	out = Render("# A\n\nText [@misc99].\n\n# References\n\nSee below.\n\n# Index\n\nx\n", lib, nil)
-	if i, j, k := strings.Index(out, "See below."), strings.Index(out, EntryMark), strings.Index(out, "# Index"); !(i < j && j < k) {
+	below, mark, index := strings.Index(out, "See below."), strings.Index(out, EntryMark), strings.Index(out, "# Index")
+	if below >= mark || mark >= index {
 		t.Errorf("refs not in the References section:\n%s", out)
 	}
 	if strings.Count(out, "References") != 1 {
@@ -216,7 +232,8 @@ func TestStyleBibliographyPlace(t *testing.T) {
 }
 
 func TestStyleEscapes(t *testing.T) {
-	lib := NewLibrary([]*Entry{{Key: "x", Type: "book", Title: "Stars *and* [Bars]", Authors: []Name{{Family: "O_Brien", Given: "Pat"}}, Year: "2000"}})
+	lib := NewLibrary([]*Entry{{Key: "x", Type: "book", Title: "Stars *and* [Bars]",
+		Authors: []Name{{Family: "O_Brien", Given: "Pat"}}, Year: "2000"}})
 	out := Render("[@x]", lib, nil)
 	if !strings.HasPrefix(out, `(O\_Brien 2000)`) || !strings.Contains(out, `*Stars \*and\* \[Bars\]*`) {
 		t.Errorf("escapes:\n%s", out)

@@ -54,7 +54,12 @@ func TestHighlandSamplesCLI(t *testing.T) {
 			}
 			pdf := filepath.Join(dir, "out.pdf")
 			err := Convert(context.Background(), Options{Input: p, Output: pdf, ConfigFile: filepath.Join(dir, "none.toml")})
-			if k := src.Kind(); k != bundle.Fountain {
+			if k := src.Kind(); k == bundle.Markdown { // printed as a document
+				if err != nil {
+					t.Errorf("Markdown printed: %v", err)
+				}
+				return
+			} else if k != bundle.Fountain {
 				if err == nil || !strings.Contains(err.Error(), k.String()) {
 					t.Errorf("%s printed: %v", k, err)
 				}

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Markdown documents:** `lexington notes.md notes.pdf` (or `.docx`, `.odt`, `.html`, `.txt`; with pandoc
+  EPUB, RTF, LaTeX…), as Accolade exports them: Noto Sans embedded in the PDF, `-doctitlepage`, `-docnotes
+  foot|chapter|end`, `-notesperchapter`, `-altcaptions`, `-page`; citations from the front matter's
+  `bibliography:` (else a library beside it or in its bundle, else `-library`) in its `csl:` style. And back:
+  Word, OpenDocument, a web page or a PDF into Markdown (`notes.docx notes.md`), pictures kept beside it.
+  A bundle holding Markdown (a TextBundle, Highland's prose templates, Accolade's Markdown documents) prints
+  as a document, and a `.md` written into a new bundle makes a Markdown one. Help topic `documents`.
+- **Versions of an .accolade:** `-versions` lists them (and each document's); `-atversion N|ID|NAME` reads
+  one as the input, `-document NAME` a document's; `-compare A,B` word by word (`-perline`, `-summary`);
+  `-saveversion NAME`; `-importversion FILE` (`-versionfrom WHO`, `-document` for a document's version);
+  `-merge COPY` takes a copy's changes against the version it was made from (`-dryrun` lists them,
+  `-conflicts refuse|ours|theirs|notes`). Help topic `versions`.
+- **Packages moved from Accolade** (it now imports them): `prose` (Markdown, DOCX, ODT, HTML, PDF
+  writing and reading; `prose/notosans`), `cite` (citations, CSL styles), `images`, `pace`, `syntax`,
+  `scriptdiff`, `overlay`, `versions` (the versions model, history.toml, documents, import, merge) and
+  `mddoc` (a Markdown document's page setup, title page, citations and export); `msgs` lets a program
+  translate their messages.
+
 ## [1.78.1] - 2026-12-09
 
 ### Fixed

@@ -58,7 +58,8 @@ func TestMergeTable(t *testing.T) {
 			ours:   strings.Replace(mergeBase, "Tom waits by the door.", "Tom waits by the red door.", 1),
 			theirs: strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
 			kinds:  "edit/changed", kept: 1,
-			all: strings.Replace(strings.Replace(mergeBase, "Tom waits by the door.", "Tom waits by the red door.", 1), "Bram cooks.", "Bram cooks a stew.", 1)},
+			all: strings.Replace(strings.Replace(mergeBase, "Tom waits by the door.", "Tom waits by the red door.", 1),
+				"Bram cooks.", "Bram cooks a stew.", 1)},
 		{name: "both changed",
 			ours:   strings.Replace(mergeBase, "Bram cooks.", "Bram cooks soup.", 1),
 			theirs: strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
@@ -163,15 +164,18 @@ INT. ATTIC - DAY
 Dust.
 `},
 		{name: "element added and cut in a scene",
-			ours:   mergeBase,
-			theirs: strings.Replace(strings.Replace(mergeBase, "BRAM\nDinner's ready.\n\n", "", 1), "Tom waits by the door.\n", "Tom waits by the door.\n\nTOM\nHello?\n", 1),
-			kinds:  "edit/removed edit/added",
-			all:    strings.Replace(strings.Replace(mergeBase, "BRAM\nDinner's ready.\n\n", "", 1), "Tom waits by the door.\n", "Tom waits by the door.\n\nTOM\nHello?\n", 1)},
+			ours: mergeBase,
+			theirs: strings.Replace(strings.Replace(mergeBase, "BRAM\nDinner's ready.\n\n", "", 1),
+				"Tom waits by the door.\n", "Tom waits by the door.\n\nTOM\nHello?\n", 1),
+			kinds: "edit/removed edit/added",
+			all: strings.Replace(strings.Replace(mergeBase, "BRAM\nDinner's ready.\n\n", "", 1),
+				"Tom waits by the door.\n", "Tom waits by the door.\n\nTOM\nHello?\n", 1)},
 		{name: "next to each other, each changed on one side",
 			ours:   strings.Replace(mergeBase, "Dinner's ready.", "Dinner is ready.", 1),
 			theirs: strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
 			kinds:  "edit/changed", kept: 1,
-			all: strings.Replace(strings.Replace(mergeBase, "Dinner's ready.", "Dinner is ready.", 1), "Bram cooks.", "Bram cooks a stew.", 1)},
+			all: strings.Replace(strings.Replace(mergeBase, "Dinner's ready.", "Dinner is ready.", 1),
+				"Bram cooks.", "Bram cooks a stew.", 1)},
 		{name: "the same change on both sides",
 			ours:   strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
 			theirs: strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
@@ -182,7 +186,8 @@ Dust.
 			m := NewMerge(mergeBase, c.ours, c.theirs, mergeOpts)
 			var kinds []string
 			for _, ch := range m.Changes {
-				k := []string{"edit", "cut", "added", "moved"}[ch.Kind] + "/" + []string{"same", "removed", "added", "changed"}[ch.Row]
+				k := []string{"edit", "cut", "added", "moved"}[ch.Kind] + "/" +
+					[]string{"same", "removed", "added", "changed"}[ch.Row]
 				if ch.Conflict {
 					k += " c"
 				}
@@ -226,7 +231,8 @@ Dust.
 
 // Take and Leave one by one: only what is taken is written.
 func TestMergeTakeLeave(t *testing.T) {
-	theirs := strings.Replace(strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1), "Tom waits by the door.", "Tom waits.", 1)
+	theirs := strings.Replace(strings.Replace(mergeBase, "Bram cooks.", "Bram cooks a stew.", 1),
+		"Tom waits by the door.", "Tom waits.", 1)
 	m := NewMerge(mergeBase, mergeBase, theirs, mergeOpts)
 	if len(m.Changes) != 2 || len(m.Scenes) != 2 {
 		t.Fatalf("%d changes in %d scenes", len(m.Changes), len(m.Scenes))
@@ -250,7 +256,8 @@ func TestMergeTakeLeave(t *testing.T) {
 // A copy without the links: no change for them, and taking a change
 // keeps ours' link; what Accolade keeps after the body stays.
 func TestMergeCarriesLinks(t *testing.T) {
-	ours := strings.Replace(mergeBase, "Rain falls on the roses.", `Rain falls on the roses. [[from: "It rained."]]`, 1) + "\n/* Notes\nkeep\n*/\n"
+	ours := strings.Replace(mergeBase, "Rain falls on the roses.", `Rain falls on the roses. [[from: "It rained."]]`, 1) +
+		"\n/* Notes\nkeep\n*/\n"
 	base := ours
 	theirs := strings.Replace(mergeBase, "Rain falls on the roses.", "Rain falls on the dead roses.", 1)
 	opts := mergeOpts
@@ -291,7 +298,8 @@ func TestResemblance(t *testing.T) {
 func TestSplitAt(t *testing.T) {
 	text := "A\nB\n\n  \nC\n"
 	es := SplitAt(text, nil)
-	if len(es) != 2 || es[0].Text != "A\nB" || es[0].Start != 0 || es[0].TextEnd != 3 || es[0].End != 8 || es[1].Start != 8 || es[1].End != len(text) {
+	if len(es) != 2 || es[0].Text != "A\nB" || es[0].Start != 0 || es[0].TextEnd != 3 || es[0].End != 8 ||
+		es[1].Start != 8 || es[1].End != len(text) {
 		t.Errorf("%+v", es)
 	}
 }
@@ -300,9 +308,12 @@ func TestSplitAt(t *testing.T) {
 // heading into the action: re-split at the script's breaks, the same
 // words are no difference, a changed word is one, in its own element.
 func TestMergeResplit(t *testing.T) {
-	o := MergeOptions{IsHeading: func(l string) bool { return mergeHeading(strings.ToUpper(l)) }, Key: strings.ToLower, Resplit: true}
-	script := "INT. A - DAY\n\nBram waits.\n\nBRAM\nHello there.\n\nHe sits.\n\nint. b - night Tom runs.\nHe looks back.\n\nTom falls.\n"
-	joined := "INT. A - DAY\n\nBram waits.\nBRAM\nHello there.\nHe sits.\n\nINT. B - NIGHT\n\nTom runs.\nHe looks back.\nTom falls.\n"
+	o := MergeOptions{IsHeading: func(l string) bool { return mergeHeading(strings.ToUpper(l)) },
+		Key: strings.ToLower, Resplit: true}
+	script := "INT. A - DAY\n\nBram waits.\n\nBRAM\nHello there.\n\nHe sits.\n\nint. b - night Tom runs.\n" +
+		"He looks back.\n\nTom falls.\n"
+	joined := "INT. A - DAY\n\nBram waits.\nBRAM\nHello there.\nHe sits.\n\nINT. B - NIGHT\n\nTom runs.\n" +
+		"He looks back.\nTom falls.\n"
 	plain := o
 	plain.Resplit = false
 	if n := len(NewMerge(script, script, joined, plain).Changes); n == 0 {
@@ -314,7 +325,8 @@ func TestMergeResplit(t *testing.T) {
 		rows = append(rows, c.Ours+" → "+c.Theirs)
 	}
 	// the heading run into the action: one change, taken whole
-	want := []string{"BRAM\nHello there. → BRAM\nHello there, friend.", "int. b - night Tom runs.\nHe looks back. → INT. B - NIGHT\n\nTom runs.\nHe looks back."}
+	want := []string{"BRAM\nHello there. → BRAM\nHello there, friend.", "int. b - night Tom runs.\n" +
+		"He looks back. → INT. B - NIGHT\n\nTom runs.\nHe looks back."}
 	if strings.Join(rows, " | ") != strings.Join(want, " | ") {
 		t.Fatalf("changes %q,\nwant %q", rows, want)
 	}
@@ -323,7 +335,8 @@ func TestMergeResplit(t *testing.T) {
 		all[c.ID] = true
 	}
 	got, _, _ := m.Apply(all, nil)
-	if strings.Count(got, "Tom runs") != 1 || strings.Count(got, "He sits") != 1 || !strings.Contains(got, "BRAM\nHello there, friend.\n\nHe sits.") {
+	if strings.Count(got, "Tom runs") != 1 || strings.Count(got, "He sits") != 1 ||
+		!strings.Contains(got, "BRAM\nHello there, friend.\n\nHe sits.") {
 		t.Errorf("taken:\n%s", got)
 	}
 	if n := len(NewMerge(got, got, joined, o).Changes); n != 1 { // only the friend, now the script's

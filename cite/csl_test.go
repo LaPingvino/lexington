@@ -85,22 +85,28 @@ func TestCSLStyles(t *testing.T) {
 			`As shown (Doe & Roe, 1999, p. 12) and later (see Smith, 2001b, 2001a).`,
 			`Lee et al. (2010) says so, and (Doe & Roe, 1999; Green, 2020; Smith, 2001b).`,
 			`[^1]: In a note (Lee et al., 2010, Chapter 2).`,
-			"# References\n\n\nDoe, J., & Roe, R. (1999). A study of things. *Journal of Studies*, *12*(3), 101–115. https://doi.org/10.1000/xyz\n\nGreen, P.",
-			`Lee, K., Park, J., Choi, M., & Kang, S. (2010). Chapters in context. In B. Brown (Ed.), *Handbook of context* (pp. 45–67). Springer.`,
-			"Smith, A. M. (2001a). *More words*. Oxford University Press.\n\nSmith, A. M. (2001b). *The book of words* (2nd ed.). Oxford University Press.",
+			"# References\n\n\nDoe, J., & Roe, R. (1999). A study of things. *Journal of Studies*, *12*(3), 101–115. " +
+				"https://doi.org/10.1000/xyz\n\nGreen, P.",
+			`Lee, K., Park, J., Choi, M., & Kang, S. (2010). Chapters in context. In B. Brown (Ed.), *Handbook of context* ` +
+				`(pp. 45–67). Springer.`,
+			"Smith, A. M. (2001a). *More words*. Oxford University Press.\n\nSmith, A. M. (2001b). *The book of words* " +
+				"(2nd ed.). Oxford University Press.",
 		},
 		"chicago-author-date": {
 			`As shown (Doe and Roe 1999, 12) and later (see Smith 2001b, 2001a).`,
 			`Lee et al. (2010) says so, and (Green 2020; Doe and Roe 1999; Smith 2001b).`,
-			`Doe, John, and Richard Roe. 1999. “A Study of Things.” *Journal of Studies* 12 (3): 101–15. https://doi.org/10.1000/xyz.`,
+			`Doe, John, and Richard Roe. 1999. “A Study of Things.” *Journal of Studies* 12 (3): 101–15. ` +
+				`https://doi.org/10.1000/xyz.`,
 			`Smith, Anna Maria. 2001b. *The Book of Words*. 2nd ed. Oxford University Press.`,
 		},
 		"ieee": {
 			`As shown [1, p. 12] and later see [2], [3].`,
 			`[4] says so, and [1], [2], [5].`,
 			`[^1]: In a note [4, Ch. 2].`,
-			`[1] J. Doe and R. Roe, “A study of things,” *Journal of Studies*, vol. 12, no. 3, pp. 101–115, 1999, doi: 10.1000/xyz.`,
-			`[4] K. Lee, J. Park, M. Choi, and S. Kang, “Chapters in context,” in *Handbook of context*, B. Brown, Ed., Berlin: Springer, 2010, pp. 45–67.`,
+			`[1] J. Doe and R. Roe, “A study of things,” *Journal of Studies*, vol. 12, no. 3, pp. 101–115, 1999, doi: ` +
+				`10.1000/xyz.`,
+			`[4] K. Lee, J. Park, M. Choi, and S. Kang, “Chapters in context,” in *Handbook of context*, B. Brown, Ed., ` +
+				`Berlin: Springer, 2010, pp. 45–67.`,
 			`[5] P. Green, “A web page.” Accessed: Mar. 04, 2021. [Online]. Available: https://example.org/page`,
 		},
 		"vancouver": {
@@ -143,8 +149,10 @@ func TestCSLNumbering(t *testing.T) {
 
 // CSL-JSON's dates and other variables reach the style.
 func TestCSLJSONVariables(t *testing.T) {
-	lib, err := Parse("lib.json", []byte(`[{"id":"w","type":"webpage","title":"Page","author":[{"family":"Green","given":"Pat"}],
-		"issued":{"date-parts":[[2020,5,6]]},"accessed":{"date-parts":[[2021,3,4]]},"URL":"https://example.org","container-title":"Site"}]`))
+	lib, err := Parse("lib.json", []byte(`[{"id":"w","type":"webpage","title":"Page",
+		"author":[{"family":"Green","given":"Pat"}],
+		"issued":{"date-parts":[[2020,5,6]]},"accessed":{"date-parts":[[2021,3,4]]},
+		"URL":"https://example.org","container-title":"Site"}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +163,8 @@ func TestCSLJSONVariables(t *testing.T) {
 }
 
 func TestBuiltinStyleNames(t *testing.T) {
-	for _, n := range []string{"apa", "APA.csl", "styles/ieee.csl", "vancouver", "nlm-citation-sequence.csl", "chicago-author-date"} {
+	for _, n := range []string{"apa", "APA.csl", "styles/ieee.csl", "vancouver", "nlm-citation-sequence.csl",
+		"chicago-author-date"} {
 		if BuiltinStyle(n) == nil {
 			t.Errorf("%s: not found", n)
 		}
@@ -172,12 +181,16 @@ func TestBuiltinStyleNames(t *testing.T) {
 // particles, an institution, eight authors, a thesis, a report's number.
 const cslBib2 = `
 @book{noauth, title = {Anonymous Classic Works}, publisher = {Penguin}, address = {London}, year = {1990}}
-@book{edonly, editor = {Miller, Sue and Jones, Tom}, title = {Edited Volume on Things}, publisher = {MIT Press}, address = {Cambridge, MA}, year = {2015}}
+@book{edonly, editor = {Miller, Sue and Jones, Tom}, title = {Edited Volume on Things}, publisher = {MIT Press},
+  address = {Cambridge, MA}, year = {2015}}
 @book{noyear, author = {Black, Jack}, title = {Undated Musings}, publisher = {Self}}
-@article{vander, author = {van der Berg, Jan and Doe, Jane}, title = {Particles in Names?}, journal = {Name Studies}, year = {2018}, volume = {3}, pages = {1--9}}
-@techreport{inst, author = {{World Health Organization}}, title = {Global Report... and More}, institution = {WHO}, address = {Geneva}, year = {2019}, number = {TR-42}}
+@article{vander, author = {van der Berg, Jan and Doe, Jane}, title = {Particles in Names?}, journal = {Name Studies},
+  year = {2018}, volume = {3}, pages = {1--9}}
+@techreport{inst, author = {{World Health Organization}}, title = {Global Report... and More}, institution = {WHO},
+  address = {Geneva}, year = {2019}, number = {TR-42}}
 @phdthesis{thesis, author = {White, Walter}, title = {On Chemistry}, school = {University of New Mexico}, year = {2008}}
-@article{many, author = {A, Aa and B, Bb and C, Cc and D, Dd and E, Ee and F, Ff and G, Gg and H, Hh}, title = {Eight Authors}, journal = {Big Science}, year = {2020}, volume = {1}, pages = {100--200}}
+@article{many, author = {A, Aa and B, Bb and C, Cc and D, Dd and E, Ee and F, Ff and G, Gg and H, Hh},
+  title = {Eight Authors}, journal = {Big Science}, year = {2020}, volume = {1}, pages = {100--200}}
 `
 
 func TestCSLHarderEntries(t *testing.T) {
@@ -188,15 +201,19 @@ func TestCSLHarderEntries(t *testing.T) {
 	doc := "Cites [@noauth; @edonly; @noyear; @vander; @inst; @thesis; @many].\n\n# References\n"
 	for style, want := range map[string][]string{
 		"apa": {
-			"Cites (A et al., 2020; *Anonymous Classic Works*, 1990; Berg & Doe, 2018; Black, n.d.; Miller & Jones, 2015; White, 2008; World Health Organization, 2019).",
+			"Cites (A et al., 2020; *Anonymous Classic Works*, 1990; Berg & Doe, 2018; Black, n.d.; Miller & Jones, 2015; " +
+				"White, 2008; World Health Organization, 2019).",
 			"A, A., B, B., C, C., D, D., E, E., F, F., G, G., & H, H. (2020). Eight authors. *Big Science*, *1*, 100–200.",
 			"*Anonymous classic works*. (1990). Penguin.", "Berg, J. van der, & Doe, J. (2018).", "Black, J. (n.d.).",
-			"Miller, S., & Jones, T. (Eds.). (2015).", "White, W. (2008). *On chemistry* [PhD thesis]. University of New Mexico.",
+			"Miller, S., & Jones, T. (Eds.). (2015).",
+			"White, W. (2008). *On chemistry* [PhD thesis]. University of New Mexico.",
 			"(TR-42). WHO.",
 		},
 		"chicago-author-date": {
-			"Cites (*Anonymous Classic Works* 1990; Miller and Jones 2015; Black, n.d.; Berg and Doe 2018; World Health Organization 2019; White 2008; A et al. 2020).",
-			"A, Aa, Bb B, Cc C, et al. 2020.", "Berg, Jan van der, and Jane Doe. 2018.", "Miller, Sue, and Tom Jones, eds. 2015.",
+			"Cites (*Anonymous Classic Works* 1990; Miller and Jones 2015; Black, n.d.; Berg and Doe 2018; World Health " +
+				"Organization 2019; White 2008; A et al. 2020).",
+			"A, Aa, Bb B, Cc C, et al. 2020.", "Berg, Jan van der, and Jane Doe. 2018.",
+			"Miller, Sue, and Tom Jones, eds. 2015.",
 			"“On Chemistry.” PhD thesis, University of New Mexico.",
 		},
 		"ieee": {"[2] S. Miller and T. Jones, Eds., *Edited volume on things*. Cambridge, MA: MIT Press, 2015.",

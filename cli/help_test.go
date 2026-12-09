@@ -71,7 +71,7 @@ func TestShortHelp(t *testing.T) {
 	var b bytes.Buffer
 	shortHelp(&b)
 	lines := strings.Count(b.String(), "\n")
-	if lines > 40 {
+	if lines > 44 {
 		t.Errorf("-h is %d lines", lines)
 	}
 	for _, tp := range helpTopics {

@@ -47,8 +47,8 @@ func picturesDoc(t *testing.T) (string, *images.Loader) {
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "assets", "harbour.png"), testPNG(t, 800, 400), 0o644)
-	os.WriteFile(filepath.Join(dir, "dot.png"), testPNG(t, 20, 20), 0o644)
+	writeFile(t, filepath.Join(dir, "assets", "harbour.png"), testPNG(t, 800, 400))
+	writeFile(t, filepath.Join(dir, "dot.png"), testPNG(t, 20, 20))
 	data := "data:image/png;base64," + base64.StdEncoding.EncodeToString(testPNG(t, 60, 30))
 	md := "# Pictures\n\n" +
 		"![The harbour at dawn](assets/harbour.png \"The harbour, 1920\")\n\n" +
@@ -64,7 +64,8 @@ func TestImagesInModel(t *testing.T) {
 	md, _ := picturesDoc(t)
 	d := FromMarkdown(md)
 	block := d.Blocks[1].Picture()
-	if block == nil || block.Src != "assets/harbour.png" || block.Alt != "The harbour at dawn" || block.Title != "The harbour, 1920" {
+	if block == nil || block.Src != "assets/harbour.png" || block.Alt != "The harbour at dawn" ||
+		block.Title != "The harbour, 1920" {
 		t.Fatalf("block picture %+v", block)
 	}
 	if d.Blocks[2].Picture() != nil {
@@ -124,7 +125,8 @@ func TestImagesInPDF(t *testing.T) {
 		t.Errorf("a small picture made larger: %.1fpt", w)
 	}
 	all := strings.Join(strings.Fields(text.String()), " ")
-	for _, want := range []string{"The harbour, 1920", "A lost one", "nowhere/lost.png (not found)", "On the web", "https://example.com/web.png (on the web, not fetched)"} {
+	for _, want := range []string{"The harbour, 1920", "A lost one", "nowhere/lost.png (not found)", "On the web",
+		"https://example.com/web.png (on the web, not fetched)"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in %q", want, all)
 		}
@@ -139,7 +141,7 @@ func TestImagesInPDF(t *testing.T) {
 // A picture too tall for a page is made smaller to fit one.
 func TestTallImageFitsAPage(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "tall.png"), testPNG(t, 300, 3000), 0o644)
+	writeFile(t, filepath.Join(dir, "tall.png"), testPNG(t, 300, 3000))
 	d := FromMarkdown("Text.\n\n![tall](tall.png)\n")
 	d.Images = images.New(images.Dir(dir))
 	var b bytes.Buffer
@@ -206,7 +208,7 @@ func TestImagesInWordAndODT(t *testing.T) {
 				t.Errorf("the missing picture's alt text or the caption not kept: %q", text)
 			}
 			saved := map[string][]byte{}
-			if err := back.SaveImages(func(name string, data []byte) (string, error) {
+			if err = back.SaveImages(func(name string, data []byte) (string, error) {
 				saved[name] = data
 				return "assets/" + name, nil
 			}); err != nil {
@@ -216,7 +218,8 @@ func TestImagesInWordAndODT(t *testing.T) {
 			if len(saved) != 3 || !strings.Contains(out, "](assets/image1.png") {
 				t.Errorf("saved %d, Markdown %q", len(saved), out)
 			}
-			if p, _ := png.Decode(bytes.NewReader(saved["image1.png"])); p == nil || p.Bounds().Dx() != 800 {
+			p, err := png.Decode(bytes.NewReader(saved["image1.png"]))
+			if err != nil || p.Bounds().Dx() != 800 {
 				t.Error("the first picture not saved as it was")
 			}
 		})
@@ -226,7 +229,8 @@ func TestImagesInWordAndODT(t *testing.T) {
 // A web page's pictures: a data: URI's saved as a file, an address kept.
 func TestImagesFromHTML(t *testing.T) {
 	data := base64.StdEncoding.EncodeToString(testPNG(t, 10, 10))
-	d, err := ReadHTML(strings.NewReader(`<p><img src="data:image/png;base64,` + data + `" alt="dot"></p><p><img src="pics/a b.png" alt="beside" title="T"></p>`))
+	d, err := ReadHTML(strings.NewReader(`<p><img src="data:image/png;base64,` + data + `" alt="dot"></p><p>` +
+		`<img src="pics/a b.png" alt="beside" title="T"></p>`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,5 +239,13 @@ func TestImagesFromHTML(t *testing.T) {
 	}
 	if got, want := d.Markdown(), "![dot](assets/image1.png)\n\n![beside](<pics/a b.png> \"T\")\n"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// writeFile writes a test's file, failing the test if it cannot.
+func writeFile(t *testing.T, name string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

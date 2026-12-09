@@ -4,6 +4,7 @@ package prose
 
 import (
 	"bytes"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -34,9 +35,7 @@ func TestWritePDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "doc.pdf")
-	if err := os.WriteFile(file, b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, file, b.Bytes())
 	pages, err := pdfin.Pages(file)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +54,8 @@ func TestWritePDF(t *testing.T) {
 	}
 	all := strings.Join(strings.Fields(text.String()), " ")
 	for _, want := range []string{
-		"The Lighthouse Keeper A. Writer", "The wind came in from the west, and the rain followed it", "Nobody went out that night.",
+		"The Lighthouse Keeper A. Writer", "The wind came in from the west, and the rain followed it",
+		"Nobody went out that night.",
 		"• a brass compass", "1. read once", "The sea gives back what it takes", "func light() {", `return "on"`,
 		"Room Things", "Kitchen a kettle, two cups", "A line, broken.", "1. Not even the fishermen.",
 	} {
@@ -66,9 +66,7 @@ func TestWritePDF(t *testing.T) {
 	if dir := os.Getenv("SHOT_DIR"); dir != "" {
 		r := pdf.NewRasterizer(&drawing)
 		for i := range drawing.Pages {
-			f, _ := os.Create(filepath.Join(dir, "prose-page-"+string(rune('1'+i))+".png"))
-			png.Encode(f, r.Page(i, 1.5))
-			f.Close()
+			savePNG(t, filepath.Join(dir, "prose-page-"+string(rune('1'+i))+".png"), r.Page(i, 1.5))
 		}
 	}
 }
@@ -79,7 +77,7 @@ func TestPDFMissing(t *testing.T) {
 	if m := FromMarkdown(story).PDFMissing(PDFFonts{}); m != "" {
 		t.Errorf("the story: %q", m)
 	}
-	for _, text := range []string{"שָׁלוֹם", "بِسْمِ اللَّهِ", "می‌خواهم", "हिन्दी।"} {
+	for _, text := range []string{"שָׁלוֹם", "بِسْمِ اللَّهِ", "می\u200cخواهم", "हिन्दी।"} {
 		if m := FromMarkdown(text).PDFMissing(PDFFonts{}); m != "" {
 			t.Errorf("%s: %q", text, m)
 		}
@@ -139,7 +137,8 @@ func linksTo(d pdf.Drawing, url string) map[int][]pdf.Link {
 
 const linked = "# Book\n\n## Chapter Ōne\n\nSee [the harbour](https://example.org/harbour) at dawn, or go on to " +
 	"[the second chapter](#chapter-two), or [nowhere](#no-such-heading). A long link wraps: " +
-	"[a link whose words are many and run on and on past the end of the line, over two lines at least](https://example.org/long).\n\n" +
+	"[a link whose words are many and run on and on past the end of the line, over two lines at " +
+	"least](https://example.org/long).\n\n" +
 	"A claim.[^a]\n\n## Chapter Two\n\nThe end.\n\n[^a]: The note, with [its own link](https://example.org/note).\n"
 
 // Links work in the PDF: an address over its text (a wrapped one over
@@ -209,8 +208,8 @@ func TestPDFLinks(t *testing.T) {
 func filler(n int) string {
 	var b strings.Builder
 	for i := 1; i <= n; i++ {
-		b.WriteString("P" + strconv.Itoa(i) + " The keeper climbed the stairs again, as he did every evening, and counted the steps " +
-			"one by one until the lamp room, where the glass was cold and the wind sang in the frames.\n\n")
+		b.WriteString("P" + strconv.Itoa(i) + " The keeper climbed the stairs again, as he did every evening, and counted " +
+			"the steps one by one until the lamp room, where the glass was cold and the wind sang in the frames.\n\n")
 	}
 	return b.String()
 }
@@ -247,9 +246,11 @@ func notesUnderText(t *testing.T, d pdf.Drawing) {
 // end goes to the next page with its note; a long note goes on at the
 // next page's foot; a note referred to twice keeps its number.
 func TestPageFootnotes(t *testing.T) {
-	src := "A first claim.[^1] Again.[^1]\n\n" + filler(9) + "Near the end, a claim with a long note.[^2]\n\n" + filler(8) +
+	src := "A first claim.[^1] Again.[^1]\n\n" + filler(9) +
+		"Near the end, a claim with a long note.[^2]\n\n" + filler(8) +
 		"The very long one.[^3]\n\n" + filler(12) +
-		"[^1]: The first note.\n[^2]: The second, " + longNote(60, "SECOND-END.") + "\n[^3]: The third, " + longNote(1800, "THIRD-END.") + "\n"
+		"[^1]: The first note.\n[^2]: The second, " + longNote(60, "SECOND-END.") + "\n" +
+		"[^3]: The third, " + longNote(1800, "THIRD-END.") + "\n"
 	_, d := written(t, FromMarkdown(src))
 	notesUnderText(t, d)
 	for _, c := range []struct{ ref, note string }{{"A", "The first"}, {"Near", "The second"}, {"The very", "The third"}} {
@@ -298,9 +299,7 @@ func TestPageFootnotes(t *testing.T) {
 	if dir := os.Getenv("SHOT_DIR"); dir != "" {
 		r := pdf.NewRasterizer(&d)
 		for i := range d.Pages {
-			f, _ := os.Create(filepath.Join(dir, "footnotes-page-"+strconv.Itoa(i+1)+".png"))
-			png.Encode(f, r.Page(i, 1))
-			f.Close()
+			savePNG(t, filepath.Join(dir, "footnotes-page-"+strconv.Itoa(i+1)+".png"), r.Page(i, 1))
 		}
 	}
 }
@@ -323,7 +322,8 @@ func TestFootnoteMovesWithItsReference(t *testing.T) {
 // After each chapter, after the text; numbered through, or again in each
 // chapter (after the text, under the chapter's heading).
 func TestEndnotes(t *testing.T) {
-	src := "# Book\n\n## One\n\nFirst.[^a] Second.[^b]\n\n## Two\n\nThird.[^c]\n\n[^a]: Note a.\n[^b]: Note b.\n[^c]: Note c.\n"
+	src := "# Book\n\n## One\n\nFirst.[^a] Second.[^b]\n\n## Two\n\nThird.[^c]\n\n" +
+		"[^a]: Note a.\n[^b]: Note b.\n[^c]: Note c.\n"
 	nums := func(d pdf.Drawing) string {
 		var out []string
 		for _, p := range d.Pages {
@@ -386,7 +386,8 @@ func TestEndnotes(t *testing.T) {
 // A note in a table cell is numbered once; an empty note and a note of
 // its own page's length end.
 func TestFootnoteEdges(t *testing.T) {
-	src := "| A | B |\n| --- | --- |\n| x[^1] | y[^2] |\n\nThen.[^3]\n\n[^1]: One.\n[^2]: Two.\n[^3]: " + longNote(3000, "HUGE-END.") + "\n"
+	src := "| A | B |\n| --- | --- |\n| x[^1] | y[^2] |\n\nThen.[^3]\n\n" +
+		"[^1]: One.\n[^2]: Two.\n[^3]: " + longNote(3000, "HUGE-END.") + "\n"
 	_, d := written(t, FromMarkdown(src))
 	if _, y := textAt(d, "3."); y == 0 {
 		t.Error("no third note")
@@ -395,4 +396,17 @@ func TestFootnoteEdges(t *testing.T) {
 		t.Errorf("the huge note ends on page %d", lp+1)
 	}
 	notesUnderText(t, d)
+}
+
+// savePNG writes a page's picture for a look by eye (SHOT_DIR).
+func savePNG(t *testing.T, name string, img image.Image) {
+	t.Helper()
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
 }

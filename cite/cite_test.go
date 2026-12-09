@@ -13,7 +13,8 @@ import (
 
 const cslSample = `[
  {"id": "doe99", "type": "book", "title": "A <i>Fine</i> Book",
-  "author": [{"family": "Doe", "given": "Jane"}, {"family": "Gogh", "given": "Vincent", "non-dropping-particle": "van"}],
+  "author": [{"family": "Doe", "given": "Jane"},
+   {"family": "Gogh", "given": "Vincent", "non-dropping-particle": "van"}],
   "issued": {"date-parts": [[1999, 3]]}, "publisher": "Press", "publisher-place": "Leiden"},
  {"id": 42, "type": "article-journal", "title": "Numbers", "author": [{"literal": "World Health Organization"}],
   "issued": {"date-parts": [["2004"]]}, "container-title": "Journal", "volume": 7, "issue": "2", "page": "1-9"},
@@ -98,7 +99,8 @@ const bibSample = `
 @misc{broken,
   title = {This one never closes
 @book{after, title = {After the Broken One}, author = {Ana Ñúñez}, year = {2020}}
-@online{web, title = {A Page}, url = {https://example.org/a_b}, urldate = {2024-01-01}, author = {Brontë, Charlotte}, date = {2015}}
+@online{web, title = {A Page}, url = {https://example.org/a_b}, urldate = {2024-01-01}, author = {Brontë, Charlotte},
+  date = {2015}}
 `
 
 func TestParseBibTeX(t *testing.T) {
@@ -107,31 +109,37 @@ func TestParseBibTeX(t *testing.T) {
 		t.Errorf("the broken entry is not named: %v", err)
 	}
 	lib := NewLibrary(es)
-	if got := Keys(lib.Entries); !reflect.DeepEqual(got, []string{"after", "child", "goedel31", "knuth84", "proc", "web"}) {
+	wantKeys := []string{"after", "child", "goedel31", "knuth84", "proc", "web"}
+	if got := Keys(lib.Entries); !reflect.DeepEqual(got, wantKeys) {
 		t.Fatalf("keys %v", got)
 	}
 	k := lib.Get("knuth84")
-	if k.Title != "The TeXbook" || k.Publisher != "Princeton University Press (reprint)" || k.Year != "1984" || k.Type != "book" || k.Place != "Reading, MA" {
+	if k.Title != "The TeXbook" || k.Publisher != "Princeton University Press (reprint)" || k.Year != "1984" ||
+		k.Type != "book" || k.Place != "Reading, MA" {
 		t.Errorf("knuth84 = %+v", k)
 	}
 	if k.Authors[0].Family != "Knuth" || k.Authors[0].Given != "Donald E." {
 		t.Errorf("knuth's name %+v", k.Authors[0])
 	}
 	g := lib.Get("goedel31")
-	if g.Title != "Über formal unentscheidbare Sätze — a test" || g.Container != "Monatshefte für Mathematik" || g.Pages != "173–198" || g.Year != "1931" || g.Issue != "1" {
+	if g.Title != "Über formal unentscheidbare Sätze — a test" || g.Container != "Monatshefte für Mathematik" ||
+		g.Pages != "173–198" || g.Year != "1931" || g.Issue != "1" {
 		t.Errorf("goedel31 = %+v", g)
 	}
-	if n := g.Authors; len(n) != 3 || n[0].Family != "Gödel" || n[1].Family != "Erdős" || n[1].Given != "Pál" || n[2].Literal != "others" {
+	if n := g.Authors; len(n) != 3 || n[0].Family != "Gödel" || n[1].Family != "Erdős" || n[1].Given != "Pál" ||
+		n[2].Literal != "others" {
 		t.Errorf("goedel31's names %+v", n)
 	}
 	if got := g.AuthorShort(); got != "Gödel et al." && got != "Gödel, Erdős, and others" {
 		t.Errorf("short %q", got)
 	}
 	c := lib.Get("child")
-	if c.Container != "Proceedings of Things" || c.Publisher != "ACM" || c.Year != "2001" || c.Place != "Lyon" || c.Type != "paper-conference" {
+	if c.Container != "Proceedings of Things" || c.Publisher != "ACM" || c.Year != "2001" || c.Place != "Lyon" ||
+		c.Type != "paper-conference" {
 		t.Errorf("child (crossref) = %+v", c)
 	}
-	if n := c.Authors; len(n) != 3 || n[0].Particle != "van" || n[0].Family != "Beethoven" || n[1].Particle != "de la" || n[1].Family != "Fontaine" || n[1].Given != "Jean" || n[2].Literal != "World Health Organization" {
+	if n := c.Authors; len(n) != 3 || n[0].Particle != "van" || n[0].Family != "Beethoven" || n[1].Particle != "de la" ||
+		n[1].Family != "Fontaine" || n[1].Given != "Jean" || n[2].Literal != "World Health Organization" {
 		t.Errorf("child's names %+v", n)
 	}
 	if n := c.Editors; len(n) != 2 || n[1].Family != "Smith" || n[1].Suffix != "Jr" || n[1].Given != "John" {
@@ -171,7 +179,10 @@ func TestDecodeLaTeX(t *testing.T) {
 }
 
 func TestMatch(t *testing.T) {
-	es, _ := ParseBibTeX([]byte(bibSample))
+	es, err := ParseBibTeX([]byte(bibSample))
+	if err == nil {
+		t.Fatal("the broken entry is not named")
+	}
 	lib := NewLibrary(es)
 	keys := func(es []*Entry) []string {
 		var out []string
@@ -252,13 +263,20 @@ func TestResolveOrder(t *testing.T) {
 		why  string
 		err  bool
 	}{
-		{"front matter first", Place{Front: "refs.bib", Dir: docs, Stem: "novel", DirFiles: all, Main: "~/library.json", Home: home}, p("docs/refs.bib"), WhyFront, false},
-		{"front matter missing is an error, not a fallback", Place{Front: "gone.bib", Dir: docs, DirFiles: all, Main: p("home/me/library.json")}, p("docs/gone.bib"), WhyFront, true},
-		{"the document's own name, CSL-JSON first", Place{Dir: docs, Stem: "novel", DirFiles: all}, p("docs/novel.json"), WhyBeside, false},
-		{"other .bib files before .json", Place{Dir: docs, Stem: "other", DirFiles: []string{"package.json", "zotero.bib"}}, p("docs/zotero.bib"), WhyBeside, false},
-		{"a .json that is no library is passed over", Place{Dir: docs, Stem: "other", DirFiles: []string{"package.json"}, Main: "~/library.json", Home: home}, p("home/me/library.json"), WhyMain, false},
-		{"the bundle's assets", Place{Dir: docs, Stem: "b", DirFiles: all, Bundle: []string{"info.json", "text.md", "assets/", "assets/library.bib"}}, "assets/library.bib", WhyBundle, false},
-		{"the front matter's file in the bundle", Place{Front: "library.bib", Dir: docs, Bundle: []string{"assets/library.bib"}}, "assets/library.bib", WhyFront, false},
+		{"front matter first", Place{Front: "refs.bib", Dir: docs, Stem: "novel", DirFiles: all, Main: "~/library.json",
+			Home: home}, p("docs/refs.bib"), WhyFront, false},
+		{"front matter missing is an error, not a fallback", Place{Front: "gone.bib", Dir: docs, DirFiles: all,
+			Main: p("home/me/library.json")}, p("docs/gone.bib"), WhyFront, true},
+		{"the document's own name, CSL-JSON first", Place{Dir: docs, Stem: "novel", DirFiles: all}, p("docs/novel.json"),
+			WhyBeside, false},
+		{"other .bib files before .json", Place{Dir: docs, Stem: "other", DirFiles: []string{"package.json", "zotero.bib"}},
+			p("docs/zotero.bib"), WhyBeside, false},
+		{"a .json that is no library is passed over", Place{Dir: docs, Stem: "other", DirFiles: []string{"package.json"},
+			Main: "~/library.json", Home: home}, p("home/me/library.json"), WhyMain, false},
+		{"the bundle's assets", Place{Dir: docs, Stem: "b", DirFiles: all, Bundle: []string{"info.json", "text.md", "assets/",
+			"assets/library.bib"}}, "assets/library.bib", WhyBundle, false},
+		{"the front matter's file in the bundle", Place{Front: "library.bib", Dir: docs,
+			Bundle: []string{"assets/library.bib"}}, "assets/library.bib", WhyFront, false},
 		{"nothing at all", Place{}, "", "", false},
 		{"not saved: the main library", Place{Main: p("home/me/library.json")}, p("home/me/library.json"), WhyMain, false},
 	} {

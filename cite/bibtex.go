@@ -16,6 +16,8 @@ import (
 // split on "and", crossref's fields inherited. An entry it cannot read
 // is skipped and named in the error, the others kept: err is non-nil
 // only to say what was skipped (entries may still be returned).
+//
+//nolint:gocyclo,funlen // one pass over the file: @comment, @preamble, @string and entries case by case
 func ParseBibTeX(data []byte) ([]*Entry, error) {
 	p := &bibParser{s: []rune(strings.TrimPrefix(string(data), "\ufeff")), macros: map[string]string{}}
 	for k, v := range months {
@@ -220,6 +222,8 @@ func (p *bibParser) fields(close rune, set func(name, value string)) error {
 
 // value reads a value: parts joined with #, each braced, quoted, a
 // number or a macro.
+//
+//nolint:gocyclo // one walk over a value's parts: braced, quoted, a number or a macro
 func (p *bibParser) value() (string, error) {
 	var b strings.Builder
 	for {
@@ -303,8 +307,9 @@ func (p *bibParser) value() (string, error) {
 // it has none of its own; the parent's title is the child's booktitle
 // (BibLaTeX's inheritance for chapters and papers in a book or
 // proceedings).
-var inherited = []string{"author", "editor", "publisher", "address", "location", "year", "date", "month",
-	"booktitle", "journal", "journaltitle", "volume", "series", "edition", "institution", "organization", "school", "isbn"}
+var inherited = []string{varAuthor, varEditor, varPublisher, "address", "location", "year", bibDate, "month",
+	"booktitle", "journal", "journaltitle", varVolume, "series", varEdition,
+	"institution", "organization", "school", "isbn"}
 
 func inherit(r *bibRaw, byKey map[string]*bibRaw) {
 	if r.done {
@@ -328,7 +333,7 @@ func inherit(r *bibRaw, byKey map[string]*bibRaw) {
 		}
 	}
 	if _, ok := r.fields["booktitle"]; !ok {
-		if t, ok := parent.fields["title"]; ok {
+		if t, ok := parent.fields[varTitle]; ok {
 			r.fields["booktitle"] = t
 		}
 	}
@@ -336,18 +341,20 @@ func inherit(r *bibRaw, byKey map[string]*bibRaw) {
 
 // bibTypes are BibTeX's and BibLaTeX's types as CSL's.
 var bibTypes = map[string]string{
-	"article": "article-journal", "book": "book", "mvbook": "book", "booklet": "pamphlet",
-	"inbook": "chapter", "incollection": "chapter", "bookinbook": "chapter", "suppbook": "chapter",
-	"collection": "book", "mvcollection": "book", "proceedings": "book", "mvproceedings": "book",
-	"inproceedings": "paper-conference", "conference": "paper-conference",
-	"manual": "report", "techreport": "report", "report": "report",
-	"mastersthesis": "thesis", "phdthesis": "thesis", "thesis": "thesis",
-	"misc": "document", "online": "webpage", "electronic": "webpage", "www": "webpage",
-	"unpublished": "manuscript", "patent": "patent", "periodical": "periodical",
+	"article": typeArticleJournal, "book": typeBook, "mvbook": typeBook, "booklet": "pamphlet",
+	"inbook": typeChapter, "incollection": typeChapter, "bookinbook": typeChapter, "suppbook": typeChapter,
+	"collection": typeBook, "mvcollection": typeBook, "proceedings": typeBook, "mvproceedings": typeBook,
+	"inproceedings": typePaperConference, "conference": typePaperConference,
+	"manual": typeReport, "techreport": typeReport, "report": typeReport,
+	"mastersthesis": typeThesis, "phdthesis": typeThesis, "thesis": typeThesis,
+	"misc": "document", "online": typeWebpage, "electronic": typeWebpage, "www": typeWebpage,
+	"unpublished": typeManuscript, "patent": "patent", "periodical": "periodical",
 	"dataset": "dataset", "software": "software",
 }
 
 // entry decodes the fields.
+//
+//nolint:gocyclo,funlen // one field after another into the Entry, read as a table
 func (r *bibRaw) entry() *Entry {
 	f := func(names ...string) string {
 		for _, n := range names {
@@ -361,26 +368,26 @@ func (r *bibRaw) entry() *Entry {
 	if e.Type == "" {
 		e.Type = "document"
 	}
-	e.Title = f("title")
+	e.Title = f(varTitle)
 	if st := f("subtitle"); st != "" {
 		e.Title += ": " + st
 	}
-	e.Authors = parseNames(r.fields["author"])
-	e.Editors = parseNames(r.fields["editor"])
+	e.Authors = parseNames(r.fields[varAuthor])
+	e.Editors = parseNames(r.fields[varEditor])
 	e.Year = yearIn(f("year"))
 	if e.Year == "" {
-		e.Year = yearIn(f("date"))
+		e.Year = yearIn(f(bibDate))
 	}
 	e.Container = f("journaltitle", "journal", "booktitle")
 	if e.Container == "" && (r.typ == "online" || r.typ == "misc") {
 		e.Container = f("howpublished")
 	}
-	e.Publisher = f("publisher", "institution", "school", "organization")
+	e.Publisher = f(varPublisher, "institution", "school", "organization")
 	e.Place = f("location", "address")
-	e.Volume = f("volume")
-	e.Issue = f("number", "issue")
+	e.Volume = f(varVolume)
+	e.Issue = f(varNumber, "issue")
 	e.Pages = f("pages")
-	e.Edition = f("edition")
+	e.Edition = f(varEdition)
 	e.Genre = f("type")
 	if e.Genre == "" {
 		switch r.typ {
@@ -395,21 +402,21 @@ func (r *bibRaw) entry() *Entry {
 	}
 	e.DOI = f("doi")
 	e.URL = f("url")
-	e.Note = f("note", "addendum")
+	e.Note = f(varNote, "addendum")
 	// what the CSL styles read beyond those, by CSL's names
-	d := isoDate(f("date"))
+	d := isoDate(f(bibDate))
 	if d[0] == 0 {
 		d[0] = atoiOr(e.Year)
 	}
 	if m := bibMonth(f("month")); m > 0 && d[1] == 0 {
 		d[1] = m
 	}
-	e.setDate("issued", d)
+	e.setDate(varIssued, d)
 	if u := isoDate(f("urldate")); u[0] != 0 {
 		e.setDate("accessed", u)
 	}
 	if r.typ != "article" {
-		e.setMore("number", f("number"))
+		e.setMore(varNumber, f(varNumber))
 	}
 	for bib, csl := range map[string]string{"series": "collection-title", "isbn": "ISBN", "issn": "ISSN",
 		"chapter": "chapter-number", "shorttitle": "title-short", "pagetotal": "number-of-pages",
@@ -421,9 +428,10 @@ func (r *bibRaw) entry() *Entry {
 	// reads them: what is in braces, and words with capitals inside
 	// (DNA, iPhone), as written; not for another language (langid)
 	lang := strings.ToLower(f("langid", "language"))
-	english := lang == "" || strings.HasPrefix(lang, "en") || strings.Contains(lang, "english") || strings.Contains(lang, "american") || strings.Contains(lang, "british")
+	english := lang == "" || strings.HasPrefix(lang, "en") || strings.Contains(lang, "english") ||
+		strings.Contains(lang, "american") || strings.Contains(lang, "british")
 	if e.Title != "" && english {
-		t := sentenceCase(r.fields["title"])
+		t := sentenceCase(r.fields[varTitle])
 		if st := r.fields["subtitle"]; st != "" {
 			t += ": " + sentenceCase(st)
 		}
@@ -451,8 +459,8 @@ func parseNames(raw string) []Name {
 		if part == "" {
 			continue
 		}
-		if strings.EqualFold(part, "others") {
-			out = append(out, Name{Literal: "others"})
+		if strings.EqualFold(part, othersName) {
+			out = append(out, Name{Literal: othersName})
 			continue
 		}
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") && topLevelClose(part) == len(part)-1 {

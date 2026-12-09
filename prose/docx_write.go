@@ -24,7 +24,8 @@ func (d *Doc) WriteDOCX(out io.Writer) error {
 		if i == 0 {
 			size = 40
 		}
-		fmt.Fprintf(&w.b, `<w:r><w:rPr><w:sz w:val="%d"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, size, xmlEsc(line))
+		fmt.Fprintf(&w.b, `<w:r><w:rPr><w:sz w:val="%d"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r>`+
+			`</w:p>`, size, xmlEsc(line))
 	}
 	if len(d.TitlePage) > 0 {
 		w.b.WriteString(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`)
@@ -43,7 +44,8 @@ func (d *Doc) WriteDOCX(out io.Writer) error {
 		z.file(fmt.Sprintf("word/media/image%d.%s", em.n, em.ext), em.data)
 	}
 	z.part("word/document.xml", xmlDecl+`<w:document `+wNS+` `+drawingNS+`><w:body>`+w.b.String()+
-		`<w:sectPr>`+docxPage(d.Paper)+`<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`+
+		`<w:sectPr>`+docxPage(d.Paper)+`<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" `+
+		`w:footer="708" w:gutter="0"/></w:sectPr>`+
 		`</w:body></w:document>`, false)
 	if z.err != nil {
 		return z.err
@@ -56,10 +58,10 @@ func docxPage(paper string) string {
 	if paper == "" {
 		return `<w:pgSz w:w="11906" w:h="16838"/>`
 	}
-	twips := map[string][2]int{"letter": {12240, 15840}, "a4": {11906, 16838}, "a5": {8391, 11906}}
+	twips := map[string][2]int{paperLetter: {12240, 15840}, paperA4: {11906, 16838}, paperA5: {8391, 11906}}
 	t, ok := twips[strings.ToLower(paper)]
 	if !ok {
-		t = twips["a4"]
+		t = twips[paperA4]
 	}
 	return fmt.Sprintf(`<w:pgSz w:w="%d" w:h="%d"/>`, t[0], t[1])
 }
@@ -102,15 +104,18 @@ func (w *docxWriter) blocks(bs []*Block, c docxCtx) {
 	}
 }
 
+//nolint:gocyclo // one case a kind of block
 func (w *docxWriter) block(b *Block, c docxCtx) {
 	switch b.Kind {
 	case Para:
 		if img := b.Picture(); img != nil && !w.inNote {
 			if em := w.pics.get(img); em != nil {
 				pw, ph := w.pics.blockSize(em)
-				w.b.WriteString(`<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr>` + docxDrawing(em, w.picRel(em), pw, ph, img.Alt) + `</w:p>`)
+				w.b.WriteString(`<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/>` +
+					`</w:pPr>` + docxDrawing(em, w.picRel(em), pw, ph, img.Alt) + `</w:p>`)
 				if c := w.pics.doc.caption(img); c != "" {
-					w.b.WriteString(`<w:p><w:pPr><w:pStyle w:val="Caption"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">` + xmlEsc(c) + `</w:t></w:r></w:p>`)
+					w.b.WriteString(`<w:p><w:pPr><w:pStyle w:val="Caption"/><w:jc w:val="center"/></w:pPr><w:r>` +
+						`<w:t xml:space="preserve">` + xmlEsc(c) + `</w:t></w:r></w:p>`)
 				}
 				return
 			}
@@ -169,7 +174,8 @@ func (w *docxWriter) para(style string, c docxCtx, spans []Span) {
 	}
 	depth := len(c.list)
 	if depth > 0 && c.first {
-		fmt.Fprintf(&pPr, `<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, min(depth-1, 8), c.list[depth-1].num)
+		fmt.Fprintf(&pPr, `<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/>`+
+			`</w:numPr>`, min(depth-1, 8), c.list[depth-1].num)
 	}
 	if left := 720*c.quote + 720*depth; left > 0 && (c.quote > 0 || !c.first) {
 		fmt.Fprintf(&pPr, `<w:ind w:left="%d"/>`, left)
@@ -182,6 +188,7 @@ func (w *docxWriter) para(style string, c docxCtx, spans []Span) {
 	w.b.WriteString(`</w:p>`)
 }
 
+//nolint:gocyclo,funlen // one walk over the spans, a note, picture or format case by case
 func (w *docxWriter) runs(b *strings.Builder, spans []Span) {
 	for _, s := range spans {
 		switch {
@@ -201,7 +208,8 @@ func (w *docxWriter) runs(b *strings.Builder, spans []Span) {
 					continue
 				}
 				nb.b.WriteString(`<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>` +
-					`<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>`)
+					`<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r>` +
+					`<w:t xml:space="preserve"> </w:t></w:r>`)
 				nb.runs(&nb.b, bl.Spans)
 				nb.b.WriteString(`</w:p>`)
 				first = false
@@ -266,7 +274,8 @@ func (w *docxWriter) table(t *Block, c docxCtx) {
 	}
 	w.b.WriteString(`<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="5000" w:type="pct"/>` +
 		`<w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/>` +
-		`<w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders></w:tblPr><w:tblGrid>`)
+		`<w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/>` +
+		`</w:tblBorders></w:tblPr><w:tblGrid>`)
 	for range cols {
 		fmt.Fprintf(&w.b, `<w:gridCol w:w="%d"/>`, 9000/cols)
 	}
@@ -296,16 +305,23 @@ func (w *docxWriter) table(t *Block, c docxCtx) {
 func (w *docxWriter) rels() string {
 	var b strings.Builder
 	b.WriteString(xmlDecl + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
-		`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>` +
-		`<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>` +
-		`<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>`)
+		`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" ` +
+		`Target="styles.xml"/>` +
+		`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" ` +
+		`Target="settings.xml"/>` +
+		`<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" ` +
+		`Target="numbering.xml"/>` +
+		`<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" ` +
+		`Target="footnotes.xml"/>`)
 	for i, l := range w.links {
-		fmt.Fprintf(&b, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="%s" TargetMode="External"/>`,
+		fmt.Fprintf(&b, `<Relationship Id="rId%d" `+
+			`Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="%s" `+
+			`TargetMode="External"/>`,
 			100+i, xmlAttr(l))
 	}
 	for _, em := range w.pics.list {
-		fmt.Fprintf(&b, `<Relationship Id="%s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image%d.%s"/>`,
+		fmt.Fprintf(&b, `<Relationship Id="%s" `+
+			`Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image%d.%s"/>`,
 			w.picRel(em), em.n, em.ext)
 	}
 	b.WriteString(`</Relationships>`)
@@ -329,10 +345,12 @@ func (w *docxWriter) numbering() string {
 			}
 		}
 		return fmt.Sprintf(`<w:lvl w:ilvl="%d"><w:start w:val="1"/><w:numFmt w:val="%s"/><w:lvlText w:val="%s"/>`+
-			`<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="%d" w:hanging="360"/></w:pPr>%s</w:lvl>`, i, format, text, 720*(i+1), font)
+			`<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="%d" w:hanging="360"/>`+
+			`</w:pPr>%s</w:lvl>`, i, format, text, 720*(i+1), font)
 	}
 	var b strings.Builder
-	b.WriteString(xmlDecl + `<w:numbering ` + wNS + `><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>`)
+	b.WriteString(xmlDecl + `<w:numbering ` + wNS + `><w:abstractNum w:abstractNumId="1">` +
+		`<w:multiLevelType w:val="hybridMultilevel"/>`)
 	bullets := []string{"", "o", "▪"}
 	for i := range 9 {
 		b.WriteString(level(i, "bullet", bullets[i%3]))
@@ -352,14 +370,19 @@ func (w *docxWriter) numbering() string {
 
 func (w *docxWriter) footnotes() string {
 	return xmlDecl + `<w:footnotes ` + wNS + `>` +
-		`<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>` +
-		`<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
+		`<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>` +
+		`</w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>` +
+		`<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr>` +
+		`<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p>` +
+		`</w:footnote>` +
 		strings.Join(w.notes, "") + `</w:footnotes>`
 }
 
 func docxCoreProps(title string) string {
-	return xmlDecl + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +
-		`xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>` + xmlEsc(title) + `</dc:title><dc:creator>` + xmlEsc(Generator) + `</dc:creator></cp:coreProperties>`
+	return xmlDecl + `<cp:coreProperties ` +
+		`xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +
+		`xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>` + xmlEsc(title) + `</dc:title>` +
+		`<dc:creator>` + xmlEsc(Generator) + `</dc:creator></cp:coreProperties>`
 }
 
 const docxTypes = xmlDecl + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
@@ -367,45 +390,67 @@ const docxTypes = xmlDecl + `<Types xmlns="http://schemas.openxmlformats.org/pac
 	`<Default Extension="xml" ContentType="application/xml"/>` +
 	`<Default Extension="png" ContentType="image/png"/>` +
 	`<Default Extension="jpeg" ContentType="image/jpeg"/>` +
-	`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
-	`<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>` +
-	`<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>` +
-	`<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>` +
-	`<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>` +
+	`<Override PartName="/word/document.xml" ` +
+	`ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
+	`<Override PartName="/word/styles.xml" ` +
+	`ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>` +
+	`<Override PartName="/word/settings.xml" ` +
+	`ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>` +
+	`<Override PartName="/word/numbering.xml" ` +
+	`ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>` +
+	`<Override PartName="/word/footnotes.xml" ` +
+	`ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>` +
 	`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>` +
 	`</Types>`
 
 const docxRootRels = xmlDecl + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-	`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>` +
-	`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>` +
+	`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" ` +
+	`Target="word/document.xml"/>` +
+	`<Relationship Id="rId2" ` +
+	`Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" ` +
+	`Target="docProps/core.xml"/>` +
 	`</Relationships>`
 
-const docxSettings = xmlDecl + `<w:settings ` + wNS + `><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr></w:settings>`
+const docxSettings = xmlDecl + `<w:settings ` + wNS + `><w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/>` +
+	`</w:footnotePr></w:settings>`
 
 func docxHeadingStyle(n int, size int) string {
-	return fmt.Sprintf(`<w:style w:type="paragraph" w:styleId="Heading%d"><w:name w:val="heading %d"/><w:basedOn w:val="Normal"/>`+
-		`<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="%d" w:after="120"/><w:outlineLvl w:val="%d"/></w:pPr>`+
-		`<w:rPr><w:rFonts w:ascii="Liberation Sans" w:hAnsi="Liberation Sans" w:cs="Arial"/><w:b/><w:sz w:val="%d"/></w:rPr></w:style>`,
+	return fmt.Sprintf(`<w:style w:type="paragraph" w:styleId="Heading%d"><w:name w:val="heading %d"/>`+
+		`<w:basedOn w:val="Normal"/>`+
+		`<w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="%d" w:after="120"/>`+
+		`<w:outlineLvl w:val="%d"/></w:pPr>`+
+		`<w:rPr><w:rFonts w:ascii="Liberation Sans" w:hAnsi="Liberation Sans" w:cs="Arial"/><w:b/><w:sz w:val="%d"/></w:rPr>`+
+		`</w:style>`,
 		n, n, 360-40*n, n-1, size)
 }
 
 var docxStyleSheet = xmlDecl + `<w:styles ` + wNS + `>` +
-	`<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif" w:eastAsia="Times New Roman" w:cs="Times New Roman"/>` +
+	`<w:docDefaults><w:rPrDefault><w:rPr>` +
+	`<w:rFonts w:ascii="Liberation Serif" w:hAnsi="Liberation Serif" ` +
+	`w:eastAsia="Times New Roman" w:cs="Times New Roman"/>` +
 	`<w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault>` +
-	`<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+	`<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault>` +
+	`</w:docDefaults>` +
 	`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
-	docxHeadingStyle(1, 36) + docxHeadingStyle(2, 30) + docxHeadingStyle(3, 26) + docxHeadingStyle(4, 24) + docxHeadingStyle(5, 24) + docxHeadingStyle(6, 22) +
-	`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>` +
+	docxHeadingStyle(1, 36) + docxHeadingStyle(2, 30) + docxHeadingStyle(3, 26) +
+	docxHeadingStyle(4, 24) + docxHeadingStyle(5, 24) + docxHeadingStyle(6, 22) +
+	`<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/>` +
+	`<w:next w:val="Normal"/><w:qFormat/>` +
 	`<w:pPr><w:ind w:left="720" w:right="720"/></w:pPr></w:style>` +
-	`<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:qFormat/>` +
+	`<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/>` +
+	`<w:qFormat/>` +
 	`<w:pPr><w:spacing w:after="60"/><w:ind w:left="720"/><w:contextualSpacing/></w:pPr></w:style>` +
 	`<w:style w:type="paragraph" w:styleId="SourceCode"><w:name w:val="Source Code"/><w:basedOn w:val="Normal"/>` +
-	`<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>` +
+	`<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr>` +
+	`<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr></w:style>` +
 	`<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>` +
 	`<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>` +
-	`<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>` +
-	`<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>` +
+	`<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr>` +
+	`<w:vertAlign w:val="superscript"/></w:rPr></w:style>` +
+	`<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="0563C1"/>` +
+	`<w:u w:val="single"/></w:rPr></w:style>` +
 	`<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/></w:style>` +
-	`<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>` +
+	`<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/>` +
+	`<w:next w:val="Normal"/><w:qFormat/>` +
 	`<w:rPr><w:i/><w:sz w:val="20"/></w:rPr></w:style>` +
 	`</w:styles>`

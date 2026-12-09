@@ -92,56 +92,66 @@ func (h *History) Encode() []byte {
 		tomlExtra(&b, l.Extra)
 	}
 	for _, d := range h.Versions {
-		b.WriteString("\n[[versions]]\n")
-		kv := func(k, v string) {
-			if v != "" {
-				fmt.Fprintf(&b, "%-9s = %s\n", k, tomlStr(v))
-			}
-		}
-		kv("id", d.ID)
-		kv("name", d.Name)
-		kv("kind", KindName(d))
-		kv("document", d.Document) // a document beside the script's ("" the script's)
-		kv("line", d.Line)
-		kv("from", d.From)
-		kv("to", d.To)
-		fmt.Fprintf(&b, "%-9s = %s\n", "date", d.Date.UTC().Format(time.RFC3339))
-		kv("sent", d.Issued)
-		kv("colour", d.Colour)
-		kv("withdrawn", d.Withdrawn)
-		if d.Received && KindName(d) != tomlReceived { // its kind says withdrawn: received kept beside it
-			fmt.Fprintf(&b, "%-9s = true\n", "received")
-		}
-		ps := make([]string, len(d.Parents))
-		for i, p := range d.Parents {
-			ps[i] = tomlStr(p)
-		}
-		fmt.Fprintf(&b, "%-9s = [%s]\n", "parents", strings.Join(ps, ", "))
-		kv("snapshot", d.Text)
-		kv("source", d.Source)
-		kv("marks", d.Marks) // a received version's own marks (revisions.go)
-		kv("merged_from", d.MergedFrom)
-		kv("base", d.Base) // the version a merge compared against (one of its parents)
-		if m := d.Made; m != nil {
-			parts := []string{"revision = " + tomlStr(m.Revision)}
-			if m.SceneLock {
-				parts = append(parts, "scene_lock = true")
-			}
-			if m.PageLock {
-				parts = append(parts, "page_lock = true")
-			}
-			if m.PagesBefore != "" {
-				parts = append(parts, "pages_before = "+tomlStr(m.PagesBefore))
-			}
-			fmt.Fprintf(&b, "%-9s = { %s }\n", "made", strings.Join(parts, ", "))
-		}
-		tomlExtra(&b, d.Extra)
+		encodeVersion(&b, d)
 	}
 	if len(tables) > 0 {
 		b.WriteString("\n")
 		tomlExtra(&b, tables)
 	}
 	return b.Bytes()
+}
+
+// encodeVersion writes a version's [[versions]] table.
+func encodeVersion(b *bytes.Buffer, d Version) {
+	b.WriteString("\n[[versions]]\n")
+	kv := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(b, "%-9s = %s\n", k, tomlStr(v))
+		}
+	}
+	kv("id", d.ID)
+	kv("name", d.Name)
+	kv("kind", KindName(d))
+	kv("document", d.Document) // a document beside the script's ("" the script's)
+	kv("line", d.Line)
+	kv("from", d.From)
+	kv("to", d.To)
+	fmt.Fprintf(b, "%-9s = %s\n", "date", d.Date.UTC().Format(time.RFC3339))
+	kv("sent", d.Issued)
+	kv("colour", d.Colour)
+	kv("withdrawn", d.Withdrawn)
+	if d.Received && KindName(d) != ReceivedKind { // its kind says withdrawn: received kept beside it
+		fmt.Fprintf(b, "%-9s = true\n", "received")
+	}
+	ps := make([]string, len(d.Parents))
+	for i, p := range d.Parents {
+		ps[i] = tomlStr(p)
+	}
+	fmt.Fprintf(b, "%-9s = [%s]\n", "parents", strings.Join(ps, ", "))
+	kv("snapshot", d.Text)
+	kv("source", d.Source)
+	kv("marks", d.Marks) // a received version's own marks (revisions.go)
+	kv("merged_from", d.MergedFrom)
+	kv("base", d.Base) // the version a merge compared against (one of its parents)
+	if m := d.Made; m != nil {
+		fmt.Fprintf(b, "%-9s = { %s }\n", "made", strings.Join(madeParts(m), ", "))
+	}
+	tomlExtra(b, d.Extra)
+}
+
+// madeParts are the keys of an issue's made = { … }.
+func madeParts(m *IssueMade) []string {
+	parts := []string{"revision = " + tomlStr(m.Revision)}
+	if m.SceneLock {
+		parts = append(parts, "scene_lock = true")
+	}
+	if m.PageLock {
+		parts = append(parts, "page_lock = true")
+	}
+	if m.PagesBefore != "" {
+		parts = append(parts, "pages_before = "+tomlStr(m.PagesBefore))
+	}
+	return parts
 }
 
 // tomlKey is a table key: bare if it can be.

@@ -48,7 +48,9 @@ func TestDiffFormOnly(t *testing.T) {
 		{">THE END<", "THE END"},
 	} {
 		rows := diffTexts("INT. HOUSE - DAY\n\n"+c[0]+"\n", "INT. HOUSE - DAY\n\n"+c[1]+"\n")
-		if got := rowsOf(rows); got != fmt.Sprintf("=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ≈[%s|%s]", strings.ReplaceAll(c[0], "\n", "/"), strings.ReplaceAll(c[1], "\n", "/")) {
+		want := fmt.Sprintf("=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ≈[%s|%s]",
+			strings.ReplaceAll(c[0], "\n", "/"), strings.ReplaceAll(c[1], "\n", "/"))
+		if got := rowsOf(rows); got != want {
 			t.Errorf("%q → %q: %s", c[0], c[1], got)
 		}
 		if r := rows[1]; r.Kind != Same || len(r.Words) == 0 {
@@ -59,7 +61,8 @@ func TestDiffFormOnly(t *testing.T) {
 		}
 	}
 	// made a section: the same, of the outline now
-	if got := rowsOf(diffTexts("CREDITS\n\nRain.\n", "# CREDITS\n\nRain.\n")); got != "≈o[CREDITS|# CREDITS] =[Rain.|Rain.]" {
+	got := rowsOf(diffTexts("CREDITS\n\nRain.\n", "# CREDITS\n\nRain.\n"))
+	if got != "≈o[CREDITS|# CREDITS] =[Rain.|Rain.]" {
 		t.Errorf("a section: %s", got)
 	}
 	// a heading retyped: its number, its notes, its INT's dash or dot
@@ -101,12 +104,15 @@ func TestDiffPairsBySimilarity(t *testing.T) {
 	// the pair is the one most alike, not the first alike enough
 	rows = diffTexts("A man walks the dog in the park at noon.\n\nA man walks the cat in the park at night.\n",
 		"A man walks the cat in the park at noon.\n")
-	if got := rowsOf(rows); got != "-[A man walks the dog in the park at noon.|] ~[A man walks the cat in the park at night.|A man walks the cat in the park at noon.]" &&
-		got != "~[A man walks the dog in the park at noon.|A man walks the cat in the park at noon.] -[A man walks the cat in the park at night.|]" {
+	if got := rowsOf(rows); got != "-[A man walks the dog in the park at noon.|] ~[A man walks the cat in the park at "+
+		"night.|A man walks the cat in the park at noon.]" &&
+		got != "~[A man walks the dog in the park at noon.|A man walks the cat in the park at noon.] -[A man walks the cat "+
+			"in the park at night.|]" {
 		t.Errorf("most alike: %s", got)
 	}
 	// unlike elements are no pair: removed, then added
-	if got := rowsOf(diffTexts("Rain falls on the roses.\n", "Tom waits by the door.\n")); got != "-[Rain falls on the roses.|] +[|Tom waits by the door.]" {
+	if got := rowsOf(diffTexts("Rain falls on the roses.\n", "Tom waits by the door.\n")); got !=
+		"-[Rain falls on the roses.|] +[|Tom waits by the door.]" {
 		t.Errorf("unlike: %s", got)
 	}
 }
@@ -120,7 +126,8 @@ func TestDiffPieces(t *testing.T) {
 	old := "INT – HOUSE - DAY [[Green]]\nANNA opens the door. She looks out.\n\nRain falls.\n"
 	new := "INT. HOUSE - DAY\n\n= Anna looks at the rain.\n\nAnna opens the door. She looks out.\n\nRain falls.\n"
 	rows := Diff(Split(old, h), Split(new, h))
-	want := "≈h[INT – HOUSE - DAY [[Green]]|INT. HOUSE - DAY] +o[|= Anna looks at the rain.] ≈[ANNA opens the door. She looks out.|Anna opens the door. She looks out.] =[Rain falls.|Rain falls.]"
+	want := "≈h[INT – HOUSE - DAY [[Green]]|INT. HOUSE - DAY] +o[|= Anna looks at the rain.] ≈[ANNA opens the door. She " +
+		"looks out.|Anna opens the door. She looks out.] =[Rain falls.|Rain falls.]"
 	if got := rowsOf(rows); got != want {
 		t.Errorf("a heading run in:\n got %s\nwant %s", got, want)
 	}
@@ -128,9 +135,11 @@ func TestDiffPieces(t *testing.T) {
 		t.Errorf("scenes %+v", sc)
 	}
 	// the other way: two paragraphs joined in the new, one changed a little
-	rows = diffTexts("INT. HOUSE - DAY\n\nSoaking wet boots run through the streets.\n\nBlack screen, line of credit.\n\nTom waits.\n",
+	rows = diffTexts("INT. HOUSE - DAY\n\nSoaking wet boots run through the streets.\n\n"+
+		"Black screen, line of credit.\n\nTom waits.\n",
 		"INT. HOUSE - DAY\n\nSoaking wet boots run through the wet streets. Black screen, line of credit.\n\nTom waits.\n")
-	want = "=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ~[Soaking wet boots run through the streets.|Soaking wet boots run through the wet streets.] ≈[Black screen, line of credit.|Black screen, line of credit.] =[Tom waits.|Tom waits.]"
+	want = "=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ~[Soaking wet boots run through the streets.|Soaking wet boots run " +
+		"through the wet streets.] ≈[Black screen, line of credit.|Black screen, line of credit.] =[Tom waits.|Tom waits.]"
 	if got := rowsOf(rows); got != want {
 		t.Errorf("joined:\n got %s\nwant %s", got, want)
 	}
@@ -166,9 +175,11 @@ func TestDiffRepeatedElements(t *testing.T) {
 // The outline pairs only with its own kind: a synopsis with a synopsis,
 // never with the action; every paragraph of the boneyard is of it.
 func TestDiffOutline(t *testing.T) {
-	rows := diffTexts("INT. HOUSE - DAY\n\n= Anna opens the door to the rain.\n\nAnna opens the door.\n\n/* old\n\nstill old */\n",
+	rows := diffTexts("INT. HOUSE - DAY\n\n= Anna opens the door to the rain.\n\nAnna opens the door.\n\n"+
+		"/* old\n\nstill old */\n",
 		"INT. HOUSE - DAY\n\n= Anna opens the door to the storm.\n\nAnna opens the door to the rain.\n")
-	want := "=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ~o[= Anna opens the door to the rain.|= Anna opens the door to the storm.] ~[Anna opens the door.|Anna opens the door to the rain.] -o[/* old|] -o[still old */|]"
+	want := "=h[INT. HOUSE - DAY|INT. HOUSE - DAY] ~o[= Anna opens the door to the rain.|= Anna opens the door to the " +
+		"storm.] ~[Anna opens the door.|Anna opens the door to the rain.] -o[/* old|] -o[still old */|]"
 	if got := rowsOf(rows); got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
@@ -227,9 +238,11 @@ func TestCut(t *testing.T) {
 // two elements they joined are a change each (the source pane puts such
 // pieces together), together taken as theirs.
 func TestMergeFormAndPieces(t *testing.T) {
-	base := "INT. KITCHEN - DAY\n\nBRAM cooks a stew for the family.\n\nHe tastes it.\n\nThe pot boils over on the stove.\n\nINT. SHED - DAY\n\nTom waits.\n"
+	base := "INT. KITCHEN - DAY\n\nBRAM cooks a stew for the family.\n\nHe tastes it.\n\n" +
+		"The pot boils over on the stove.\n\nINT. SHED - DAY\n\nTom waits.\n"
 	theirs := strings.Replace(base, "BRAM cooks", "Bram cooks", 1)
-	theirs = strings.Replace(theirs, "He tastes it.\n\nThe pot boils over on the stove.", "He tastes it. The pot boils over on the stove.", 1)
+	theirs = strings.Replace(theirs, "He tastes it.\n\nThe pot boils over on the stove.",
+		"He tastes it. The pot boils over on the stove.", 1)
 	m := NewMerge(base, base, theirs, MergeOptions{IsHeading: heading})
 	var got []string
 	for _, c := range m.Changes {
@@ -285,28 +298,37 @@ func TestSummarize(t *testing.T) {
 		{ch("Lidia waits…", "Lidia waits..."), Summary{Kind: SumPunctuation}},
 		{ch("Lidia\nwaits.", "Lidia waits."), Summary{Kind: SumSpacing}},
 		{ch("Lidia waits. [[blue]]", "Lidia waits."), Summary{Kind: SumForm}},
-		{ch("Lidia waits by the door.", "Lydia waits by the door."), Summary{Kind: SumReplaced, Old: "Lidia", New: "Lydia", Removed: 1, Added: 1, Stretches: 1}},
-		{ch("Lidia waits by the door.", "Lidia waits by the old red door."), Summary{Kind: SumWordsAdded, New: "old red", Added: 2, Stretches: 1}},
-		{ch("Lidia waits by the old red door.", "Lidia waits by the door."), Summary{Kind: SumWordsCut, Old: "old red", Removed: 2, Stretches: 1}},
-		{ch("Lidia waits by the door at noon.", "Lydia waits by the door at night."), Summary{Kind: SumRewritten, Removed: 2, Added: 2, Stretches: 2}},
-		{ch("Lidia Kowal waits by the door.", "Lydia Kowalska waits by the door."), Summary{Kind: SumReplaced, Old: "Lidia Kowal", New: "Lydia Kowalska", Removed: 2, Added: 2, Stretches: 1}},
+		{ch("Lidia waits by the door.", "Lydia waits by the door."),
+			Summary{Kind: SumReplaced, Old: "Lidia", New: "Lydia", Removed: 1, Added: 1, Stretches: 1}},
+		{ch("Lidia waits by the door.", "Lidia waits by the old red door."),
+			Summary{Kind: SumWordsAdded, New: "old red", Added: 2, Stretches: 1}},
+		{ch("Lidia waits by the old red door.", "Lidia waits by the door."),
+			Summary{Kind: SumWordsCut, Old: "old red", Removed: 2, Stretches: 1}},
+		{ch("Lidia waits by the door at noon.", "Lydia waits by the door at night."),
+			Summary{Kind: SumRewritten, Removed: 2, Added: 2, Stretches: 2}},
+		{ch("Lidia Kowal waits by the door.", "Lydia Kowalska waits by the door."),
+			Summary{Kind: SumReplaced, Old: "Lidia Kowal", New: "Lydia Kowalska", Removed: 2, Added: 2, Stretches: 1}},
 	} {
 		if got := Summarize(c.r); got != c.want {
 			t.Errorf("%q → %q: %+v, want %+v", c.r.Old, c.r.New, got, c.want)
 		}
 	}
 	// a cut, a new and a moved element; a piece of one joined
-	rows := diffTexts("Rain falls on the old roses.\n\nTom waits by the shed.\n\nAnna sings.\n", "Tom waits by the shed.\n\nRain falls on the old roses.\n\nA dog barks.\n")
+	rows := diffTexts("Rain falls on the old roses.\n\nTom waits by the shed.\n\nAnna sings.\n",
+		"Tom waits by the shed.\n\nRain falls on the old roses.\n\nA dog barks.\n")
 	var got []string
 	for _, r := range rows {
 		s := Summarize(r)
 		got = append(got, fmt.Sprintf("%d/%d/%d", s.Kind, s.Removed, s.Added))
 	}
-	if want := fmt.Sprintf("%d/0/5 %d/0/0 %d/5/0 %d/2/0 %d/0/3", SumMoved, SumSame, SumMoved, SumCut, SumNew); strings.Join(got, " ") != want {
+	want := fmt.Sprintf("%d/0/5 %d/0/0 %d/5/0 %d/2/0 %d/0/3", SumMoved, SumSame, SumMoved, SumCut, SumNew)
+	if strings.Join(got, " ") != want {
 		t.Errorf("moved: %s, want %s: %s", strings.Join(got, " "), want, rowsOf(rows))
 	}
-	rows = diffTexts("Boots run through the wet streets of the town.\n\nBlack screen, line of credit.\n", "Boots run through the wet streets of the town. Black screen, line of credit.\n")
-	if s0, s1 := Summarize(rows[0]), Summarize(rows[1]); s0.Piece != JoinsNext || s1.Piece != JoinsPrev || s0.Kind != SumSame {
+	rows = diffTexts("Boots run through the wet streets of the town.\n\nBlack screen, line of credit.\n",
+		"Boots run through the wet streets of the town. Black screen, line of credit.\n")
+	s0, s1 := Summarize(rows[0]), Summarize(rows[1])
+	if s0.Piece != JoinsNext || s1.Piece != JoinsPrev || s0.Kind != SumSame {
 		t.Errorf("joined: %+v %+v: %s", s0, s1, rowsOf(rows))
 	}
 }
@@ -316,7 +338,8 @@ func TestSummarize(t *testing.T) {
 func TestPairAlike(t *testing.T) {
 	got := PairAlike(
 		[]string{"A man walks the dog in the park at noon.", "Cut for good.", "A man walks the cat in the park at night."},
-		[]string{"Something else entirely here.", "Another new line.", "More new words.", "Yet more.", "A man walks the cat in the park at noon."})
+		[]string{"Something else entirely here.", "Another new line.", "More new words.", "Yet more.",
+			"A man walks the cat in the park at noon."})
 	if fmt.Sprint(got) != "[[0 4]]" && fmt.Sprint(got) != "[[2 4]]" {
 		t.Errorf("%v", got)
 	}

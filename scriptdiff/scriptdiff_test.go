@@ -121,7 +121,8 @@ func TestDiffScript(t *testing.T) {
 	for _, s := range scenes {
 		got = append(got, fmt.Sprintf("%s:%v", s.Heading, s.Changed))
 	}
-	if want := ":false INT. HOUSE - DAY:true EXT. GARDEN - NIGHT:true INT. SHED - DAY:true"; strings.Join(got, " ") != want {
+	want := ":false INT. HOUSE - DAY:true EXT. GARDEN - NIGHT:true INT. SHED - DAY:true"
+	if strings.Join(got, " ") != want {
 		t.Errorf("scenes %q", strings.Join(got, " "))
 	}
 	for _, r := range rows {

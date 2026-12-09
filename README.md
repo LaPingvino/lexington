@@ -567,8 +567,9 @@ lexington check film.accolade                   # is it whole and readable?
   own files are kept when it already exists, else the input bundle's.
 - **The form:** a bundle is written back in the form it has. A new one gets its type's form (a `.textbundle`
   is a folder, the others are zips) unless `-form zip` or `-form folder` says otherwise.
-- **Markdown and plain-text bundles** (Highland's Manuscript, Novel and other prose templates, and its Plain
-  Text template's `text.txt`) can be repacked, but not printed.
+- **Markdown bundles** (Highland's Manuscript, Novel and other prose templates, a TextBundle, Accolade's
+  Markdown documents) print as documents (below); plain-text bundles (Highland's Plain Text template's
+  `text.txt`) can be repacked, but not printed.
 - **Highland:** checked against real `.highland` files (`bundle/testdata/highland`). A zip holds one
   `Name.textbundle/` folder, named after the file on every save.
 - **Highland's directives** (in any Fountain file, as Highland 2 does them): `{{INCLUDE: file}}` prints
@@ -584,6 +585,52 @@ lexington check film.accolade                   # is it whole and readable?
 
 The layout is described roughly, as a draft that will change, in
 [Accolade's docs/FORMAT.md](https://github.com/LaPingvino/accolade/blob/main/docs/FORMAT.md).
+
+### Markdown documents: notes, articles, books
+
+A Markdown file (`.md`), or a bundle that holds one, is a document, not a script: Lexington writes it as a
+web page, Word, OpenDocument, a PDF (in Noto Sans, embedded) or plain text, as Accolade's Export does, and
+with pandoc as EPUB, RTF, LaTeX and the rest. Word, OpenDocument, a web page and a PDF are read back into
+Markdown, their pictures saved in a `Name.assets/` folder beside it.
+
+```bash
+lexington notes.md notes.pdf              # or .docx, .odt, .html, .txt
+lexington -doctitlepage -docnotes end -page a5 notes.md notes.pdf
+lexington notes.docx notes.md             # a document into Markdown
+lexington notes.md notes.accolade         # a Markdown bundle; it prints as the .md does
+```
+
+- **Page setup:** `-page letter|a4|a5`, `-doctitlepage` (a page with the front matter's `title:` and
+  `author:`), `-docnotes foot|chapter|end` and `-notesperchapter`, `-altcaptions` (a picture's alt text as
+  its caption).
+- **Citations:** `[@key, p. 3]` cite from the library the front matter's `bibliography:` names, else one
+  beside the document or in its bundle, else `-library FILE` (BibTeX, CSL JSON or YAML); `csl:` names the
+  style (a `.csl` file, or apa, chicago-author-date, ieee, vancouver), else Chicago author-date. The
+  bibliography is added at the end. Pandoc's outputs cite with `--citeproc` and the same files.
+- **For programs:** the `mddoc` package (with `prose`, `cite`, `images`), as Accolade uses it.
+
+### Versions of an .accolade
+
+An `.accolade` keeps versions of its script, and of the documents beside it (a synopsis, a treatment), as
+Accolade's Versions view shows them (`assets/drafts/`, `history.toml`). Lexington reads and adds to them:
+
+```bash
+lexington -versions film.accolade                    # number, name, kind, from, line, date, colour, id
+lexington -atversion 3 film.accolade v3.pdf          # a version, as any input (by number, id or name)
+lexington -document Synopsis film.accolade syn.pdf   # a document's newest (-atversion for another)
+lexington -compare 2,now film.accolade               # word by word: [-cut-] {+added+}, by scene
+lexington -compare "First Draft" -perline film.accolade   # line by line; -summary in counts
+lexington -saveversion "Table read" film.accolade    # the text kept as a version
+lexington -importversion notes-from-anna.fdx -versionfrom Anna film.accolade
+lexington -merge anna-edit.fdx -dryrun film.accolade # what merging her copy would take
+lexington -merge anna-edit.fdx -conflicts notes film.accolade
+```
+
+- **Merging** compares the copy with the version it was most likely made from and takes its changes into the
+  script; where you both changed the same place, `-conflicts` says what happens: `refuse` (the default:
+  nothing is written, the conflicts are listed), `ours`, `theirs`, or `notes` (yours kept, theirs in a
+  `[[note]]` beside it). The text before and after is kept as versions, as Accolade's Merge Changes… does.
+- **For programs:** the `versions` package (with `scriptdiff`, `overlay`).
 
 ### What each format keeps
 

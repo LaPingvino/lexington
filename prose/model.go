@@ -183,7 +183,6 @@ func (d *Doc) Markdown() string {
 type mdWriter struct {
 	b     strings.Builder
 	notes [][]*Block
-	tight bool // the last thing written was a tight list's item
 }
 
 // blocks writes blocks, each line after the first started with indent,
@@ -209,6 +208,7 @@ func (m *mdWriter) items(bs []*Block, indent, first string, item bool) {
 	}
 }
 
+//nolint:gocyclo,funlen // one case a kind of block
 func (m *mdWriter) block(b *Block, indent, lead string) {
 	switch b.Kind {
 	case Para:
@@ -286,6 +286,8 @@ func (m *mdWriter) block(b *Block, indent, lead string) {
 
 // inline writes spans as Markdown: runs of one format merged, emphasis
 // opened and closed where it changes, spaces kept outside the marks.
+//
+//nolint:gocyclo,funlen // one walk over the runs, marks opened and closed as the format changes
 func (m *mdWriter) inline(spans []Span, indent string) string {
 	// merged: neighbours in one format are one span
 	var ss []Span
@@ -415,7 +417,8 @@ func escapeInline(s string) string {
 	return inlineEscaper.Replace(s)
 }
 
-var inlineEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`", `[`, `\[`, `]`, `\]`, `<`, `\<`, `~~`, `\~\~`)
+var inlineEscaper = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `_`, `\_`, "`", "\\`",
+	`[`, `\[`, `]`, `\]`, `<`, `\<`, `~~`, `\~\~`)
 
 // blockStart is what would make a paragraph something else at its start:
 // a heading's #, a quote's >, a list's mark, a break, a table's |.
@@ -443,6 +446,7 @@ func (d *Doc) Plain() string { return d.text(false) }
 // a list's marks, footnotes and their marks), a table's cells apart.
 func (d *Doc) Shown() string { return d.text(true) }
 
+//nolint:gocyclo,funlen // one walk over the blocks and then their notes, kind by kind
 func (d *Doc) text(shown bool) string {
 	var notes [][]*Block
 	text := func(spans []Span) string {
@@ -536,13 +540,20 @@ func spansText(spans []Span) string {
 }
 
 // paperSizes are the papers' sizes, in inches.
-var paperSizes = map[string][2]float64{"letter": {8.5, 11}, "a4": {8.27, 11.69}, "a5": {5.83, 8.27}}
+// the paper names Paper takes
+const (
+	paperLetter = "letter"
+	paperA4     = "a4"
+	paperA5     = "a5"
+)
+
+var paperSizes = map[string][2]float64{paperLetter: {8.5, 11}, paperA4: {8.27, 11.69}, paperA5: {5.83, 8.27}}
 
 // paperSize is the paper's size in inches (A4 for one it does not know).
 func paperSize(paper string) (width, height float64) {
 	s, ok := paperSizes[strings.ToLower(paper)]
 	if !ok {
-		s = paperSizes["a4"]
+		s = paperSizes[paperA4]
 	}
 	return s[0], s[1]
 }

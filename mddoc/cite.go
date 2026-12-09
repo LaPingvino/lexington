@@ -34,7 +34,9 @@ type Inputs struct {
 func InputsFor(text, file, main string) Inputs {
 	front := cite.FrontOf(text)
 	in := Inputs{Place: cite.Place{Front: front.Bibliography, Main: strings.TrimSpace(main)}, CSL: front.CSL}
-	in.Place.Home, _ = os.UserHomeDir()
+	if home, err := os.UserHomeDir(); err == nil {
+		in.Place.Home = home
+	}
 	if file != "" {
 		in.Place.Dir = filepath.Dir(file)
 		in.Place.Stem = strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
@@ -129,7 +131,7 @@ func (in Inputs) Library(text string) *cite.Library {
 		return nil
 	}
 	in.Listed()
-	_, lib, _ := cite.Resolve(in.Place, in.Read)
+	_, lib, _ := cite.Resolve(in.Place, in.Read) //nolint:errcheck // a library that cannot be read is nil: none
 	in.ReadStyle(lib)
 	return lib
 }
@@ -210,8 +212,9 @@ func (in Inputs) CiteExport(text string) (CiteExport, error) {
 // [Heading] no link, no YAML block in the text (its front matter is not
 // sent; the nocite list goes in a file). Left: a quote right under a
 // list item joins the item.
-const citeReader = "markdown+autolink_bare_uris+gfm_auto_identifiers+lists_without_preceding_blankline-blank_before_header" +
-	"-smart-implicit_figures-subscript-superscript-implicit_header_references-raw_tex-tex_math_dollars-yaml_metadata_block"
+const citeReader = "markdown+autolink_bare_uris+gfm_auto_identifiers+lists_without_preceding_blankline" +
+	"-blank_before_header-smart-implicit_figures-subscript-superscript-implicit_header_references" +
+	"-raw_tex-tex_math_dollars-yaml_metadata_block"
 
 // PandocArgs are the arguments of pandoc's export of the Markdown at src
 // to format into tmp, dir holding the library and style c names (written

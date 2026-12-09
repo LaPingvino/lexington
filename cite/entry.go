@@ -137,6 +137,33 @@ func (e *Entry) Line() string {
 // the title, where it appeared.
 func (e *Entry) Tip() string {
 	var b strings.Builder
+	b.WriteString(strings.TrimSpace(e.tipWho()))
+	if e.Year != "" {
+		if b.Len() > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString("(" + e.Year + ")")
+	}
+	if e.Title != "" {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(e.Title)
+	}
+	if where := e.tipWhere(); len(where) > 0 {
+		b.WriteString("\n" + strings.Join(where, ". "))
+	}
+	if e.DOI != "" {
+		b.WriteString("\nhttps://doi.org/" + strings.TrimPrefix(e.DOI, "https://doi.org/"))
+	} else if e.URL != "" {
+		b.WriteString("\n" + e.URL)
+	}
+	return b.String()
+}
+
+// tipWho is the tip's creators: the first six of more than seven, then
+// et al.; (ed.) when they are editors.
+func (e *Entry) tipWho() string {
 	ns := e.Creators()
 	var names []string
 	for i, n := range ns {
@@ -150,19 +177,12 @@ func (e *Entry) Tip() string {
 	if len(e.Authors) == 0 && len(e.Editors) > 0 {
 		who += " (ed.)"
 	}
-	b.WriteString(strings.TrimSpace(who))
-	if e.Year != "" {
-		if b.Len() > 0 {
-			b.WriteString(" ")
-		}
-		b.WriteString("(" + e.Year + ")")
-	}
-	if e.Title != "" {
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(e.Title)
-	}
+	return who
+}
+
+// tipWhere is where the work appeared: its container (volume, issue,
+// pages) and its place and publisher.
+func (e *Entry) tipWhere() []string {
 	var where []string
 	if e.Container != "" {
 		c := e.Container
@@ -184,15 +204,7 @@ func (e *Entry) Tip() string {
 	if pub != "" {
 		where = append(where, pub)
 	}
-	if len(where) > 0 {
-		b.WriteString("\n" + strings.Join(where, ". "))
-	}
-	if e.DOI != "" {
-		b.WriteString("\nhttps://doi.org/" + strings.TrimPrefix(e.DOI, "https://doi.org/"))
-	} else if e.URL != "" {
-		b.WriteString("\n" + e.URL)
-	}
-	return b.String()
+	return where
 }
 
 // setMore sets a CSL variable of More ("" leaves it out).

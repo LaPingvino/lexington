@@ -24,17 +24,28 @@ func pngOf(t *testing.T, w, h int) []byte {
 	return b.Bytes()
 }
 
+// put writes a test file, failing the test when it cannot.
+func put(t *testing.T, name string, data []byte) {
+	t.Helper()
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Names resolve beside the document, in its assets/, percent-escaped,
 // absolute; data: URIs are read; the web is never asked, an SVG is not
 // drawn, a missing file says so.
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "assets"), 0o755)
-	os.WriteFile(filepath.Join(dir, "beside.png"), pngOf(t, 4, 2), 0o644)
-	os.WriteFile(filepath.Join(dir, "assets", "in assets.png"), pngOf(t, 3, 3), 0o644)
-	os.WriteFile(filepath.Join(dir, "x.svg"), []byte("<svg xmlns='http://www.w3.org/2000/svg'/>"), 0o644)
-	os.WriteFile(filepath.Join(dir, "drawn.svg"), []byte("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'><rect width='40' height='20' fill='red'/></svg>"), 0o644)
-	os.WriteFile(filepath.Join(dir, "text.png"), []byte("not a picture"), 0o644)
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "beside.png"), pngOf(t, 4, 2))
+	put(t, filepath.Join(dir, "assets", "in assets.png"), pngOf(t, 3, 3))
+	put(t, filepath.Join(dir, "x.svg"), []byte("<svg xmlns='http://www.w3.org/2000/svg'/>"))
+	put(t, filepath.Join(dir, "drawn.svg"), []byte("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'>"+
+		"<rect width='40' height='20' fill='red'/></svg>"))
+	put(t, filepath.Join(dir, "text.png"), []byte("not a picture"))
 	asked := 0
 	files := FilesFunc(func(rel string) ([]byte, error) {
 		asked++
@@ -89,7 +100,7 @@ func TestLoad(t *testing.T) {
 	if l.Load("later.png").OK() {
 		t.Fatal("there before it is")
 	}
-	os.WriteFile(filepath.Join(dir, "later.png"), pngOf(t, 2, 2), 0o644)
+	put(t, filepath.Join(dir, "later.png"), pngOf(t, 2, 2))
 	if !l.Load("later.png").OK() {
 		t.Error("a picture put there later not read")
 	}

@@ -31,33 +31,16 @@ func ReadDOCX(r io.ReaderAt, size int64) (*Doc, error) {
 	if doc == nil {
 		return nil, errors.New("not a Word document (.docx): it has no word/document.xml")
 	}
-	x := &docxReader{styles: map[string]*docxStyle{}, lists: map[string]map[int]bool{}, links: map[string]string{}, notes: map[string]*node{},
-		media: map[string]string{}, z: z}
+	x := &docxReader{styles: map[string]*docxStyle{}, lists: map[string]map[int]bool{},
+		links: map[string]string{}, notes: map[string]*node{}, media: map[string]string{}, z: z}
 	if n, err := zipPart(z, "word/styles.xml"); err == nil {
 		x.readStyles(n)
 	}
 	if n, err := zipPart(z, "word/numbering.xml"); err == nil {
 		x.readNumbering(n)
 	}
-	if n, err := zipPart(z, "word/_rels/document.xml.rels"); err == nil && n != nil {
-		for _, rel := range n.all("Relationship") {
-			if strings.HasSuffix(rel.attr("Type"), "/hyperlink") {
-				x.links[rel.attr("Id")] = rel.attr("Target")
-			}
-			if strings.HasSuffix(rel.attr("Type"), "/image") && rel.attr("TargetMode") != "External" {
-				x.media[rel.attr("Id")] = path.Clean(path.Join("word", rel.attr("Target")))
-			}
-		}
-	}
-	for _, part := range []string{"word/footnotes.xml", "word/endnotes.xml"} {
-		if n, err := zipPart(z, part); err == nil && n != nil {
-			for _, f := range n.Children {
-				if t := f.attr("type"); f.Name.Local != "" && t != "separator" && t != "continuationSeparator" && t != "continuationNotice" {
-					x.notes[f.Name.Local+":"+f.attr("id")] = f
-				}
-			}
-		}
-	}
+	x.readRels()
+	x.readNotes()
 	d := &Doc{}
 	if core, err := zipPart(z, "docProps/core.xml"); err == nil && core != nil {
 		d.Title = strings.TrimSpace(core.child("title").text())
@@ -66,6 +49,38 @@ func ReadDOCX(r io.ReaderAt, size int64) (*Doc, error) {
 	body := doc.find("body")
 	d.Blocks = x.body(body)
 	return d, nil
+}
+
+// readRels reads the document's relations: its links and its pictures.
+func (x *docxReader) readRels() {
+	n, err := zipPart(x.z, "word/_rels/document.xml.rels")
+	if err != nil || n == nil {
+		return
+	}
+	for _, rel := range n.all("Relationship") {
+		if strings.HasSuffix(rel.attr("Type"), "/hyperlink") {
+			x.links[rel.attr("Id")] = rel.attr("Target")
+		}
+		if strings.HasSuffix(rel.attr("Type"), "/image") && rel.attr("TargetMode") != "External" {
+			x.media[rel.attr("Id")] = path.Clean(path.Join("word", rel.attr("Target")))
+		}
+	}
+}
+
+// readNotes reads the footnotes and endnotes, without Word's separators.
+func (x *docxReader) readNotes() {
+	for _, part := range []string{"word/footnotes.xml", "word/endnotes.xml"} {
+		n, err := zipPart(x.z, part)
+		if err != nil || n == nil {
+			continue
+		}
+		for _, f := range n.Children {
+			if t := f.attr("type"); f.Name.Local != "" && t != "separator" &&
+				t != "continuationSeparator" && t != "continuationNotice" {
+				x.notes[f.Name.Local+":"+f.attr("id")] = f
+			}
+		}
+	}
 }
 
 type docxStyle struct {
@@ -87,7 +102,8 @@ type docxReader struct {
 	z      *zip.Reader
 }
 
-var headingName = regexp.MustCompile(`(?i)^(heading|überschrift|titre|kop|título|titolo|rubrik|nagłówek|заголовок)\s*(\d)$`)
+var headingName = regexp.MustCompile(
+	`(?i)^(heading|überschrift|titre|kop|título|titolo|rubrik|nagłówek|заголовок)\s*(\d)$`)
 
 func (x *docxReader) readStyles(n *node) {
 	if n == nil {
@@ -103,11 +119,11 @@ func (x *docxReader) readStyles(n *node) {
 			}
 			if np := p.child("numPr"); np != nil {
 				st.numID = np.child("numId").attr("val")
-				st.numLevel, _ = strconv.Atoi(np.child("ilvl").attr("val"))
+				st.numLevel = atoi(np.child("ilvl").attr("val"))
 			}
 		}
 		if m := headingName.FindStringSubmatch(st.name); m != nil {
-			st.outline, _ = strconv.Atoi(m[2])
+			st.outline = atoi(m[2])
 		}
 		if strings.EqualFold(st.name, "title") {
 			st.outline = 1
@@ -128,13 +144,14 @@ func onOff(n *node) *bool {
 		return nil
 	}
 	v := n.attr("val")
-	on := v != "0" && v != "false" && v != "off" && v != "none"
+	on := v != "0" && v != "false" && v != "off" && v != valNone
 	return &on
 }
 
 func monospace(font string) bool {
 	f := strings.ToLower(font)
-	return strings.Contains(f, "courier") || strings.Contains(f, "mono") || strings.Contains(f, "consolas") || strings.Contains(f, "menlo")
+	return strings.Contains(f, "courier") || strings.Contains(f, "mono") ||
+		strings.Contains(f, "consolas") || strings.Contains(f, "menlo")
 }
 
 func (x *docxReader) readNumbering(n *node) {
@@ -145,9 +162,9 @@ func (x *docxReader) readNumbering(n *node) {
 	for _, a := range n.all("abstractNum") {
 		levels := map[int]bool{}
 		for _, l := range a.all("lvl") {
-			i, _ := strconv.Atoi(l.attr("ilvl"))
+			i := atoi(l.attr("ilvl"))
 			f := l.child("numFmt").attr("val")
-			levels[i] = f != "bullet" && f != "none" && f != ""
+			levels[i] = f != "bullet" && f != valNone && f != ""
 		}
 		abstract[a.attr("abstractNumId")] = levels
 	}
@@ -168,7 +185,8 @@ func (x *docxReader) style(id string) (outline int, quote bool, numID string, nu
 			outline = st.outline
 		}
 		name := strings.ToLower(st.name)
-		if strings.Contains(name, "quote") || name == "block text" || strings.Contains(name, "citation") || strings.Contains(name, "zitat") {
+		if strings.Contains(name, "quote") || name == "block text" ||
+			strings.Contains(name, "citation") || strings.Contains(name, "zitat") {
 			quote = true
 		}
 		if numID == "" && st.numID != "" {
@@ -237,9 +255,9 @@ func (x *docxReader) body(n *node) []*Block {
 				paras = append(paras, x.para(c))
 			case "tbl":
 				paras = append(paras, docxPara{block: x.table(c)})
-			case "sdt", "customXml", "ins", "smartTag":
+			case elemSDT, "customXml", "ins", "smartTag":
 				walk(c.child("sdtContent"))
-				if c.Name.Local != "sdt" {
+				if c.Name.Local != elemSDT {
 					walk(c)
 				}
 			}
@@ -263,7 +281,7 @@ func (x *docxReader) para(p *node) docxPara {
 		if id := np.child("numId").attr("val"); id != "" {
 			numID = id
 		}
-		level, _ = strconv.Atoi(np.child("ilvl").attr("val"))
+		level = atoi(np.child("ilvl").attr("val"))
 	}
 	if numID == "0" || outline > 0 { // numbering taken off; a numbered heading is a heading
 		numID = ""
@@ -282,7 +300,7 @@ func (x *docxReader) para(p *node) docxPara {
 			b.Spans[i].Bold = false
 		}
 	}
-	left, _ := strconv.Atoi(cmpOr(pPr.child("ind").attr("left"), pPr.child("ind").attr("start")))
+	left := atoi(cmpOr(pPr.child("ind").attr("left"), pPr.child("ind").attr("start")))
 	return docxPara{block: b, numID: numID, level: level, quote: quote, indented: left > 0}
 }
 
@@ -304,13 +322,14 @@ func (x *docxReader) spans(n *node, f Span) []Span {
 			out = append(out, x.spans(c, g)...)
 		case "ins", "smartTag", "fldSimple", "customXml", "bdo", "dir":
 			out = append(out, x.spans(c, f)...)
-		case "sdt":
+		case elemSDT:
 			out = append(out, x.spans(c.child("sdtContent"), f)...)
 		}
 	}
 	return out
 }
 
+//nolint:gocyclo,funlen // one run: its properties, then its content part by part
 func (x *docxReader) run(r *node, f Span) []Span {
 	s := f
 	rPr := r.child("rPr")
@@ -412,13 +431,18 @@ func cmpOr(ss ...string) string {
 	return ""
 }
 
+// blankSpan: s is only spaces, with no note or comment on it.
+func blankSpan(s Span) bool {
+	return s.Note == nil && s.Comment == "" && strings.TrimSpace(s.Text) == ""
+}
+
 // trimSpans leaves out spaces at a paragraph's ends, and the footnote
 // mark that starts a footnote's text (the number is the note itself).
 func trimSpans(spans []Span) []Span {
-	for len(spans) > 0 && !spans[0].Break && spans[0].Note == nil && spans[0].Comment == "" && strings.TrimSpace(spans[0].Text) == "" {
+	for len(spans) > 0 && !spans[0].Break && blankSpan(spans[0]) {
 		spans = spans[1:]
 	}
-	for len(spans) > 0 && (spans[len(spans)-1].Break || (spans[len(spans)-1].Note == nil && spans[len(spans)-1].Comment == "" && strings.TrimSpace(spans[len(spans)-1].Text) == "")) {
+	for len(spans) > 0 && (spans[len(spans)-1].Break || blankSpan(spans[len(spans)-1])) {
 		spans = spans[:len(spans)-1]
 	}
 	if len(spans) > 0 && spans[0].Note == nil && spans[0].Comment == "" {
@@ -474,6 +498,8 @@ func flatSpans(b *Block) []Span {
 // assemble puts paragraphs together into blocks: list items into lists
 // (nested by their level), quotes into quotes, code lines into code, and
 // empty paragraphs left out.
+//
+//nolint:gocyclo // one walk over the paragraphs, the open lists, quote and code kept along
 func (x *docxReader) assemble(ps []docxPara) []*Block {
 	var out []*Block
 	type open struct {
@@ -521,7 +547,8 @@ func (x *docxReader) assemble(ps []docxPara) []*Block {
 			continue
 		}
 		quote = nil
-		for len(stack) > 0 && (stack[len(stack)-1].level > p.level || (stack[len(stack)-1].level == p.level && stack[len(stack)-1].numID != p.numID)) {
+		for len(stack) > 0 && (stack[len(stack)-1].level > p.level ||
+			(stack[len(stack)-1].level == p.level && stack[len(stack)-1].numID != p.numID)) {
 			stack = stack[:len(stack)-1]
 		}
 		key := p.numID + ":" + strconv.Itoa(p.level)

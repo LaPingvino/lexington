@@ -31,6 +31,8 @@ var symbols = map[string]string{
 // letters, \ss and the like, \emph{x} and other commands to their
 // argument, -- and --- to dashes, ~ to a space, braces dropped,
 // whitespace collapsed.
+//
+//nolint:gocyclo,funlen // one walk over the runes, a case a LaTeX construct
 func decodeLaTeX(s string) string {
 	if !strings.ContainsAny(s, "\\{}~-`'") {
 		return strings.Join(strings.Fields(s), " ")

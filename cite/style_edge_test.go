@@ -12,7 +12,8 @@ import (
 // Odd brackets the author may be typing: no panic, every key cited.
 func TestStyleOddBrackets(t *testing.T) {
 	lib := styleLib(t)
-	for _, in := range []string{"[see; @roe01]", "[@{a;b}]", "[@roe01; x; @moe15]", "[;@roe01]", "[@roe01;;@moe15]", "[@roe01, p. 3; and passim]", "[@roe01;", "[@", "@"} {
+	for _, in := range []string{"[see; @roe01]", "[@{a;b}]", "[@roe01; x; @moe15]", "[;@roe01]", "[@roe01;;@moe15]",
+		"[@roe01, p. 3; and passim]", "[@roe01;", "[@", "@"} {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {

@@ -88,6 +88,8 @@ var (
 )
 
 // resplit is theirs' elements cut at ours' breaks (see above).
+//
+//nolint:gocyclo,funlen // stage by stage over one token table of both sides, each stage building on the last
 func resplit(o, t []melem) []melem {
 	ot, otext, oof := rside(o)
 	tt, _, _ := rside(t)
@@ -244,7 +246,8 @@ func resplit(o, t []melem) []melem {
 					b.WriteString(s)
 				} else {
 					cur := b.String()
-					if cur != "" && !strings.HasSuffix(cur, " ") && !strings.HasSuffix(cur, "\n") && !strings.ContainsAny(s[:1], ",.;:!?)") {
+					if cur != "" && !strings.HasSuffix(cur, " ") && !strings.HasSuffix(cur, "\n") &&
+						!strings.ContainsAny(s[:1], ",.;:!?)") {
 						b.WriteByte(' ')
 					}
 					b.WriteString(s)

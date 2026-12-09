@@ -144,26 +144,14 @@ func (x *htmlReader) block(n *html.Node) []*Block {
 		// a paragraph with blocks in it (as some pages have): those too
 		return x.blocksWith(n, f)
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
-		lv, _ := strconv.Atoi(n.Data[1:])
+		lv := atoi(n.Data[1:])
 		spans := trimSpans(x.spans(n, Span{}))
 		if len(spans) == 0 {
 			return nil
 		}
 		return []*Block{{Kind: Heading, Level: lv, Spans: spans}}
 	case atom.Ul, atom.Ol:
-		l := &Block{Kind: List, Ordered: n.DataAtom == atom.Ol, Start: 1}
-		if s, err := strconv.Atoi(attrOf(n, "start")); err == nil {
-			l.Start = s
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && c.DataAtom == atom.Li {
-				l.Children = append(l.Children, &Block{Kind: Item, Children: x.blocks(c)})
-			}
-		}
-		if len(l.Children) == 0 {
-			return nil
-		}
-		return []*Block{l}
+		return x.list(n)
 	case atom.Blockquote:
 		if bs := x.blocks(n); len(bs) > 0 {
 			return []*Block{{Kind: Quote, Children: bs}}
@@ -184,6 +172,23 @@ func (x *htmlReader) block(n *html.Node) []*Block {
 	return x.blocks(n) // div, section, article ...: what is in them
 }
 
+// list reads a list, its items; none for a list with no items.
+func (x *htmlReader) list(n *html.Node) []*Block {
+	l := &Block{Kind: List, Ordered: n.DataAtom == atom.Ol, Start: 1}
+	if s, err := strconv.Atoi(attrOf(n, "start")); err == nil {
+		l.Start = s
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.DataAtom == atom.Li {
+			l.Children = append(l.Children, &Block{Kind: Item, Children: x.blocks(c)})
+		}
+	}
+	if len(l.Children) == 0 {
+		return nil
+	}
+	return []*Block{l}
+}
+
 // blocksWith reads a paragraph's content in the format f.
 func (x *htmlReader) blocksWith(n *html.Node, f Span) []*Block {
 	bs := x.blocks(n)
@@ -197,6 +202,7 @@ func (x *htmlReader) blocksWith(n *html.Node, f Span) []*Block {
 	return bs
 }
 
+//nolint:gocyclo,funlen // one case a kind of node or element
 func (x *htmlReader) spans(n *html.Node, f Span) []Span {
 	switch n.Type {
 	case html.TextNode:
@@ -242,14 +248,16 @@ func (x *htmlReader) spans(n *html.Node, f Span) []Span {
 	case atom.Code, atom.Kbd, atom.Samp, atom.Tt:
 		g.Code = true
 	case atom.A:
-		if h := attrOf(n, "href"); h != "" && !strings.HasPrefix(h, "#") && !strings.HasPrefix(strings.ToLower(h), "javascript:") {
+		if h := attrOf(n, "href"); h != "" && !strings.HasPrefix(h, "#") &&
+			!strings.HasPrefix(strings.ToLower(h), "javascript:") {
 			g.Link = h
 		}
 	case atom.Sup:
 		// a footnote's mark, as pages have them: left as it is
 	}
 	if st := strings.ToLower(attrOf(n, "style")); st != "" {
-		if strings.Contains(st, "font-weight:bold") || strings.Contains(st, "font-weight: bold") || strings.Contains(st, "font-weight:700") || strings.Contains(st, "font-weight: 700") {
+		if strings.Contains(st, "font-weight:bold") || strings.Contains(st, "font-weight: bold") ||
+			strings.Contains(st, "font-weight:700") || strings.Contains(st, "font-weight: 700") {
 			g.Bold = true
 		}
 		if strings.Contains(st, "font-style:italic") || strings.Contains(st, "font-style: italic") {

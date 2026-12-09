@@ -139,7 +139,8 @@ func TestBundleKeepsTheRest(t *testing.T) {
 	same("keeploose", src)
 }
 
-// A Markdown bundle repacks, and is refused where a screenplay is needed.
+// A Markdown bundle repacks, prints as a document, and is refused where
+// a screenplay is needed.
 func TestBundleMarkdown(t *testing.T) {
 	dir := t.TempDir()
 	tb := filepath.Join(dir, "novel.textbundle")
@@ -152,8 +153,9 @@ func TestBundleMarkdown(t *testing.T) {
 		t.Errorf("repacked: %v %q", b.Zipped, text)
 	}
 	err := Convert(context.Background(), Options{Input: tp, Output: filepath.Join(dir, "x.pdf"), ConfigFile: "none.toml"})
-	if err == nil || !strings.Contains(err.Error(), "Markdown") {
-		t.Errorf("Markdown to PDF: %v", err)
+	pdf, rerr := os.ReadFile(filepath.Join(dir, "x.pdf"))
+	if err != nil || rerr != nil || !bytes.HasPrefix(pdf, []byte("%PDF")) {
+		t.Errorf("Markdown to PDF: %v %v", err, rerr)
 	}
 	err = Convert(context.Background(), Options{Input: filepath.Join(dir, "x.fountain"), Output: tp, ConfigFile: "none.toml"})
 	if err == nil {

@@ -52,7 +52,8 @@ func writeDevaProse(t *testing.T, text string, titlePage []string) (string, []by
 		t.Fatal(err)
 	}
 	if os.Getenv("SHOT_DIR") != "" {
-		if out, err := exec.Command("pdftoppm", "-png", "-r", "600", file, strings.TrimSuffix(file, ".pdf")).CombinedOutput(); err != nil {
+		cmd := exec.Command("pdftoppm", "-png", "-r", "600", file, strings.TrimSuffix(file, ".pdf"))
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("pdftoppm: %v %s", err, out)
 		}
 	}
@@ -100,7 +101,7 @@ func TestPDFDevanagari(t *testing.T) {
 			t.Errorf("the long word broken inside a cluster: %q | %q", parts[i-1], parts[i])
 		}
 	}
-	if _, err := exec.LookPath("pdftotext"); err != nil {
+	if _, lookErr := exec.LookPath("pdftotext"); lookErr != nil {
 		return
 	}
 	out, err := exec.Command("pdftotext", "-enc", "UTF-8", file, "-").Output()

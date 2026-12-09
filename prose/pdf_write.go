@@ -139,7 +139,9 @@ var scriptFaces = []scriptFace{
 	{"deva", devaRegular, devaBold, func(r rune) bool {
 		return r >= 0x0900 && r <= 0x097F || r >= 0x1CD0 && r <= 0x1CFF || r >= 0xA8E0 && r <= 0xA8FF
 	}},
-	{"hebrew", hebrewRegular, hebrewBold, func(r rune) bool { return r >= 0x0590 && r <= 0x05FF || r >= 0xFB1D && r <= 0xFB4F }},
+	{"hebrew", hebrewRegular, hebrewBold, func(r rune) bool {
+		return r >= 0x0590 && r <= 0x05FF || r >= 0xFB1D && r <= 0xFB4F
+	}},
 }
 
 // font is the face's file in a style.
@@ -151,7 +153,7 @@ func (f scriptFace) font(style string) []byte {
 }
 
 // pdfPapers are gofpdf's names of the papers.
-var pdfPapers = map[string]string{"letter": "Letter", "a4": "A4", "a5": "A5"}
+var pdfPapers = map[string]string{paperLetter: "Letter", paperA4: "A4", paperA5: "A5"}
 
 // Sizes, in points.
 const (
@@ -188,7 +190,8 @@ func (d *Doc) PDFMissing(f PDFFonts) string {
 	var missing []rune
 	seen := map[rune]bool{}
 	for _, r := range d.Plain() + strings.Join(d.TitlePage, "\n") {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || seen[r] || slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || seen[r] ||
+			slices.ContainsFunc(has, func(h func(rune) bool) bool { return h(r) }) {
 			continue
 		}
 		seen[r] = true
@@ -354,7 +357,10 @@ func (p *pdfWriter) setup() {
 			pdf.AddFont(d, sf.name, s.style, sf.font(s.style))
 		}
 	}
-	p.has = map[string]func(rune) bool{faceText: glyphs(p.f.Regular), faceMono: glyphs(lexfont.GetFont(lexfont.CourierBadiName, ""))}
+	p.has = map[string]func(rune) bool{
+		faceText: glyphs(p.f.Regular),
+		faceMono: glyphs(lexfont.GetFont(lexfont.CourierBadiName, "")),
+	}
 	for _, sf := range scriptFaces {
 		p.has[sf.name] = glyphs(sf.regular)
 	}
@@ -370,14 +376,12 @@ func (p *pdfWriter) setup() {
 	d.SetFont(faceText, "", textSize)
 }
 
-// prepare numbers the notes, finds the chapters and the headings'
-// anchors, before anything is laid out.
-func (p *pdfWriter) prepare() {
-	p.noteOf, p.chapterAt, p.anchors, p.anchorOf = map[**Block]*note{}, map[*Block]int{}, map[string]int{}, map[*Block]int{}
-	p.outline = -1
-	// a chapter starts at a top-level heading of the highest level; one
-	// such heading over headings of lower levels is the title, and the
-	// chapters are the next level's
+// chapterLevel is the level of the headings that start chapters, 0 for
+// none; it sets minLevel, the highest level there is. A chapter starts at
+// a top-level heading of the highest level; one such heading over
+// headings of lower levels is the title, and the chapters are the next
+// level's.
+func (p *pdfWriter) chapterLevel() int {
 	count := map[int]int{}
 	for _, b := range p.doc.Blocks {
 		if b.Kind == Heading {
@@ -399,17 +403,27 @@ func (p *pdfWriter) prepare() {
 			chapter = levels[0]
 		}
 	}
+	return chapter
+}
+
+// prepare numbers the notes, finds the chapters and the headings'
+// anchors, before anything is laid out.
+func (p *pdfWriter) prepare() {
+	p.noteOf, p.chapterAt = map[**Block]*note{}, map[*Block]int{}
+	p.anchors, p.anchorOf = map[string]int{}, map[*Block]int{}
+	p.outline = -1
+	chapter := p.chapterLevel()
 	p.chapterTitles = []string{""}
 	numbered := 0
 	var walk func(bs []*Block, top bool)
-	var spans func(ss []Span)
-	spans = func(ss []Span) {
+	spans := func(ss []Span) {
 		for i := range ss {
-			if ss[i].Note == nil || len(ss[i].Note) == 0 || p.noteOf[&ss[i].Note[0]] != nil {
+			if len(ss[i].Note) == 0 || p.noteOf[&ss[i].Note[0]] != nil {
 				continue
 			}
 			numbered++
-			n := &note{num: numbered, blocks: ss[i].Note, chapter: len(p.chapterTitles) - 1, dest: p.d.AddLink(), back: p.d.AddLink()}
+			n := &note{num: numbered, blocks: ss[i].Note, chapter: len(p.chapterTitles) - 1,
+				dest: p.d.AddLink(), back: p.d.AddLink()}
 			p.noteOf[&ss[i].Note[0]] = n
 			p.notes = append(p.notes, n)
 			walk(n.blocks, false) // the notes it refers to, after it
@@ -824,6 +838,8 @@ func (pc piece) join(next piece) piece {
 
 // pieces are spans as runs: words and spaces, each in the face that has
 // its characters, a note as its number raised.
+//
+//nolint:gocyclo,funlen // one walk over the spans, kind by kind
 func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 	var out []piece
 	for i := range spans {
@@ -974,6 +990,8 @@ func rtlRunEnd(rs []rune, i int) int {
 // right-to-left letters (with their marks and joiners), composed
 // (pdf.Shaper.Compose: Arabic joined, pointed Hebrew as its forms); a
 // mark goes with its letter.
+//
+//nolint:gocyclo // one walk over the runes, each to its face
 func (p *pdfWriter) runs(word string, st style) []piece {
 	var out []piece
 	rs := []rune(word)
@@ -1085,6 +1103,8 @@ func (p *pdfWriter) lines(ps []piece, width float64) [][]piece {
 
 // hangingLines are lines of ps, the first width wide, the others rest:
 // wrapped in logical order, each shown in visual order (visual).
+//
+//nolint:gocyclo,funlen // one walk filling the lines, piece by piece
 func (p *pdfWriter) hangingLines(ps []piece, first, rest float64) [][]piece {
 	ps = slices.Clone(ps)
 	text := paraText(ps)
@@ -1204,7 +1224,8 @@ func paraText(ps []piece) []rune {
 // read right to left, or direction controls.
 func needsBidi(text []rune) bool {
 	return slices.ContainsFunc(text, func(r rune) bool {
-		return rtlLetter(r) || r == 0x200E || r == 0x200F || r == 0x061C || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
+		return rtlLetter(r) || r == 0x200E || r == 0x200F || r == 0x061C ||
+			r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069
 	})
 }
 
@@ -1430,6 +1451,7 @@ func (p *pdfWriter) blocks(bs []*Block, indent float64, quoted bool) {
 	}
 }
 
+//nolint:gocyclo,funlen // one case a kind of block
 func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	left := p.left + indent
 	body := style{size: textSize, italic: quoted}
@@ -1629,19 +1651,9 @@ func (p *pdfWriter) headingPlace(b *Block, outline bool) func(y float64) {
 	}
 }
 
-// table prints a table: its columns as wide as their text needs, shared
-// out when the page is too narrow; the header row in bold on grey; a row
-// whole on a page.
-func (p *pdfWriter) table(b *Block, left float64) {
-	cols := 0
-	for _, r := range b.Rows {
-		cols = max(cols, len(r))
-	}
-	if cols == 0 {
-		return
-	}
-	const pad = 4.0
-	avail := p.right - left
+// columnWidths are a table's columns' widths, as wide as their text
+// (with pad on both sides) needs, shared out when that is more than avail.
+func (p *pdfWriter) columnWidths(b *Block, cols int, avail, pad float64) []float64 {
 	natural := make([]float64, cols)
 	for ri, r := range b.Rows {
 		for c, cell := range r {
@@ -1672,6 +1684,24 @@ func (p *pdfWriter) table(b *Block, left float64) {
 			widths[c] *= avail / sum
 		}
 	}
+	return widths
+}
+
+// table prints a table: its columns as wide as their text needs, shared
+// out when the page is too narrow; the header row in bold on grey; a row
+// whole on a page.
+//
+//nolint:gocyclo // one walk over the rows, each printed whole on a page
+func (p *pdfWriter) table(b *Block, left float64) {
+	cols := 0
+	for _, r := range b.Rows {
+		cols = max(cols, len(r))
+	}
+	if cols == 0 {
+		return
+	}
+	const pad = 4.0
+	widths := p.columnWidths(b, cols, p.right-left, pad)
 	lh := textSize * leading
 	// a table read right to left (its first row's first letter) runs from
 	// the right

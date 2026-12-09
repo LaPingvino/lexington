@@ -139,18 +139,21 @@ func docxDrawing(em *embedded, rel string, w, h float64, alt string) string {
 	cx, cy := int(w*12700), int(h*12700) // EMUs
 	name := fmt.Sprintf("image%d.%s", em.n, em.ext)
 	return fmt.Sprintf(`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/>`+
-		`<wp:docPr id="%d" name="Picture %d" descr="%s"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>`+
+		`<wp:docPr id="%d" name="Picture %d" descr="%s"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/>`+
+		`</wp:cNvGraphicFramePr>`+
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>`+
 		`<pic:nvPicPr><pic:cNvPr id="%d" name="%s" descr="%s"/><pic:cNvPicPr/></pic:nvPicPr>`+
 		`<pic:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>`+
-		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>`+
+		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>`+
+		`</a:prstGeom></pic:spPr>`+
 		`</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`,
 		cx, cy, em.n, em.n, xmlAttr(alt), em.n, name, xmlAttr(alt), rel, cx, cy)
 }
 
 // odtFrame is a picture as ODT places it in a paragraph, w × h points.
 func odtFrame(em *embedded, w, h float64, alt string) string {
-	return fmt.Sprintf(`<draw:frame draw:style-name="Fr_pic" draw:name="Picture %d" text:anchor-type="as-char" svg:width="%.2fpt" svg:height="%.2fpt" draw:z-index="0">`+
+	return fmt.Sprintf(`<draw:frame draw:style-name="Fr_pic" draw:name="Picture %d" text:anchor-type="as-char" `+
+		`svg:width="%.2fpt" svg:height="%.2fpt" draw:z-index="0">`+
 		`<draw:image xlink:href="Pictures/image%d.%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`+
 		`<svg:desc>%s</svg:desc></draw:frame>`, em.n, w, h, em.n, em.ext, xmlEsc(alt))
 }

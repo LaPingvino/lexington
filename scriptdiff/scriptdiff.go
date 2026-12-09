@@ -166,79 +166,99 @@ func DiffAt(old, new []Element) ([]Row, []At) {
 		ats = append(ats, At{i, j})
 	}
 	ok, nk := outlineKinds(old), outlineKinds(new)
-	pair := func(o, n string, heading, ol bool, form bool) Row {
-		if o == n {
-			return Row{Kind: Same, Old: o, New: n, Heading: heading, Outline: ol, Form: form}
-		}
-		r := Row{Kind: Changed, Old: o, New: n, Words: Words(o, n), Heading: heading, Outline: ol}
-		if norm(o) == norm(n) {
-			r.Kind, r.Form = Same, true
-		}
-		return r
-	}
 	for _, r := range diffIdx(old, new, true) {
 		switch {
 		case r.kind == Same:
-			put(Row{Kind: Same, Old: old[r.i].Text, New: new[r.j].Text, Heading: new[r.j].Heading, Outline: nk[r.j] != 0}, r.i, r.j)
+			put(Row{Kind: Same, Old: old[r.i].Text, New: new[r.j].Text, Heading: new[r.j].Heading,
+				Outline: nk[r.j] != 0}, r.i, r.j)
 		case r.kind == Removed:
 			put(Row{Kind: Removed, Old: old[r.i].Text, Heading: old[r.i].Heading, Outline: ok[r.i] != 0}, r.i, -1)
 		case r.kind == Added:
 			put(Row{Kind: Added, New: new[r.j].Text, Heading: new[r.j].Heading, Outline: nk[r.j] != 0}, -1, r.j)
 		case r.ni == 1 && r.nj == 1:
-			put(pair(old[r.i].Text, new[r.j].Text, new[r.j].Heading, nk[r.j] != 0, false), r.i, r.j)
+			put(pairRow(old[r.i].Text, new[r.j].Text, new[r.j].Heading, nk[r.j] != 0, false), r.i, r.j)
 		case r.ni == 1: // the old one, cut in the new's pieces
-			es := new[r.j : r.j+r.nj]
-			var parts []string
-			for x, e := range es {
-				if nk[r.j+x] == 0 {
-					parts = append(parts, e.Text)
-				}
-			}
-			ps := cut(old[r.i].Text, parts)
-			for x, e := range es {
-				if nk[r.j+x] != 0 {
-					put(Row{Kind: Added, New: e.Text, Outline: true}, -1, r.j+x)
-					continue
-				}
-				if ps[0] == "" {
-					put(Row{Kind: Added, New: e.Text, Heading: e.Heading}, -1, r.j+x)
-				} else {
-					p := pair(ps[0], e.Text, e.Heading, false, true)
-					if p.Piece = SplitNext; len(ps) == 1 {
-						p.Piece = SplitPrev
-					}
-					put(p, r.i, r.j+x)
-				}
-				ps = ps[1:]
-			}
+			splitRows(put, old[r.i].Text, new[r.j:r.j+r.nj], nk[r.j:], r.i, r.j)
 		default: // the new one, cut in the old's pieces
-			es := old[r.i : r.i+r.ni]
-			var parts []string
-			for x, e := range es {
-				if ok[r.i+x] == 0 {
-					parts = append(parts, e.Text)
-				}
-			}
-			ps := cut(new[r.j].Text, parts)
-			for x, e := range es {
-				if ok[r.i+x] != 0 {
-					put(Row{Kind: Removed, Old: e.Text, Outline: true}, r.i+x, -1)
-					continue
-				}
-				if ps[0] == "" {
-					put(Row{Kind: Removed, Old: e.Text, Heading: e.Heading}, r.i+x, -1)
-				} else {
-					p := pair(e.Text, ps[0], e.Heading, false, true)
-					if p.Piece = JoinsNext; len(ps) == 1 {
-						p.Piece = JoinsPrev
-					}
-					put(p, r.i+x, r.j)
-				}
-				ps = ps[1:]
-			}
+			joinRows(put, new[r.j].Text, old[r.i:r.i+r.ni], ok[r.i:], r.i, r.j)
 		}
 	}
-	// moved: cut here and added there, the same but for form
+	markMoved(rows)
+	return rows, ats
+}
+
+// pairRow is the row of old text o as new text n: the same, changed, or
+// the same but for form.
+func pairRow(o, n string, heading, ol bool, form bool) Row {
+	if o == n {
+		return Row{Kind: Same, Old: o, New: n, Heading: heading, Outline: ol, Form: form}
+	}
+	r := Row{Kind: Changed, Old: o, New: n, Words: Words(o, n), Heading: heading, Outline: ol}
+	if norm(o) == norm(n) {
+		r.Kind, r.Form = Same, true
+	}
+	return r
+}
+
+// splitRows puts the rows of old element i's text o, cut in the pieces
+// of the new elements es from j (kinds: their outline kinds).
+func splitRows(put func(Row, int, int), o string, es []Element, kinds []byte, i, j int) {
+	var parts []string
+	for x, e := range es {
+		if kinds[x] == 0 {
+			parts = append(parts, e.Text)
+		}
+	}
+	ps := cut(o, parts)
+	for x, e := range es {
+		if kinds[x] != 0 {
+			put(Row{Kind: Added, New: e.Text, Outline: true}, -1, j+x)
+			continue
+		}
+		if ps[0] == "" {
+			put(Row{Kind: Added, New: e.Text, Heading: e.Heading}, -1, j+x)
+		} else {
+			p := pairRow(ps[0], e.Text, e.Heading, false, true)
+			if p.Piece = SplitNext; len(ps) == 1 {
+				p.Piece = SplitPrev
+			}
+			put(p, i, j+x)
+		}
+		ps = ps[1:]
+	}
+}
+
+// joinRows puts the rows of the old elements es from i, joined in new
+// element j's text n (kinds: their outline kinds).
+func joinRows(put func(Row, int, int), n string, es []Element, kinds []byte, i, j int) {
+	var parts []string
+	for x, e := range es {
+		if kinds[x] == 0 {
+			parts = append(parts, e.Text)
+		}
+	}
+	ps := cut(n, parts)
+	for x, e := range es {
+		if kinds[x] != 0 {
+			put(Row{Kind: Removed, Old: e.Text, Outline: true}, i+x, -1)
+			continue
+		}
+		if ps[0] == "" {
+			put(Row{Kind: Removed, Old: e.Text, Heading: e.Heading}, i+x, -1)
+		} else {
+			p := pairRow(e.Text, ps[0], e.Heading, false, true)
+			if p.Piece = JoinsNext; len(ps) == 1 {
+				p.Piece = JoinsPrev
+			}
+			put(p, i+x, j)
+		}
+		ps = ps[1:]
+	}
+}
+
+// markMoved marks the rows cut here and added there, the same but for
+// form, as moved.
+func markMoved(rows []Row) {
 	gone := map[string][]int{}
 	for x, r := range rows {
 		if r.Kind == Removed && !r.Outline {
@@ -256,7 +276,6 @@ func DiffAt(old, new []Element) ([]Row, []At) {
 			gone[k] = gone[k][1:]
 		}
 	}
-	return rows, ats
 }
 
 // Alike tells whether two elements share half their words or more, in
@@ -391,14 +410,6 @@ func Count(rows []Row) (removed, added, changed int) {
 	return
 }
 
-func texts(es []Element) []string {
-	s := make([]string, len(es))
-	for i, e := range es {
-		s[i] = e.Text
-	}
-	return s
-}
-
 // words are a text's words without their punctuation, as aligned.
 func words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool {
@@ -504,6 +515,17 @@ func myers(a, b []string) ([]Kind, bool) {
 	if n == 0 || m == 0 {
 		return allOut(a, b), true
 	}
+	trace, ok := myersTrace(a, b)
+	if !ok {
+		return nil, false
+	}
+	return myersPath(trace, n, m), true
+}
+
+// myersTrace is v as each round of Myers' walk found it, from -d-1 to
+// d+1, up to the round that reached both ends; false when too unlike.
+func myersTrace(a, b []string) ([][]int, bool) {
+	n, m := len(a), len(b)
 	max := n + m
 	off := max + 1
 	v := make([]int, 2*max+3)
@@ -534,7 +556,12 @@ func myers(a, b []string) ([]Kind, bool) {
 			}
 		}
 	}
-	// back through the trace
+	return trace, true
+}
+
+// myersPath is the edit script back through the trace, from the ends
+// n, m.
+func myersPath(trace [][]int, n, m int) []Kind {
 	var rev []Kind
 	x, y := n, m
 	for d := len(trace) - 1; d >= 0; d-- {
@@ -567,7 +594,7 @@ func myers(a, b []string) ([]Kind, bool) {
 	for i, op := range rev {
 		ops[len(rev)-1-i] = op
 	}
-	return ops, true
+	return ops
 }
 
 // Lines is the edit script from the old lines to the new: Same, Removed

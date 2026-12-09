@@ -40,7 +40,8 @@ func TestCitations(t *testing.T) {
 		{"Doe says [-@doe99].", []string{"[-@doe99] = -doe99"}},
 		{"@doe99 says so.", []string{"@doe99 = doe99"}},
 		{"@doe99 [p. 33] says so.", []string{"@doe99 [p. 33] = doe99"}},
-		{"As @doe99, and @roe:2001.", []string{"@doe99 = doe99", "@roe:2001 = roe:2001"}}, // the comma and full stop are not the key's
+		// the comma and full stop are not the key's
+		{"As @doe99, and @roe:2001.", []string{"@doe99 = doe99", "@roe:2001 = roe:2001"}},
 		{"Ask me@example.org.", nil},
 		{"Not \\@doe99.", nil},
 		{"Braces [@{a key, with comma}]", []string{"[@{a key, with comma}] = a key, with comma"}},

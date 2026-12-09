@@ -28,26 +28,26 @@ func ParseCSLJSON(data []byte) ([]*Entry, error) {
 		e := &Entry{
 			Key:       jsonText(it["id"]),
 			Type:      jsonText(it["type"]),
-			Title:     cleanHTML(jsonText(it["title"])),
-			Authors:   jsonNames(it["author"]),
-			Editors:   jsonNames(it["editor"]),
-			Year:      jsonYear(it["issued"]),
+			Title:     cleanHTML(jsonText(it[varTitle])),
+			Authors:   jsonNames(it[varAuthor]),
+			Editors:   jsonNames(it[varEditor]),
+			Year:      jsonYear(it[varIssued]),
 			Container: cleanHTML(jsonText(it["container-title"])),
-			Publisher: jsonText(it["publisher"]),
+			Publisher: jsonText(it[varPublisher]),
 			Place:     jsonText(it["publisher-place"]),
-			Volume:    jsonText(it["volume"]),
+			Volume:    jsonText(it[varVolume]),
 			Issue:     jsonText(it["issue"]),
-			Pages:     jsonText(it["page"]),
-			Edition:   jsonText(it["edition"]),
+			Pages:     jsonText(it[varPage]),
+			Edition:   jsonText(it[varEdition]),
 			Genre:     jsonText(it["genre"]),
 			DOI:       jsonText(it["DOI"]),
 			URL:       jsonText(it["URL"]),
-			Note:      jsonText(it["note"]),
+			Note:      jsonText(it[varNote]),
 		}
 		if e.Key == "" {
 			continue
 		}
-		e.setDate("issued", jsonDate(it["issued"]))
+		e.setDate(varIssued, jsonDate(it[varIssued]))
 		for k, raw := range it {
 			if jsonUsed[k] {
 				continue
@@ -150,9 +150,9 @@ func jsonYear(raw json.RawMessage) string {
 }
 
 // jsonUsed are the CSL-JSON fields Entry's own fields hold.
-var jsonUsed = map[string]bool{"id": true, "type": true, "title": true, "author": true, "editor": true,
-	"issued": true, "container-title": true, "publisher": true, "publisher-place": true, "volume": true,
-	"issue": true, "page": true, "edition": true, "genre": true, "DOI": true, "URL": true, "note": true}
+var jsonUsed = map[string]bool{"id": true, "type": true, varTitle: true, varAuthor: true, varEditor: true,
+	varIssued: true, "container-title": true, varPublisher: true, "publisher-place": true, varVolume: true,
+	"issue": true, varPage: true, varEdition: true, "genre": true, "DOI": true, "URL": true, varNote: true}
 
 // jsonDate is a CSL date as year, month, day: from date-parts, else raw
 // or literal read as an ISO date (or a year in it).
@@ -169,7 +169,7 @@ func jsonDate(raw json.RawMessage) [3]int {
 	if len(d.Parts) > 0 {
 		for i, p := range d.Parts[0] {
 			if i < 3 {
-				out[i], _ = strconv.Atoi(jsonText(p))
+				out[i], _ = strconv.Atoi(jsonText(p)) //nolint:errcheck // a part that is no number reads as 0
 			}
 		}
 		if out[0] != 0 {
@@ -198,7 +198,7 @@ func isoDate(s string) [3]int {
 }
 
 func atoiOr(s string) int {
-	n, _ := strconv.Atoi(s)
+	n, _ := strconv.Atoi(s) //nolint:errcheck // what is no number reads as 0
 	return n
 }
 

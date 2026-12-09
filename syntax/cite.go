@@ -33,6 +33,8 @@ type Citation struct {
 // Citations are the citations in a line of Markdown, wherever they are
 // (in emphasis too, which the editor's spans do not look into), not in
 // code spans, links, autolinks or a note's mark.
+//
+//nolint:gocyclo // one walk over the line, code spans, links and marks stepped over
 func Citations(line string) []Citation {
 	if !strings.ContainsRune(line, '@') {
 		return nil
@@ -149,7 +151,7 @@ func keyEnd(r []rune, i int) int {
 		}
 		return i
 	}
-	if i >= len(r) || !(unicode.IsLetter(r[i]) || unicode.IsDigit(r[i]) || r[i] == '_') {
+	if i >= len(r) || !unicode.IsLetter(r[i]) && !unicode.IsDigit(r[i]) && r[i] != '_' {
 		return i
 	}
 	j := i
@@ -180,12 +182,14 @@ func citeBefore(r []rune, i int) bool {
 		return true
 	}
 	p := r[i-1]
-	return !(unicode.IsLetter(p) || unicode.IsDigit(p) || p == '\\' || p == '@' || p == '_')
+	return !unicode.IsLetter(p) && !unicode.IsDigit(p) && p != '\\' && p != '@' && p != '_'
 }
 
 // citationAt reads the citation starting at r[i]: a bracket holding
 // citations, or an @key (with its [locator]). Without keys, only where
 // it ends is found (the editor's colouring, per key: nothing allocated).
+//
+//nolint:gocyclo // one walk over the runes; the editor's hot path, kept in one piece
 func citationAt(r []rune, i int, keys bool) (Citation, bool) {
 	if i >= len(r) {
 		return Citation{}, false
@@ -209,7 +213,8 @@ func citationAt(r []rune, i int, keys bool) (Citation, bool) {
 			j++
 		}
 		if j < len(r) && r[j] == '[' {
-			if k := closeBracket(r, j); k > 0 && !hasAt(r[j:k]) && (k+1 >= len(r) || r[k+1] != '(' && r[k+1] != '[') && r[j+1] != '^' {
+			if k := closeBracket(r, j); k > 0 && !hasAt(r[j:k]) &&
+				(k+1 >= len(r) || r[k+1] != '(' && r[k+1] != '[') && r[j+1] != '^' {
 				c.End = k + 1
 			}
 		}

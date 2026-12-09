@@ -173,7 +173,7 @@ func cmpOr(s, or string) string {
 // out; etAl says it was there.
 func creators(e *Entry) (ns []Name, etAl bool) {
 	for _, n := range e.Creators() {
-		if n.Literal == "others" {
+		if n.Literal == othersName {
 			etAl = true
 			continue
 		}
@@ -223,8 +223,9 @@ func shortTitle(t string) string {
 // work), not in quotes (an article, a chapter, a page, a thesis).
 func italicTitle(e *Entry) bool {
 	switch e.Type {
-	case "article", "article-journal", "article-magazine", "article-newspaper", "chapter", "paper-conference",
-		"entry", "entry-dictionary", "entry-encyclopedia", "thesis", "webpage", "post", "post-weblog", "manuscript", "speech":
+	case typeArticle, typeArticleJournal, "article-magazine", "article-newspaper", typeChapter, typePaperConference,
+		"entry", "entry-dictionary", "entry-encyclopedia", typeThesis, typeWebpage, "post", "post-weblog",
+		typeManuscript, "speech":
 		return false
 	}
 	return true
@@ -287,25 +288,9 @@ func (s *styler) replace(line string, cs []syntax.Citation) string {
 // citation is one citation in the style.
 func (s *styler) citation(r []rune, c syntax.Citation) string {
 	parts := splitRefs(r, c)
-	for i := range parts {
-		ct := &parts[i]
-		if e := s.lib.Get(ct.key); e != nil {
-			ct.w = s.of[e]
-		}
-		if ct.loc != "" {
-			ct.locator, ct.suffix = locator(ct.loc)
-		}
-	}
+	s.resolve(parts)
 	if c.InText {
-		ct := parts[0]
-		if ct.w == nil {
-			return "(" + Escape(ct.key) + "?)"
-		}
-		in := ct.w.year
-		if ct.locator != "" {
-			in += ", " + ct.locator
-		}
-		return ct.w.label + " (" + in + ct.suffix + ")"
+		return inTextCite(parts[0])
 	}
 	var items []string
 	for i := 0; i < len(parts); i++ {
@@ -339,6 +324,33 @@ func (s *styler) citation(r []rune, c syntax.Citation) string {
 		items = append(items, join(ct.prefix, it)+last.suffix)
 	}
 	return "(" + strings.Join(items, "; ") + ")"
+}
+
+// resolve gives each part its work and splits its locator from what
+// follows it.
+func (s *styler) resolve(parts []ref) {
+	for i := range parts {
+		ct := &parts[i]
+		if e := s.lib.Get(ct.key); e != nil {
+			ct.w = s.of[e]
+		}
+		if ct.loc != "" {
+			ct.locator, ct.suffix = locator(ct.loc)
+		}
+	}
+}
+
+// inTextCite is an in-text citation: the label, the year and locator in
+// brackets after it.
+func inTextCite(ct ref) string {
+	if ct.w == nil {
+		return "(" + Escape(ct.key) + "?)"
+	}
+	in := ct.w.year
+	if ct.locator != "" {
+		in += ", " + ct.locator
+	}
+	return ct.w.label + " (" + in + ct.suffix + ")"
 }
 
 // splitRefs are a citation's works as written: the parts between ;, a
@@ -431,24 +443,8 @@ func (s *styler) place(lines []string) string {
 // the text.
 func placeRefs(lines []string, refs string) string {
 	kinds := syntax.ClassifyMarkdown(lines)
-	// ::: {#refs} … :::
-	for i, l := range lines {
-		if kinds[i] == syntax.Action && refsDiv.MatchString(strings.TrimSpace(l)) {
-			end := len(lines)
-			for j := i + 1; j < len(lines); j++ {
-				if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, ":::") && strings.Trim(t, ":") == "" {
-					end = j
-					break
-				}
-			}
-			out := append(append([]string(nil), lines[:i]...), "")
-			out = append(out, lines[i+1:end]...)
-			out = append(out, "", refs, "")
-			if end < len(lines) {
-				out = append(out, lines[end+1:]...)
-			}
-			return strings.Join(out, "\n")
-		}
+	if out, ok := inRefsDiv(lines, kinds, refs); ok {
+		return out
 	}
 	// the References heading's section
 	h1s, minLevel := 0, 0
@@ -486,6 +482,29 @@ func placeRefs(lines []string, refs string) string {
 	}
 	text := strings.TrimRight(strings.Join(lines, "\n"), "\n ")
 	return text + "\n\n" + strings.Repeat("#", level) + " References\n\n" + refs + "\n"
+}
+
+// inRefsDiv puts refs in the ::: {#refs} … ::: div, if lines have one.
+func inRefsDiv(lines []string, kinds []syntax.Kind, refs string) (string, bool) {
+	for i, l := range lines {
+		if kinds[i] == syntax.Action && refsDiv.MatchString(strings.TrimSpace(l)) {
+			end := len(lines)
+			for j := i + 1; j < len(lines); j++ {
+				if t := strings.TrimSpace(lines[j]); strings.HasPrefix(t, ":::") && strings.Trim(t, ":") == "" {
+					end = j
+					break
+				}
+			}
+			out := append(append([]string(nil), lines[:i]...), "")
+			out = append(out, lines[i+1:end]...)
+			out = append(out, "", refs, "")
+			if end < len(lines) {
+				out = append(out, lines[end+1:]...)
+			}
+			return strings.Join(out, "\n"), true
+		}
+	}
+	return "", false
 }
 
 var refsDiv = regexp.MustCompile(`^:::+\s*\{[^}]*#refs\b[^}]*\}\s*:*$`)
@@ -533,6 +552,8 @@ func (s *styler) bibliography() string {
 }
 
 // entry is a work in the bibliography, as Markdown.
+//
+//nolint:gocyclo,funlen // one case a type of work, each its own order of parts
 func (s *styler) entry(w *work) string {
 	e := w.e
 	var b strings.Builder
@@ -609,7 +630,7 @@ func (s *styler) entry(w *work) string {
 	}
 	pages := dashes(e.Pages)
 	switch e.Type {
-	case "article", "article-journal", "article-magazine", "article-newspaper":
+	case typeArticle, typeArticleJournal, "article-magazine", "article-newspaper":
 		j := italic(e.Container)
 		if e.Volume != "" {
 			j += " " + Escape(e.Volume)
@@ -625,7 +646,7 @@ func (s *styler) entry(w *work) string {
 			}
 		}
 		part(j)
-	case "chapter", "paper-conference", "entry", "entry-dictionary", "entry-encyclopedia":
+	case typeChapter, typePaperConference, "entry", "entry-dictionary", "entry-encyclopedia":
 		in := ""
 		if e.Container != "" {
 			in = "In " + italic(e.Container)
@@ -639,16 +660,16 @@ func (s *styler) entry(w *work) string {
 		part(in)
 		part(edition(e.Edition))
 		part(pubPlace())
-	case "thesis":
+	case typeThesis:
 		genre := cmpOr(e.Genre, "PhD diss.")
 		if e.Publisher != "" {
 			genre += ", " + e.Publisher
 		}
 		part(Escape(genre))
-	case "webpage", "post", "post-weblog":
+	case typeWebpage, "post", "post-weblog":
 		part(Escape(e.Container)) // a site's name: not in italics
 		part(Escape(e.Publisher))
-	case "report":
+	case typeReport:
 		if e.Genre != "" || e.Issue != "" {
 			part(Escape(strings.TrimSpace(cmpOr(e.Genre, "Report") + " " + e.Issue)))
 		}
@@ -661,7 +682,7 @@ func (s *styler) entry(w *work) string {
 		if editedBy != "" {
 			part(strings.ToUpper(editedBy[:1]) + editedBy[1:])
 		}
-		if e.Type == "manuscript" && e.Genre != "" {
+		if e.Type == typeManuscript && e.Genre != "" {
 			part(Escape(e.Genre))
 		}
 		part(pubPlace())

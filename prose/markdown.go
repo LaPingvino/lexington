@@ -108,6 +108,7 @@ func (r *mdReader) blocks(parent ast.Node) []*Block {
 	return out
 }
 
+//nolint:gocyclo // one case a kind of Markdown block
 func (r *mdReader) block(n ast.Node) *Block {
 	switch n := n.(type) {
 	case *ast.Paragraph, *ast.TextBlock:
@@ -162,6 +163,8 @@ func (r *mdReader) block(n ast.Node) *Block {
 
 // spans are an inline node's children as spans in the format f, and what
 // they add to it.
+//
+//nolint:gocyclo,funlen // one case a kind of inline node
 func (r *mdReader) spans(parent ast.Node, f Span) []Span {
 	var out []Span
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {

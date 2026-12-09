@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/lexington/cite"
+	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/images"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/prose"
@@ -37,22 +38,42 @@ type Setup struct {
 	Pics            *images.Loader // the document's pictures (nil: none read)
 	Lib             *cite.Library  // the library its citations cite from (nil: as written)
 	Cite            CiteExport     // pandoc's export: the library and style it cites with
-	// Body is the part of the text that is shown and printed (nil:
-	// without the front matter, BodyOf); Accolade's leaves its end
-	// blocks out too
-	Body func(text string) string
 }
 
 // Papers are the papers a document can be printed on, besides the
 // default ("": A4 in Word, ODT and PDF, the printer's for a web page).
 var Papers = []string{"letter", "a4", "a5"}
 
+// paperLetter is US Letter, as a paper is named.
+const paperLetter = "letter"
+
 // NotesPlaces are the notes' places as kept (a setting's value), in
 // prose.NotesPlace's order.
 var NotesPlaces = []string{"", "chapter", "end"}
 
-// BodyOf is text without its front matter.
+// Accolade's end blocks of a Markdown document: its character list,
+// then its notes, HTML comments at its end.
+var (
+	notesBlock      = fountain.BlockMarks{Open: "<!-- Notes", Close: "-->", Escaped: "-- >"}
+	charactersBlock = fountain.BlockMarks{Open: "<!-- Characters", Close: "-->", Escaped: "-- >"}
+)
+
+// EndByte is where a Markdown document's own text ends: before
+// Accolade's end blocks (its character list, its notes).
+func EndByte(text string) int {
+	end := len(text)
+	if i, _ := notesBlock.At(text); i >= 0 {
+		end = i
+	}
+	if i, _ := charactersBlock.At(text[:end]); i >= 0 {
+		end = i
+	}
+	return end
+}
+
+// BodyOf is text without its front matter and Accolade's end blocks.
 func BodyOf(text string) string {
+	text = text[:EndByte(text)]
 	lines := strings.Split(text, "\n")
 	kinds := syntax.ClassifyMarkdown(lines)
 	i := 0
@@ -60,14 +81,6 @@ func BodyOf(text string) string {
 		i++
 	}
 	return strings.Join(lines[i:], "\n")
-}
-
-// body is the part of text p prints.
-func (p Setup) body(text string) string {
-	if p.Body != nil {
-		return p.Body(text)
-	}
-	return BodyOf(text)
 }
 
 // Title is a document's title: its body's first heading, else name's
@@ -80,7 +93,7 @@ func Title(body, name string) string {
 }
 
 // TitleOf is Title of text as p prints it.
-func (p Setup) TitleOf(text, name string) string { return Title(p.body(text), name) }
+func (p Setup) TitleOf(text, name string) string { return Title(BodyOf(text), name) }
 
 // TitleLines is the title page's lines for text (named name): its title
 // — the front matter's title:, else its first heading, else the name —
@@ -123,10 +136,12 @@ func FrontMatterValue(text, key string) string {
 func (p Setup) PageCSS() string {
 	var css string
 	if p.Paper != "" {
-		css += "@page{size:" + map[string]string{"letter": "letter", "a4": "A4", "a5": "A5"}[strings.ToLower(p.Paper)] + "}"
+		size := map[string]string{paperLetter: paperLetter, "a4": "A4", "a5": "A5"}[strings.ToLower(p.Paper)]
+		css += "@page{size:" + size + "}"
 	}
 	if p.TitlePage {
-		css += ".title-page{text-align:center;padding-top:30vh;break-after:page;page-break-after:always}.title-page .title{font-size:2em;margin-bottom:1em}"
+		css += ".title-page{text-align:center;padding-top:30vh;break-after:page;page-break-after:always}" +
+			".title-page .title{font-size:2em;margin-bottom:1em}"
 	}
 	return css
 }
@@ -156,7 +171,7 @@ func TitlePageHTML(lines []string) string {
 // vancouver: cite's built-in ones), else cite's own author-date one.
 func (p Setup) CitedBody(text string) string {
 	front := cite.FrontOf(text)
-	return cite.RenderWith(p.body(text), p.Lib, front.Nocite, cite.StyleOf(front.CSL, p.Lib))
+	return cite.RenderWith(BodyOf(text), p.Lib, front.Nocite, cite.StyleOf(front.CSL, p.Lib))
 }
 
 // Doc is the document to print: its body, title, paper and title page.
@@ -205,6 +220,9 @@ func (p Setup) PDF(text, title string, titlePage []string, fonts prose.PDFFonts)
 // Formats are the formats Write writes, by their extensions.
 var Formats = []string{"html", "docx", "odt", "pdf", "md", "txt"}
 
+// formatDOCX is Word's format, by its extension.
+const formatDOCX = "docx"
+
 // ErrFormat: a format Write does not write.
 var ErrFormat = errors.New("not a format a Markdown document is written as")
 
@@ -221,11 +239,11 @@ func (p Setup) Write(format, text, title string, titlePage []string, fonts prose
 		return []byte(prose.FromMarkdown(p.CitedBody(text)).Plain()), nil
 	case "html":
 		return p.HTML(text, title, titlePage)
-	case "docx", "odt":
+	case formatDOCX, "odt":
 		d := p.Doc(text, title, titlePage)
 		var b bytes.Buffer
 		var err error
-		if format == "docx" {
+		if format == formatDOCX {
 			err = d.WriteDOCX(&b)
 		} else {
 			err = d.WriteODT(&b)
@@ -282,7 +300,7 @@ func ReadFile(path string, save func(name string, data []byte) (string, error)) 
 				}
 			}
 		})
-		_ = d.SaveImages(save) // one that could not be saved is left out (a comment), as before
+		_ = d.SaveImages(save) //nolint:errcheck // one that could not be saved is left out (a comment), as before
 	}
 	return d.Markdown(), d.Dropped + d.Unsaved(), nil
 }

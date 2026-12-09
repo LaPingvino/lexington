@@ -20,6 +20,8 @@ type Front struct {
 // FrontOf reads the citation fields of text's YAML front matter (the
 // --- block it may start with): bibliography as a value, a [flow, list]
 // or a block list, csl, and nocite's @keys.
+//
+//nolint:gocyclo,funlen // one walk over the front matter's lines, a case a field
 func FrontOf(text string) Front {
 	var f Front
 	first, rest, _ := strings.Cut(text, "\n")
@@ -86,7 +88,8 @@ func FrontOf(text string) Front {
 			if v == "" || v == "|" || v == ">" || strings.HasPrefix(v, "|") || strings.HasPrefix(v, ">") {
 				words = strings.Join(block(i), " ")
 			}
-			for _, w := range strings.FieldsFunc(unquote(words), func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '[' || r == ']' }) {
+			sep := func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '[' || r == ']' }
+			for _, w := range strings.FieldsFunc(unquote(words), sep) {
 				if strings.HasPrefix(w, "@") && len(w) > 1 {
 					f.Nocite = append(f.Nocite, strings.Trim(w[1:], "{}"))
 				}
@@ -107,7 +110,7 @@ func unquote(s string) string {
 // Place is where a document is, for finding its library.
 type Place struct {
 	Front    string   // the front matter's bibliography
-	Dir      string   // the document's folder on disk ("" for none: not saved, the browser); a bundle's: the folder it is in
+	Dir      string   // the document's folder on disk ("" none: not saved, the browser); a bundle's: its folder
 	Stem     string   // the document's (or bundle's) name without its extension
 	DirFiles []string // the names of the files in Dir
 	Bundle   []string // a bundle's entries ("assets/refs.bib"); nil when it is no bundle

@@ -176,7 +176,7 @@ func Slug(name string) string {
 	}
 	s := strings.Trim(b.String(), "-")
 	if s == "" {
-		return "draft"
+		return KindDraft
 	}
 	return s
 }
@@ -187,13 +187,15 @@ func Slug(name string) string {
 // Markdown, nil for none. A text (and a source) the same as one stored is
 // not stored again. With skipSame, nothing is added if the text and the
 // source are both the same as a stored draft's (no files, ok false).
-func New(r Reader, name, kind string, text []byte, ext string, source []byte, now time.Time, skipSame bool) (d Version, files []bundle.File, ok bool, err error) {
+func New(r Reader, name, kind string, text []byte, ext string, source []byte, now time.Time,
+	skipSame bool) (d Version, files []bundle.File, ok bool, err error) {
 	return NewAs(r, Version{Name: name, Kind: kind}, text, ext, source, now, skipSame)
 }
 
 // NewAs is New for a draft as like is (its name, kind, an
 // issue's colour and date).
-func NewAs(r Reader, like Version, text []byte, ext string, source []byte, now time.Time, skipSame bool) (d Version, files []bundle.File, ok bool, err error) {
+func NewAs(r Reader, like Version, text []byte, ext string, source []byte, now time.Time,
+	skipSame bool) (d Version, files []bundle.File, ok bool, err error) {
 	h, err := Read(r)
 	if err != nil {
 		return Version{}, nil, false, err
@@ -214,7 +216,8 @@ func NewAs(r Reader, like Version, text []byte, ext string, source []byte, now t
 // source's) file in the store, and the files to write for them: none for
 // a text (or source) the same as one stored already. It is not in the
 // History yet (add, addReceived).
-func (h *History) Stored(r Reader, like Version, text []byte, ext string, source []byte, now time.Time) (d Version, files []bundle.File) {
+func (h *History) Stored(r Reader, like Version, text []byte, ext string, source []byte,
+	now time.Time) (d Version, files []bundle.File) {
 	name, kind := like.Name, like.Kind
 	ds := h.Versions
 	name = strings.TrimSpace(name)
@@ -222,30 +225,13 @@ func (h *History) Stored(r Reader, like Version, text []byte, ext string, source
 		name = T("Version %d", len(ds)+1)
 	}
 	d = like
-	d.Name, d.Date, d.Kind, d.Text, d.Source, d.Withdrawn = name, now.UTC().Truncate(time.Second), cmp.Or(kind, KindDraft), "", "", ""
-	taken := map[string]bool{}
-	for _, o := range ds {
-		taken[o.ID] = true
-	}
-	base := fmt.Sprintf("%02d-%s", len(ds)+1, Slug(name))
-	d.ID = base
-	for i := 2; taken[d.ID]; i++ {
-		d.ID = fmt.Sprintf("%s-%d", base, i)
-	}
+	d.Name, d.Date, d.Kind = name, now.UTC().Truncate(time.Second), cmp.Or(kind, KindDraft)
+	d.Text, d.Source, d.Withdrawn = "", "", ""
+	d.ID = h.freeID(name)
 	// stored already? the latest first
-	same := func(ref string, data []byte) bool {
-		got, err := r.ReadExtra(ref)
-		return err == nil && bytes.Equal(got, data)
-	}
-	for i := len(ds) - 1; i >= 0 && d.Text == ""; i-- {
-		if ds[i].Text != "" && same(ds[i].Text, text) {
-			d.Text = ds[i].Text
-		}
-	}
-	for i := len(ds) - 1; i >= 0 && source != nil && d.Source == ""; i-- {
-		if ds[i].Source != "" && same(ds[i].Source, source) {
-			d.Source = ds[i].Source
-		}
+	d.Text = h.storedAs(r, text, func(o Version) string { return o.Text })
+	if source != nil {
+		d.Source = h.storedAs(r, source, func(o Version) string { return o.Source })
 	}
 	if d.Text == "" {
 		d.Text = Dir + d.ID + "/text" + ext
@@ -256,6 +242,47 @@ func (h *History) Stored(r Reader, like Version, text []byte, ext string, source
 		files = append(files, bundle.File{Name: d.Source, Data: source})
 	}
 	return d, files
+}
+
+// freeID is a new version's id for name: its number and its name's slug,
+// with a number after it if another version has that id.
+func (h *History) freeID(name string) string {
+	taken := map[string]bool{}
+	for _, o := range h.Versions {
+		taken[o.ID] = true
+	}
+	base := fmt.Sprintf("%02d-%s", len(h.Versions)+1, Slug(name))
+	id := base
+	for i := 2; taken[id]; i++ {
+		id = fmt.Sprintf("%s-%d", base, i)
+	}
+	return id
+}
+
+// storedAs is the file of the store already holding data, as a version
+// names it (file: its text's or its source's), the latest first; "" none.
+func (h *History) storedAs(r Reader, data []byte, file func(Version) string) string {
+	for i := len(h.Versions) - 1; i >= 0; i-- {
+		ref := file(h.Versions[i])
+		if ref == "" {
+			continue
+		}
+		if got, err := r.ReadExtra(ref); err == nil && bytes.Equal(got, data) {
+			return ref
+		}
+	}
+	return ""
+}
+
+// stillThere are the ids of ids that are versions in the History.
+func (h *History) stillThere(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if _, ok := h.ByID(id); ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // Ext is the extension of a draft's text file.
@@ -305,7 +332,8 @@ func Without(r Reader, id string) (files []bundle.File, gone []string, kept Take
 	if kept.Version.Withdrawn != "" { // it may have gone out: never deleted (issue_undo.go)
 		return nil, nil, kept, errors.New(T("%s was marked withdrawn: it may have gone out, so it stays", kept.Version.Name))
 	}
-	if kept.Version.Kind == KindIssue && slices.ContainsFunc(ds[at+1:], func(d Version) bool { return d.Kind == KindIssue }) {
+	if kept.Version.Kind == KindIssue &&
+		slices.ContainsFunc(ds[at+1:], func(d Version) bool { return d.Kind == KindIssue }) {
 		return nil, nil, kept, ErrLaterIssue
 	}
 	rest := slices.Delete(slices.Clone(ds), at, at+1)
@@ -317,9 +345,9 @@ func Without(r Reader, id string) (files []bundle.File, gone []string, kept Take
 		if f == "" {
 			continue
 		}
-		data, err := r.ReadExtra(f)
-		if err != nil {
-			return nil, nil, kept, errors.New(T("could not read %s: %v", f, err))
+		data, rerr := r.ReadExtra(f)
+		if rerr != nil {
+			return nil, nil, kept, errors.New(T("could not read %s: %v", f, rerr))
 		}
 		kept.Files = append(kept.Files, bundle.File{Name: f, Data: data})
 		if !named[f] {
@@ -352,18 +380,9 @@ func Back(r Reader, k Taken) (d Version, files []bundle.File, err error) {
 	if err != nil {
 		return d, nil, err
 	}
-	ds := h.Versions
 	d = k.Version
-	taken := map[string]bool{}
-	for _, o := range ds {
-		taken[o.ID] = true
-	}
-	if taken[d.ID] {
-		base := fmt.Sprintf("%02d-%s", len(ds)+1, Slug(d.Name))
-		d.ID = base
-		for i := 2; taken[d.ID]; i++ {
-			d.ID = fmt.Sprintf("%s-%d", base, i)
-		}
+	if _, taken := h.ByID(d.ID); taken {
+		d.ID = h.freeID(d.Name)
 	}
 	for _, f := range k.Files {
 		got, rerr := r.ReadExtra(f.Name)
@@ -383,14 +402,7 @@ func Back(r Reader, k Taken) (d Version, files []bundle.File, err error) {
 		}
 		files = append(files, bundle.File{Name: moved, Data: f.Data})
 	}
-	// based on what it was based on, those still there
-	var ps []string
-	for _, p := range d.Parents {
-		if _, ok := h.ByID(p); ok {
-			ps = append(ps, p)
-		}
-	}
-	d.Parents = ps
+	d.Parents = h.stillThere(d.Parents) // based on what it was based on, those still there
 	h.EnsureLine(d.Line)
 	h.Versions = append(h.Versions, d)
 	if k.Head {

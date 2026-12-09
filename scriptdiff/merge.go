@@ -157,6 +157,8 @@ func groupsOf(es []melem) []mgroupIn {
 }
 
 // NewMerge merges theirs' changes since base onto ours, nothing taken.
+//
+//nolint:gocyclo,funlen // stage by stage over the scenes, each stage building on the tables before
 func NewMerge(base, ours, theirs string, o MergeOptions) *Merge {
 	key := o.Key
 	if key == nil {
@@ -401,7 +403,10 @@ func (m *Merge) groupElems(g int) []int {
 // merge3 merges a scene's elements: base's, ours' (at their indexes
 // oi) and theirs'. Elements left out of the comparison (no key) stay in
 // ours where they are.
-func (m *Merge) merge3(b, o []melem, oi []int, t []melem, add func(Change) int, carry func(o, t string) string) []mslot {
+//
+//nolint:gocyclo,funlen // one walk over the three-way alignment, case by case
+func (m *Merge) merge3(b, o []melem, oi []int, t []melem, add func(Change) int,
+	carry func(o, t string) string) []mslot {
 	in := func(es []melem) (keys []string, at []int) {
 		for i, e := range es {
 			if e.key != "" {
@@ -494,7 +499,8 @@ func (m *Merge) merge3(b, o []melem, oi []int, t []melem, add func(Change) int, 
 				case Changed: // if only in form, still their change
 					oText := o[oat[j+r.i]].Text
 					tText := carry(oText, t[tat[k+r.j]].Text)
-					oursSlot([]int{j + r.i}, add(Change{Row: Changed, Base: oText, Ours: oText, Theirs: tText, Words: Words(oText, tText)}), []string{tText})
+					c := Change{Row: Changed, Base: oText, Ours: oText, Theirs: tText, Words: Words(oText, tText)}
+					oursSlot([]int{j + r.i}, add(c), []string{tText})
 				}
 			}
 		case len(bs) > 1 && len(os) == len(bs) && len(ts) == len(bs): // element by element, side by side
@@ -509,10 +515,13 @@ func (m *Merge) merge3(b, o []melem, oi []int, t []melem, add func(Change) int, 
 					oursSlot([]int{j + x}, -1, nil)
 				case os[x] == bs[x]:
 					tText = carry(oText, tText)
-					oursSlot([]int{j + x}, add(Change{Row: Changed, Base: bText, Ours: oText, Theirs: tText, Words: Words(oText, tText)}), []string{tText})
+					c := Change{Row: Changed, Base: bText, Ours: oText, Theirs: tText, Words: Words(oText, tText)}
+					oursSlot([]int{j + x}, add(c), []string{tText})
 				default:
 					tText = carry(oText, tText)
-					oursSlot([]int{j + x}, add(Change{Conflict: true, Row: Changed, Base: bText, Ours: oText, Theirs: tText, Words: Words(oText, tText)}), []string{tText})
+					c := Change{Conflict: true, Row: Changed, Base: bText, Ours: oText, Theirs: tText,
+						Words: Words(oText, tText)}
+					oursSlot([]int{j + x}, add(c), []string{tText})
 				}
 			}
 		default: // both changed it, otherwise: a conflict
@@ -558,6 +567,8 @@ func mustAt(es []melem) []int {
 // text of the writer's own for a change, taken so). It gives the text,
 // and for each of ours' lines the new line it is (-1 gone, or its text
 // changed: Map) and where it went (Pos: a changed one too).
+//
+//nolint:gocyclo,funlen // one walk over the scenes, its closures writing the one text and its maps
 func (m *Merge) Apply(take map[int]bool, edits map[int]string) (text string, lineMap, pos []int) {
 	taken := func(id int) bool {
 		if id < 0 {
@@ -617,7 +628,8 @@ func (m *Merge) Apply(take map[int]bool, edits map[int]string) (text string, lin
 	var emit func(g int)
 	emit = func(g int) {
 		mg := m.groups[g]
-		if !(mg.whole >= 0 && !mg.moved && !mg.placed && taken(mg.whole)) { // a cut scene taken: none of it
+		cutTaken := mg.whole >= 0 && !mg.moved && !mg.placed && taken(mg.whole)
+		if !cutTaken { // a cut scene taken: none of it
 			for _, s := range mg.slots {
 				if !taken(s.change) {
 					for _, i := range s.ours {
@@ -708,18 +720,9 @@ func matchGroups(a, b []mgroupIn) []int {
 			if b[j].n == 0 {
 				continue
 			}
-			same := a[i].heading != "" && a[i].heading == b[j].heading
-			common := 0
-			for k, n := range a[i].keys {
-				common += min(n, b[j].keys[k])
-			}
-			small := min(len(a[i].keys), len(b[j].keys))
-			if !same && (common == 0 || 2*common < small) {
+			s, alike := groupScore(a[i], b[j])
+			if !alike {
 				continue
-			}
-			s := float64(common)
-			if same {
-				s += 2
 			}
 			// alike scenes: the one in the same place
 			s -= 0.5 * abs(float64(i)/float64(len(a))-float64(j)/float64(len(b)))
@@ -734,6 +737,25 @@ func matchGroups(a, b []mgroupIn) []int {
 		}
 	}
 	return out
+}
+
+// groupScore is how alike two scenes are: the words they have in common,
+// more for the same heading; alike false when they share too little.
+func groupScore(a, b mgroupIn) (float64, bool) {
+	same := a.heading != "" && a.heading == b.heading
+	common := 0
+	for k, n := range a.keys {
+		common += min(n, b.keys[k])
+	}
+	small := min(len(a.keys), len(b.keys))
+	if !same && (common == 0 || 2*common < small) {
+		return 0, false
+	}
+	s := float64(common)
+	if same {
+		s += 2
+	}
+	return s, true
 }
 
 func abs(f float64) float64 {

@@ -34,17 +34,21 @@ func (d *Doc) WriteODT(out io.Writer) error {
 	z.part("mimetype", "application/vnd.oasis.opendocument.text", true)
 	manifest := odtManifest
 	for _, em := range w.pics.list {
-		manifest = strings.Replace(manifest, `</manifest:manifest>`, fmt.Sprintf(`<manifest:file-entry manifest:full-path="Pictures/image%d.%s" manifest:media-type="image/%s"/></manifest:manifest>`, em.n, em.ext, em.ext), 1)
+		manifest = strings.Replace(manifest, `</manifest:manifest>`, fmt.Sprintf(`<manifest:file-entry `+
+			`manifest:full-path="Pictures/image%d.%s" manifest:media-type="image/%s"/>`+
+			`</manifest:manifest>`, em.n, em.ext, em.ext), 1)
 	}
 	z.part("META-INF/manifest.xml", manifest, false)
 	for _, em := range w.pics.list {
 		z.file(fmt.Sprintf("Pictures/image%d.%s", em.n, em.ext), em.data)
 	}
-	z.part("meta.xml", xmlDecl+`<office:document-meta `+odtNS+` office:version="1.3"><office:meta><dc:title>`+xmlEsc(d.Title)+
+	z.part("meta.xml", xmlDecl+`<office:document-meta `+odtNS+` office:version="1.3"><office:meta>`+
+		`<dc:title>`+xmlEsc(d.Title)+
 		`</dc:title><meta:generator>`+xmlEsc(Generator)+`</meta:generator></office:meta></office:document-meta>`, false)
 	z.part("styles.xml", odtStyles(d.Paper), false)
 	z.part("content.xml", xmlDecl+`<office:document-content `+odtNS+` office:version="1.3"><office:automatic-styles>`+
-		w.automatic()+`</office:automatic-styles><office:body><office:text>`+w.b.String()+`</office:text></office:body></office:document-content>`, false)
+		w.automatic()+`</office:automatic-styles><office:body><office:text>`+w.b.String()+`</office:text></office:body>`+
+		`</office:document-content>`, false)
 	if z.err != nil {
 		return z.err
 	}
@@ -89,6 +93,7 @@ func (w *odtWriter) blocks(b *strings.Builder, bs []*Block, pstyle string) {
 	}
 }
 
+//nolint:gocyclo // one case a kind of block
 func (w *odtWriter) block(b *strings.Builder, bl *Block, pstyle string) {
 	switch bl.Kind {
 	case Para:
@@ -158,7 +163,8 @@ func (w *odtWriter) spans(b *strings.Builder, spans []Span) {
 			continue
 		case s.Note != nil:
 			w.notes++
-			fmt.Fprintf(b, `<text:note text:id="ftn%d" text:note-class="footnote"><text:note-citation>%d</text:note-citation><text:note-body>`, w.notes, w.notes)
+			fmt.Fprintf(b, `<text:note text:id="ftn%d" text:note-class="footnote"><text:note-citation>%d</text:note-citation>`+
+				`<text:note-body>`, w.notes, w.notes)
 			w.blocks(b, s.Note, "Footnote")
 			b.WriteString(`</text:note-body></text:note>`)
 			continue
@@ -177,7 +183,8 @@ func (w *odtWriter) spans(b *strings.Builder, spans []Span) {
 			text = `<text:span text:style-name="` + name + `">` + text + `</text:span>`
 		}
 		if s.Link != "" {
-			text = `<text:a xlink:type="simple" xlink:href="` + xmlAttr(s.Link) + `" text:style-name="Internet_20_link">` + text + `</text:a>`
+			text = `<text:a xlink:type="simple" xlink:href="` + xmlAttr(s.Link) + `" ` +
+				`text:style-name="Internet_20_link">` + text + `</text:a>`
 		}
 		b.WriteString(text)
 	}
@@ -201,7 +208,8 @@ func (w *odtWriter) textStyle(s Span) string {
 	}
 	if s.Code {
 		name += "c"
-		props += ` style:font-name="Liberation Mono" fo:font-family="'Liberation Mono'" style:font-family-generic="modern" style:font-pitch="fixed"`
+		props += ` style:font-name="Liberation Mono" fo:font-family="'Liberation Mono'" style:font-family-generic="modern" ` +
+			`style:font-pitch="fixed"`
 	}
 	if props == "" {
 		return ""
@@ -218,7 +226,8 @@ func (w *odtWriter) automatic() string {
 	sort.Strings(names)
 	var b strings.Builder
 	for _, n := range names {
-		b.WriteString(`<style:style style:name="` + n + `" style:family="text"><style:text-properties` + w.textStyles[n] + `/></style:style>`)
+		b.WriteString(`<style:style style:name="` + n + `" style:family="text">` +
+			`<style:text-properties` + w.textStyles[n] + `/></style:style>`)
 	}
 	b.WriteString(`<style:style style:name="P_hanging" style:family="paragraph" style:parent-style-name="Text_20_body">` +
 		`<style:paragraph-properties fo:margin-left="0.5in" fo:text-indent="-0.5in"/></style:style>`)
@@ -228,8 +237,10 @@ func (w *odtWriter) automatic() string {
 		b.WriteString(`<style:style style:name="P_picture" style:family="paragraph" style:parent-style-name="Text_20_body">` +
 			`<style:paragraph-properties fo:text-align="center" fo:keep-with-next="always"/></style:style>` +
 			`<style:style style:name="P_caption" style:family="paragraph" style:parent-style-name="Text_20_body">` +
-			`<style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:font-size="10pt"/></style:style>` +
-			`<style:style style:name="Fr_pic" style:family="graphic"><style:graphic-properties style:vertical-pos="middle" style:vertical-rel="text" fo:border="none"/></style:style>`)
+			`<style:paragraph-properties fo:text-align="center"/>` +
+			`<style:text-properties fo:font-style="italic" fo:font-size="10pt"/></style:style>` +
+			`<style:style style:name="Fr_pic" style:family="graphic">` +
+			`<style:graphic-properties style:vertical-pos="middle" style:vertical-rel="text" fo:border="none"/></style:style>`)
 	}
 	if w.titlePage { // centred, the title a third down; the page breaks after the last line
 		title := `<style:paragraph-properties fo:text-align="center" fo:margin-top="3in" fo:margin-bottom="0.33in"`
@@ -242,8 +253,10 @@ func (w *odtWriter) automatic() string {
 			`<style:style style:name="P_title_end" style:family="paragraph" style:parent-style-name="Standard">` +
 			`<style:paragraph-properties fo:text-align="center" fo:break-after="page"/></style:style>`)
 	}
-	b.WriteString(`<style:style style:name="Tbl" style:family="table"><style:table-properties style:width="6.5in" table:align="margins"/></style:style>` +
-		`<style:style style:name="Tbl_cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.04in" fo:border="0.5pt solid #000000"/></style:style>`)
+	b.WriteString(`<style:style style:name="Tbl" style:family="table">` +
+		`<style:table-properties style:width="6.5in" table:align="margins"/></style:style>` +
+		`<style:style style:name="Tbl_cell" style:family="table-cell">` +
+		`<style:table-cell-properties fo:padding="0.04in" fo:border="0.5pt solid #000000"/></style:style>`)
 	return b.String()
 }
 
@@ -256,7 +269,8 @@ func (w *odtWriter) table(b *strings.Builder, t *Block) {
 		return
 	}
 	w.tables++
-	fmt.Fprintf(b, `<table:table table:name="Table%d" table:style-name="Tbl"><table:table-column table:number-columns-repeated="%d"/>`, w.tables, cols)
+	fmt.Fprintf(b, `<table:table table:name="Table%d" table:style-name="Tbl">`+
+		`<table:table-column table:number-columns-repeated="%d"/>`, w.tables, cols)
 	for i, r := range t.Rows {
 		if i == 0 {
 			b.WriteString(`<table:table-header-rows>`)
@@ -317,17 +331,21 @@ func odtText(s string) string {
 	return b.String()
 }
 
-const odtManifest = xmlDecl + `<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">` +
-	`<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text" manifest:version="1.3"/>` +
+const odtManifest = xmlDecl +
+	`<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">` +
+	`<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text" ` +
+	`manifest:version="1.3"/>` +
 	`<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>` +
 	`<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>` +
 	`<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>` +
 	`</manifest:manifest>`
 
 func odtHeading(n int, size string) string {
-	return fmt.Sprintf(`<style:style style:name="Heading_20_%d" style:display-name="Heading %d" style:family="paragraph" style:parent-style-name="Heading" `+
+	return fmt.Sprintf(`<style:style style:name="Heading_20_%d" style:display-name="Heading %d" style:family="paragraph" `+
+		`style:parent-style-name="Heading" `+
 		`style:next-style-name="Text_20_body" style:default-outline-level="%d" style:class="text">`+
-		`<style:text-properties fo:font-size="%s" fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/></style:style>`, n, n, n, size)
+		`<style:text-properties fo:font-size="%s" fo:font-weight="bold" style:font-weight-asian="bold" `+
+		`style:font-weight-complex="bold"/></style:style>`, n, n, n, size)
 }
 
 func odtListLevels(number bool) string {
@@ -336,13 +354,16 @@ func odtListLevels(number bool) string {
 	formats := []string{"1", "a", "i"}
 	for i := 1; i <= 10; i++ {
 		props := fmt.Sprintf(`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">`+
-			`<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="%.2fin" fo:text-indent="-0.25in" fo:margin-left="%.2fin"/>`+
+			`<style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="%.2fin" `+
+			`fo:text-indent="-0.25in" fo:margin-left="%.2fin"/>`+
 			`</style:list-level-properties>`, 0.5*float64(i), 0.5*float64(i))
 		if number {
-			fmt.Fprintf(&b, `<text:list-level-style-number text:level="%d" style:num-suffix="." style:num-format="%s">%s</text:list-level-style-number>`,
+			fmt.Fprintf(&b, `<text:list-level-style-number text:level="%d" style:num-suffix="." `+
+				`style:num-format="%s">%s</text:list-level-style-number>`,
 				i, formats[(i-1)%3], props)
 		} else {
-			fmt.Fprintf(&b, `<text:list-level-style-bullet text:level="%d" text:bullet-char="%s">%s</text:list-level-style-bullet>`,
+			fmt.Fprintf(&b, `<text:list-level-style-bullet text:level="%d" `+
+				`text:bullet-char="%s">%s</text:list-level-style-bullet>`,
 				i, bullets[(i-1)%3], props)
 		}
 	}
@@ -351,35 +372,57 @@ func odtListLevels(number bool) string {
 
 var odtStyleSheet = xmlDecl + `<office:document-styles ` + odtNS + ` office:version="1.3">` +
 	`<office:font-face-decls xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0">` +
-	`<style:font-face style:name="Liberation Serif" svg:font-family="'Liberation Serif'" style:font-family-generic="roman" style:font-pitch="variable"/>` +
-	`<style:font-face style:name="Liberation Sans" svg:font-family="'Liberation Sans'" style:font-family-generic="swiss" style:font-pitch="variable"/>` +
-	`<style:font-face style:name="Liberation Mono" svg:font-family="'Liberation Mono'" style:font-family-generic="modern" style:font-pitch="fixed"/>` +
+	`<style:font-face style:name="Liberation Serif" svg:font-family="'Liberation Serif'" ` +
+	`style:font-family-generic="roman" style:font-pitch="variable"/>` +
+	`<style:font-face style:name="Liberation Sans" svg:font-family="'Liberation Sans'" ` +
+	`style:font-family-generic="swiss" style:font-pitch="variable"/>` +
+	`<style:font-face style:name="Liberation Mono" svg:font-family="'Liberation Mono'" ` +
+	`style:font-family-generic="modern" style:font-pitch="fixed"/>` +
 	`</office:font-face-decls><office:styles>` +
-	`<style:default-style style:family="paragraph"><style:text-properties style:font-name="Liberation Serif" fo:font-size="12pt" fo:language="en" fo:country="GB"/></style:default-style>` +
+	`<style:default-style style:family="paragraph">` +
+	`<style:text-properties style:font-name="Liberation Serif" fo:font-size="12pt" fo:language="en" fo:country="GB"/>` +
+	`</style:default-style>` +
 	`<style:style style:name="Standard" style:family="paragraph" style:class="text"/>` +
-	`<style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph" style:parent-style-name="Standard" style:class="text">` +
+	`<style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph" ` +
+	`style:parent-style-name="Standard" style:class="text">` +
 	`<style:paragraph-properties fo:margin-top="0in" fo:margin-bottom="0.1in" fo:line-height="115%"/></style:style>` +
-	`<style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Text_20_body" style:class="text">` +
+	`<style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" ` +
+	`style:next-style-name="Text_20_body" style:class="text">` +
 	`<style:paragraph-properties fo:margin-top="0.17in" fo:margin-bottom="0.08in" fo:keep-with-next="always"/>` +
 	`<style:text-properties style:font-name="Liberation Sans" fo:font-size="14pt"/></style:style>` +
-	odtHeading(1, "18pt") + odtHeading(2, "15pt") + odtHeading(3, "13pt") + odtHeading(4, "12pt") + odtHeading(5, "12pt") + odtHeading(6, "11pt") +
-	`<style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" style:class="html">` +
-	`<style:paragraph-properties fo:margin-left="0.39in" fo:margin-right="0.39in" fo:margin-top="0in" fo:margin-bottom="0.1in"/></style:style>` +
-	`<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" style:parent-style-name="Text_20_body" style:class="list">` +
+	odtHeading(1, "18pt") + odtHeading(2, "15pt") + odtHeading(3, "13pt") +
+	odtHeading(4, "12pt") + odtHeading(5, "12pt") + odtHeading(6, "11pt") +
+	`<style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard" ` +
+	`style:class="html">` +
+	`<style:paragraph-properties fo:margin-left="0.39in" fo:margin-right="0.39in" fo:margin-top="0in" ` +
+	`fo:margin-bottom="0.1in"/></style:style>` +
+	`<style:style style:name="List_20_Paragraph" style:display-name="List Paragraph" style:family="paragraph" ` +
+	`style:parent-style-name="Text_20_body" style:class="list">` +
 	`<style:paragraph-properties fo:margin-bottom="0.04in"/></style:style>` +
-	`<style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard" style:class="html">` +
-	`<style:paragraph-properties fo:margin-top="0in" fo:margin-bottom="0in"/><style:text-properties style:font-name="Liberation Mono" fo:font-size="10pt"/></style:style>` +
+	`<style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" ` +
+	`style:parent-style-name="Standard" style:class="html">` +
+	`<style:paragraph-properties fo:margin-top="0in" fo:margin-bottom="0in"/>` +
+	`<style:text-properties style:font-name="Liberation Mono" fo:font-size="10pt"/></style:style>` +
 	`<style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard" style:class="extra">` +
-	`<style:paragraph-properties fo:margin-left="0.24in" fo:text-indent="-0.24in"/><style:text-properties fo:font-size="10pt"/></style:style>` +
-	`<style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"/>` +
-	`<style:style style:name="Table_20_Heading" style:display-name="Table Heading" style:family="paragraph" style:parent-style-name="Table_20_Contents" style:class="extra">` +
+	`<style:paragraph-properties fo:margin-left="0.24in" fo:text-indent="-0.24in"/>` +
+	`<style:text-properties fo:font-size="10pt"/></style:style>` +
+	`<style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" ` +
+	`style:parent-style-name="Standard" style:class="extra"/>` +
+	`<style:style style:name="Table_20_Heading" style:display-name="Table Heading" style:family="paragraph" ` +
+	`style:parent-style-name="Table_20_Contents" style:class="extra">` +
 	`<style:text-properties fo:font-weight="bold"/></style:style>` +
 	`<style:style style:name="Internet_20_link" style:display-name="Internet link" style:family="text">` +
-	`<style:text-properties fo:color="#000080" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"/></style:style>` +
-	`<text:list-style style:name="L_bullet" style:display-name="List Bullet">` + odtListLevels(false) + `</text:list-style>` +
-	`<text:list-style style:name="L_number" style:display-name="List Number">` + odtListLevels(true) + `</text:list-style>` +
-	`<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="document"/>` +
+	`<style:text-properties fo:color="#000080" style:text-underline-style="solid" style:text-underline-width="auto" ` +
+	`style:text-underline-color="font-color"/></style:style>` +
+	`<text:list-style style:name="L_bullet" style:display-name="List ` +
+	`Bullet">` + odtListLevels(false) + `</text:list-style>` +
+	`<text:list-style style:name="L_number" style:display-name="List ` +
+	`Number">` + odtListLevels(true) + `</text:list-style>` +
+	`<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" ` +
+	`text:footnotes-position="page" text:start-numbering-at="document"/>` +
 	`</office:styles><office:automatic-styles><style:page-layout style:name="pm1">` +
-	`<style:page-layout-properties fo:page-width="8.27in" fo:page-height="11.69in" fo:margin-top="1in" fo:margin-bottom="1in" fo:margin-left="1in" fo:margin-right="1in"/>` +
-	`</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles>` +
+	`<style:page-layout-properties fo:page-width="8.27in" fo:page-height="11.69in" fo:margin-top="1in" ` +
+	`fo:margin-bottom="1in" fo:margin-left="1in" fo:margin-right="1in"/>` +
+	`</style:page-layout></office:automatic-styles><office:master-styles>` +
+	`<style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles>` +
 	`</office:document-styles>`

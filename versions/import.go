@@ -90,7 +90,7 @@ func (h *History) ReceivedLine(from string) string {
 		}
 	}
 	base := Slug(from)
-	if base == "draft" || base == MainLine {
+	if base == KindDraft || base == MainLine {
 		base = "theirs"
 	}
 	id := base
@@ -99,6 +99,51 @@ func (h *History) ReceivedLine(from string) string {
 		id = fmt.Sprintf("%s-%d", base, i)
 	}
 	return id
+}
+
+// like is the version the plan's i'th file becomes, on line, a version of
+// doc ("" the script), based on prev ("" nothing).
+func (p Plan) like(i int, line, doc, prev string) Version {
+	f := p.Files[i]
+	like := Version{Name: f.Title(), Kind: KindDraft, From: p.From, Line: line, Document: doc}
+	if f.Colour != "" {
+		like.Kind, like.Colour = KindIssue, f.Colour
+		if f.Dated {
+			like.Issued = f.Date.Format("2006-01-02")
+		}
+	}
+	if prev != "" {
+		like.Parents = []string{prev}
+	} else {
+		like.Parents = []string{}
+	}
+	return like
+}
+
+// dateOf is the date of the plan's i'th file: its own, or the next's when
+// only the file's time is known and the next went out before it.
+func (p Plan) dateOf(i int) time.Time {
+	f := p.Files[i]
+	date := f.Date
+	if !f.Dated && i+1 < len(p.Files) && p.Files[i+1].Dated && p.Files[i+1].Date.Before(date) {
+		date = p.Files[i+1].Date // the file's time, not when it went out: not after the next
+	}
+	return date
+}
+
+// marksFile is the file of the marks f came with, for its version d (whose
+// Marks it sets).
+func marksFile(f *Received, d *Version) (bundle.File, error) {
+	set := MarkSet{From: f.Name, Draft: d.ID, Marks: f.Marks}
+	for _, s := range f.Sets {
+		set.Sets = append(set.Sets, MarkedSet{Name: s.Name, Date: s.Date})
+	}
+	data, err := json.MarshalIndent(set, "", "  ")
+	if err != nil {
+		return bundle.File{}, err
+	}
+	d.Marks = Dir + d.ID + "/marks.json"
+	return bundle.File{Name: d.Marks, Data: append(data, '\n')}, nil
 }
 
 // ImportReceived is what to write for the plan in the store r has: the
@@ -122,37 +167,17 @@ func ImportReceived(r Reader, p Plan, now time.Time) ([]Version, []bundle.File, 
 	var files []bundle.File
 	prev := p.Base
 	for i, f := range p.Files {
-		like := Version{Name: f.Title(), Kind: KindDraft, From: p.From, Line: line, Document: doc}
-		date := f.Date
-		if !f.Dated && i+1 < len(p.Files) && p.Files[i+1].Dated && p.Files[i+1].Date.Before(date) {
-			date = p.Files[i+1].Date // the file's time, not when it went out: not after the next
-		}
-		if f.Colour != "" {
-			like.Kind, like.Colour = KindIssue, f.Colour
-			if f.Dated {
-				like.Issued = f.Date.Format("2006-01-02")
-			}
-		}
-		if prev != "" {
-			like.Parents = []string{prev}
-		} else {
-			like.Parents = []string{}
-		}
+		like := p.like(i, line, doc, prev)
 		d, fs := h.Stored(r, like, []byte(f.Text), p.Ext, nil, now)
-		if !date.IsZero() {
+		if date := p.dateOf(i); !date.IsZero() {
 			d.Date = date.UTC().Truncate(time.Second)
 		}
 		if len(f.Marks) > 0 {
-			set := MarkSet{From: f.Name, Draft: d.ID, Marks: f.Marks}
-			for _, s := range f.Sets {
-				set.Sets = append(set.Sets, MarkedSet{Name: s.Name, Date: s.Date})
+			marks, merr := marksFile(f, &d)
+			if merr != nil {
+				return nil, nil, merr
 			}
-			data, err := json.MarshalIndent(set, "", "  ")
-			if err != nil {
-				return nil, nil, err
-			}
-			d.Marks = Dir + d.ID + "/marks.json"
-			fs = append(fs, bundle.File{Name: d.Marks, Data: append(data, '\n')})
+			fs = append(fs, marks)
 		}
 		if doc != "" {
 			d = h.AddToDocument(d)

@@ -16,7 +16,8 @@ import (
 // (Name.assets/, as Typora keeps them), linked by that folder's name —
 // the Markdown, saved beside that folder, finds them. write writes a
 // file (os.WriteFile's arguments).
-func PicturesBeside(path string, write func(name string, data []byte) error) func(name string, data []byte) (string, error) {
+func PicturesBeside(path string,
+	write func(name string, data []byte) error) func(name string, data []byte) (string, error) {
 	folder := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)) + ".assets"
 	dir := filepath.Join(filepath.Dir(path), folder)
 	return func(name string, data []byte) (string, error) {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"strconv"
 	"strings"
 
 	"github.com/LaPingvino/lexington/pace"
@@ -71,19 +72,6 @@ func (n *node) attr(local string) string {
 		}
 	}
 	return ""
-}
-
-// hasAttr: n has an attribute with that local name.
-func (n *node) hasAttr(local string) bool {
-	if n == nil {
-		return false
-	}
-	for _, a := range n.Attr {
-		if a.Name.Local == local {
-			return true
-		}
-	}
-	return false
 }
 
 // child is the first child element with that local name, nil if none.
@@ -184,7 +172,7 @@ func zipFile(z *zip.Reader, name string) ([]byte, error) {
 
 func xmlEsc(s string) string {
 	var b strings.Builder
-	_ = xml.EscapeText(&b, []byte(s))
+	_ = xml.EscapeText(&b, []byte(s)) //nolint:errcheck // a strings.Builder never fails a write
 	return b.String()
 }
 
@@ -219,4 +207,17 @@ func (w *zipWriter) part(name, body string, stored bool) {
 		_, err = io.WriteString(f, body)
 	}
 	w.err = err
+}
+
+// valNone is the value by which an attribute switches a thing off.
+const valNone = "none"
+
+// elemSDT is Word's content control; its content sits in sdtContent.
+const elemSDT = "sdt"
+
+// atoi reads a number from an attribute or a name; a missing or broken
+// one reads as Atoi leaves it (0).
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s) //nolint:errcheck // a missing or broken number reads as 0
+	return n
 }

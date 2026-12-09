@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // Page is a revised page as read.
@@ -364,9 +363,7 @@ func FormatSame(a, b string, isHeading func(string) bool) bool {
 			}
 			l = numberMark.ReplaceAllString(l, " ")
 			l = contdMark.ReplaceAllString(l, " ")
-			for _, w := range strings.FieldsFunc(strings.ToLower(l), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-				out = append(out, w)
-			}
+			out = append(out, strings.FieldsFunc(strings.ToLower(l), notWordRune)...)
 		}
 		return out, heading
 	}

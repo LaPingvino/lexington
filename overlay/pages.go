@@ -20,12 +20,7 @@ func PagesOf(sp lex.Screenplay, pages []pdfin.PrintedPage, write func(lex.Screen
 			continue
 		}
 		from, to := min(p.From, len(sp)), min(p.To, len(sp))
-		for from > 0 && from < to && speechPart(sp[from].Type) && speechPart(sp[from-1].Type) {
-			from--
-		}
-		if from > 0 && from < to && speechPart(sp[from].Type) && sp[from-1].Type == lex.TypeSpeaker {
-			from--
-		}
+		from = speechStart(sp, from, to)
 		pg := Page{Label: p.Label, Set: p.Set.Name, Omitted: p.Omitted}
 		pg.JoinedBefore = k > 0 && !pages[k-1].Title && pages[k-1].To > p.From && p.From < p.To
 		pg.JoinedAfter = k+1 < len(pages) && pages[k+1].From < p.To && pages[k+1].From < pages[k+1].To
@@ -40,6 +35,18 @@ func PagesOf(sp lex.Screenplay, pages []pdfin.PrintedPage, write func(lex.Screen
 		out = append(out, pg)
 	}
 	return out, nil
+}
+
+// speechStart moves a page's first row back to its speech's cue when the
+// page starts inside a speech.
+func speechStart(sp lex.Screenplay, from, to int) int {
+	for from > 0 && from < to && speechPart(sp[from].Type) && speechPart(sp[from-1].Type) {
+		from--
+	}
+	if from > 0 && from < to && speechPart(sp[from].Type) && sp[from-1].Type == lex.TypeSpeaker {
+		from--
+	}
+	return from
 }
 
 func speechPart(t lex.ElementType) bool {

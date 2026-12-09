@@ -199,52 +199,70 @@ func (ov *overlay) splitJoined() {
 		if adjacent(p, q) || !p.labOK || !q.labOK {
 			// neighbours (or no numbers to tell): one element, the first
 			// page's, with both pages' marks
-			for _, m := range qe.marked {
-				if !slices.Contains(pe.marked, m) {
-					pe.marked = append(pe.marked, m)
-				}
-			}
-			slices.Sort(pe.marked)
+			addMarks(pe, qe.marked)
 			qe.key = ""
 			q.rekey()
 			continue
 		}
-		jw := wordsOf(pe.text)
-		if len(jw) < 4 {
-			continue
-		}
-		x, y := -1, -1
-		for j, b := range ov.base {
-			bw := wordsOf(b.text)
-			if x < 0 && len(bw) >= 2 && sameWords(bw[:min(4, len(bw))], jw[:min(4, len(bw))]) {
-				x = j
-			}
-			if len(bw) >= 2 && sameWords(bw[len(bw)-min(4, len(bw)):], jw[len(jw)-min(4, len(bw)):]) && j != x {
-				y = j
-			}
-		}
-		if x < 0 || y < 0 || ov.base[x].key == pe.key {
-			continue
-		}
-		cut := splitPoint(jw, wordsOf(ov.base[x].text), wordsOf(ov.base[y].text))
-		if cut <= 0 || cut >= len(jw) {
-			continue
-		}
-		at := jw[cut].at
-		head, tail := strings.TrimRight(pe.text[:at], " \t\n"), strings.TrimLeft(pe.text[at:], " \t\n")
-		headLines := strings.Count(head, "\n") + 1
-		var hm, tm []int
-		for _, m := range pe.marked {
-			if m < headLines {
-				hm = append(hm, m)
-			}
-			if m >= headLines-1 {
-				tm = append(tm, m-(headLines-1))
-			}
-		}
-		pe.text, pe.key, pe.marked = head, ov.o.Key(head), hm
-		qe.text, qe.key, qe.marked = tail, ov.o.Key(tail), tm
+		ov.cutJoined(pe, qe)
 	}
+}
+
+// addMarks adds marked lines to e's, in order, each once.
+func addMarks(e *elem, marked []int) {
+	for _, m := range marked {
+		if !slices.Contains(e.marked, m) {
+			e.marked = append(e.marked, m)
+		}
+	}
+	slices.Sort(e.marked)
+}
+
+// joinedEnds are the base elements a joined element's words jw begin
+// (x, the first) and end (y, the last other than x); -1 none.
+func (ov *overlay) joinedEnds(jw []word) (x, y int) {
+	x, y = -1, -1
+	for j, b := range ov.base {
+		bw := wordsOf(b.text)
+		if x < 0 && len(bw) >= 2 && sameWords(bw[:min(4, len(bw))], jw[:min(4, len(bw))]) {
+			x = j
+		}
+		if len(bw) >= 2 && sameWords(bw[len(bw)-min(4, len(bw)):], jw[len(jw)-min(4, len(bw)):]) && j != x {
+			y = j
+		}
+	}
+	return x, y
+}
+
+// cutJoined cuts the joined element pe (its copy on the second page qe)
+// where a base element ends and another begins, when the base has both.
+func (ov *overlay) cutJoined(pe, qe *elem) {
+	jw := wordsOf(pe.text)
+	if len(jw) < 4 {
+		return
+	}
+	x, y := ov.joinedEnds(jw)
+	if x < 0 || y < 0 || ov.base[x].key == pe.key {
+		return
+	}
+	cut := splitPoint(jw, wordsOf(ov.base[x].text), wordsOf(ov.base[y].text))
+	if cut <= 0 || cut >= len(jw) {
+		return
+	}
+	at := jw[cut].at
+	head, tail := strings.TrimRight(pe.text[:at], " \t\n"), strings.TrimLeft(pe.text[at:], " \t\n")
+	headLines := strings.Count(head, "\n") + 1
+	var hm, tm []int
+	for _, m := range pe.marked {
+		if m < headLines {
+			hm = append(hm, m)
+		}
+		if m >= headLines-1 {
+			tm = append(tm, m-(headLines-1))
+		}
+	}
+	pe.text, pe.key, pe.marked = head, ov.o.Key(head), hm
+	qe.text, qe.key, qe.marked = tail, ov.o.Key(tail), tm
 }
 
 // joinSplit joins an element over two neighbouring pages that pdfin
@@ -332,24 +350,19 @@ func (ov *overlay) anchorWeight(key string) float64 {
 	return w / float64(max(1, ov.occ[key]))
 }
 
-// candidates are the places a page's text could go: chains of its
-// elements found in the base in order, the strongest first.
-func (ov *overlay) candidates(ps *pageState) []cand {
-	type pair struct {
-		i, j  int
-		w     float64
-		score float64
-		prev  int
-	}
-	var prs []pair
-	for pi, i := range ps.keyed {
-		for _, j := range ov.index[ps.elems[i].key] {
-			prs = append(prs, pair{i: pi, j: j, w: ov.anchorWeight(ps.elems[i].key), prev: -1})
-		}
-	}
-	if len(prs) > 4000 { // a page of nothing but repeated lines: no place by its text
-		return nil
-	}
+// chainPair is a page element (i, of the keyed) found at base element
+// j, with its weight, and the best chain ending in it: its score and the
+// pair before it (-1 none).
+type chainPair struct {
+	i, j  int
+	w     float64
+	score float64
+	prev  int
+}
+
+// chainUp scores the best chain of pairs, in order on both sides, that
+// ends in each pair.
+func chainUp(prs []chainPair) {
 	for k := range prs {
 		prs[k].score = prs[k].w
 		for l := range k {
@@ -366,6 +379,21 @@ func (ov *overlay) candidates(ps *pageState) []cand {
 			}
 		}
 	}
+}
+
+// candidates are the places a page's text could go: chains of its
+// elements found in the base in order, the strongest first.
+func (ov *overlay) candidates(ps *pageState) []cand {
+	var prs []chainPair
+	for pi, i := range ps.keyed {
+		for _, j := range ov.index[ps.elems[i].key] {
+			prs = append(prs, chainPair{i: pi, j: j, w: ov.anchorWeight(ps.elems[i].key), prev: -1})
+		}
+	}
+	if len(prs) > 4000 { // a page of nothing but repeated lines: no place by its text
+		return nil
+	}
+	chainUp(prs)
 	ends := make([]int, len(prs))
 	for k := range ends {
 		ends[k] = k
@@ -402,6 +430,14 @@ func (ov *overlay) candidates(ps *pageState) []cand {
 // order (the strongest together, each after the one before), and aligns
 // the page with the base there.
 func (ov *overlay) align() {
+	ov.rankCandidates()
+	ov.choosePlaces()
+	ov.alignChosen()
+}
+
+// rankCandidates finds each page's places, in the base's order, and
+// which of them is the strongest (best).
+func (ov *overlay) rankCandidates() {
 	for _, ps := range ov.pages {
 		ps.cands = ov.candidates(ps)
 		ps.best = 0
@@ -417,14 +453,35 @@ func (ov *overlay) align() {
 			}
 		}
 	}
+}
+
+// placeNode is a page's candidate on the longest path: the best score
+// of a path ending in it and the candidate before it there.
+type placeNode struct {
+	score float64
+	prev  [2]int // page, candidate (-1: none)
+}
+
+// bestEnd is the page and candidate the strongest path ends in (-1, -1
+// none above 0).
+func bestEnd(nodes [][]placeNode) (bp, bc int) {
+	bp, bc, best := -1, -1, 0.0
+	for k := range nodes {
+		for c, nd := range nodes[k] {
+			if nd.score > best {
+				bp, bc, best = k, c, nd.score
+			}
+		}
+	}
+	return bp, bc
+}
+
+// choosePlaces takes a place for each page it can (its choice).
+func (ov *overlay) choosePlaces() {
 	// the strongest set of places in the pages' order (pages left out
 	// allowed): a longest path over the pages' candidates
-	type node struct {
-		score float64
-		prev  [2]int // page, candidate (-1: none)
-	}
 	n := len(ov.pages)
-	nodes := make([][]node, n)
+	nodes := make([][]placeNode, n)
 	choiceOK := func(ps *pageState, c int) bool {
 		if want, ok := ov.o.Place[ps.idx]; ok {
 			return want == c
@@ -432,13 +489,13 @@ func (ov *overlay) align() {
 		return true
 	}
 	for k, ps := range ov.pages {
-		nodes[k] = make([]node, len(ps.cands))
+		nodes[k] = make([]placeNode, len(ps.cands))
 		for c, cd := range ps.cands {
 			bonus := cd.score
 			if want, ok := ov.o.Place[ps.idx]; ok && want == c {
 				bonus += 1000 // chosen: taken whatever else
 			}
-			nd := node{score: bonus, prev: [2]int{-1, -1}}
+			nd := placeNode{score: bonus, prev: [2]int{-1, -1}}
 			if !choiceOK(ps, c) {
 				nd.score = -1e9
 			}
@@ -455,18 +512,16 @@ func (ov *overlay) align() {
 			nodes[k][c] = nd
 		}
 	}
-	bp, bc, best := -1, -1, 0.0
-	for k := range nodes {
-		for c, nd := range nodes[k] {
-			if nd.score > best {
-				bp, bc, best = k, c, nd.score
-			}
-		}
-	}
+	bp, bc := bestEnd(nodes)
 	for bp >= 0 {
 		ov.pages[bp].choice = bc
 		bp, bc = nodes[bp][bc].prev[0], nodes[bp][bc].prev[1]
 	}
+}
+
+// alignChosen aligns each placed page with the base at its place,
+// between its neighbours' places.
+func (ov *overlay) alignChosen() {
 	for k, ps := range ov.pages {
 		if ps.choice < 0 {
 			continue
@@ -514,32 +569,7 @@ func (ov *overlay) alignPage(ps *pageState, lo, hi int) {
 	a, b := 0, 0
 	var rem, add []int
 	flush := func() {
-		// pair the removed and the added that are alike, in order: the
-		// pairing with the most words in common (scriptdiff.PairAlike)
-		rt, at := make([]string, len(rem)), make([]string, len(add))
-		for k, j := range rem {
-			rt[k] = ov.base[j].text
-		}
-		for k, i := range add {
-			at[k] = ps.elems[i].text
-		}
-		used, next := 0, 0
-		for _, p := range scriptdiff.PairAlike(rt, at) {
-			for _, j := range rem[used:p[0]] {
-				items = append(items, item{kind: removed, j: j, i: -1})
-			}
-			for _, i := range add[next:p[1]] {
-				items = append(items, item{kind: added, j: -1, i: i})
-			}
-			items = append(items, item{kind: changed, j: rem[p[0]], i: add[p[1]]})
-			used, next = p[0]+1, p[1]+1
-		}
-		for _, j := range rem[used:] {
-			items = append(items, item{kind: removed, j: j, i: -1})
-		}
-		for _, i := range add[next:] {
-			items = append(items, item{kind: added, j: -1, i: i})
-		}
+		items = ov.pairAlike(items, ps, rem, add)
 		rem, add = rem[:0], add[:0]
 	}
 	for _, k := range scriptdiff.Lines(bk, pk) {
@@ -559,6 +589,37 @@ func (ov *overlay) alignPage(ps *pageState, lo, hi int) {
 	flush()
 	ps.items = items
 	ov.edgeFragments(ps)
+}
+
+// pairAlike adds to items the removed base elements rem and the added
+// page elements add, the ones alike paired, in order: the pairing with
+// the most words in common (scriptdiff.PairAlike).
+func (ov *overlay) pairAlike(items []item, ps *pageState, rem, add []int) []item {
+	rt, at := make([]string, len(rem)), make([]string, len(add))
+	for k, j := range rem {
+		rt[k] = ov.base[j].text
+	}
+	for k, i := range add {
+		at[k] = ps.elems[i].text
+	}
+	used, next := 0, 0
+	for _, p := range scriptdiff.PairAlike(rt, at) {
+		for _, j := range rem[used:p[0]] {
+			items = append(items, item{kind: removed, j: j, i: -1})
+		}
+		for _, i := range add[next:p[1]] {
+			items = append(items, item{kind: added, j: -1, i: i})
+		}
+		items = append(items, item{kind: changed, j: rem[p[0]], i: add[p[1]]})
+		used, next = p[0]+1, p[1]+1
+	}
+	for _, j := range rem[used:] {
+		items = append(items, item{kind: removed, j: j, i: -1})
+	}
+	for _, i := range add[next:] {
+		items = append(items, item{kind: added, j: -1, i: i})
+	}
+	return items
 }
 
 // keyedBefore is the base element n keyed elements before j (0 at the
@@ -595,40 +656,54 @@ func (ov *overlay) edgeFragments(ps *pageState) {
 	at := func(i int) int { return slices.IndexFunc(ps.items, func(it item) bool { return it.i == i }) }
 	// the top: the page's first element, unless the base has it as it is
 	if k := at(ps.keyed[0]); k >= 0 && ps.items[k].kind != same {
-		var tries []int
-		if ps.items[k].kind == changed {
-			tries = append(tries, ps.items[k].j)
-		}
-		for r := firstAnchor(ps.items) - 1; r >= 0 && len(tries) < 4; r-- { // before the first anchor, nearest first
-			if ps.items[r].kind == removed {
-				tries = append(tries, ps.items[r].j)
-			}
-		}
-		e := ps.elems[ps.keyed[0]]
-		for _, j := range tries {
-			if cut, ok, sure := tailFragment(e.text, ov.base[j].text); ok {
-				ps.items = setFrag(ps.items, k, j, ov.tailMerge(e, j, cut, sure))
-				break
-			}
-		}
+		ov.topFragment(ps, k)
 	}
 	if k := at(ps.keyed[len(ps.keyed)-1]); k >= 0 && ps.items[k].kind != same && ps.items[k].kind != frag {
-		var tries []int
-		if ps.items[k].kind == changed {
-			tries = append(tries, ps.items[k].j)
+		ov.bottomFragment(ps, k)
+	}
+}
+
+// topFragment makes the page's first element (item k) the end of a base
+// element when it is one: the element it changed, or one removed before
+// the first anchor, nearest first.
+func (ov *overlay) topFragment(ps *pageState, k int) {
+	var tries []int
+	if ps.items[k].kind == changed {
+		tries = append(tries, ps.items[k].j)
+	}
+	for r := firstAnchor(ps.items) - 1; r >= 0 && len(tries) < 4; r-- { // before the first anchor, nearest first
+		if ps.items[r].kind == removed {
+			tries = append(tries, ps.items[r].j)
 		}
-		la := lastAnchor(ps.items)
-		for r := la + 1; r < len(ps.items) && len(tries) < 4; r++ {
-			if ps.items[r].kind == removed {
-				tries = append(tries, ps.items[r].j)
-			}
+	}
+	e := ps.elems[ps.keyed[0]]
+	for _, j := range tries {
+		if cut, ok, sure := tailFragment(e.text, ov.base[j].text); ok {
+			ps.items = setFrag(ps.items, k, j, ov.tailMerge(e, j, cut, sure))
+			break
 		}
-		e := ps.elems[ps.keyed[len(ps.keyed)-1]]
-		for _, j := range tries {
-			if cut, ok, sure := headFragment(e.text, ov.base[j].text); ok {
-				ps.items = setFrag(ps.items, k, j, ov.headMerge(e, j, cut, sure))
-				break
-			}
+	}
+}
+
+// bottomFragment makes the page's last element (item k) the start of a
+// base element when it is one: the element it changed, or one removed
+// after the last anchor, nearest first.
+func (ov *overlay) bottomFragment(ps *pageState, k int) {
+	var tries []int
+	if ps.items[k].kind == changed {
+		tries = append(tries, ps.items[k].j)
+	}
+	la := lastAnchor(ps.items)
+	for r := la + 1; r < len(ps.items) && len(tries) < 4; r++ {
+		if ps.items[r].kind == removed {
+			tries = append(tries, ps.items[r].j)
+		}
+	}
+	e := ps.elems[ps.keyed[len(ps.keyed)-1]]
+	for _, j := range tries {
+		if cut, ok, sure := headFragment(e.text, ov.base[j].text); ok {
+			ps.items = setFrag(ps.items, k, j, ov.headMerge(e, j, cut, sure))
+			break
 		}
 	}
 }

@@ -21,7 +21,9 @@
 package versions
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/LaPingvino/lexington/msgs"
@@ -57,8 +59,9 @@ func TL(s string) string { return s }
 // ErrLaterIssue: an issue a later one is built on is not taken out.
 var ErrLaterIssue = errors.New(TL("a later issue is built on it"))
 
-// revisionsFile is revisions.json: the marks an FDX came with.
-type revisionsFile struct {
+// RevisionsFile is revisions.json (RevisionsName): the marks an FDX
+// came with.
+type RevisionsFile struct {
 	Version  int      `json:"version"`
 	Imported *MarkSet `json:"imported,omitempty"`
 }
@@ -83,4 +86,33 @@ type Mark struct {
 	Line int    `json:"line"` // from 0
 	Set  string `json:"set"`
 	Text string `json:"text"` // the line's text, to check
+}
+
+// ReadMarks are the marks the version d came with (its Marks file: a
+// revised PDF's *, an FDX's revision marks), nil if none or unreadable.
+func ReadMarks(r Reader, d Version) *MarkSet {
+	if d.Marks == "" {
+		return nil
+	}
+	data, err := r.ReadExtra(d.Marks)
+	if err != nil {
+		return nil
+	}
+	var m MarkSet
+	if json.Unmarshal(data, &m) != nil {
+		return nil
+	}
+	return &m
+}
+
+// On are the marks by line of lines (a version's body), each kept only
+// where its line still says what it said.
+func (m *MarkSet) On(lines []string) []string {
+	out := make([]string, len(lines))
+	for _, k := range m.Marks {
+		if k.Line >= 0 && k.Line < len(lines) && strings.TrimSpace(lines[k.Line]) == strings.TrimSpace(k.Text) {
+			out[k.Line] = k.Set
+		}
+	}
+	return out
 }

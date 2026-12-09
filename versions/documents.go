@@ -38,8 +38,7 @@ func (h *History) DocName(id string) string {
 func (h *History) DocLanguage(id string) string {
 	for _, l := range h.Documents {
 		if l.ID == id {
-			s, _ := l.Extra["language"].(string)
-			return s
+			return asString(l.Extra["language"])
 		}
 	}
 	return ""
@@ -55,7 +54,7 @@ func (h *History) DocumentNamed(name string) (id string, ok bool) {
 		}
 	}
 	base := Slug(name)
-	if base == "draft" {
+	if base == KindDraft {
 		base = "document"
 	}
 	id = base

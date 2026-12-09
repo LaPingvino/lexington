@@ -47,71 +47,15 @@ const maxSumWords = 8
 // Summarize is a row's change, from its words.
 func Summarize(r Row) Summary {
 	s := Summary{Piece: r.Piece}
-	switch {
-	case r.Kind == Removed:
-		s.Kind, s.Removed = SumCut, len(words(r.Old))
-		if r.Moved {
-			s.Kind = SumMoved
-		}
-		return s
-	case r.Kind == Added:
-		s.Kind, s.Added = SumNew, len(words(r.New))
-		if r.Moved {
-			s.Kind = SumMoved
-		}
-		return s
-	case r.Old == r.New:
-		return s
-	case strings.Join(strings.Fields(r.Old), " ") == strings.Join(strings.Fields(r.New), " "):
-		s.Kind = SumSpacing
-		return s
-	case strings.ToLower(r.Old) == strings.ToLower(r.New):
-		s.Kind = SumCase
-		return s
-	case equal(words(r.Old), words(r.New)) && !strings.Contains(r.Old+r.New, "[["):
-		s.Kind = SumPunctuation
-		return s
-	case r.Kind == Same:
-		s.Kind = SumForm
-		return s
+	if sum, done := summaryByText(r, s); done {
+		return sum
 	}
 	ws := r.Words
 	if ws == nil {
 		ws = Words(r.Old, r.New)
 	}
-	// the stretches of change: a run of cut and added words between the same
-	var old, new []string
-	var cut, added strings.Builder
-	stretch := false
-	for _, w := range ws {
-		switch w.Kind {
-		case Same:
-			if strings.TrimSpace(w.Text) == "" && stretch { // a space between two changes: one stretch
-				cut.WriteString(w.Text)
-				added.WriteString(w.Text)
-				continue
-			}
-			{
-				if stretch {
-					s.Stretches++
-					old, new = append(old, cut.String()), append(new, added.String())
-					cut.Reset()
-					added.Reset()
-				}
-				stretch = false
-			}
-		case Removed:
-			cut.WriteString(w.Text)
-			stretch = true
-		case Added:
-			added.WriteString(w.Text)
-			stretch = true
-		}
-	}
-	if stretch {
-		s.Stretches++
-		old, new = append(old, cut.String()), append(new, added.String())
-	}
+	old, new := stretchesOf(ws)
+	s.Stretches = len(old)
 	for x := range old {
 		s.Removed += len(words(old[x]))
 		s.Added += len(words(new[x]))
@@ -132,6 +76,73 @@ func Summarize(r Row) Summary {
 		s.Kind = SumReplaced
 	}
 	return s
+}
+
+// summaryByText is a row's summary when its kind or its texts alone tell
+// it (done), without its words.
+func summaryByText(r Row, s Summary) (Summary, bool) {
+	switch {
+	case r.Kind == Removed:
+		s.Kind, s.Removed = SumCut, len(words(r.Old))
+		if r.Moved {
+			s.Kind = SumMoved
+		}
+		return s, true
+	case r.Kind == Added:
+		s.Kind, s.Added = SumNew, len(words(r.New))
+		if r.Moved {
+			s.Kind = SumMoved
+		}
+		return s, true
+	case r.Old == r.New:
+		return s, true
+	case strings.Join(strings.Fields(r.Old), " ") == strings.Join(strings.Fields(r.New), " "):
+		s.Kind = SumSpacing
+		return s, true
+	case strings.ToLower(r.Old) == strings.ToLower(r.New): //nolint:staticcheck // as lower case, not EqualFold's folding
+		s.Kind = SumCase
+		return s, true
+	case equal(words(r.Old), words(r.New)) && !strings.Contains(r.Old+r.New, "[["):
+		s.Kind = SumPunctuation
+		return s, true
+	case r.Kind == Same:
+		s.Kind = SumForm
+		return s, true
+	}
+	return s, false
+}
+
+// stretchesOf are the stretches of change in a row's words: each a run
+// of cut and added words between the same, its old and its new text.
+func stretchesOf(ws []Word) (old, new []string) {
+	var cut, added strings.Builder
+	stretch := false
+	for _, w := range ws {
+		switch w.Kind {
+		case Same:
+			if strings.TrimSpace(w.Text) == "" && stretch { // a space between two changes: one stretch
+				cut.WriteString(w.Text)
+				added.WriteString(w.Text)
+				continue
+			}
+			if stretch {
+				old, new = append(old, cut.String()), append(new, added.String())
+				cut.Reset()
+				added.Reset()
+			}
+			stretch = false
+		case Removed:
+			cut.WriteString(w.Text)
+			stretch = true
+		case Added:
+			added.WriteString(w.Text)
+			stretch = true
+		}
+	}
+	if stretch {
+		old, new = append(old, cut.String()), append(new, added.String())
+	}
+	return old, new
 }
 
 // quote is a stretch's words as quoted: its spaces trimmed, at most

@@ -65,13 +65,14 @@ const (
 	MainLine = "me"
 )
 
-// The kinds of version as history.toml names them.
+// The kinds of version as history.toml names them (KindName): saved,
+// sent out, received from someone else, withdrawn, a source lock.
 const (
-	tomlSaved     = "saved"
-	tomlSent      = "sent"
-	tomlReceived  = "received"
-	tomlWithdrawn = "withdrawn"
-	tomlSource    = "source"
+	Saved         = "saved"
+	Sent          = "sent"
+	ReceivedKind  = "received"
+	WithdrawnKind = "withdrawn"
+	SourceKind    = "source"
 )
 
 // Line is a line of versions: one origin's (mine, a producer's,
@@ -122,14 +123,7 @@ func Read(r Reader) (*History, error) {
 	data, err := r.ReadExtra(HistoryName)
 	switch {
 	case err == nil:
-		h, err := Parse(data)
-		if err != nil {
-			return nil, err
-		}
-		if err := h.Check(data, r); err != nil {
-			return nil, err
-		}
-		return h, nil
+		return readChecked(data, r)
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, err
 	}
@@ -148,6 +142,18 @@ func Read(r Reader) (*History, error) {
 	return Migrate(idx.Drafts, imported, from), nil
 }
 
+// readChecked is history.toml's data read and checked against r.
+func readChecked(data []byte, r Reader) (*History, error) {
+	h, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Check(data, r); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
 // importedDraftOf is the version an FDX's revisions were kept on
 // (revisions.json), and the file they came from.
 func importedDraftOf(r Reader) (id, from string) {
@@ -155,7 +161,7 @@ func importedDraftOf(r Reader) (id, from string) {
 	if err != nil {
 		return "", ""
 	}
-	var imp revisionsFile
+	var imp RevisionsFile
 	if json.Unmarshal(data, &imp) != nil || imp.Imported == nil {
 		return "", ""
 	}
@@ -217,9 +223,9 @@ func Parse(data []byte) (*History, error) {
 		switch k {
 		case "version":
 		case "official":
-			h.Official, _ = v.(string)
+			h.Official = asString(v)
 		case "head":
-			h.Head, _ = v.(string)
+			h.Head = asString(v)
 		case "lines":
 			m, ok := v.(map[string]any)
 			if !ok {
@@ -233,17 +239,11 @@ func Parse(data []byte) (*History, error) {
 			}
 			h.Documents = namedTables(m)
 		case "versions", "checkpoint": // [[checkpoint]]: the production map's first name for them
-			list, ok := v.([]map[string]any)
-			if !ok {
-				return nil, &Error{Msg: T("[[versions]] is a list of versions")}
+			ds, err := versionsOf(v, at)
+			if err != nil {
+				return nil, err
 			}
-			for _, t := range list {
-				d, err := versionOf(t)
-				if err != nil {
-					return nil, &Error{Line: at(d.ID), Msg: err.Error()}
-				}
-				h.Versions = append(h.Versions, d)
-			}
+			h.Versions = append(h.Versions, ds...)
 		default:
 			if h.Extra == nil {
 				h.Extra = map[string]any{}
@@ -252,6 +252,40 @@ func Parse(data []byte) (*History, error) {
 		}
 	}
 	return h, nil
+}
+
+// versionsOf is a [[versions]] list as versions; at gives the line of
+// the file a version's id is on, for the error.
+func versionsOf(v any, at func(id string) int) ([]Version, error) {
+	list, ok := v.([]map[string]any)
+	if !ok {
+		return nil, &Error{Msg: T("[[versions]] is a list of versions")}
+	}
+	var out []Version
+	for _, t := range list {
+		d, err := versionOf(t)
+		if err != nil {
+			return nil, &Error{Line: at(d.ID), Msg: err.Error()}
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// asString is v if it is a string, else "".
+func asString(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}
+
+// asBool is v if it is a bool, else false.
+func asBool(v any) bool {
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return false
 }
 
 // namedTables are [lines]' or [documents]' tables, by id: each one's
@@ -268,7 +302,7 @@ func namedTables(m map[string]any) []Line {
 		if t, ok := m[id].(map[string]any); ok {
 			for k, v := range t {
 				if k == "name" {
-					l.Name, _ = v.(string)
+					l.Name = asString(v)
 					continue
 				}
 				if l.Extra == nil {
@@ -303,66 +337,31 @@ func versionOf(t map[string]any) (Version, error) {
 	d.Text, d.Source, d.Marks = str("snapshot"), str("source"), str("marks")
 	d.MergedFrom, d.Base = str("merged_from"), str("base")
 	d.Document = str("document")
-	switch v := t["date"].(type) {
-	case time.Time:
-		d.Date = v.UTC()
-	case string:
-		tm, err := time.Parse(time.RFC3339, v)
-		if err != nil {
-			if tm, err = time.ParseInLocation("2006-01-02", v, time.Local); err != nil {
-				return d, errors.New(T("version “%s”: the date %q is written as 2026-11-20", d.ID, v))
-			}
-		}
-		d.Date = tm.UTC()
+	date, err := dateOf(t["date"], d.ID)
+	if err != nil {
+		return d, err
 	}
-	if ps, ok := t["parents"].([]any); ok {
-		for _, p := range ps {
-			if s, ok := p.(string); ok {
-				d.Parents = append(d.Parents, s)
-			}
-		}
-	} else if s, ok := t["parents"].(string); ok && s != "" {
-		d.Parents = []string{s}
-	}
+	d.Date = date
+	d.Parents = parentsOf(t["parents"])
 	if d.Text == "" {
 		return d, errors.New(T("version “%s” has no snapshot", d.ID))
 	}
-	kind := str("kind")
-	switch kind {
-	case tomlSaved, "":
-		d.Kind = KindDraft
-	case tomlSent:
-		d.Kind = KindIssue
-	case tomlWithdrawn:
-		d.Kind = KindIssue
-		d.Withdrawn = cmp.Or(d.Withdrawn, d.Issued, d.Date.Local().Format("2006-01-02"))
-	case tomlReceived:
-		d.Received = true
-		d.Kind = KindDraft
-		if d.Colour != "" { // a revision set: one of the line's issues
-			d.Kind = KindIssue
-		}
-	case tomlSource:
-		d.Kind = KindSource
-	default:
-		return d, errors.New(T("version “%s”: the kind %q is one of saved, sent, received, withdrawn", d.ID, kind))
+	if err := setKind(&d, str("kind")); err != nil {
+		return d, err
 	}
 	if r, ok := t["received"].(bool); ok && r { // withdrawn after it was received
 		d.Received = true
 	}
 	if m, ok := t["made"].(map[string]any); ok {
-		made := &IssueMade{}
-		made.Revision, _ = m["revision"].(string)
-		made.SceneLock, _ = m["scene_lock"].(bool)
-		made.PageLock, _ = m["page_lock"].(bool)
-		made.PagesBefore, _ = m["pages_before"].(string)
-		d.Made = made
+		d.Made = &IssueMade{
+			Revision:    asString(m["revision"]),
+			SceneLock:   asBool(m["scene_lock"]),
+			PageLock:    asBool(m["page_lock"]),
+			PagesBefore: asString(m["pages_before"]),
+		}
 	}
-	known := map[string]bool{"id": true, "name": true, "kind": true, "line": true, "from": true, "to": true, "date": true,
-		"sent": true, "colour": true, "withdrawn": true, "parents": true, "snapshot": true, "source": true,
-		"merged_from": true, "base": true, "made": true, "received": true, "marks": true, "document": true}
 	for k, v := range t {
-		if !known[k] {
+		if !knownVersionKeys[k] {
 			if d.Extra == nil {
 				d.Extra = map[string]any{}
 			}
@@ -372,19 +371,85 @@ func versionOf(t map[string]any) (Version, error) {
 	return d, nil
 }
 
+// knownVersionKeys are the [[versions]] keys versionOf reads; the others
+// are kept as read (Version.Extra).
+var knownVersionKeys = map[string]bool{
+	"id": true, "name": true, "kind": true, "line": true, "from": true, "to": true, "date": true,
+	"sent": true, "colour": true, "withdrawn": true, "parents": true, "snapshot": true, "source": true,
+	"merged_from": true, "base": true, "made": true, "received": true, "marks": true, "document": true,
+}
+
+// dateOf is a version's date as written (a TOML date, RFC 3339 or
+// 2026-11-20 as text), in UTC; the zero time when it has none.
+func dateOf(v any, id string) (time.Time, error) {
+	switch v := v.(type) {
+	case time.Time:
+		return v.UTC(), nil
+	case string:
+		tm, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			if tm, err = time.ParseInLocation("2006-01-02", v, time.Local); err != nil {
+				return time.Time{}, errors.New(T("version “%s”: the date %q is written as 2026-11-20", id, v))
+			}
+		}
+		return tm.UTC(), nil
+	}
+	return time.Time{}, nil
+}
+
+// parentsOf is a version's parents as written: a list, or one id.
+func parentsOf(v any) []string {
+	var out []string
+	if ps, ok := v.([]any); ok {
+		for _, p := range ps {
+			if s, ok := p.(string); ok {
+				out = append(out, s)
+			}
+		}
+	} else if s, ok := v.(string); ok && s != "" {
+		out = []string{s}
+	}
+	return out
+}
+
+// setKind sets d's kind (and what goes with it) from its kind as
+// history.toml names it.
+func setKind(d *Version, kind string) error {
+	switch kind {
+	case Saved, "":
+		d.Kind = KindDraft
+	case Sent:
+		d.Kind = KindIssue
+	case WithdrawnKind:
+		d.Kind = KindIssue
+		d.Withdrawn = cmp.Or(d.Withdrawn, d.Issued, d.Date.Local().Format("2006-01-02"))
+	case ReceivedKind:
+		d.Received = true
+		d.Kind = KindDraft
+		if d.Colour != "" { // a revision set: one of the line's issues
+			d.Kind = KindIssue
+		}
+	case SourceKind:
+		d.Kind = KindSource
+	default:
+		return errors.New(T("version “%s”: the kind %q is one of saved, sent, received, withdrawn", d.ID, kind))
+	}
+	return nil
+}
+
 // KindName is a version's kind as history.toml names it.
 func KindName(d Version) string {
 	switch {
 	case d.Kind == KindSource:
-		return tomlSource
+		return SourceKind
 	case d.Kind == KindIssue && d.Withdrawn != "":
-		return tomlWithdrawn
+		return WithdrawnKind
 	case d.Received:
-		return tomlReceived
+		return ReceivedKind
 	case d.Kind == KindIssue:
-		return tomlSent
+		return Sent
 	}
-	return tomlSaved
+	return Saved
 }
 
 // lineOfID is the line of the file where the version id is written (0
@@ -468,22 +533,29 @@ func (h *History) Check(data []byte, r Reader) error {
 		return err
 	}
 	if r != nil {
-		there := func(f string) bool {
-			_, err := r.ReadExtra(f)
-			return err == nil
-		}
-		if n, ok := r.(interface{ Names() []string }); ok {
-			names := n.Names()
-			there = func(f string) bool { return slices.Contains(names, f) }
-		}
-		for _, d := range h.Versions {
-			for _, f := range []string{d.Text, d.Source, d.Marks} {
-				if f == "" {
-					continue
-				}
-				if !there(f) {
-					return &Error{Line: at(d.ID), Msg: T("version “%s”: its snapshot %s is not there", d.ID, f)}
-				}
+		return h.checkSnapshots(r, at)
+	}
+	return nil
+}
+
+// checkSnapshots finds a version's snapshot (text, source or marks) that
+// r does not have; at gives the line of the file a version's id is on.
+func (h *History) checkSnapshots(r Reader, at func(id string) int) error {
+	there := func(f string) bool {
+		_, err := r.ReadExtra(f)
+		return err == nil
+	}
+	if n, ok := r.(interface{ Names() []string }); ok {
+		names := n.Names()
+		there = func(f string) bool { return slices.Contains(names, f) }
+	}
+	for _, d := range h.Versions {
+		for _, f := range []string{d.Text, d.Source, d.Marks} {
+			if f == "" {
+				continue
+			}
+			if !there(f) {
+				return &Error{Line: at(d.ID), Msg: T("version “%s”: its snapshot %s is not there", d.ID, f)}
 			}
 		}
 	}
@@ -563,7 +635,9 @@ func (h *History) OfficialLine() (string, error) {
 	case 1:
 		return sentLines[0], nil
 	}
-	return "", &Error{Msg: T("versions on the lines %s were sent out: official = names the one whose sets are the revisions", strings.Join(quoted(sentLines), ", "))}
+	return "", &Error{Msg: T(
+		"versions on the lines %s were sent out: official = names the one whose sets are the revisions",
+		strings.Join(quoted(sentLines), ", "))}
 }
 
 func quoted(ss []string) []string {
@@ -653,17 +727,7 @@ func (h *History) Add(d Version) Version {
 		return h.AddToDocument(d)
 	}
 	if d.Parents == nil {
-		if h.Head != "" {
-			d.Parents = []string{h.Head}
-		} else if ms := h.MainVersions(); len(ms) > 0 { // the script's last: a document's is not its
-			d.Parents = []string{ms[len(ms)-1].ID}
-		}
-		if d.Base != "" && !slices.Contains(d.Parents, d.Base) {
-			d.Parents = append(d.Parents, d.Base)
-		}
-		if d.AlsoBasedOn != "" && !slices.Contains(d.Parents, d.AlsoBasedOn) {
-			d.Parents = append(d.Parents, d.AlsoBasedOn)
-		}
+		d.Parents = h.defaultParents(d)
 	}
 	if off, err := h.OfficialLine(); d.Line == "" && SentOut(d) && err == nil && off != "" {
 		d.Line = off // a revision set: on the official line, whatever the head's
@@ -687,6 +751,25 @@ func (h *History) Add(d Version) Version {
 		h.Official = cmp.Or(off, d.Line)
 	}
 	return d
+}
+
+// defaultParents are what a version of the script kept here is based on
+// when nothing says: the head (else the script's last version), and the
+// version a merge compared against and took changes from.
+func (h *History) defaultParents(d Version) []string {
+	var ps []string
+	if h.Head != "" {
+		ps = []string{h.Head}
+	} else if ms := h.MainVersions(); len(ms) > 0 { // the script's last: a document's is not its
+		ps = []string{ms[len(ms)-1].ID}
+	}
+	if d.Base != "" && !slices.Contains(ps, d.Base) {
+		ps = append(ps, d.Base)
+	}
+	if d.AlsoBasedOn != "" && !slices.Contains(ps, d.AlsoBasedOn) {
+		ps = append(ps, d.AlsoBasedOn)
+	}
+	return ps
 }
 
 // addReceived puts d last in the History as it is: a version from
@@ -741,7 +824,8 @@ func (h *History) Remove(id string) {
 			h.Head = gone.Parents[0]
 		}
 	}
-	if h.Official != "" && !slices.ContainsFunc(h.Versions, func(d Version) bool { return d.Line == h.Official && SentOut(d) }) {
+	if h.Official != "" &&
+		!slices.ContainsFunc(h.Versions, func(d Version) bool { return d.Line == h.Official && SentOut(d) }) {
 		h.Official = "" // nothing left sent out on it
 	}
 }

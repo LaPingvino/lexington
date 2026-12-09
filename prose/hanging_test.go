@@ -64,7 +64,8 @@ func TestHangingParagraph(t *testing.T) {
 	if err := d.WriteODT(&b); err != nil {
 		t.Fatal(err)
 	}
-	if x := zipEntry(t, b.Bytes(), "content.xml"); strings.Count(x, `text:style-name="P_hanging"`) != 1 || !strings.Contains(x, `fo:text-indent="-0.5in"`) {
+	if x := zipEntry(t, b.Bytes(), "content.xml"); strings.Count(x, `text:style-name="P_hanging"`) != 1 ||
+		!strings.Contains(x, `fo:text-indent="-0.5in"`) {
 		t.Errorf("odt: no hanging indent")
 	}
 }
@@ -83,7 +84,10 @@ func zipEntry(t *testing.T, data []byte, name string) string {
 				t.Fatal(err)
 			}
 			defer r.Close()
-			b, _ := io.ReadAll(r)
+			b, err := io.ReadAll(r)
+			if err != nil {
+				t.Fatal(err)
+			}
 			return string(b)
 		}
 	}

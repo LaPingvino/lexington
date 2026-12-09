@@ -79,6 +79,19 @@ var helpTopics = []helpTopic{
 		Flags: []string{"fix", "fixes", "dryrun", "corrections"}},
 	{Key: "import", Aliases: []string{"ocr", "notes", "scans"}, Title: "Reading PDFs and scans: OCR, import notes, pages",
 		Flags: []string{"ocr", "ocrlanguages", "importnotes", "doubts", "pages"}},
+	{Key: "documents", Aliases: []string{formatPandocMarkdown, "md", "prose", "citations"},
+		Title: "Markdown documents: notes, citations, page",
+		Intro: "A Markdown document (notes.md, or a bundle holding Markdown) is written as " +
+			"html, docx, odt, pdf or txt (and with pandoc as epub, rtf, latex…); " +
+			"docx, odt, html and pdf are read back into Markdown (notes.docx notes.md, pictures kept beside it). " +
+			"-page sets its paper; its front matter's bibliography: and csl: its citations.",
+		Flags: []string{"doctitlepage", "docnotes", "notesperchapter", "altcaptions", "library"}},
+	{Key: "versions", Aliases: []string{"merge", "drafts"},
+		Title: "Versions of an .accolade: list, export, compare, keep, merge",
+		Intro: "An .accolade keeps versions of its script (and of its documents), " +
+			"as Accolade's Versions view has them.",
+		Flags: []string{"versions", "atversion", "document", "compare", "perline", "summary", "saveversion",
+			"importversion", "versionfrom", "merge", "conflicts"}},
 	{Key: "reports", Aliases: []string{"report"}, Title: "Reports instead of the script",
 		Flags: []string{"report", "lengths"}},
 }
@@ -93,6 +106,7 @@ var helpCommon = [][2]string{
 	{"-report scenes script.fountain scenes.csv", "a report in place of the script"},
 	{"-fix drop-page-numbers -dryrun script.fountain", "what a correction would change"},
 	{"-renumber 'keep 1-40 letters' -dryrun script.fountain", "what renumbering the scenes would change"},
+	{"notes.md notes.pdf", "a Markdown document as a PDF (docx, odt, html, txt; and back: notes.docx notes.md)"},
 }
 
 // helpTopic is the topic with key.

@@ -119,7 +119,7 @@ var Formats = []Format{
 	{Key: "lrf", Name: "Sony Reader (LRF)", Needs: needsCalibre},
 	{Key: "lit", Name: "Microsoft Reader (LIT)", Needs: needsCalibre},
 	{Key: "rtf", Name: "Rich Text (RTF)", Needs: needsPandoc},
-	{Key: "markdown", Name: "Markdown", Needs: needsPandoc, Ext: "md"},
+	{Key: formatPandocMarkdown, Name: "Markdown", Needs: needsPandoc, Ext: "md"},
 	{Key: "rst", Name: "reStructuredText", Needs: needsPandoc},
 	{Key: "json", Name: "Pandoc JSON", Needs: needsPandoc},
 	{Key: "native", Name: "Pandoc native", Needs: needsPandoc},
@@ -390,6 +390,26 @@ type Options struct {
 	// input's as it prints them (pdfin.ReadPages), any other's as
 	// Lexington's PDF would (Pages).
 	ListPages bool
+
+	// A Markdown document's page setup (cli/prose.go, mddoc.Setup):
+	// DocTitlePage prints a title page from its front matter (title:,
+	// author:, date:), Notes where its notes go (foot, chapter, end),
+	// NotesPerChapter numbers them again in each chapter, AltCaptions
+	// captions its pictures by their alt text; Library is the file its
+	// citations are taken from when the document names none.
+	DocTitlePage, NotesPerChapter, AltCaptions bool
+	Notes, Library                             string
+
+	// A bundle's versions (cli/versions.go): Versions lists them,
+	// AtVersion reads one as the input (of the document Document names,
+	// whose newest is read without AtVersion), Compare compares two
+	// (PerLine line by line, Summary in counts), SaveVersion keeps the
+	// text as one, ImportVersion keeps a file as one (VersionFrom
+	// who sent it), Merge takes a copy's changes into the text
+	// (Conflicts: refuse, ours, theirs, notes).
+	Versions, PerLine, Summary                                            bool
+	AtVersion, Document, Compare, SaveVersion, ImportVersion, VersionFrom string
+	Merge, Conflicts                                                      string
 
 	// printed, if not nil, is set to a PDF input's pages as it prints them (-pages).
 	printed *[]pdfin.PrintedPage
@@ -783,6 +803,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"any other's as -to pdf would (page, label, revision, kind: new for an A-page).")
 	fs.StringVar(&st.status, "status-file", "",
 		"Write why the run failed to this file (and remove it first): for a caller that cannot see the exit code.")
+	addProseFlags(fs, &st.o)
+	addVersionFlags(fs, &st.o)
 	fs.BoolVar(&st.help, "help", false, "Show the help: the common uses and the topics; -help TOPIC a topic's flags.")
 	fs.BoolVar(&st.help, "h", false, "Short for -help.")
 	fs.BoolVar(&st.version, "version", false, "Show version information")
@@ -898,8 +920,8 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
-	if o.DryRun && !fixing(o) && o.Doubts == "" && o.Translate == "" && o.Renumber == "" {
-		return errors.New("-dryrun is for -fix, -fixes, -doubts, -translate and -renumber")
+	if o.DryRun && !fixing(o) && o.Doubts == "" && o.Translate == "" && o.Renumber == "" && o.Merge == "" {
+		return errors.New("-dryrun is for -fix, -fixes, -doubts, -translate, -renumber and -merge")
 	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
@@ -907,6 +929,19 @@ func Convert(ctx context.Context, o Options) error {
 	src, err := readBundleInput(&o)
 	if err != nil {
 		return err
+	}
+	if versionsAsked(o) {
+		export, verr := versionsCommand(ctx, &o, src)
+		if verr != nil || !export {
+			return verr
+		}
+		if o.From == formatMarkdown {
+			return proseConvert(ctx, o, src)
+		}
+		src = nil // the version is the input, as Fountain
+	}
+	if proseIn(o, src) && !isBundleOutput(o.Output) {
+		return proseConvert(ctx, o, src)
 	}
 	if o.Output == "" && o.KeepLoose && src != nil {
 		o.Output = o.Input // back into the bundle
@@ -1789,12 +1824,12 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 		// pages without a text layer (a scan) are read with OCR: tesseract
 		// if it is installed, else the built-in one
 		switch o.OCR {
-		case "", "auto", "redo":
+		case "", "auto", ocrRedo:
 			ocr, done := pdfOCR(o.SceneIn)
 			if ocr != nil {
 				defer done()
-				opts.OCR = &announcedOCR{OCR: ocr, redo: o.OCR == "redo"}
-				opts.OCRText = o.OCR == "redo"
+				opts.OCR = &announcedOCR{OCR: ocr, redo: o.OCR == ocrRedo}
+				opts.OCRText = o.OCR == ocrRedo
 			}
 		case "off":
 		default:

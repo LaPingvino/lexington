@@ -65,24 +65,34 @@ func (x *odtReader) readStyles(root *node) {
 		}
 		st := &odtStyle{parent: s.attr("parent-style-name"), display: cmpOr(s.attr("display-name"), s.attr("name"))}
 		if tp := s.child("text-properties"); tp != nil {
-			if w := tp.attr("font-weight"); w != "" {
-				on := w == "bold" || w == "600" || w == "700" || w == "800" || w == "900"
-				st.bold = &on
-			}
-			if f := tp.attr("font-style"); f != "" {
-				on := f == "italic" || f == "oblique"
-				st.italic = &on
-			}
-			if l := tp.attr("text-line-through-style"); l != "" && l != "none" {
-				st.strike = true
-			}
-			st.mono = monospace(tp.attr("font-name")) || monospace(tp.attr("font-family")) || tp.attr("font-pitch") == "fixed"
+			st.textProps(tp)
 		}
 		if o, err := strconv.Atoi(s.attr("default-outline-level")); err == nil {
 			st.outline = o
 		}
 		x.styles[s.attr("family")+":"+s.attr("name")] = st
 	}
+	x.readListStyles(root)
+}
+
+// textProps reads a style's text properties: bold, italic, struck, mono.
+func (st *odtStyle) textProps(tp *node) {
+	if w := tp.attr("font-weight"); w != "" {
+		on := w == "bold" || w == "600" || w == "700" || w == "800" || w == "900"
+		st.bold = &on
+	}
+	if f := tp.attr("font-style"); f != "" {
+		on := f == "italic" || f == "oblique"
+		st.italic = &on
+	}
+	if l := tp.attr("text-line-through-style"); l != "" && l != valNone {
+		st.strike = true
+	}
+	st.mono = monospace(tp.attr("font-name")) || monospace(tp.attr("font-family")) || tp.attr("font-pitch") == "fixed"
+}
+
+// readListStyles reads which levels of each list style are numbered.
+func (x *odtReader) readListStyles(root *node) {
 	for _, l := range root.all("list-style") {
 		levels := map[int]bool{}
 		for _, lv := range l.Children {
@@ -120,6 +130,8 @@ func (x *odtReader) paraStyle(name string) (outline int, quote, code bool) {
 }
 
 // textStyle puts a text style's format (with its parents') on f.
+//
+//nolint:gocyclo // one walk up a style's parents, the first word on each format kept
 func (x *odtReader) textStyle(name string, f Span) Span {
 	var bold, italic *bool
 	for i := 0; name != "" && i < 20; i++ {
@@ -176,7 +188,7 @@ func (x *odtReader) blocks(n *node, list string) []*Block {
 		for _, c := range n.Children {
 			switch c.Name.Local {
 			case "h":
-				lv, _ := strconv.Atoi(c.attr("outline-level"))
+				lv := atoi(c.attr("outline-level"))
 				ps = append(ps, odtPara{block: &Block{Kind: Heading, Level: min(max(lv, 1), 6), Spans: x.headingSpans(c)}})
 			case "p":
 				outline, quote, code := x.paraStyle(c.attr("style-name"))
@@ -252,13 +264,16 @@ func (x *odtReader) headingSpansOf(spans []Span) []Span {
 }
 
 // spans reads the text in n in the format f.
+//
+//nolint:gocyclo,funlen // one case a kind of ODT element
 func (x *odtReader) spans(n *node, f Span) []Span {
 	var out []Span
 	add := func(t string) {
 		if t == "" {
 			return
 		}
-		if k := len(out); k > 0 && !out[k-1].Break && out[k-1].Note == nil && out[k-1].Comment == "" && out[k-1].sameFormat(f) {
+		if k := len(out); k > 0 && !out[k-1].Break && out[k-1].Note == nil && out[k-1].Comment == "" &&
+			out[k-1].sameFormat(f) {
 			out[k-1].Text += t
 			return
 		}

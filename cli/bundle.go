@@ -248,6 +248,13 @@ func convertToBundle(ctx context.Context, o Options, src *bundle.Bundle) error {
 	if src != nil {
 		kind = src.Kind()
 	}
+	if src == nil && proseIn(o, nil) { // a Markdown document: a bundle of Markdown
+		md, err := proseText(ctx, o)
+		if err != nil {
+			return err
+		}
+		return saveBundle(base, o.Output, form, []byte(md), bundle.Markdown)
+	}
 	if !transforms(o) {
 		if text = o.in; text == nil {
 			r, closeIn, err := openInput(o)

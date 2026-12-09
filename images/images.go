@@ -269,7 +269,8 @@ func isSVG(data []byte, name string) bool {
 		return true
 	}
 	head := bytes.TrimSpace(data[:min(len(data), 512)])
-	return bytes.HasPrefix(head, []byte("<svg")) || (bytes.HasPrefix(head, []byte("<?xml")) && bytes.Contains(head, []byte("<svg")))
+	return bytes.HasPrefix(head, []byte("<svg")) ||
+		(bytes.HasPrefix(head, []byte("<?xml")) && bytes.Contains(head, []byte("<svg")))
 }
 
 // readLocal reads a path relative to the document (or absolute, or a

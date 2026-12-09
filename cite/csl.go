@@ -53,7 +53,10 @@ func BuiltinCSL(name string) []byte {
 	if !ok {
 		return nil
 	}
-	data, _ := cslFiles.ReadFile("csl/" + f)
+	data, err := cslFiles.ReadFile("csl/" + f)
+	if err != nil {
+		return nil
+	}
 	return data
 }
 
@@ -62,14 +65,14 @@ var styleCache sync.Map // string (the style's text) → *Style
 // BuiltinStyle is a style Accolade has, read (nil for none).
 func BuiltinStyle(name string) *Style {
 	if v, ok := styleCache.Load("name:" + name); ok {
-		return v.(*Style)
+		return v.(*Style) //nolint:errcheck // styleCache holds *Style values only
 	}
 	data := BuiltinCSL(name)
 	if data == nil {
 		return nil
 	}
-	st, _ := ParseStyle(data)
-	if st != nil {
+	st, err := ParseStyle(data)
+	if err == nil {
 		styleCache.Store("name:"+name, st)
 	}
 	return st
@@ -148,47 +151,60 @@ type Style struct {
 // ParseStyle reads a .csl file.
 func ParseStyle(data []byte) (*Style, error) {
 	if v, ok := styleCache.Load(string(data)); ok {
-		return v.(*Style), nil
+		return v.(*Style), nil //nolint:errcheck // styleCache holds *Style values only
 	}
 	root, err := parseXML(data)
 	if err != nil {
 		return nil, err
 	}
 	st := &Style{root: root, macros: map[string]*node{}, terms: map[string][2]string{}, dates: map[string]*node{}}
-	loc, _ := cslFiles.ReadFile("csl/locales-en-US.xml")
-	if l, err := parseXMLAny(loc); err == nil {
-		st.locale(l)
+	if loc, lerr := cslFiles.ReadFile("csl/locales-en-US.xml"); lerr == nil {
+		if l, perr := parseXMLAny(loc); perr == nil {
+			st.locale(l)
+		}
 	}
 	for _, k := range root.kids {
-		switch k.name {
-		case "info":
-			if t := k.child("title"); t != nil {
-				st.Title = strings.TrimSpace(t.attr["#text"])
-			}
-		case "macro":
-			st.macros[k.attr["name"]] = k
-		case "citation":
-			st.cit = k
-		case "bibliography":
-			st.bib = k
-		case "locale":
-			if lang := k.attr["lang"]; lang == "" || strings.HasPrefix(lang, "en") {
-				st.locale(k)
-			}
-		}
+		st.top(k)
 	}
 	if st.cit == nil || st.cit.child("layout") == nil {
-		if info := root.child("info"); info != nil {
-			for _, l := range info.kids {
-				if l.name == "link" && l.attr["rel"] == "independent-parent" {
-					return nil, fmt.Errorf("a dependent style: use its parent, %s", path.Base(l.attr["href"]))
-				}
-			}
-		}
-		return nil, fmt.Errorf("a CSL style without a citation")
+		return nil, noCitation(root)
 	}
 	styleCache.Store(string(data), st)
 	return st, nil
+}
+
+// top takes one of the style's top elements: its info, a macro, the
+// citation, the bibliography, an English locale.
+func (st *Style) top(k *node) {
+	switch k.name {
+	case "info":
+		if t := k.child("title"); t != nil {
+			st.Title = strings.TrimSpace(t.attr["#text"])
+		}
+	case "macro":
+		st.macros[k.attr["name"]] = k
+	case "citation":
+		st.cit = k
+	case elemBibliography:
+		st.bib = k
+	case "locale":
+		if lang := k.attr["lang"]; lang == "" || strings.HasPrefix(lang, "en") {
+			st.locale(k)
+		}
+	}
+}
+
+// noCitation is why a style without a citation layout is none: a
+// dependent style names its parent.
+func noCitation(root *node) error {
+	if info := root.child("info"); info != nil {
+		for _, l := range info.kids {
+			if l.name == "link" && l.attr["rel"] == "independent-parent" {
+				return fmt.Errorf("a dependent style: use its parent, %s", path.Base(l.attr["href"]))
+			}
+		}
+	}
+	return fmt.Errorf("a CSL style without a citation")
 }
 
 // parseXMLAny is parseXML for a locale file.
@@ -204,7 +220,7 @@ func (st *Style) locale(l *node) {
 		switch k.name {
 		case "style-options":
 			if v, ok := k.attr["punctuation-in-quote"]; ok {
-				st.punctInQuote = v == "true"
+				st.punctInQuote = v == attrTrue
 			}
 		case "date":
 			st.dates[k.attr["form"]] = k
@@ -239,8 +255,8 @@ func (st *Style) term(name, form string, plural bool) string {
 	case "verb-short":
 		forms = append(forms, "verb", "long")
 	case "symbol":
-		forms = append(forms, "short", "long")
-	case "short", "verb":
+		forms = append(forms, formShort, "long")
+	case formShort, "verb":
 		forms = append(forms, "long")
 	case "":
 		forms = []string{"long"}
@@ -396,22 +412,22 @@ func (c *rctx) text(n *node) res {
 		r = c.kids(m, "")
 	case n.attr["variable"] != "":
 		v := n.attr["variable"]
-		r.called = v != "year-suffix" // the processor's own: an empty one leaves its group (n.d.) be
+		r.called = v != varYearSuffix // the processor's own: an empty one leaves its group (n.d.) be
 		s := c.variable(v, n.attr["form"])
 		if s == "" {
 			return r
 		}
 		r.filled = true
 		switch v {
-		case "page", "locator":
+		case varPage, varLocator:
 			s = c.pageRange(s)
 		}
 		r.s = c.esc(s)
-		if v == "citation-number" || v == "year-suffix" {
+		if v == varCitationNumber || v == varYearSuffix {
 			r.s = s
 		}
 	case n.attr["term"] != "":
-		r.s = c.esc(c.st.term(n.attr["term"], n.attr["form"], n.attr["plural"] == "true"))
+		r.s = c.esc(c.st.term(n.attr["term"], n.attr["form"], n.attr["plural"] == attrTrue))
 	case n.attr["value"] != "":
 		r.s = c.esc(n.attr["value"])
 	}
@@ -440,25 +456,26 @@ func (c *rctx) variable(name, form string) string {
 	return v
 }
 
+//nolint:gocyclo,funlen // one case a CSL variable
 func (c *rctx) variable1(name, form string) string {
 	if c.used[name] {
 		return ""
 	}
 	e := c.it.e
 	switch name {
-	case "citation-number":
+	case varCitationNumber:
 		if c.it.num == 0 {
 			return ""
 		}
 		return strconv.Itoa(c.it.num)
-	case "year-suffix":
+	case varYearSuffix:
 		return c.it.suffix
-	case "locator":
+	case varLocator:
 		return c.it.locator
 	case "citation-label":
 		return e.Key
-	case "title":
-		if form == "short" {
+	case varTitle:
+		if form == formShort {
 			if s := e.More["title-short"]; s != "" {
 				return s
 			}
@@ -466,24 +483,24 @@ func (c *rctx) variable1(name, form string) string {
 		}
 		return cmpOr(e.More["title#sentence"], e.Title)
 	case "container-title":
-		if form == "short" {
+		if form == formShort {
 			if s := e.More["container-title-short"]; s != "" {
 				return s
 			}
 		}
 		return cmpOr(e.More["container-title#sentence"], e.Container)
-	case "publisher":
+	case varPublisher:
 		return e.Publisher
 	case "publisher-place":
 		return e.Place
-	case "volume":
+	case varVolume:
 		return e.Volume
 	case "issue":
-		if e.Issue == e.More["number"] { // BibTeX's number of a report: its number, no issue
+		if e.Issue == e.More[varNumber] { // BibTeX's number of a report: its number, no issue
 			return ""
 		}
 		return e.Issue
-	case "page":
+	case varPage:
 		return e.Pages
 	case "page-first":
 		if s := e.More["page-first"]; s != "" {
@@ -494,7 +511,7 @@ func (c *rctx) variable1(name, form string) string {
 			p = p[:i]
 		}
 		return strings.TrimSpace(p)
-	case "edition":
+	case varEdition:
 		return e.Edition
 	case "genre":
 		return cmpOr(e.More["genre#csl"], e.Genre)
@@ -502,7 +519,7 @@ func (c *rctx) variable1(name, form string) string {
 		return e.DOI
 	case "URL":
 		return e.URL
-	case "note":
+	case varNote:
 		return e.Note
 	}
 	return e.More[name]
@@ -516,9 +533,9 @@ func (c *rctx) nameVar(name string) []Name {
 		defer func() { c.seen[name] = true }()
 	}
 	switch name {
-	case "author":
+	case varAuthor:
 		return c.it.e.Authors
-	case "editor":
+	case varEditor:
 		return c.it.e.Editors
 	}
 	return c.it.e.MoreNames[name]
@@ -534,7 +551,7 @@ func (c *rctx) date(name string) [3]int {
 	if d, ok := c.it.e.Dates[name]; ok {
 		return d
 	}
-	if name == "issued" {
+	if name == varIssued {
 		return [3]int{atoiOr(c.it.e.Year)}
 	}
 	return [3]int{}
@@ -542,17 +559,19 @@ func (c *rctx) date(name string) [3]int {
 
 // dateLiteral is a date that is no number (forthcoming).
 func (c *rctx) dateLiteral(name string) string {
-	if name == "issued" && c.date(name)[0] == 0 && !c.used[name] {
+	if name == varIssued && c.date(name)[0] == 0 && !c.used[name] {
 		return c.it.e.Year
 	}
 	return ""
 }
 
 // test is a choose branch's condition.
+//
+//nolint:gocyclo // one case a CSL condition
 func (c *rctx) test(n *node) bool {
 	c.testing = true
 	defer func() { c.testing = false }()
-	match := cmpOr(n.attr["match"], "all")
+	match := cmpOr(n.attr["match"], valAll)
 	var results []bool
 	for cond, vals := range n.attr {
 		for _, v := range strings.Fields(vals) {
@@ -566,11 +585,11 @@ func (c *rctx) test(n *node) bool {
 				t = numeric(c.variable(v, ""))
 			case "is-uncertain-date":
 				t = false
-			case "locator":
+			case varLocator:
 				t = c.it.locator != "" && c.it.label == v
 			case "position":
 				switch v {
-				case "first":
+				case valFirst:
 					t = !c.bib && c.it.first
 				case "subsequent":
 					t = !c.bib && !c.it.first
@@ -689,7 +708,7 @@ func roman(n int) string {
 func (c *rctx) label(n *node, v string, count int) string {
 	term, val := v, ""
 	switch v {
-	case "locator":
+	case varLocator:
 		term, val = c.it.label, c.it.locator
 	case "":
 		return ""
@@ -701,9 +720,9 @@ func (c *rctx) label(n *node, v string, count int) string {
 	}
 	plural := false
 	switch n.attr["plural"] {
-	case "always":
+	case valAlways:
 		plural = true
-	case "never":
+	case valNever:
 	default:
 		if count > 0 {
 			plural = count > 1
@@ -712,13 +731,15 @@ func (c *rctx) label(n *node, v string, count int) string {
 		}
 	}
 	s := c.st.term(term, n.attr["form"], plural)
-	if n.attr["strip-periods"] == "true" {
+	if n.attr["strip-periods"] == attrTrue {
 		s = strings.ReplaceAll(s, ".", "")
 	}
 	return c.esc(s)
 }
 
 // renderDate is a date by the element's parts (or the locale's form).
+//
+//nolint:gocyclo,funlen // one case a date part and its form
 func (c *rctx) renderDate(n *node, d [3]int, literal string) string {
 	if d[0] == 0 {
 		return c.esc(literal)
@@ -760,7 +781,7 @@ func (c *rctx) renderDate(n *node, d [3]int, literal string) string {
 		switch p.attr["name"] {
 		case "year":
 			s = strconv.Itoa(d[0])
-			if p.attr["form"] == "short" {
+			if p.attr["form"] == formShort {
 				s = fmt.Sprintf("%02d", d[0]%100)
 			}
 		case "month":
@@ -774,7 +795,7 @@ func (c *rctx) renderDate(n *node, d [3]int, literal string) string {
 				s = fmt.Sprintf("%02d", d[1])
 			default:
 				s = c.st.term(fmt.Sprintf("month-%02d", d[1]), p.attr["form"], false)
-				if p.attr["strip-periods"] == "true" {
+				if p.attr["strip-periods"] == attrTrue {
 					s = strings.ReplaceAll(s, ".", "")
 				}
 			}
@@ -797,6 +818,8 @@ func (c *rctx) renderDate(n *node, d [3]int, literal string) string {
 
 // names renders a names element; inherit is the element whose name,
 // et-al and label a substitute's bare names take.
+//
+//nolint:gocyclo // one walk over the variables, then the substitute's children
 func (c *rctx) names(n *node, inherit *node) res {
 	c.depth++
 	defer func() { c.depth-- }()
@@ -878,6 +901,8 @@ func (c *rctx) names(n *node, inherit *node) res {
 }
 
 // nameList is a list of names as a name element sets it.
+//
+//nolint:gocyclo,funlen // CSL's name options (et al., and, the delimiters) one after another
 func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 	if nn == nil {
 		nn = &node{attr: map[string]string{}}
@@ -887,7 +912,7 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 	// et al.
 	names := list
 	etAl := false
-	if l := len(names); l > 0 && names[l-1].Literal == "others" {
+	if l := len(names); l > 0 && names[l-1].Literal == othersName {
 		names, etAl = names[:l-1], true
 	}
 	min, first := atoiOr(o("et-al-min")), atoiOr(o("et-al-use-first"))
@@ -909,7 +934,7 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 	}
 	var last *Name
 	if min > 0 && first > 0 && len(names) >= min && first < len(names) {
-		if o("et-al-use-last") == "true" && first+2 <= len(names) {
+		if o("et-al-use-last") == attrTrue && first+2 <= len(names) {
 			l := names[len(names)-1]
 			last = &l
 		}
@@ -921,11 +946,11 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 	delim := cmpOr(o("delimiter"), ", ")
 	sortOrder := o("name-as-sort-order")
 	if c.sort {
-		sortOrder = "all"
+		sortOrder = valAll
 	}
 	var out []string
 	for i, n := range names {
-		inv := sortOrder == "all" || sortOrder == "first" && i == 0
+		inv := sortOrder == valAll || sortOrder == valFirst && i == 0
 		out = append(out, c.oneName(nn, n, form, inv))
 	}
 	if len(out) == 0 {
@@ -945,12 +970,12 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 	for i, s := range out {
 		if i > 0 {
 			if i == len(out)-1 && and != "" && !etAl {
-				prev := sortOrder == "all" || sortOrder == "first" && i-1 == 0
+				prev := sortOrder == valAll || sortOrder == valFirst && i-1 == 0
 				useDelim := false
 				switch cmpOr(o("delimiter-precedes-last"), "contextual") {
-				case "always":
+				case valAlways:
 					useDelim = true
-				case "never":
+				case valNever:
 				case "after-inverted-name":
 					useDelim = prev
 				default:
@@ -969,7 +994,7 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 		b.WriteString(s)
 	}
 	if last != nil {
-		b.WriteString(delim + "… " + c.oneName(nn, *last, form, sortOrder == "all"))
+		b.WriteString(delim + "… " + c.oneName(nn, *last, form, sortOrder == valAll))
 	} else if etAl {
 		term := "et-al"
 		if etAlN != nil && etAlN.attr["term"] != "" {
@@ -981,9 +1006,9 @@ func (c *rctx) nameList(nn, etAlN *node, list []Name) string {
 		}
 		useDelim := false
 		switch cmpOr(o("delimiter-precedes-et-al"), "contextual") {
-		case "always":
+		case valAlways:
 			useDelim = true
-		case "never":
+		case valNever:
 		case "after-inverted-name":
 			useDelim = sortOrder != ""
 		default:
@@ -1006,7 +1031,7 @@ func (c *rctx) oneName(nn *node, n Name, form string, inverted bool) string {
 	o := func(name string) string { return c.opt(nn, name) }
 	family := n.Family
 	particle := n.Particle
-	if form == "short" {
+	if form == formShort {
 		if n.Drops {
 			return c.esc(family)
 		}
@@ -1017,7 +1042,7 @@ func (c *rctx) oneName(nn *node, n Name, form string, inverted bool) string {
 		given = initials(given, iw, o("initialize-with-hyphen") != "false")
 	}
 	if c.sort {
-		if n.Drops || c.opt(nn, "demote-non-dropping-particle") != "never" {
+		if n.Drops || c.opt(nn, "demote-non-dropping-particle") != valNever {
 			return strings.TrimSpace(family + " " + given + " " + particle)
 		}
 		return strings.TrimSpace(particle + " " + family + " " + given)
@@ -1029,12 +1054,19 @@ func (c *rctx) oneName(nn *node, n Name, form string, inverted bool) string {
 		}
 		return c.esc(s)
 	}
+	return c.invertedName(nn, n, given)
+}
+
+// invertedName is a name family first: "Doe, Jane", the particle where
+// the style wants it; given is the given name as the style writes it.
+func (c *rctx) invertedName(nn *node, n Name, given string) string {
+	family, particle := n.Family, n.Particle
 	sep := ", "
 	if v, ok := c.optOK(nn, "sort-separator"); ok {
 		sep = v
 	}
 	fam := strings.TrimSpace(particle + " " + family)
-	if particle != "" && (n.Drops || o("demote-non-dropping-particle") == "display-and-sort") {
+	if particle != "" && (n.Drops || c.opt(nn, "demote-non-dropping-particle") == "display-and-sort") {
 		fam, given = family, strings.TrimSpace(given+" "+particle)
 	}
 	s := fam
@@ -1125,7 +1157,7 @@ func (c *rctx) pageRange(s string) string {
 		case "minimal-two":
 			keep = max(keep, 2)
 		case "chicago", "chicago-15", "chicago-16":
-			n, _ := strconv.Atoi(a)
+			n, _ := strconv.Atoi(a) //nolint:errcheck // a number that is none reads as 0
 			switch {
 			case n < 100 || n%100 == 0:
 				keep = len(b)
@@ -1148,7 +1180,7 @@ func (c *rctx) format(n *node, s string) string {
 		return ""
 	}
 	a := n.attr
-	if a["strip-periods"] == "true" && n.name != "label" {
+	if a["strip-periods"] == attrTrue && n.name != "label" {
 		s = strings.ReplaceAll(s, ".", "")
 	}
 	switch a["text-case"] {
@@ -1160,11 +1192,11 @@ func (c *rctx) format(n *node, s string) string {
 		s = capFirst(s)
 	case "capitalize-all":
 		s = capWords(s, false)
-	case "title":
+	case varTitle:
 		s = capWords(s, true)
 	}
 	if !c.sort {
-		if a["quotes"] == "true" {
+		if a["quotes"] == attrTrue {
 			s = c.st.term("open-quote", "", false) + s + c.st.term("close-quote", "", false)
 		}
 		if a["font-style"] == "italic" || a["font-style"] == "oblique" {
@@ -1327,7 +1359,7 @@ func (st *Style) sortKey(it *item, area, k *node) string {
 	var s string
 	if v := k.attr["variable"]; v != "" {
 		switch {
-		case v == "citation-number":
+		case v == varCitationNumber:
 			return fmt.Sprintf("%08d", it.num)
 		case len(c.nameVar(v)) > 0:
 			s = c.nameList(nil, nil, c.nameVar(v))
@@ -1376,6 +1408,8 @@ func nonEmpty(ss ...string) []string {
 }
 
 // cluster is a citation of items (one in the text's when inText).
+//
+//nolint:gocyclo,funlen // one walk over the cited items, grouped and collapsed as the style's options say
 func (st *Style) cluster(items []*item, inText bool) string {
 	lay := st.cit.child("layout")
 	if srt := st.cit.child("sort"); srt != nil && !inText {
@@ -1407,7 +1441,7 @@ func (st *Style) cluster(items []*item, inText bool) string {
 			continue
 		}
 		plain := func(x *item) bool { return x.e != nil && x.locator == "" && x.prefix == "" && x.after == "" }
-		if collapse == "citation-number" && plain(it) {
+		if collapse == varCitationNumber && plain(it) {
 			j := i
 			for j+1 < len(items) && plain(items[j+1]) && items[j+1].num == items[j].num+1 {
 				j++
@@ -1445,7 +1479,8 @@ func (st *Style) cluster(items []*item, inText bool) string {
 	if allMissing(items) && lay.attr["prefix"] == "" {
 		out = "(" + out + ")"
 	} else {
-		out = c.format(&node{name: "layout", attr: map[string]string{"prefix": lay.attr["prefix"], "suffix": lay.attr["suffix"],
+		out = c.format(&node{name: "layout", attr: map[string]string{
+			"prefix": lay.attr["prefix"], "suffix": lay.attr["suffix"],
 			"font-style": lay.attr["font-style"], "font-weight": lay.attr["font-weight"]}}, out)
 	}
 	if author != "" {
@@ -1467,7 +1502,7 @@ func allMissing(items []*item) bool {
 // letters (1999a, 1999b), in the bibliography's order, when the style
 // asks for it.
 func (st *Style) disambiguate(items []*item) {
-	if st.cit.attr["disambiguate-add-year-suffix"] != "true" {
+	if st.cit.attr["disambiguate-add-year-suffix"] != attrTrue {
 		return
 	}
 	groups := map[string][]*item{}
@@ -1492,7 +1527,7 @@ func (st *Style) disambiguate(items []*item) {
 
 // hanging: the bibliography's entries hang (or have their number apart).
 func (st *Style) hanging() bool {
-	return st.bib != nil && (st.bib.attr["hanging-indent"] == "true" || st.bib.attr["second-field-align"] != "")
+	return st.bib != nil && (st.bib.attr["hanging-indent"] == attrTrue || st.bib.attr["second-field-align"] != "")
 }
 
 func mustRegexp(s string) *regexp.Regexp { return regexp.MustCompile(s) }
