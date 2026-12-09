@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The general document engine lives in InQuire now** (`github.com/LaPingvino/inquire`), and Lexington builds on it; InQuire no longer depends on Lexington. Moved, under the same names unless said: `pdfw` (with `cff`, `sysfont`), `images`, `pace`, `lekhan`, `font`, `prose` (with `notosans`), `cite`; `pdf`'s general drawing as `canvas` (`Drawer`, `Doc`, `Recorder`, `Drawing`, `DrawnPage`, `Text`/`Box`/`Image`/`Link` marks, `Rasterizer`, `Shaper`, `Levels`, `VisualRuns`, `Mirror`, `AddFont`, `AddImage`, `DrawImage`, `ImageSize`, `SystemFont`, `SystemFallback`, `PageStart`, `NewDocSize`, …); the line direction of `lex` as `direction` (`LRM`, `RLM`, `Own` for `OwnDirection`, `LineRTL`); the Markdown half of `syntax` as InQuire's `syntax` (`Kind`, `Action`, `Empty`, the `Md…` kinds, `ClassifyMarkdown`, `MarkdownInline`, `MarkdownHeadings`, the citations), Fountain's kinds staying here as `syntax.Kind` values after its `Others`.
+- `pdf.NewFpdf` is `pdf.NewDoc` (Lexington as the Creator); `pdf.NewFpdfSize` is `canvas.NewDocSize`; `pdf.JoinsBefore` is `lekhan.Joins`. A page start's resume state is opaque (`canvas.PageStart.At`); `Same` and `Resumable` work as before. PDFs name InQuire as their Producer. Screenplay PDFs print pixel for pixel as before.
+
 ## [1.80.0] - 2026-12-09
 
 ### Changed
