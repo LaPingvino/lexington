@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.80.0] - 2026-12-09
+
+### Changed
+- **Lexington's own PDF engine** (`pdfw`, `pdfw/cff`, `pdfw/sysfont`) replaces gofpdf, which is gone from go.mod: TrueType and CFF/OpenType fonts embedded as subsets (Type0/CID with ToUnicode, so copying and searching work), any number of fonts per page, links, outlines, page labels, metadata, transparency, PNG and JPEG with alpha. Screenplays print pixel for pixel as before (checked on the test files and a sample of real scripts); files are about 5% smaller.
+- **Markdown documents take a missing character from a system font, glyph by glyph** (🟙, CJK, …): `PDFMissing` names only what no font on the computer has.
+
+### Added
+- **Tagged PDF for Markdown documents:** headings, paragraphs, lists, tables with header cells, figures with alt text, captions, quotes, code, links and notes in reading order; page numbers and rules as artifacts; the document's language; Arabic, Hebrew and Devanagari words carry their text as written. Read by screen readers and braille displays.
+- **prose:** block and span looks (size, leading, colour, background, alignment, gaps, indents, breaks) and frame layouts (`Doc.Layout`: frames, chains, under/over placement, overflow), for InQuire; `Doc.Lang`.
+
+### Fixed
+- A table column as wide as its text no longer wraps it.
+- Reading a PDF back, a font whose name starts with "Courier" (Courier Badi) is no longer taken for standard Courier.
+
 ## [1.79.0] - 2026-12-09
 
 ### Added
