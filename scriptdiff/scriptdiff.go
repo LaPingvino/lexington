@@ -16,7 +16,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // Kind is what happened to an element (or a word).

@@ -16,7 +16,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // Markdown is the goldmark Accolade reads Markdown with: GitHub's

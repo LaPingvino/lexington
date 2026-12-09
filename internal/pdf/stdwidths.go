@@ -3,7 +3,7 @@ package pdf
 import (
 	"strings"
 
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 )
 
 // The standard fonts (Courier, Helvetica, Times) need not list their

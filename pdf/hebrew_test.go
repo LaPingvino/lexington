@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/LaPingvino/lexington/font"
+	"github.com/LaPingvino/inquire/font"
 )
 
 func courierHas() func(rune) bool {

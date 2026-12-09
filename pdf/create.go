@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/LaPingvino/lexington/font"
+	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"

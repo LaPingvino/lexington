@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // node is an element of an XML document, read whole: DOCX and ODT parts

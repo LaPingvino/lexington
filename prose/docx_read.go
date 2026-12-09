@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // ReadDOCX reads a Word document: its paragraphs, headings (by their

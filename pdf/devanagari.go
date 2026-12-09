@@ -11,7 +11,7 @@ import (
 	"github.com/go-text/typesetting/shaping"
 	"golang.org/x/image/math/fixed"
 
-	"github.com/LaPingvino/lexington/lekhan"
+	"github.com/LaPingvino/inquire/lekhan"
 )
 
 // Devanagari is shaped by the font's own features (Courier Badi's, from

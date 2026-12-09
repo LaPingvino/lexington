@@ -15,9 +15,9 @@ import (
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 
-	"github.com/LaPingvino/lexington/lekhan"
+	"github.com/LaPingvino/inquire/lekhan"
 	"github.com/LaPingvino/lexington/lex"
-	"github.com/LaPingvino/lexington/pdfw/sysfont"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 )
 
 // Fallback glyphs. Courier Badi has no CJK, and a font file given may

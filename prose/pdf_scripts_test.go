@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 )
 
 const scripts = "# Scripts\n\nA star 🟙, Chinese 中文, Arabic مرحبا, Devanagari नमस्ते.\n\n" +

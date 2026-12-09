@@ -13,9 +13,9 @@ import (
 	gofont "github.com/go-text/typesetting/font"
 	"golang.org/x/image/font/sfnt"
 
-	"github.com/LaPingvino/lexington/font"
+	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/lekhan"
+	"github.com/LaPingvino/inquire/lekhan"
 	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )

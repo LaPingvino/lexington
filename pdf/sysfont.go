@@ -3,7 +3,7 @@ package pdf
 import (
 	"strings"
 
-	"github.com/LaPingvino/lexington/pdfw/sysfont"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/lexington/rules"
 )
 

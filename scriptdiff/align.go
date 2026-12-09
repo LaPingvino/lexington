@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // Aligning two versions as a writer reads the change (Joop 2026-12-06:

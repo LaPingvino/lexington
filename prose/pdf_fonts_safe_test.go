@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	lexfont "github.com/LaPingvino/lexington/font"
+	lexfont "github.com/LaPingvino/inquire/font"
 	"golang.org/x/image/font/gofont/goregular"
 )
 

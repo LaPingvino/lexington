@@ -3,7 +3,7 @@ package pdf
 import (
 	"strings"
 
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 )
 
 // Tagged PDF. A Doc made tagged (Tag) writes, beside its pages, the

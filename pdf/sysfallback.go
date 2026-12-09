@@ -4,8 +4,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/LaPingvino/lexington/pdfw"
-	"github.com/LaPingvino/lexington/pdfw/sysfont"
+	"github.com/LaPingvino/inquire/pdfw"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 )
 
 // System fonts as fallbacks at printing time: a character the text's

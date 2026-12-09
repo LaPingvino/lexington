@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // Merge Changes (LOOP.md, Joop 2026-11-20): a copy of the script edited

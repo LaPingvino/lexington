@@ -6,7 +6,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	ipdf "github.com/LaPingvino/lexington/internal/pdf"
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 )
 
 // The PDF's standard fonts (Times, Helvetica, Courier) need not say how

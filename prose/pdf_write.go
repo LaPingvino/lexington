@@ -16,13 +16,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	lexfont "github.com/LaPingvino/lexington/font"
+	lexfont "github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/LaPingvino/lexington/images"
+	"github.com/LaPingvino/inquire/images"
 	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gobolditalic"
 	"golang.org/x/image/font/gofont/goitalic"

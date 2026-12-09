@@ -12,8 +12,8 @@ import (
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/html/charset"
 
-	"github.com/LaPingvino/lexington/images"
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // ReadHTML reads a web page: its headings, paragraphs, lists, quotes,

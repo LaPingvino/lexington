@@ -15,7 +15,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	ipdf "github.com/LaPingvino/lexington/internal/pdf"
-	"github.com/LaPingvino/lexington/pdfw"
+	"github.com/LaPingvino/inquire/pdfw"
 )
 
 // Doc is a PDF laid out as Lexington's writers lay out their pages: a

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/lexington/bundle"
-	"github.com/LaPingvino/lexington/images"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/mddoc"
 	"github.com/LaPingvino/lexington/pdfin"

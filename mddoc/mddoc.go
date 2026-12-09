@@ -21,7 +21,7 @@ import (
 
 	"github.com/LaPingvino/lexington/cite"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/images"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/prose"
 	"github.com/LaPingvino/lexington/syntax"

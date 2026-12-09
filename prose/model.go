@@ -21,8 +21,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/LaPingvino/lexington/images"
-	"github.com/LaPingvino/lexington/pace"
+	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/pace"
 )
 
 // Generator is the program a DOCX and an ODT name as their maker

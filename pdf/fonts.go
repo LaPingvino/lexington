@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/LaPingvino/lexington/font"
+	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
 )
 

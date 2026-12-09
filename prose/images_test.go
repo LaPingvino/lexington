@@ -16,7 +16,7 @@ import (
 
 	"github.com/LaPingvino/lexington/pdf"
 
-	"github.com/LaPingvino/lexington/images"
+	"github.com/LaPingvino/inquire/images"
 )
 
 // testPNG is a w × h picture in two colours, as a PNG.
