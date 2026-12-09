@@ -124,11 +124,15 @@ func reportCases(t *testing.T) []drawnCase {
 		{ID: "d3", Date: day(4), Call: "6:30", Scenes: []int{5}},
 	}}
 	return []drawnCase{
-		{name: "report-sheets", make: func(w io.Writer) (canvas.Drawing, error) { return report.DrawSheetsPDF(w, "Shoot", r.Sheets(b), "a4") }},
+		{name: "report-sheets", make: func(w io.Writer) (canvas.Drawing, error) {
+			return report.DrawSheetsPDF(w, "Shoot", r.Sheets(b), "a4")
+		}},
 		{name: "report-oneliner", make: func(w io.Writer) (canvas.Drawing, error) {
 			return report.DrawOneLinerPDF(w, "Shoot", r, b, s, report.StripOptions{}, "letter")
 		}},
-		{name: "report-dood", make: func(w io.Writer) (canvas.Drawing, error) { return report.DrawDOODPDF(w, "Shoot", r, b, s, "") }},
+		{name: "report-dood", make: func(w io.Writer) (canvas.Drawing, error) {
+			return report.DrawDOODPDF(w, "Shoot", r, b, s, "")
+		}},
 	}
 }
 
@@ -279,7 +283,7 @@ func TestFidelityCatchesDifferences(t *testing.T) {
 		}
 	}
 	mutate("a line moved", func(marks []canvas.Mark) []canvas.Mark {
-		t := marks[texts[2]].(canvas.Text)
+		t := marks[texts[2]].(canvas.Text) //nolint:errcheck // texts are the Text marks
 		t.Y += 3.6
 		marks[texts[2]] = t
 		return marks
@@ -288,7 +292,7 @@ func TestFidelityCatchesDifferences(t *testing.T) {
 		return append(marks[:texts[3]:texts[3]], marks[texts[3]+1:]...)
 	})
 	mutate("a colour changed", func(marks []canvas.Mark) []canvas.Mark {
-		b := marks[boxes[0]].(canvas.Box)
+		b := marks[boxes[0]].(canvas.Box) //nolint:errcheck // boxes are the Box marks
 		b.FillColor.R, b.FillColor.B = b.FillColor.B, b.FillColor.R
 		marks[boxes[0]] = b
 		return marks

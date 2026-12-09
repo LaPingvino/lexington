@@ -3,23 +3,25 @@
 // Package syntax tells which Fountain element each line of a script is,
 // for colouring it in Accolade's editor (docs/EDITOR_WIDGET.md, step 5).
 // It follows the Fountain rules as lexington parses them, line by line.
+// The kinds are InQuire's (its syntax package classifies Markdown), with
+// Fountain's own after them.
 package syntax
 
 import (
 	"strings"
 	"unicode"
 
+	isyntax "github.com/LaPingvino/inquire/syntax"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 )
 
-// Kind is the Fountain element a line belongs to.
-type Kind int
-
+// Fountain's kinds of line, after InQuire's (isyntax.Action, plain
+// text, and isyntax.Empty, a blank line, are Fountain's action and empty
+// lines).
 const (
-	Action Kind = iota
-	Empty
-	TitlePage
+	TitlePage isyntax.Kind = iota + isyntax.Others
 	SceneHeading
 	Character
 	Parenthetical
@@ -43,11 +45,11 @@ var SceneStarts = []string{"INT.", "EXT.", "EST.", "INT./EXT.", "INT/EXT.", "I/E
 // element a line is.
 func spaceOrMark(r rune) bool { return unicode.IsSpace(r) || r == '\u200E' || r == '\u200F' }
 
-func Classify(lines []string) []Kind { return ClassifyWith(lines, SceneStarts) }
+func Classify(lines []string) []isyntax.Kind { return ClassifyWith(lines, SceneStarts) }
 
 // ClassifyWith returns the kind of each line, with the scene headings of
 // a language: what they start with ("INT.", "EN. ").
-func ClassifyWith(lines []string, sceneStarts []string) []Kind {
+func ClassifyWith(lines []string, sceneStarts []string) []isyntax.Kind {
 	if sceneStarts == nil {
 		sceneStarts = SceneStarts
 	}
@@ -60,7 +62,7 @@ func ClassifyWith(lines []string, sceneStarts []string) []Kind {
 // repeat rules: the names in its /* Characters */ block (lines holds the
 // whole text) and every cue before. sceneStarts are its scene words as
 // the editor tells them apart (for the title page).
-func ClassifyIn(lines []string, sceneStarts []string, d *fountain.Dialect) []Kind {
+func ClassifyIn(lines []string, sceneStarts []string, d *fountain.Dialect) []isyntax.Kind {
 	if d == nil {
 		return ClassifyWith(lines, sceneStarts)
 	}
@@ -72,7 +74,7 @@ func ClassifyIn(lines []string, sceneStarts []string, d *fountain.Dialect) []Kin
 
 // ClassifyCached is ClassifyIn with the script's cast kept between
 // edits (fountain.CastCache: an editor's, per key).
-func ClassifyCached(lines []string, sceneStarts []string, c *fountain.CastCache) []Kind {
+func ClassifyCached(lines []string, sceneStarts []string, c *fountain.CastCache) []isyntax.Kind {
 	if sceneStarts == nil {
 		sceneStarts = SceneStarts
 	}
@@ -80,7 +82,7 @@ func ClassifyCached(lines []string, sceneStarts []string, c *fountain.CastCache)
 }
 
 // ClassifyTypingCached is ClassifyTypingIn with a cast cache.
-func ClassifyTypingCached(lines []string, sceneStarts []string, c *fountain.CastCache, cursorLine int) []Kind {
+func ClassifyTypingCached(lines []string, sceneStarts []string, c *fountain.CastCache, cursorLine int) []isyntax.Kind {
 	if cursorLine < 1 || cursorLine >= len(lines) || strings.TrimSpace(lines[cursorLine]) != "" {
 		return ClassifyCached(lines, sceneStarts, c)
 	}
@@ -94,8 +96,8 @@ func ClassifyTypingCached(lines []string, sceneStarts []string, c *fountain.Cast
 }
 
 //nolint:gocyclo,funlen // one case a kind of line
-func classify(lines []string, sceneStarts []string, d *fountain.Dialect, cast *fountain.Cast) []Kind {
-	kinds := make([]Kind, len(lines))
+func classify(lines []string, sceneStarts []string, d *fountain.Dialect, cast *fountain.Cast) []isyntax.Kind {
+	kinds := make([]isyntax.Kind, len(lines))
 	trimmed := func(i int) string {
 		if i < 0 || i >= len(lines) {
 			return ""
@@ -110,7 +112,7 @@ func classify(lines []string, sceneStarts []string, d *fountain.Dialect, cast *f
 			t := trimmed(i)
 			switch {
 			case t == "":
-				kinds[i] = Empty
+				kinds[i] = isyntax.Empty
 				if i+1 < len(lines) && !titleField(lines, i+1, sceneStarts) && !indented(lines[i+1]) {
 					i++
 					goto body
@@ -144,7 +146,7 @@ body:
 			kinds[i] = Dialogue
 			continue
 		case t == "":
-			kinds[i] = Empty
+			kinds[i] = isyntax.Empty
 			inDialogue = false
 			continue
 		case strings.HasPrefix(t, "[[") && strings.HasSuffix(t, "]]"):
@@ -182,7 +184,7 @@ body:
 			}
 			continue
 		default:
-			kinds[i] = Action
+			kinds[i] = isyntax.Action
 		}
 		if kinds[i] != Parenthetical && kinds[i] != Dialogue {
 			inDialogue = false
@@ -194,12 +196,12 @@ body:
 // ClassifyTyping is ClassifyWith for a script being typed: an empty line
 // with the cursor right after a character name or a parenthetical is where
 // its dialogue goes (Fountain's rules wait for the dialogue's text).
-func ClassifyTyping(lines []string, sceneStarts []string, cursorLine int) []Kind {
+func ClassifyTyping(lines []string, sceneStarts []string, cursorLine int) []isyntax.Kind {
 	return ClassifyTypingIn(lines, sceneStarts, nil, cursorLine)
 }
 
 // ClassifyTypingIn is ClassifyTyping by a language's rules (ClassifyIn).
-func ClassifyTypingIn(lines []string, sceneStarts []string, d *fountain.Dialect, cursorLine int) []Kind {
+func ClassifyTypingIn(lines []string, sceneStarts []string, d *fountain.Dialect, cursorLine int) []isyntax.Kind {
 	if cursorLine < 1 || cursorLine >= len(lines) || strings.TrimSpace(lines[cursorLine]) != "" {
 		return ClassifyIn(lines, sceneStarts, d)
 	}

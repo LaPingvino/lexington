@@ -2,7 +2,7 @@ module github.com/LaPingvino/lexington
 
 require (
 	github.com/BurntSushi/toml v1.5.0
-	github.com/go-text/typesetting v0.3.5
+	github.com/go-text/typesetting v0.3.5 // indirect
 	golang.org/x/image v0.46.0
 	golang.org/x/text v0.42.0
 )
@@ -18,9 +18,9 @@ require (
 	github.com/jerbob92/wazero-emscripten-embind v1.3.0 // indirect
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef // indirect
 	github.com/tetratelabs/wazero v1.5.0 // indirect
-	github.com/yuin/goldmark v1.8.2
+	github.com/yuin/goldmark v1.8.2 // indirect
 	golang.org/x/exp v0.0.0-20231006140011-7918f672742d // indirect
-	golang.org/x/net v0.50.0
+	golang.org/x/net v0.50.0 // indirect
 )
 
 go 1.26.0

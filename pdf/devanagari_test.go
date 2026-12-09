@@ -222,4 +222,5 @@ func TestDevanagariHeadlineUnbroken(t *testing.T) {
 // devaWords are Devanagari words with every part of the shaping:
 // conjuncts, the i-matra before its consonant, reph and rakar, the
 // eyelash ra with its joiner (as InQuire's canvas tests have them).
-var devaWords = []string{"क्षत्रिय", "कि", "की", "धर्म", "श्रद्धा", "ज्ञान", "र्\u200dय", "कृष्ण", "हिन्दी", "शर्मा", "माँ", "ट्रेन"}
+var devaWords = []string{"क्षत्रिय", "कि", "की", "धर्म", "श्रद्धा", "ज्ञान", "र्\u200dय",
+	"कृष्ण", "हिन्दी", "शर्मा", "माँ", "ट्रेन"}

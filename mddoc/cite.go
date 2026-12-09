@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/LaPingvino/lexington/cite"
+	"github.com/LaPingvino/inquire/cite"
+	"github.com/LaPingvino/inquire/syntax"
 	"github.com/LaPingvino/lexington/msgs"
-	"github.com/LaPingvino/lexington/syntax"
 )
 
 // T is a message, through msgs.Translate (Accolade's translates it).

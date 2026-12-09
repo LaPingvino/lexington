@@ -28,14 +28,14 @@ type fonts struct {
 	has       map[string]func(rune) bool // a font's name to its glyph test
 	data      map[string][]byte          // a file font's name to its regular face, name/style to a style's
 	runes     []rune                     // the script's characters, for a file font's fallback glyphs
-	lang      string                     // the script's language, for them (PDFWriter.Language)
+	lang      string                     // the script's language, as the computer's fonts are asked in it
 	spanned   map[[2]string]spannedText  // texts taken into spans (spans)
 }
 
 func newFonts(pdf canvas.Drawer, runes []rune, lang string) *fonts {
 	return &fonts{pdf: pdf, translate: pdf.UnicodeTranslatorFromDescriptor(""),
-		files: map[string]string{}, has: map[string]func(rune) bool{}, data: map[string][]byte{}, runes: runes, lang: lang,
-		spanned: map[[2]string]spannedText{}}
+		files: map[string]string{}, has: map[string]func(rune) bool{}, data: map[string][]byte{}, runes: runes,
+		lang: fontLang(lang), spanned: map[[2]string]spannedText{}}
 }
 
 // compose is text as the (embedded or file) font name prints it: Hebrew

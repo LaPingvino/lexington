@@ -20,11 +20,11 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/prose"
-	"github.com/LaPingvino/lexington/cite"
+	"github.com/LaPingvino/inquire/syntax"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/syntax"
 )
 
 // Setup is a Markdown document's page setup, and what printing it needs

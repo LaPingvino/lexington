@@ -372,6 +372,7 @@ func DrawSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string) (can
 	return d, err
 }
 
+//nolint:gocyclo,funlen // a sheet's parts in turn
 func writeSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string, record *canvas.Drawing) error {
 	p := newPDF("P", paper, record)
 	p.SetMargins(36, 36, 36)

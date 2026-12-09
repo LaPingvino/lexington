@@ -193,7 +193,8 @@ func TestResumeDrawsTheSamePages(t *testing.T) {
 				}
 				resumable++
 				end := i + 3
-				d, err := draw(&pdf.Resume{From: from, Stop: func(s canvas.PageStart) bool { return s.Page > all.Pages[min(end, len(all.Pages))-1].Number }})
+				last := all.Pages[min(end, len(all.Pages))-1].Number
+				d, err := draw(&pdf.Resume{From: from, Stop: func(s canvas.PageStart) bool { return s.Page > last }})
 				if err != nil {
 					t.Fatalf("from page %d: %v", from.Page, err)
 				}

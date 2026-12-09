@@ -1336,7 +1336,8 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 	printed = elements.ArrangeIn(printed, p.ScriptLanguage) // capitals, numbers, parentheticals beside the name
 	runes := fallbackRunes(printed, p.TitlePage, elements, continueds)
 	for _, style := range []string{"", "B", "I", "BI"} {
-		canvas.AddFont(pdf, "CourierPrime", style, canvas.WithFallback(font.GetFont("CourierPrime", style), style, runes, p.Language))
+		base := font.GetFont("CourierPrime", style)
+		canvas.AddFont(pdf, "CourierPrime", style, canvas.WithFallback(base, style, runes, fontLang(p.Language)))
 	}
 
 	// Set default font for the document

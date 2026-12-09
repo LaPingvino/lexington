@@ -24,8 +24,8 @@ func readProse(t *testing.T, md string, titlePage []string) (lines []string, pag
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "doc.pdf")
-	if err := os.WriteFile(file, b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
+	if werr := os.WriteFile(file, b.Bytes(), 0o644); werr != nil {
+		t.Fatal(werr)
 	}
 	read, err := Pages(file)
 	if err != nil {
@@ -50,9 +50,9 @@ func TestProsePDF(t *testing.T) {
 		t.Fatalf("%d pages in the PDF, %d drawn", pages, drawn)
 	}
 	all := strings.Join(strings.Fields(strings.Join(lines, "\n")), " ")
-	for _, want := range []string{"The Lighthouse Keeper A. Writer", "The wind came in from the west, and the rain followed it hard.",
-		"• a brass compass", "1. read once", "The sea gives back what it takes.", "func light() {", `return "on"`,
-		"Room Things", "Kitchen a kettle, two cups"} {
+	for _, want := range []string{"The Lighthouse Keeper A. Writer",
+		"The wind came in from the west, and the rain followed it hard.", "• a brass compass", "1. read once",
+		"The sea gives back what it takes.", "func light() {", `return "on"`, "Room Things", "Kitchen a kettle, two cups"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %q in\n%s", want, all)
 		}
@@ -63,7 +63,8 @@ func TestProsePDF(t *testing.T) {
 // written, and a word too long for its line is broken between clusters.
 func TestProsePDFDevanagari(t *testing.T) {
 	long := "लम्बाशब्द" + strings.Repeat("क्षत्रियकृष्णश्रद्धाज्ञान", 6)
-	md := "# हिन्दी में कहानी\n\nक्षत्रिय किसान ने **धर्म** और *श्रद्धा* से ज्ञान पाया। कृष्ण की ट्रेन आई, र्\u200dय भी।\n\n" +
+	md := "# हिन्दी में कहानी\n\n" +
+		"क्षत्रिय किसान ने **धर्म** और *श्रद्धा* से ज्ञान पाया। कृष्ण की ट्रेन आई, र्\u200dय भी।\n\n" +
 		"> हिन्दी की *कविता* माँ के लिए।\n\n" + long + "\n"
 	lines, _, _ := readProse(t, md, nil)
 	all := strings.Join(strings.Fields(strings.Join(lines, "\n")), " ")

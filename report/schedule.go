@@ -447,13 +447,16 @@ func WriteOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedu
 }
 
 // DrawOneLinerPDF is WriteOneLinerPDF, and its pages as drawn.
-func DrawOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string) (canvas.Drawing, error) {
+func DrawOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions,
+	paper string) (canvas.Drawing, error) {
 	var d canvas.Drawing
 	err := writeOneLinerPDF(w, title, r, b, s, o, paper, &d)
 	return d, err
 }
 
-func writeOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string, record *canvas.Drawing) error {
+//nolint:gocyclo,funlen // the strips, each kind of row in turn
+func writeOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string,
+	record *canvas.Drawing) error {
 	p, face := schedulePDF("P", paper, record)
 	strips := byOrder(r.Strips(b, o))
 	pw, ph := p.GetPageSize()
@@ -585,7 +588,9 @@ func DrawDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, p
 	return d, err
 }
 
-func writeDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string, record *canvas.Drawing) error {
+//nolint:funlen // the board: its head, then a row a cast member
+func writeDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string,
+	record *canvas.Drawing) error {
 	p, face := schedulePDF("L", paper, record)
 	rows := r.DOOD(b, s)
 	pw, ph := p.GetPageSize()

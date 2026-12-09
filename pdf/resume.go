@@ -49,8 +49,10 @@ type resumeAt struct {
 
 // atOf is what drawing from s needs, nil if it cannot start there.
 func atOf(s canvas.PageStart) *resumeAt {
-	a, _ := s.At.(*resumeAt)
-	return a
+	if a, ok := s.At.(*resumeAt); ok {
+		return a
+	}
+	return nil
 }
 
 // carried is what the pages before a page leave to it.
@@ -189,6 +191,8 @@ func (t *Tree) resumable() bool {
 }
 
 // startHere is the start of page (the PDF's), begun now.
+//
+//nolint:gocyclo,funlen // each case a start cannot be drawn from, in order
 func (t *Tree) startHere(page int) canvas.PageStart {
 	st := canvas.PageStart{Page: page + t.offset}
 	l := &t.loop
@@ -347,7 +351,10 @@ type Reflowed struct {
 // old's. draw draws the script as edited with a Resume (nil: whole). A
 // start that cannot be drawn from is passed for the one before; ctx
 // cancels it between pages (its error then).
-func Reflow(ctx context.Context, old canvas.Drawing, line int, draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, Reflowed, error) {
+//
+//nolint:gocyclo // the reflow and its cases in one place, as before canvas moved out
+func Reflow(ctx context.Context, old canvas.Drawing, line int,
+	draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, Reflowed, error) {
 	stop := func(s canvas.PageStart) bool {
 		if ctx.Err() != nil {
 			return true
@@ -375,7 +382,8 @@ func Reflow(ctx context.Context, old canvas.Drawing, line int, draw func(*Resume
 		if err != nil {
 			return old, Reflowed{From: from}, err
 		}
-		out := canvas.Drawing{Fonts: d.Fonts, Images: canvas.MergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages[:from])}
+		out := canvas.Drawing{Fonts: d.Fonts, Images: canvas.MergeImages(old.Images, d.Images),
+			Pages: slices.Clone(old.Pages[:from])}
 		if rows := rowsOf(d); rows != nil { // the pages before: of the rows as edited (the same before them)
 			for i := range out.Pages {
 				out.Pages[i].Start = startIn(out.Pages[i].Start, rows)
@@ -416,7 +424,8 @@ func Reflow(ctx context.Context, old canvas.Drawing, line int, draw func(*Resume
 // before's), as if the pages after them started where they did: what a
 // view shows at once, while Reflow finds the rest. It gives the index of
 // the first page drawn and how many were.
-func Redraw(old canvas.Drawing, first, last int, draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, int, int, error) {
+func Redraw(old canvas.Drawing, first, last int,
+	draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, int, int, error) {
 	last = max(first, last)
 	stop := func(s canvas.PageStart) bool { return s.Line == 0 || s.Line > last }
 	from := old.PageOf(first)
@@ -436,7 +445,8 @@ func Redraw(old canvas.Drawing, first, last int, draw func(*Resume) (canvas.Draw
 		if err != nil {
 			return old, from, 0, err
 		}
-		out := canvas.Drawing{Fonts: old.Fonts, Images: canvas.MergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages)}
+		out := canvas.Drawing{Fonts: old.Fonts, Images: canvas.MergeImages(old.Images, d.Images),
+			Pages: slices.Clone(old.Pages)}
 		n := 0
 		for _, p := range d.Pages {
 			if i := from + n; i < len(out.Pages) {
