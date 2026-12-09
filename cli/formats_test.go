@@ -165,6 +165,7 @@ func TestSniff(t *testing.T) {
 		"fdx":    `<?xml version="1.0"?><FinalDraft DocumentType="Script">`,
 		"osf":    `<?xml version="1.0"?>` + "\n" + `<document type="Open Screenplay Format document" version="40">`,
 		"":       "INT. HALL - DAY\n\nJohn walks.",
+		"opml":   `<?xml version="1.0"?>` + "\n" + `<opml version="2.0"><head><title>T</title></head>`,
 		"text":   "\n<!-- saved -->\n<html><head><title>T</title></head><body><pre>\tINT. HALL - DAY",
 	} {
 		if got := Sniff([]byte(head)); got != want {
@@ -175,13 +176,15 @@ func TestSniff(t *testing.T) {
 
 func TestInputs(t *testing.T) {
 	for name, key := range map[string]string{"a.fadein": "fadein", "a.FadeIn/": "fadein", "b.kitsp": "kitsp",
-		"c.trelby": "trelby", "d.osf": "osf", "e.fdx": "fdx", "f.celtx": "celtx", "g.fdr": "fdr", "h.FDT": "fdr"} {
+		"c.trelby": "trelby", "d.osf": "osf", "e.fdx": "fdx", "f.celtx": "celtx", "g.fdr": "fdr", "h.FDT": "fdr",
+		"i.opml": "opml"} {
 		if f, ok := InputFor(name); !ok || f.Key != key {
 			t.Errorf("InputFor(%q) = %v, %v", name, f, ok)
 		}
 	}
 	for _, f := range Inputs {
-		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" || f.Key == formatText {
+		// an outline is read as a script's structure; Accolade writes one
+		if f.Key == "fountain" || f.Key == "pdf" || f.Key == "lex" || f.Key == formatText || f.Key == formatOPML {
 			continue
 		}
 		if _, ok := FormatFor(f.Key); !ok {

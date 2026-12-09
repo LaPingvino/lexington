@@ -56,7 +56,8 @@ FADE OUT.
 	}
 	for _, f := range Inputs { // the other programs' formats
 		ext := f.Key
-		if ext == internal.FormatFountain || ext == internal.FormatPDF || ext == internal.FormatLex || ext == formatText {
+		if ext == internal.FormatFountain || ext == internal.FormatPDF || ext == internal.FormatLex || ext == formatText ||
+			ext == formatOPML { // read only: the structure, not the script
 			continue
 		}
 		t.Run(ext, func(t *testing.T) {

@@ -766,6 +766,7 @@ lexington -mode full film.fountain film.fdx           # through Final Draft and 
 | Trelby (`.trelby`) | formats 1–3 | format 3 | the text of each element and its type, emphasis and dual dialogue as Fountain's markers in the text, centred lines indented as Trelby's own import indents them, scene numbers as Fountain's (`#1#`), notes, the boneyard as a note (`/* … */`), the title page; no page breaks |
 | KIT Scenarist (`.kitsp`) | its projects (0.7) | a new project, as KIT 0.7.2 makes one | all elements and emphasis, dual dialogue, scene numbers and colours, folders as sections, notes as review comments, the title page's fields; no page breaks |
 | Celtx (`.celtx`, desktop 2.x) | its projects: the first script, or `-script`; screenplays, stage plays, audio plays, AV scripts, comics and text documents | a project of one screenplay or stage play (*unverified* in Celtx) | all elements and emphasis, notes, a scene's index card as its synopsis, the title page Celtx has, and for programs the breakdown tags (Cast, Props, Sound written); dual dialogue, centred lines, lyrics, the outline and scene numbers as Fountain's markers, the title page's other fields (Draft date) as `Key: value` lines atop the contact, the boneyard as a note (`/* … */`); no page breaks |
+| An outliner (`.opml`: Workflowy, OmniOutliner, Accolade's outline export) | OPML 1.0 and 2.0 | — (Accolade writes one) | the script's structure, as Accolade's File › Open reads one: items holding others as sections, a scene heading (by the script language's words) as a scene, other items as synopses (beats), each item's note under it; a flat list in a section named for the outline's title |
 | Final Draft 5–7 (`.fdr`, templates `.fdt`) | the format Final Draft 7 saved | as Final Draft 7 saves a script (*being tried in Final Draft 7*) | all elements (the template's own as theirs), bold, italics, underlining and capitals in any combination, script notes, scene numbers, revisions (`-revisions`), the title page; dual dialogue; no header, footer, locked pages or page breaks |
 
 - **Fade In:** a `.fadein` is a zip holding the script as `document.xml`, in Fade In's Open Screenplay
@@ -1052,6 +1053,26 @@ scene is at least 1/8 and rounded to the nearest eighth
 lexington -report scenes -i script.fountain -o scenes.csv
 # a page to print, as Accolade's Reports print it
 lexington -report cast script.fountain cast.html
+```
+
+An `.accolade`'s production is reported as Accolade's Reports… makes it
+(the `production` package): its breakdown (`assets/production/breakdown.json`,
+each tag found again in the script by its words) as `-report breakdown`
+(the breakdown sheets) and `elements`; its shooting schedule
+(`schedule.json`) as `oneliner` and `dood` (Day Out of Days), and `ics`,
+its dated shoot days as a calendar. `breakdown`, `oneliner` and `dood`
+are drawn as a PDF with `-to pdf` (or an output `.pdf`). A plain Fountain
+script's Beat tags are its breakdown. A Fountain script's cast, in every
+report, is who speaks and who is introduced in capitals in the action
+(a character who speaks somewhere). An FDX or Celtx project written from
+an `.accolade` carries its breakdown's tags (an FDX the cast from the
+cues too), as Accolade's export does:
+
+```bash
+lexington -report breakdown film.accolade sheets.pdf
+lexington -report oneliner film.accolade oneliner.html
+lexington -report ics film.accolade shoot.ics
+lexington film.accolade film.fdx
 ```
 
 Locked pages: `-lockpages` writes where each page starts (by its words,

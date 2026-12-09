@@ -25,6 +25,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scriptdiff`, `overlay`, `versions` (the versions model, history.toml, documents, import, merge) and
   `mddoc` (a Markdown document's page setup, title page, citations and export); `msgs` lets a program
   translate their messages.
+- **An `.accolade`'s production on the command line:** `-report breakdown` (the breakdown sheets), `elements`,
+  `oneliner`, `dood` and `ics` (the dated shoot days as a calendar) read its `assets/production/breakdown.json`
+  and `schedule.json`, as Accolade's Reports… does; `breakdown`, `oneliner` and `dood` as a PDF with `-to pdf`.
+  A plain Fountain script's Beat tags are its breakdown. An FDX or Celtx written from an `.accolade` carries its
+  tags (an FDX the cast from the cues too).
+- **`production` package** (moved from Accolade): the breakdown and the schedule, their files, a tag found again
+  by its words and a strip by its scene (`production.Text`, `Breakdown`, `Schedule`, `Placed`, `Placement`), the
+  cast introduced in capitals in the action, Final Draft's, Celtx's and Beat's tags in and out, and the reports
+  made with them (`production.Reports`). `production.Script` is what a text is read with: `ScriptOf` reads it
+  as Lexington does; a program with its own outline or character list gives its own.
+- **An outline in (`.opml`, known by its content too):** Workflowy's, OmniOutliner's or Accolade's outline is read
+  as the script's structure (sections, scenes, synopses, notes), as Accolade's File › Open reads one:
+  `lexington outline.opml script.fountain`. The `opml` package (moved from Accolade) reads and writes OPML and
+  indented text, and makes Fountain of an outline (`opml.Fountain`, `opml.WithTitleSection`).
+- **`textfrag` package** (moved from Accolade): the Text Fragments syntax (`text=prefix-,start,end,-suffix`)
+  Accolade's source links and breakdown tags name words with, read and written; and `textfrag.Words`, the words
+  as they are compared.
+
+### Changed
+- **`-report scenes|locations|characters|cast` of a Fountain script** count a character introduced in capitals in
+  a scene's action (one who speaks somewhere) in that scene, as Accolade's reports do. An unknown `-report` lists
+  every kind.
 
 ## [1.78.1] - 2026-12-09
 

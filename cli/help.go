@@ -92,7 +92,11 @@ var helpTopics = []helpTopic{
 			"as Accolade's Versions view has them.",
 		Flags: []string{"versions", "atversion", "document", "compare", "perline", "summary", "saveversion",
 			"importversion", "versionfrom", "merge", "conflicts"}},
-	{Key: "reports", Aliases: []string{"report"}, Title: "Reports instead of the script",
+	{Key: "reports", Aliases: []string{"report", "production", "breakdown", "schedule"},
+		Title: "Reports instead of the script",
+		Intro: "The script's reports (scenes, locations, characters, cast), and an .accolade's production as Accolade's " +
+			"Reports… makes it: its breakdown (breakdown sheets, elements) and shooting schedule (oneliner, dood, " +
+			"ics); a plain Fountain script's Beat tags are its breakdown.",
 		Flags: []string{"report", "lengths"}},
 }
 

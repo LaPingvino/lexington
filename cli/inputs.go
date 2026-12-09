@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/kitsp"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/opml"
 	"github.com/LaPingvino/lexington/osf"
 	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
@@ -46,6 +48,9 @@ var Inputs = []InputFormat{
 	{Key: "kitsp", Name: "KIT Scenarist", Exts: []string{".kitsp"}},
 	{Key: "celtx", Name: "Celtx", Exts: []string{".celtx"}},
 	{Key: internal.FormatLex, Name: "Lexington's own (lex)", Exts: []string{".lex"}},
+	// an outliner's outline (Workflowy, OmniOutliner, Accolade's outline
+	// export): the script's structure, its sections, scenes and synopses
+	{Key: formatOPML, Name: "Outline (OPML)", Exts: []string{".opml"}},
 	// a typescript's .txt (by its content: a .txt is Fountain unless it is
 	// set out as on paper) or a web page's script (a script archive's)
 	{Key: formatText, Name: "Screenplay as text (.txt, web page)", Exts: []string{".html", ".htm"}},
@@ -53,6 +58,9 @@ var Inputs = []InputFormat{
 
 // formatText is a screenplay set out as text, read as a PDF's lines are.
 const formatText = "text"
+
+// formatOPML is an outline, read as the script's structure (package opml).
+const formatOPML = "opml"
 
 // InputFor is the input format a file's name has, by its extension.
 func InputFor(name string) (InputFormat, bool) {
@@ -109,6 +117,8 @@ func Sniff(head []byte) string {
 		return internal.FormatFDX
 	case bytes.Contains(head, []byte(osf.DocumentType)):
 		return "osf"
+	case opml.Sniff(head):
+		return formatOPML
 	case pdfin.IsHTML(head):
 		return formatText // a web page's script
 	}
@@ -141,6 +151,35 @@ func sniffInput(o *Options) error {
 	} else if o.From != "" && !inputKey(o.From) {
 		o.From = internal.FormatFountain // a .txt, or a name of another's
 	}
+	return nil
+}
+
+// openOPML reads an outline input (OPML) as the script's structure in
+// Fountain, as Accolade's File › Open does: its sections, the scenes'
+// headings (by the script language's words) and synopses, its notes; a
+// flat list in a section named for its title.
+func openOPML(o *Options, conf rules.TOMLConf) error {
+	if o.From != formatOPML {
+		return nil
+	}
+	data := o.in
+	if data == nil {
+		var err error
+		if o.Input == "" || o.Input == "-" {
+			data, err = io.ReadAll(os.Stdin)
+		} else {
+			data, err = os.ReadFile(o.Input)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	d, err := opml.Read(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("could not read the outline: %w", err)
+	}
+	text := opml.Fountain(opml.WithTitleSection(d, "Outline"), conf.Language(o.SceneIn).IsHeading)
+	o.in, o.From = []byte(text), internal.FormatFountain
 	return nil
 }
 
@@ -206,6 +245,9 @@ func ReadScreenplay(ctx context.Context, path string, o Options) (lex.Screenplay
 		return nil, err
 	}
 	if err := openFadeIn(&o); err != nil {
+		return nil, err
+	}
+	if err = openOPML(&o, conf); err != nil {
 		return nil, err
 	}
 	setDefaults(&o)
