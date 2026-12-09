@@ -114,6 +114,9 @@ var fixedDate time.Time
 // its date).
 func NewFpdf(orientation, unit, size string) *Doc { return NewDoc(orientation, unit, size) }
 
+// NewFpdfSize is a Doc with pages of a size of their own, in points.
+func NewFpdfSize(w, h float64) *Doc { return NewDocSize(w, h) }
+
 // Creator is the Creator a Lexington PDF names. One with revisions adds
 // the layout of their dates in its headers ("Lexington; revision dates
 // 02/01/06"), so that reading it back (pdfin) reads 01/12/26 as 1

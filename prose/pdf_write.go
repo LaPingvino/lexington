@@ -225,7 +225,11 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 	if !ok {
 		size = "A4"
 	}
-	rec := pdf.NewRecorder(pdf.NewDoc("P", "pt", size))
+	doc0 := pdf.NewDoc("P", "pt", size)
+	if d.Layout != nil {
+		doc0 = pdf.NewFpdfSize(d.Layout.W, d.Layout.H)
+	}
+	rec := pdf.NewRecorder(doc0)
 	rec.Fallback = pdf.SystemFallback(d.Lang)
 	rec.Tag(d.Lang)
 	p := &pdfWriter{d: rec, tag: rec.Doc, f: f, doc: d}
@@ -234,7 +238,7 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 	if d.Title != "" {
 		rec.SetTitle(d.Title, true)
 	}
-	if len(d.TitlePage) > 0 {
+	if len(d.TitlePage) > 0 && d.Layout == nil {
 		p.titlePage(d.TitlePage)
 	}
 	p.newPage()
@@ -253,8 +257,11 @@ func (d *Doc) WritePDF(w io.Writer, f PDFFonts) (pdf.Drawing, error) {
 		p.endnotes(len(p.chapterTitles))
 	}
 	p.finishPage()
-	p.pageNumbers(len(d.TitlePage) > 0)
-	p.pageLabels(len(d.TitlePage) > 0)
+	if d.Layout == nil {
+		p.pageNumbers(len(d.TitlePage) > 0)
+		p.pageLabels(len(d.TitlePage) > 0)
+	}
+	p.overPages()
 	var b bytes.Buffer
 	if err := rec.Output(&b); err != nil {
 		return pdf.Drawing{}, err
@@ -303,6 +310,17 @@ type pdfWriter struct {
 	finished  bool                   // the text is all laid out: only notes are left
 	pics      map[string]*pic        // the pictures read, by their Image
 	shapers   map[string]*pdf.Shaper // the faces' shapers, by face and style (made when first needed)
+
+	// a Layout's frames on this page, and the one the text is in
+	frames []Frame
+	frame  int
+	// pageFresh: nothing of the flowing text is on the page yet; fixed:
+	// laying out placed blocks, which never go on to another frame
+	pageFresh, fixed bool
+	// origin is the text's left edge where the block being laid out
+	// started: a line that moved on to a frame further left or right is
+	// drawn shifted by the difference
+	origin float64
 }
 
 // pic is a picture in the PDF: its name there and its size in pixels, or
@@ -390,6 +408,7 @@ func (p *pdfWriter) setup() {
 	p.left, p.right, p.top, p.bottom = margin, p.pageW-margin, margin, p.pageH-margin
 	d.SetMargins(p.left, p.top, p.pageW-p.right)
 	d.SetFont(faceText, "", textSize)
+	p.origin = p.left
 }
 
 // chapterLevel is the level of the headings that start chapters, 0 for
@@ -486,6 +505,7 @@ func (p *pdfWriter) newPage() {
 	p.finishPage()
 	p.d.AddPage()
 	p.y, p.atTop = p.top, true
+	p.startPage()
 	if len(p.carry) > 0 { // a note's rest first, as much as the page's share for notes
 		n := 0
 		for n < len(p.carry) && (n == 0 || p.footHeight(append(p.foot, p.carry[:n+1]...)) <= p.footShare()) {
@@ -539,8 +559,11 @@ func (p *pdfWriter) finishPage() {
 
 // room makes room for h points, on the next page if this one has not.
 func (p *pdfWriter) room(h float64) {
+	if p.fixed {
+		return
+	}
 	if p.y+h > p.limit()+0.01 && !p.atTop {
-		p.newPage()
+		p.advance(false)
 	}
 }
 
@@ -589,12 +612,22 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	news := p.newNotes(refs, nil)
 	if len(news) == 0 {
 		p.room(h)
-	} else if p.y+h+p.notesRoom(news) > p.limit()+0.01 && !p.atTop {
-		p.newPage()
+	} else if p.y+h+p.notesRoom(news) > p.limit()+0.01 && !p.atTop && !p.fixed {
+		p.advance(false)
 	}
-	line(p.y)
+	if dx := p.left - p.origin; dx != 0 && !p.fixed && p.doc.Layout != nil {
+		d := p.d
+		p.d = shifted{d, dx}
+		line(p.y)
+		p.d = d
+	} else {
+		line(p.y)
+	}
 	p.y += h
 	p.atTop = false
+	if !p.fixed {
+		p.pageFresh = false
+	}
 	p.placeNotes(news)
 }
 
@@ -797,6 +830,18 @@ type style struct {
 	href                       string // where it links to ("": nowhere)
 	color                      [3]int
 	rise                       float64 // raised by, in points (a note's number)
+	lead                       float64 // a line's height in sizes (0: leading)
+	underline                  bool
+	bg                         [3]int // the colour behind a paragraph's lines, if hasBg
+	hasBg                      bool
+}
+
+// lineHeight is a line's height in the style.
+func (s style) lineHeight() float64 {
+	if s.lead > 0 {
+		return s.size * s.lead
+	}
+	return s.size * leading
 }
 
 func (s style) fontStyle() string {
@@ -815,6 +860,7 @@ type align int
 const (
 	alignLeft align = iota
 	alignCenter
+	alignRight
 )
 
 // piece is a run of text in one style and font, a space, or a break; a
@@ -886,6 +932,7 @@ func (p *pdfWriter) pieces(spans []Span, base style) []piece {
 		if s.Link != "" {
 			st.href, st.color = s.Link, [3]int{26, 13, 171}
 		}
+		st = spanLooked(st, s.Look)
 		if s.Break {
 			out = append(out, piece{brk: true, st: st})
 			continue
@@ -1359,7 +1406,7 @@ func (p *pdfWriter) flow(spans []Span, base style, left, right float64, a align,
 // A paragraph read right to left is set from the right: its indents
 // (left of the text column's) on the right, its lines right-aligned.
 func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang float64, a align, first func(y float64)) {
-	lh := base.size * leading
+	lh := base.lineHeight()
 	ps := p.pieces(spans, base)
 	rtl := rtlPieces(ps)
 	if rtl {
@@ -1374,6 +1421,8 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		switch {
 		case a == alignCenter:
 			x += p.centred(line, right-left)
+		case a == alignRight && !rtl:
+			x = right - lineWidth(line)
 		case rtl:
 			x = right - lineWidth(line)
 			if i > 0 {
@@ -1384,6 +1433,10 @@ func (p *pdfWriter) flowHanging(spans []Span, base style, left, right, hang floa
 		p.emit(lh, refs(line), func(y float64) {
 			if i == 0 && first != nil {
 				first(y)
+			}
+			if base.hasBg {
+				p.d.SetFillColor(base.bg[0], base.bg[1], base.bg[2])
+				p.d.Rect(min(left, left+hang), y, right-min(left, left+hang), lh, "F")
 			}
 			p.drawLine(line, x, y, lh)
 		})
@@ -1535,9 +1588,9 @@ func (p *pdfWriter) draw(pc piece, x, y, lh float64) {
 		sh.Cell(d, pc.face, pc.st.fontStyle(), pc.st.size, pc.w, lh, pc.text, "L")
 	}
 	base := y + lh/2 + 0.3*pc.st.size // gofpdf's baseline in a cell
-	if pc.st.href != "" || pc.st.strike {
+	if pc.st.href != "" || pc.st.strike || pc.st.underline {
 		d.SetFillColor(pc.st.color[0], pc.st.color[1], pc.st.color[2])
-		if pc.st.href != "" {
+		if pc.st.href != "" || pc.st.underline {
 			d.Rect(x, base+pc.st.size*0.12, pc.w, pc.st.size*0.06, "F")
 		}
 		if pc.st.strike {
@@ -1584,10 +1637,16 @@ func (p *pdfWriter) blocks(bs []*Block, indent float64, quoted bool) {
 func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	left := p.left + indent
 	body := style{size: textSize, italic: quoted}
+	look := b.Look
+	p.breakBefore(look)
+	left = p.left + indent // (a break moved it)
+	defer func(was float64) { p.origin = was }(p.origin)
+	p.origin = p.left
+	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
 		if !first {
-			p.gap(textSize * 0.6)
+			p.gap(gapBefore(look, textSize*0.6))
 		}
 		if img := b.Picture(); img != nil {
 			p.picture(img, b.Spans, left)
@@ -1595,30 +1654,39 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 		defer p.open("P")()
 		if b.Hanging { // a bibliography's entry
-			p.flowHanging(b.Spans, body, left, p.right, 2*indentStp, alignLeft, nil)
+			p.flowHanging(b.Spans, looked(body, look), left, p.right, 2*indentStp, alignLeft, nil)
 			return
 		}
-		p.paragraph(b.Spans, body, left, p.right, alignLeft)
+		l, r, firstLine := indents(look, left, p.right)
+		st := looked(body, look)
+		if look != nil && look.KeepWithNext {
+			p.keep(st.lineHeight() + 2*textSize*leading)
+		}
+		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look), nil)
 	case Heading:
 		lv := min(max(b.Level, 1), 6)
-		st := style{size: headingSizes[lv], bold: true, italic: quoted || lv == 6}
+		st := looked(style{size: headingSizes[lv], bold: true, italic: quoted || lv == 6}, look)
 		if !first {
-			p.gap(st.size * 0.9)
+			p.gap(gapBefore(look, st.size*0.9))
 		}
 		defer p.open("H" + strconv.Itoa(lv))()
 		// with two lines of what follows on its page
-		p.keep(st.size*leading + 2*textSize*leading)
-		p.flow(b.Spans, st, left, p.right, alignLeft, p.headingPlace(b, indent == 0 && !quoted && p.collect == nil))
-		p.gap(st.size * 0.2)
+		p.keep(st.lineHeight() + 2*textSize*leading)
+		l, r, firstLine := indents(look, left, p.right)
+		p.flowHanging(b.Spans, st, l+firstLine, r, -firstLine, alignOf(look),
+			p.headingPlace(b, indent == 0 && !quoted && p.collect == nil && !p.fixed))
+		if look == nil || look.SpaceAfter == nil {
+			p.gap(st.size * 0.2)
+		}
 	case Quote:
 		if !first {
-			p.gap(textSize * 0.6)
+			p.gap(gapBefore(look, textSize*0.6))
 		}
 		defer p.open("BlockQuote")()
 		p.blocks(b.Children, indent+indentStp, true)
 	case List:
 		if !first {
-			p.gap(textSize * 0.6)
+			p.gap(gapBefore(look, textSize*0.6))
 		}
 		n := b.Start
 		if n == 0 {
@@ -1637,6 +1705,11 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			closeBody := p.open("LBody")
 			// the mark with the item's first line, wherever it lands: on its
 			// right when it reads right to left (".1")
+			mst := body
+			if len(it.Children) > 0 && it.Children[0].Kind == Para {
+				mst = looked(body, it.Children[0].Look)
+				mst.bg, mst.hasBg = [3]int{}, false
+			}
 			p.decor = append(p.decor, func(y float64, rtl bool) {
 				mark := "•"
 				switch {
@@ -1645,14 +1718,14 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 				case b.Ordered:
 					mark = num + "."
 				}
-				p.setFont(faceText, body)
+				p.setFont(faceText, mst)
 				mw := p.d.GetStringWidth(mark)
-				x := left + indentStp - 6 - mw
+				x := p.origin + indent + indentStp - 6 - mw
 				if rtl {
 					x = p.right - (left - p.left) - indentStp + 6
 				}
 				was := p.tag.SetStruct(lbl)
-				p.draw(piece{text: mark, face: faceText, st: body, w: mw}, x, y, textSize*leading)
+				p.draw(piece{text: mark, face: faceText, st: mst, w: mw}, x, y, mst.lineHeight())
 				p.tag.SetStruct(was)
 			})
 			if len(it.Children) == 0 {
@@ -1664,10 +1737,13 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		}
 	case Code:
 		if !first {
-			p.gap(textSize * 0.6)
+			p.gap(gapBefore(look, textSize*0.6))
 		}
 		st := style{size: codeSize, mono: true}
-		lh := codeSize * leading
+		if look != nil && look.Size > 0 {
+			st.size = look.Size
+		}
+		lh := st.size * leading
 		defer p.open("Code")()
 		for _, l := range strings.Split(strings.TrimRight(b.Text, "\n"), "\n") {
 			l = strings.ReplaceAll(l, "\t", "    ")
@@ -1688,7 +1764,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 			}
 		}
 	case Rule:
-		p.gap(textSize * 0.6)
+		p.gap(gapBefore(look, textSize*0.6))
 		was := p.tag.SetStruct(nil) // a rule is not read
 		defer p.tag.SetStruct(was)
 		p.emit(textSize*leading, nil, func(y float64) {
@@ -1698,7 +1774,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 		})
 	case Table:
 		if !first {
-			p.gap(textSize * 0.6)
+			p.gap(gapBefore(look, textSize*0.6))
 		}
 		defer p.open("Table")()
 		p.table(b, left)
