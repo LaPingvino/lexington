@@ -935,6 +935,9 @@ func convert(ctx context.Context, o Options) error {
 	if err := openFadeIn(&o); err != nil {
 		return err
 	}
+	if err := openOPML(&o, conf); err != nil {
+		return err
+	}
 	if err := celtxDefaults(&o); err != nil {
 		return err
 	}

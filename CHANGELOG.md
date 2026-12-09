@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cast introduced in capitals in the action, Final Draft's, Celtx's and Beat's tags in and out, and the reports
   made with them (`production.Reports`). `production.Script` is what a text is read with: `ScriptOf` reads it
   as Lexington does; a program with its own outline or character list gives its own.
+- **An outline in (`.opml`, known by its content too):** Workflowy's, OmniOutliner's or Accolade's outline is read
+  as the script's structure (sections, scenes, synopses, notes), as Accolade's File › Open reads one:
+  `lexington outline.opml script.fountain`. The `opml` package (moved from Accolade) reads and writes OPML and
+  indented text, and makes Fountain of an outline (`opml.Fountain`, `opml.WithTitleSection`).
 - **`textfrag` package** (moved from Accolade): the Text Fragments syntax (`text=prefix-,start,end,-suffix`)
   Accolade's source links and breakdown tags name words with, read and written; and `textfrag.Words`, the words
   as they are compared.

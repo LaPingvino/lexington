@@ -121,3 +121,30 @@ func TestBundleTagsInFDX(t *testing.T) {
 		}
 	}
 }
+
+// An outline (OPML) is read as the script's structure, as Accolade's
+// File › Open reads one.
+func TestOPMLInput(t *testing.T) {
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "rain.opml"), filepath.Join(dir, "rain.fountain")
+	src := `<?xml version="1.0"?>
+<opml version="2.0"><head><title>Rain</title></head><body>
+<outline text="Act One"><outline text="INT. KITCHEN - NIGHT" _note="Anna waits."/>
+<outline text="She hears the door."/></outline></body></opml>
+`
+	if err := os.WriteFile(in, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "none.toml")
+	if code := Main(context.Background(), []string{"-config", cfg, in, out}); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "# Act One\n\nINT. KITCHEN - NIGHT\n= Anna waits.\n\n= She hears the door."
+	if !strings.Contains(string(b), want) {
+		t.Errorf("got %q, want %q in it", b, want)
+	}
+}
