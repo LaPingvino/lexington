@@ -247,7 +247,8 @@ type Options struct {
 	// script does (lex.NumberStyle); "" leaves them.
 	Number string
 	// Report writes a production report as CSV (report.Kinds: scenes,
-	// locations, characters, cast) instead of the script.
+	// locations, characters, cast) instead of the script; with To html,
+	// as a web page to print (report.WriteHTML).
 	Report string
 	// Revisions prints the lines' revisions (lex.Line.Revision): the PDF's
 	// marks, changed pages' headers, those pages only or on coloured
@@ -373,7 +374,19 @@ type Options struct {
 	Fix, Fixes string
 	DryRun     bool
 
+	// Translate is the language to write the Fountain input's scene
+	// headings in (cli/translate.go: rules.TranslatedLines), the words the
+	// matchups propose for its own; Words changes or clears them, as
+	// INT=BIN,EST= (cleared: kept as typed). The run reads the text in
+	// Translate from there on; Fountain out is the text as it is.
+	Translate, Words string
+	// ListPages writes, instead of the script, its pages as CSV: a PDF
+	// input's as it prints them (pdfin.ReadPages), any other's as
+	// Lexington's PDF would (Pages).
+	ListPages bool
+
 	fixOut     io.Writer      // where -dryrun reports (nil: standard output)
+	printed    *[]pdfin.PrintedPage // if not nil, set to a PDF input's pages as it prints them (-pages)
 	imported   *rules.Preset  // the format a Final Draft input brings, when no -e names one (cli/imported.go)
 	in         []byte         // the input's text, read from a bundle (nil: Input's)
 	noIncludes bool           // {{INCLUDE: …}}s left as they are: a script sent to a server reads no files
@@ -559,6 +572,7 @@ type flagState struct {
 	o                                        Options
 	dump, help, presets, titlePages, version bool
 	scripts, corrections                     bool
+	languages, ocrLanguages                  bool
 	revisions, revisionOrders                bool
 	status                                   string // -status-file: read before (statusFileOf)
 }
@@ -574,8 +588,13 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.FormatDir, "formats", "", "Folders of format files of your own (name.toml, as Lexington's presets), as a path list, to use with -e.")
 	fs.BoolVar(&st.dump, "dumpconfig", false,
 		"Dump the default configuration to the location of --config to be adapted manually.")
-	fs.StringVar(&st.o.SceneIn, "scenein", "", "Configuration to use for scene header detection on input.")
-	fs.StringVar(&st.o.SceneOut, "sceneout", "", "Configuration to use for scene header detection on output.")
+	fs.StringVar(&st.o.SceneIn, "scenein", "",
+		"The script's language (en, eo, de, ...: -languages lists them): which lines are scene headings, "+
+			"cues and transitions, and the language OCR reads scans in (default: the input's name says, "+
+			"script.eo.fountain, else en).")
+	fs.StringVar(&st.o.SceneOut, "sceneout", "",
+		"The language the output is read in: Fountain gets force marks where it would read a line otherwise "+
+			"(default: the output's name says, else en).")
 	fs.StringVar(&st.o.Elements, "e", "",
 		"Element settings to use: a preset (see -presets) or a set from the settings file "+
 			"(default: an .accolade's own format, else default).")
@@ -671,7 +690,9 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 	fs.StringVar(&st.o.Number, "number", "",
 		"Number the scenes without a number: count (on from the last whole number), or as a locked script, keeping the numbers there are: 10A (a new scene after 10 is 10A, the default style) or A11 (before 11).")
 	fs.StringVar(&st.o.Report, "report", "",
-		"Write a report as CSV instead of the script: scenes (number, heading, page, length in eighths, who speaks), locations, characters or cast (numbered by size). Pages are measured as -e and -page print them.")
+		"Write a report as CSV instead of the script: scenes (number, heading, page, length in eighths, who speaks), "+
+			"locations, characters or cast (numbered by size); with -to html (or OUT a .html) as a page to print. "+
+			"Pages are measured as -e and -page print them.")
 	fs.StringVar(&st.o.LockFile, "lock", "",
 		"Keep the locked pages in this file (as -lockpages writes them): each page's breaks and number, A-pages (12A) for text that grew; the FDX gets them as <LockedPages>.")
 	fs.BoolVar(&st.o.LockPages, "lockpages", false,
@@ -725,6 +746,19 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"What the PDF prints after the name above a broken speech's rest (default: (CONT'D)).")
 	fs.StringVar(&st.o.TemplatePath, "template", "",
 		"Path to a custom template file (e.g., for HTML, FDX, or LaTeX output).")
+	fs.StringVar(&st.o.Translate, "translate", "",
+		"Write the Fountain input's scene headings in this language's words (eo, de, ...: -languages lists them), "+
+			"each scene word as the matchups propose (INT. to EN.), and read it in that language from there on. "+
+			"Fountain out is the text with only its headings changed. -dryrun lists the proposals.")
+	fs.StringVar(&st.o.Words, "words", "",
+		"With -translate: what a scene word becomes, as a comma list, INT=BIN,EXT=EKST; WORD= keeps it as typed.")
+	fs.BoolVar(&st.languages, "languages", false,
+		"List the languages for -scenein, -sceneout and -translate, with their scene words and heading patterns.")
+	fs.BoolVar(&st.ocrLanguages, "ocrlanguages", false,
+		"List the languages OCR reads scans in (tesseract's installed ones); a script's language says which.")
+	fs.BoolVar(&st.o.ListPages, "pages", false,
+		"Write the script's pages as CSV instead of the script: a PDF's as it prints them "+
+			"(number, label, revision, omitted, first line), any other's as -to pdf would.")
 	fs.StringVar(&st.status, "status-file", "",
 		"Write why the run failed to this file (and remove it first): for a caller that cannot see the exit code.")
 	fs.BoolVar(&st.help, "help", false, "Show the help: the common uses and the topics; -help TOPIC a topic's flags.")
@@ -816,6 +850,10 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 		}
 	case st.corrections:
 		listCorrections(rules.GetConf(o.ConfigFile))
+	case st.languages:
+		listLanguages(os.Stdout, rules.GetConf(o.ConfigFile))
+	case st.ocrLanguages:
+		listOCRLanguages(os.Stdout)
 	case st.scripts:
 		if err := listScripts(o.Input); err != nil {
 			return o, false, err
@@ -838,8 +876,8 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
-	if o.DryRun && !fixing(o) && o.Doubts == "" {
-		return errors.New("-dryrun is for -fix, -fixes and -doubts")
+	if o.DryRun && !fixing(o) && o.Doubts == "" && o.Translate == "" {
+		return errors.New("-dryrun is for -fix, -fixes, -doubts and -translate")
 	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
@@ -901,6 +939,17 @@ func convert(ctx context.Context, o Options) error {
 	if o.Doubts != "" {
 		return doubtsCommand(o, conf, in)
 	}
+	if o.Translate != "" {
+		text, done, terr := translateInput(&o, conf, in)
+		if terr != nil || done {
+			return terr
+		}
+		in = strings.NewReader(text)
+		if o.To == internal.FormatFountain && o.Strip == "" && !o.KeepLoose && !fixing(o) &&
+			!writesTable(o) && !o.LockPages && !o.NextRevision && !o.Lint {
+			return writeFountain(o, conf, text) // the text, its headings changed
+		}
+	}
 	fixText := "" // the Fountain input's text, for its own corrections
 	if fixing(o) && o.KeepLoose {
 		return errors.New("-fix and -keeploose: correct the script first, then keep its loose reading")
@@ -937,9 +986,16 @@ func convert(ctx context.Context, o Options) error {
 	if err != nil {
 		return fmt.Errorf("-revisionorder: %w", err)
 	}
+	var printed []pdfin.PrintedPage
+	if o.ListPages {
+		o.printed = &printed
+	}
 	screenplay, sets, err := parseInputSets(o, conf, in)
 	if err != nil {
 		return err
+	}
+	if o.ListPages && o.From == internal.FormatPDF {
+		return writePrintedPages(o, screenplay, printed)
 	}
 	if fixing(o) && (o.From != internal.FormatFountain || !fixAsText(o)) {
 		var done bool
@@ -1000,6 +1056,9 @@ func Write(ctx context.Context, screenplay lex.Screenplay, o Options) error {
 func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if o.ListPages { // as the PDF prints it: Pages makes it ready to print
+		return writePages(o, screenplay)
 	}
 	screenplay, err := readyToPrint(&o, conf, screenplay)
 	if err != nil {
@@ -1301,10 +1360,25 @@ func writeReport(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 	if err != nil {
 		return err
 	}
-	if err := t.WriteCSV(out); err != nil {
+	write := t.WriteCSV
+	if o.To == internal.FormatHTML { // a page to print, as Accolade's Reports print it
+		write = func(w io.Writer) error {
+			return report.WriteHTML(w, reportTitle(o), "", t)
+		}
+	}
+	if err := write(out); err != nil {
 		return errors.Join(err, closeOut())
 	}
 	return closeOut()
+}
+
+// reportTitle is an HTML report's title: the report and the script's name.
+func reportTitle(o Options) string {
+	title := strings.ToUpper(o.Report[:1]) + strings.ToLower(o.Report[1:])
+	if o.Input != "" && o.Input != "-" {
+		title += ": " + filepath.Base(o.Input)
+	}
+	return title
 }
 
 // PDFWarning says what a PDF of the screenplay cannot print as written,
@@ -1510,7 +1584,7 @@ func stripInput(o Options, conf rules.TOMLConf, in io.Reader) (string, error) {
 // -keeploose as fountain.KeepLoose has it): a copy, never over the input.
 func writeFountain(o Options, conf rules.TOMLConf, text string) error {
 	if o.Output == "" || (o.Input != "-" && o.Output != "-" && sameFile(o.Input, o.Output)) {
-		return errors.New("-strip writes a copy: give -o another file than the input")
+		return errors.New("-strip and -translate write a copy: give -o another file than the input")
 	}
 	if o.KeepLoose {
 		crlf := strings.Contains(text, "\r\n")
@@ -1688,7 +1762,13 @@ func parseInputSets(o Options, conf rules.TOMLConf, input io.Reader) (lex.Screen
 			return nil, nil, fmt.Errorf("-ocr %q: auto, redo or off", o.OCR)
 		}
 		opts.Skipped = func(page int, err error) { log.Printf("Left out page %d: %v", page, err) }
-		s, sets, err := pdfin.ReadRevisions(bytes.NewReader(data), int64(len(data)), opts)
+		var s lex.Screenplay
+		var sets []lex.RevisionSet
+		if o.printed != nil {
+			s, sets, *o.printed, err = pdfin.ReadPages(bytes.NewReader(data), int64(len(data)), opts)
+		} else {
+			s, sets, err = pdfin.ReadRevisions(bytes.NewReader(data), int64(len(data)), opts)
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("could not read the PDF: %w", err)
 		}

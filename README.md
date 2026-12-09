@@ -30,6 +30,14 @@ This installs Lexington to your go/bin directory. If this directory is in your e
 
 ## Basic Usage
 
+`lexington -h` shows the common uses and the help's topics; `lexington help
+TOPIC` (or `-h TOPIC`) a topic's flags: files, formats, batch, settings,
+page, revisions, colors, sides, dual, fountain, language, fix, import,
+reports. `lexington help FLAG` is one flag (`help colorstyle`, `help -page`
+for the flag where a topic has its name), `lexington help all` every flag,
+and `lexington help settings KEY` what a key of the settings file is
+(`help settings DualNames`).
+
 Convert a Fountain screenplay to PDF (multiple options):
 ```bash
 # Direct PDF generation (built-in, supports dual dialogue); the shortest form,
@@ -92,9 +100,11 @@ lexington old/*.fdr old/*.fdt fountain -to fountain
   settings did not say), and counts them: converted, skipped (not a format Lexington reads, or there
   already) and failed. The exit code is 1 when any failed.
 
-For a complete overview of command line options:
+For the command line options, by topic:
 ```bash
-lexington -help
+lexington -h            # the common uses and the topics
+lexington help page     # a topic's flags
+lexington help all      # every flag
 ```
 
 ## Features
@@ -335,6 +345,22 @@ read the same elements (force marks — `.EN. DOMO`, `!INT. is English`,
 older `[Scenes]`, `[Matchups]` and `[Directions]` tables are read as
 before.
 
+`-languages` lists the languages, with their scene words and heading
+patterns. `-translate LANG` writes a Fountain script's scene headings in
+another language's words, as Accolade's Script Language > Translate does:
+each scene word the script uses becomes the word the matchups propose
+(`INT.` to `EN.`, `EXT.` to `EKST.`), `-words INT=ENE.,EST=` changes a
+proposal or keeps a word as typed, and a heading that the new language
+would not read as one gets a dot. Action lines the new language would
+read as headings get a `!`. `-dryrun` lists the proposals and writes
+nothing. Fountain out is the text with only its headings changed; any
+other output reads the text in the new language:
+
+```bash
+lexington -translate eo -dryrun script.fountain
+lexington -translate eo script.fountain script.eo.fountain
+```
+
 ### A language's direction
 
 Every line runs the way its own characters say: a direction mark at its
@@ -491,7 +517,19 @@ A scanned script (only images, no text layer) is read with OCR by
 itself, saying so: tesseract when it is installed (in the script's
 language, with `-scenein`), else the OCR built into Lexington (English,
 slower: package `ocrwasm`). `-ocr=off` leaves such pages unread. Programs
-can pass any OCR (`pdfin.Options`).
+can pass any OCR (`pdfin.Options`). `-ocrlanguages` lists the languages
+the installed tesseract reads.
+
+`-pages` writes a script's pages as CSV in place of the script: a PDF's
+as it prints them (the PDF's page, the number printed on it, the revision
+its header or marks say, a title or OMITTED page, how many lines are
+marked, its first line: `pdfin.ReadPages`), any other script's as
+Lexington's PDF prints it with the same settings (`-e`, `-page`, `-lock`:
+the label, the latest revision on it, an A-page the lock had not got).
+
+```bash
+lexington -pages draft.pdf pages.csv
+```
 
 ### Bundles: Accolade, Highland, TextBundle
 
@@ -950,6 +988,8 @@ scene is at least 1/8 and rounded to the nearest eighth
 
 ```bash
 lexington -report scenes -i script.fountain -o scenes.csv
+# a page to print, as Accolade's Reports print it
+lexington -report cast script.fountain cast.html
 ```
 
 Locked pages: `-lockpages` writes where each page starts (by its words,
@@ -1061,4 +1101,4 @@ brew install basictex
 nix-shell -p texlive.combined.scheme-medium
 ```
 
-For a more complete overview of the command line options, use `lexington -help`.
+For the command line options, see `lexington -h` and `lexington help TOPIC` (`lexington help all` for every flag).

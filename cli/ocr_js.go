@@ -2,8 +2,16 @@
 
 package cli
 
-import "github.com/LaPingvino/lexington/pdfin"
+import (
+	"fmt"
+	"io"
+
+	"github.com/LaPingvino/lexington/pdfin"
+)
 
 // pdfOCR: none in the browser (the built-in OCR is a WebAssembly program
 // itself, several megabytes).
 func pdfOCR(string) (pdfin.OCR, func()) { return nil, nil }
+
+// listOCRLanguages: none in the browser.
+func listOCRLanguages(w io.Writer) { fmt.Fprintln(w, "(no OCR in the browser)") }

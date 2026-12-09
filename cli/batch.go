@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/lexington/bundle"
+	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/osf"
 	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
@@ -207,7 +208,7 @@ func RunBatch(ctx context.Context, o Options) (*Summary, error) {
 		}
 	case o.LockPages:
 		return nil, errors.New("-lockpages with many inputs: give -o as a pattern ('out/%t.lock')")
-	case o.To == "" && o.Report == "":
+	case o.To == "" && !writesTable(o):
 		return nil, fmt.Errorf("-o %s is a folder: give the format with -to (%s), or a pattern ('%s')",
 			o.Output, formatKeys(false), filepath.Join(o.Output, "%t.fountain"))
 	}
@@ -337,15 +338,15 @@ func batchOutput(o Options, it batchItem) (out, to string, err error) {
 			return "", "", err
 		}
 	} else {
-		ext := "csv" // -report's
-		if f, ok := FormatFor(o.To); ok && o.Report == "" {
+		ext := "csv" // -report's, -pages'
+		if f, ok := FormatFor(o.To); ok && (!writesTable(o) || o.Report != "" && f.Key == internal.FormatHTML) {
 			ext = f.Extension()
 		}
 		name := filepath.Base(strings.TrimRight(it.path, `/\`))
 		name = strings.TrimSuffix(name, filepath.Ext(name))
 		out = filepath.Join(o.Output, filepath.Dir(it.rel), name+"."+ext)
 	}
-	if o.To != "" || o.Report != "" || o.LockPages || bundle.Is(out) {
+	if o.To != "" || writesTable(o) || o.LockPages || bundle.Is(out) {
 		return out, o.To, nil
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(out), "."))
@@ -599,3 +600,7 @@ func dryRunBatch(ctx context.Context, o Options, inputs []string) (*Summary, err
 	}
 	return sum, nil
 }
+
+// writesTable tells whether a run writes a table (-report, -pages) in
+// place of the script.
+func writesTable(o Options) bool { return o.Report != "" || o.ListPages }

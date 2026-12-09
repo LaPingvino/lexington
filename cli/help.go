@@ -53,7 +53,7 @@ var helpTopics = []helpTopic{
 			"help settings KEY says what one of its keys is.",
 		Flags: []string{"config", "dumpconfig", "formats", "e", "presets"},
 		More:  listSettings},
-	{Key: "page", Title: "The page: paper, breaks, numbers, title page",
+	{Key: pageColumn, Title: "The page: paper, breaks, numbers, title page",
 		Intro: "How pdf (and docx, odt, printed html where they can) lays the script out.",
 		Flags: []string{"page", "pagination", "scenenumbers", "number", "more", "contd", "continueds",
 			"header", "footer", "titlepage", "titlepages", "notitlepage", "mergeomitted", "lock", "lockpages"}},
@@ -71,12 +71,12 @@ var helpTopics = []helpTopic{
 	{Key: "language", Title: "Languages of the scene headings",
 		Intro: "A script's language is its file name's (script.eo.fountain), else -scenein's, else English: " +
 			"it says which lines are scene headings, cues and transitions.",
-		Flags: []string{"scenein", "sceneout"}},
+		Flags: []string{"scenein", "sceneout", "languages", "translate", "words"}},
 	{Key: "fix", Title: "Corrections: fixing a script's lines",
 		Intro: "See docs/corrections.md.",
 		Flags: []string{"fix", "fixes", "dryrun", "corrections"}},
 	{Key: "import", Title: "Reading PDFs and scans: OCR, import notes, pages",
-		Flags: []string{"ocr", "importnotes", "doubts"}},
+		Flags: []string{"ocr", "ocrlanguages", "importnotes", "doubts", "pages"}},
 	{Key: "reports", Title: "Reports instead of the script",
 		Flags: []string{"report", "lengths"}},
 }

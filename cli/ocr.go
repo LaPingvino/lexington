@@ -4,6 +4,8 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"log"
 
 	"github.com/LaPingvino/lexington/ocrwasm"
@@ -22,4 +24,17 @@ func pdfOCR(lang string) (ocr pdfin.OCR, done func()) {
 	}
 	o := ocrwasm.New()
 	return o, func() { o.Close(context.Background()) }
+}
+
+// listOCRLanguages lists the languages OCR reads scans in, for
+// -ocrlanguages: tesseract's installed ones, else the built-in English.
+func listOCRLanguages(w io.Writer) {
+	t, ok := pdfin.InstalledTesseract()
+	if !ok {
+		fmt.Fprintln(w, "en  (tesseract is not installed: the built-in OCR reads English only)")
+		return
+	}
+	for _, l := range t.Languages() {
+		fmt.Fprintln(w, l)
+	}
 }

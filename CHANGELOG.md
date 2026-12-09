@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Help by topic:** `lexington -h` is the common uses and the topics (files, formats, batch, settings, page,
+  revisions, colors, sides, dual, fountain, language, fix, import, reports), not 140 lines of flags. `lexington
+  help TOPIC` (or `-h TOPIC`) is a topic's flags, `help FLAG` one flag, `help all` every flag by topic, `help
+  settings KEY` what a key of the settings file is. The topics are made from the flags themselves; a test keeps
+  every flag in a topic. A flag Lexington does not know says where the help is instead of printing all of it;
+  `-h` exits 0, and the help goes to standard output.
+- **`-translate LANG`:** a Fountain script's scene headings in another language's words (Accolade's Script
+  Language > Translate): the matchups' proposals, `-words INT=ENE.,EST=` to change or keep one, `-dryrun` to
+  list them. Converted on, the text is read in the new language.
+- **`-languages`** lists the languages with their scene words and heading patterns; **`-ocrlanguages`** the
+  languages the installed tesseract reads.
+- **`-pages`:** a script's pages as CSV: a PDF's as it prints them (number, label, revision, title or OMITTED,
+  marked lines, first line), any other's as Lexington's PDF prints it.
+- **`-report` as a page to print:** with `-to html` or an `.html` output, a report is the HTML Accolade's
+  Reports print, not CSV.
+
 ## [1.77.1] - 2026-12-06
 
 ### Fixed
