@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marked lines, first line), any other's as Lexington's PDF prints it.
 - **`-report` as a page to print:** with `-to html` or an `.html` output, a report is the HTML Accolade's
   Reports print, not CSV.
+- **`cli.Help()`:** the command line's flags by topic (name, kind, usage, default), for programs that document
+  them. `-help` no longer prints every flag in `flag.PrintDefaults`' form: a program that read that text (Accolade's
+  docs/help test) reads `cli.Help()` instead.
+
+### Changed
+- `-h`, `-help` and `help` print to standard output and exit 0 (`-h` exited 2). `-report` with an `.html` output
+  writes HTML (it wrote CSV under that name).
 
 ## [1.77.1] - 2026-12-06
 
