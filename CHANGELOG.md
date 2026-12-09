@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.78.1] - 2026-12-09
+
+### Fixed
+- **PDF import:** a speech may start between the action margin and the dialogue indent, so a cue over a slightly short dialogue line is no longer read as action.
+
 ## [1.78.0] - 2026-12-09
 
 ### Added
