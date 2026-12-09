@@ -1,6 +1,6 @@
 //go:build darwin && cgo
 
-package pdf
+package sysfont
 
 /*
 #cgo LDFLAGS: -framework CoreText -framework CoreFoundation

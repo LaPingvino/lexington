@@ -1,14 +1,12 @@
 //go:build !js
 
-package pdf
+package sysfont
 
 import (
 	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf16"
-
-	"github.com/LaPingvino/lexington/rules"
 )
 
 // The script's language, as each system's fallback asks for it, and what
@@ -50,15 +48,11 @@ var allRegions = func() map[string]bool {
 	return out
 }()
 
-// langFor is a language (a BCP 47 tag, Lexington's "hekaya", "" for
-// none) as the fallbacks name it. A name that is no tag is none, and so
+// langFor is a language (a BCP 47 tag, "" for none) as the fallbacks name it. A name that is no tag is none, and so
 // is one whose language is not of two or three letters (ISO 639: the
 // "draft" of script.draft.fountain is no language).
 func langFor(lang string) fallbackLang {
-	if strings.EqualFold(strings.TrimSpace(lang), rules.Hekaya) {
-		lang = "ar"
-	}
-	tag := rules.Tag(strings.TrimSpace(lang))
+	tag := langTag(strings.TrimSpace(lang))
 	if tag == "" {
 		return fallbackLang{}
 	}
@@ -295,4 +289,50 @@ func (s *textSource) before(pos int) (int, int) {
 // localeRun is how long the run of the language from pos is: to the end.
 func (s *textSource) localeRun(pos int) int {
 	return max(len(s.text)-pos, 0)
+}
+
+// langTag is a language tag as BCP 47 writes it: the language in small
+// letters, a script (four letters) with a capital, a region (two
+// letters) in capitals, the rest in small letters, joined by -
+// ("HI_deva_in": "hi-Deva-IN"). "" for what is no tag.
+func langTag(lang string) string {
+	parts := strings.FieldsFunc(lang, func(r rune) bool { return r == '-' || r == '_' })
+	if len(parts) == 0 || strings.Count(lang, "-")+strings.Count(lang, "_") != len(parts)-1 {
+		return ""
+	}
+	for i, p := range parts {
+		letters, ok := subtag(p)
+		switch {
+		case !ok || i == 0 && !letters:
+			return ""
+		case i == 0:
+			parts[i] = strings.ToLower(p)
+		case letters && len(p) == 4:
+			parts[i] = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
+		case letters && len(p) == 2:
+			parts[i] = strings.ToUpper(p)
+		default:
+			parts[i] = strings.ToLower(p)
+		}
+	}
+	return strings.Join(parts, "-")
+}
+
+// subtag reports whether p is all letters, and whether it is a subtag
+// at all (one to eight letters and digits).
+func subtag(p string) (letters, ok bool) {
+	if p == "" || len(p) > 8 {
+		return false, false
+	}
+	letters = true
+	for _, r := range p {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9':
+			letters = false
+		default:
+			return false, false
+		}
+	}
+	return letters, true
 }

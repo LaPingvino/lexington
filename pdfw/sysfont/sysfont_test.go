@@ -1,6 +1,6 @@
 //go:build !js
 
-package pdf
+package sysfont
 
 import (
 	"encoding/binary"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/lexington/font"
+	"golang.org/x/image/font/gofont/goregular"
 )
 
 // resetSys forgets the fonts read and the characters found, for a test
@@ -25,11 +25,8 @@ func resetSys(t *testing.T) {
 				sf.src.close()
 			}
 		}
-		sys.files, sys.found, sys.walk, sys.regional = map[string]*sysFile{}, map[sysKey]sysGlyph{}, nil, map[[2]string]string{}
+		sys.files, sys.found, sys.walk, sys.regional = map[string]*sysFile{}, map[sysKey]Glyph{}, nil, map[[2]string]string{}
 		sys.mu.Unlock()
-		fallbackMu.Lock()
-		fallbackCache, fallbackOrder, outlines = map[string][]byte{}, nil, map[outlineKey]convertedGlyph{}
-		fallbackMu.Unlock()
 	}
 	reset()
 	saved := systemFallback
@@ -85,7 +82,7 @@ func ttcOf(ttf []byte) []byte {
 func TestFontDirsMacOS(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir() // before resetSys: its cleanup closes the files, then they go (Windows)
 	resetSys(t)
-	ttf := font.GetFont(font.CourierBadiName, "")
+	ttf := goregular.TTF
 	ttc := ttcOf(ttf)
 	files := map[string][]byte{
 		root + "/System/Library/Fonts/Hiragino Sans GB.ttc":                                                      ttc,
@@ -125,7 +122,7 @@ func TestFontDirsMacOS(t *testing.T) {
 	// a glyph is read out of a collection the walk found
 	systemFallback = func([]rune, bool, fallbackLang) map[rune][]string { return nil }
 	sys.walk = faces
-	if g := systemGlyphs([]rune("Ĉ"), false, ""); g['Ĉ'].f == nil {
+	if g := Glyphs([]rune("Ĉ"), false, ""); g['Ĉ'].Font == nil {
 		t.Error("no Ĉ from the collections of the folders")
 	}
 }
@@ -149,7 +146,7 @@ const zhJa = "一上下不丛个举么也了人什们你好名夫子年日月老
 func needCJKFolders(t *testing.T) {
 	t.Helper()
 	systemFallback = func([]rune, bool, fallbackLang) map[rune][]string { return nil }
-	if len(systemGlyphs([]rune(zhJa), false, "")) < len([]rune(zhJa)) {
+	if len(Glyphs([]rune(zhJa), false, "")) < len([]rune(zhJa)) {
 		t.Skip("no font in this computer's font folders has Chinese and Japanese")
 	}
 	resetSys(t)
@@ -162,13 +159,13 @@ func TestSystemGlyphsWithoutFontconfig(t *testing.T) {
 	resetSys(t)
 	needCJKFolders(t)
 	systemFallback = func([]rune, bool, fallbackLang) map[rune][]string { return nil }
-	got := systemGlyphs([]rune(zhJa), false, "")
+	got := Glyphs([]rune(zhJa), false, "")
 	for _, r := range zhJa {
-		if got[r].f == nil {
+		if got[r].Font == nil {
 			t.Errorf("no font for %c", r)
 		}
 	}
-	if b := systemGlyphs([]rune("一東"), true, ""); len(b) != 2 {
+	if b := Glyphs([]rune("一東"), true, ""); len(b) != 2 {
 		t.Errorf("bold: %d of 2", len(b))
 	}
 }
@@ -182,23 +179,23 @@ func TestRankedFontsLackingThem(t *testing.T) {
 	resetSys(t)
 	needCJKFolders(t)
 	courier := filepath.Join(t.TempDir(), "Courier.ttf")
-	if err := os.WriteFile(courier, font.GetFont(font.CourierBadiName, ""), 0o644); err != nil {
+	if err := os.WriteFile(courier, goregular.TTF, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	systemFallback = func(r []rune, _ bool, _ fallbackLang) map[rune][]string { return ranked(r, []string{courier + "#0"}) }
-	zh := systemGlyphs([]rune("一上下不丛个举么"), false, "")
-	ja := systemGlyphs([]rune("上夫子年日月老（）パリ"), false, "")
+	zh := Glyphs([]rune("一上下不丛个举么"), false, "")
+	ja := Glyphs([]rune("上夫子年日月老（）パリ"), false, "")
 	for _, r := range "一上下不丛个举么" {
-		if zh[r].f == nil {
+		if zh[r].Font == nil {
 			t.Errorf("zh: no font for %c", r)
 		}
 	}
 	for _, r := range "上夫子年日月老（）パリ" {
-		if ja[r].f == nil {
+		if ja[r].Font == nil {
 			t.Errorf("ja: no font for %c", r)
 		}
 	}
-	if m := systemHas([]rune("ܐܠ" + "上")); !m['上'] {
+	if m := Has([]rune("ܐܠ" + "上")); !m['上'] {
 		t.Error("上 missing beside characters no font has")
 	}
 }

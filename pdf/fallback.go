@@ -17,6 +17,7 @@ import (
 
 	"github.com/LaPingvino/lexington/lekhan"
 	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/pdfw/sysfont"
 )
 
 // Fallback glyphs. Courier Badi has no CJK, and a font file given may
@@ -190,17 +191,13 @@ func outlineOf(s sysGlyph, upem, adv float64) ([]byte, glyphBox) {
 	if o, ok := outlines[k]; ok {
 		return o.glyf, o.box
 	}
-	g, b := outline(s.f, s.g, upem, adv)
+	g, b := outline(s.Font, s.GID, upem, adv)
 	outlines[k] = convertedGlyph{g, b}
 	return g, b
 }
 
 // sysGlyph is where a character's glyph is found: a font and its glyph.
-type sysGlyph struct {
-	f    *sfnt.Font
-	g    sfnt.GlyphIndex
-	face string // its face, "path#index"
-}
+type sysGlyph = sysfont.Glyph
 
 // mergeGlyphs is base (a TrueType file: glyf outlines) with a glyph for
 // each of runes added at its end, mapped in its cmap: found's outline,

@@ -161,3 +161,27 @@ func TestFallbackMarks(t *testing.T) {
 		t.Errorf("ু is %.2fpt wide, want none", w)
 	}
 }
+
+// Hekaya's script is asked for in Arabic.
+func TestFontLang(t *testing.T) {
+	for in, want := range map[string]string{"hekaya": "ar", "Hekaya ": "ar", "ja": "ja", "": ""} {
+		if got := fontLang(in); got != want {
+			t.Errorf("fontLang(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A Japanese script's font and a Chinese one's, made of the computer's
+// fonts for the same Han characters, differ (each its region's forms).
+func TestLanguageFallbackFontsDiffer(t *testing.T) {
+	const han = "直骨"
+	ja, zh := systemGlyphs([]rune(han), false, "ja"), systemGlyphs([]rune(han), false, "zh")
+	if ja['直'].Face == "" || ja['直'].Face == zh['直'].Face {
+		t.Skip("no Japanese and Chinese faces of their own here")
+	}
+	base := font.GetFont("CourierPrime", "")
+	jaF, zhF := withFallback(base, "", []rune(han), "ja"), withFallback(base, "", []rune(han), "zh")
+	if bytes.Equal(jaF, zhF) || bytes.Equal(jaF, base) {
+		t.Error("the Japanese and the Chinese script's fonts are the same")
+	}
+}

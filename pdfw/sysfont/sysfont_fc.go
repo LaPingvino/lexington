@@ -1,6 +1,6 @@
 //go:build !js && !windows && !(darwin && cgo)
 
-package pdf
+package sysfont
 
 import "os/exec"
 

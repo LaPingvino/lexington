@@ -296,11 +296,12 @@ func (f *Font) write(w *writer) error {
 	}
 	ff := f.file
 	var file []byte
+	var gidMap []uint16 // a TrueType subset's glyph for each CID (the original glyph's number)
 	var err error
 	if ff.isCFF {
 		file, err = cff.Subset(ff.table("CFF "), func(g int) bool { return keep[uint16(g)] })
 	} else {
-		file, err = subsetTrueType(ff, keep)
+		file, gidMap, err = subsetTrueType(ff, keep)
 	}
 	if err != nil {
 		return fmt.Errorf("pdfw: embedding %s: %w", ff.PostScriptName, err)
@@ -321,10 +322,17 @@ func (f *Font) write(w *writer) error {
 	w.obj(f.obj, fmt.Sprintf("<< /Type /Font /Subtype /Type0 /BaseFont %s /Encoding /Identity-H "+
 		"/DescendantFonts [%s] /ToUnicode %s >>",
 		name(base), ref(cid), ref(toUni)))
-	sub, fileKey := "/CIDFontType2", "/FontFile2"
-	extra := " /CIDToGIDMap /Identity"
+	sub, fileKey, extra := "/CIDFontType2", "/FontFile2", ""
 	if ff.isCFF {
-		sub, fileKey, extra = "/CIDFontType0", "/FontFile3", ""
+		sub, fileKey = "/CIDFontType0", "/FontFile3"
+	} else {
+		cidMap := w.alloc()
+		m := make([]byte, 2*len(gidMap))
+		for c, g := range gidMap {
+			binary.BigEndian.PutUint16(m[2*c:], g)
+		}
+		w.stream(cidMap, "", m, false)
+		extra = " /CIDToGIDMap " + ref(cidMap)
 	}
 	w.obj(cid, fmt.Sprintf("<< /Type /Font /Subtype %s /BaseFont %s "+
 		"/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor %s /DW %s /W %s%s >>",
@@ -402,11 +410,12 @@ func (f *Font) toUnicode(gids []uint16) []byte {
 }
 
 // subsetTrueType is the font with only the glyphs kept (and the glyphs
-// they are made of) outlined, the others empty; glyph IDs unchanged, the
-// glyphs after the last kept left out.
+// they are made of), numbered again from 0 in their order, and the new
+// number of each glyph by its old one (the PDF's CIDToGIDMap: the text
+// keeps the original numbers as its codes).
 //
 //nolint:gocyclo,funlen // one pass over the tables a subset rewrites: glyf, loca, head, maxp, hhea, hmtx
-func subsetTrueType(ff *FontFile, keep map[uint16]bool) ([]byte, error) {
+func subsetTrueType(ff *FontFile, keep map[uint16]bool) (file []byte, gidMap []uint16, err error) {
 	head, loca, glyf := ff.table("head"), ff.table("loca"), ff.table("glyf")
 	long := i16(head, 50) != 0
 	n := ff.NumGlyphs
@@ -465,23 +474,33 @@ func subsetTrueType(ff *FontFile, keep map[uint16]bool) ([]byte, error) {
 			}
 		}
 	}
-	last := 0
+	// the glyphs kept, numbered from 0 (.notdef) in their order
+	order := []int{0}
 	for g := range all {
-		last = max(last, g)
+		if g != 0 {
+			order = append(order, g)
+		}
 	}
-	count := last + 1
+	slices.Sort(order[1:])
+	newID := make(map[int]uint16, len(order))
+	for i, g := range order {
+		newID[g] = uint16(i)
+	}
+	count := len(order)
 	var newGlyf bytes.Buffer
 	newLoca := make([]byte, 4*(count+1))
-	for g := 0; g < count; g++ {
-		binary.BigEndian.PutUint32(newLoca[4*g:], uint32(newGlyf.Len()))
-		if all[g] {
-			newGlyf.Write(glyph(g))
-			for newGlyf.Len()%4 != 0 {
-				newGlyf.WriteByte(0)
-			}
+	for i, g := range order {
+		binary.BigEndian.PutUint32(newLoca[4*i:], uint32(newGlyf.Len()))
+		newGlyf.Write(renumbered(glyph(g), newID))
+		for newGlyf.Len()%4 != 0 {
+			newGlyf.WriteByte(0)
 		}
 	}
 	binary.BigEndian.PutUint32(newLoca[4*count:], uint32(newGlyf.Len()))
+	gidMap = make([]uint16, order[count-1]+1)
+	for i, g := range order {
+		gidMap[g] = uint16(i)
+	}
 
 	newHead := bytes.Clone(head)
 	binary.BigEndian.PutUint16(newHead[50:], 1)
@@ -491,14 +510,19 @@ func subsetTrueType(ff *FontFile, keep map[uint16]bool) ([]byte, error) {
 	hhea := bytes.Clone(ff.table("hhea"))
 	nh := int(u16(hhea, 34))
 	hmtx := ff.table("hmtx")
-	var newHmtx []byte
-	if count <= nh {
-		newHmtx = bytes.Clone(hmtx[:min(4*count, len(hmtx))])
-		binary.BigEndian.PutUint16(hhea[34:], uint16(count))
-	} else {
-		end := min(4*nh+2*(count-nh), len(hmtx))
-		newHmtx = bytes.Clone(hmtx[:end])
+	newHmtx := make([]byte, 4*count)
+	for i, g := range order {
+		var adv, lsb uint16
+		switch {
+		case g < nh && 4*g+4 <= len(hmtx):
+			adv, lsb = u16(hmtx, 4*g), u16(hmtx, 4*g+2)
+		case nh > 0 && 4*nh+2*(g-nh)+2 <= len(hmtx):
+			adv, lsb = u16(hmtx, 4*(nh-1)), u16(hmtx, 4*nh+2*(g-nh))
+		}
+		binary.BigEndian.PutUint16(newHmtx[4*i:], adv)
+		binary.BigEndian.PutUint16(newHmtx[4*i+2:], lsb)
 	}
+	binary.BigEndian.PutUint16(hhea[34:], uint16(count))
 	tables := map[string][]byte{
 		"head": newHead, "hhea": hhea, "maxp": maxp, "hmtx": newHmtx,
 		"loca": newLoca, "glyf": newGlyf.Bytes(),
@@ -514,7 +538,38 @@ func subsetTrueType(ff *FontFile, keep map[uint16]bool) ([]byte, error) {
 			tables[t] = b
 		}
 	}
-	return sfnt(tables), nil
+	return sfnt(tables), gidMap, nil
+}
+
+// renumbered is a glyph's data with the glyphs a composite one is made
+// of renumbered (newID); a simple glyph as it is.
+func renumbered(data []byte, newID map[int]uint16) []byte {
+	if len(data) < 10 || i16(data, 0) >= 0 {
+		return data
+	}
+	data = bytes.Clone(data)
+	for off := 10; off+4 <= len(data); {
+		flags := u16(data, off)
+		binary.BigEndian.PutUint16(data[off+2:], newID[int(u16(data, off+2))])
+		off += 4
+		if flags&1 != 0 {
+			off += 4
+		} else {
+			off += 2
+		}
+		switch {
+		case flags&0x8 != 0:
+			off += 2
+		case flags&0x40 != 0:
+			off += 4
+		case flags&0x80 != 0:
+			off += 8
+		}
+		if flags&0x20 == 0 {
+			break
+		}
+	}
+	return data
 }
 
 // sfnt is a TrueType file of the tables.

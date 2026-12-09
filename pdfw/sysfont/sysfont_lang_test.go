@@ -1,6 +1,6 @@
 //go:build !js
 
-package pdf
+package sysfont
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/LaPingvino/lexington/font"
+	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/sfnt"
 )
 
@@ -33,7 +33,6 @@ func TestLangFor(t *testing.T) {
 		"zh-Hant-HK": {tag: "zh-Hant-HK", fc: "zh-hk", apple: "zh-Hant-HK", win: "zh-HK", regions: []string{"HK", "HC", "TC", "TW"}},
 		"en":         {tag: "en", fc: "en", apple: "en", win: "en"},
 		"hi-Deva-IN": {tag: "hi-Deva-IN", fc: "hi", apple: "hi-Deva-IN", win: "hi-Deva-IN"},
-		"hekaya":     {tag: "ar", fc: "ar", apple: "ar", win: "ar"},
 		"":           {},
 		"my lang":    {},
 		"draft":      {}, // script.draft.fountain
@@ -179,7 +178,7 @@ func TestTextSource(t *testing.T) {
 func writeFont(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "Courier.ttf")
-	if err := os.WriteFile(path, font.GetFont(font.CourierBadiName, ""), 0o644); err != nil {
+	if err := os.WriteFile(path, goregular.TTF, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return path + "#0"
@@ -205,22 +204,25 @@ func TestRankedInOrder(t *testing.T) {
 	courier, cjk := writeFont(t), notoCJK(t)+"#0" // before resetSys: its cleanup closes the files, then they go
 	resetSys(t)
 	systemFallback = func(r []rune, _ bool, _ fallbackLang) map[rune][]string { return ranked(r, []string{courier, cjk}) }
-	got := systemGlyphs([]rune("é直接"), false, "")
+	got := Glyphs([]rune("é直接"), false, "")
 	sys.mu.Lock()
 	c, n := openFont(courier), openFont(cjk)
 	sys.mu.Unlock()
-	if got['é'].f != c || got['直'].f != n || got['接'].f != n {
-		t.Errorf("é from %v, 直 from %v: want Courier, CJK", got['é'].f == c, got['直'].f == n)
+	if got['é'].Font != c || got['直'].Font != n || got['接'].Font != n {
+		t.Errorf("é from %v, 直 from %v: want Courier, CJK", got['é'].Font == c, got['直'].Font == n)
 	}
 }
 
 // familyOfGlyph is the family name of the face a glyph was taken from.
-func familyOfGlyph(t *testing.T, g sysGlyph) string {
+func familyOfGlyph(t *testing.T, g Glyph) string {
 	t.Helper()
-	if g.f == nil {
+	if g.Font == nil {
 		return ""
 	}
-	name, _ := g.f.Name(nil, sfnt.NameIDFamily)
+	name, err := g.Font.Name(nil, sfnt.NameIDFamily)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return name
 }
 
@@ -240,14 +242,13 @@ func needJPSC(t *testing.T) {
 // On this computer, through the system's own fallback (fontconfig on
 // Linux): a Japanese script's Han characters from a Japanese face, a
 // Chinese one's from a Chinese face, Traditional Chinese's and Korean's
-// from theirs, in one process (the answers kept by language), and the
-// PDF's fonts made of them differ.
+// from theirs, in one process (the answers kept by language).
 func TestLanguagePicksHanFace(t *testing.T) {
 	needJPSC(t)
 	resetSys(t)
 	const han = "直骨"
 	for lang, want := range map[string]string{"ja": "JP", "zh": "SC", "zh-Hant": "TC", "ko": "KR", "ja-JP": "JP", "zh-CN": "SC"} {
-		got := systemGlyphs([]rune(han), false, lang)
+		got := Glyphs([]rune(han), false, lang)
 		for _, r := range han {
 			fam := familyOfGlyph(t, got[r])
 			if _, region := regionOf(fam); region != want {
@@ -255,13 +256,8 @@ func TestLanguagePicksHanFace(t *testing.T) {
 			}
 		}
 	}
-	if b := systemGlyphs([]rune(han), true, "ja"); !strings.HasSuffix(familyOfGlyph(t, b['直']), "JP") {
+	if b := Glyphs([]rune(han), true, "ja"); !strings.HasSuffix(familyOfGlyph(t, b['直']), "JP") {
 		t.Errorf("ja bold: 直 from %q", familyOfGlyph(t, b['直']))
-	}
-	base := font.GetFont("CourierPrime", "")
-	ja, zh := withFallback(base, "", []rune(han), "ja"), withFallback(base, "", []rune(han), "zh")
-	if bytes.Equal(ja, zh) || bytes.Equal(ja, base) {
-		t.Error("the Japanese and the Chinese script's fonts are the same")
 	}
 }
 
@@ -272,7 +268,7 @@ func TestWalkPrefersRegion(t *testing.T) {
 	resetSys(t)
 	systemFallback = func([]rune, bool, fallbackLang) map[rune][]string { return nil }
 	for lang, want := range map[string]string{"ja": "JP", "zh": "SC"} {
-		got := systemGlyphs([]rune("直"), false, lang)
+		got := Glyphs([]rune("直"), false, lang)
 		if _, region := regionOf(familyOfGlyph(t, got['直'])); region != want {
 			t.Errorf("%s: 直 from %q, want a %s face", lang, familyOfGlyph(t, got['直']), want)
 		}
@@ -290,13 +286,13 @@ func TestSystemFallbackLive(t *testing.T) {
 	t.Logf("%s: %v", osFallbackName, got)
 	for r, faces := range got {
 		for _, face := range faces {
-			if path, _ := splitFace(face); !fileExists(path) {
+			if path, _ := SplitFace(face); !fileExists(path) {
 				t.Errorf("%c: %s is no file", r, face)
 			}
 		}
 	}
 	for _, lang := range []string{"ja", "zh", "zh-Hant", "ko", ""} {
-		g := systemGlyphs([]rune("直é"), false, lang)
+		g := Glyphs([]rune("直é"), false, lang)
 		t.Logf("%q: 直 from %q", lang, familyOfGlyph(t, g['直']))
 	}
 }

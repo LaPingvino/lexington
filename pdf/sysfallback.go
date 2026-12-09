@@ -21,10 +21,10 @@ var sysFiles sync.Map // a face ("path#index") to its *pdfw.FontFile, nil if unr
 // always in the browser).
 func SystemFont(r rune, bold bool, lang string) *pdfw.FontFile {
 	g, ok := systemGlyphs([]rune{r}, bold, lang)[r]
-	if !ok || g.face == "" {
+	if !ok || g.Face == "" {
 		return nil
 	}
-	return faceFile(g.face)
+	return faceFile(g.Face)
 }
 
 // faceFile is a face's font file, read once.
