@@ -369,7 +369,7 @@ func classify(pages [][]line, width float64, scene *regexp.Regexp, exts []string
 			// two columns) at the next one's top
 			after = &body[i+1]
 		}
-		t, text := elementOf(l, next, after, margin, width, prevType, scene)
+		t, text := elementOf(l, next, after, margin, width, prevType, scene, pg.dialog-margin)
 		// a parenthetical closed on its line: the line after it, deep as it
 		// stands (a speech 1.3" in), is speech, not its second line
 		if t == lex.TypeParen && prevType == lex.TypeParen && !parenStart(text) && len(out) > 0 &&
@@ -1160,18 +1160,28 @@ func cueName(text string) string {
 //
 //nolint:gocyclo // long-standing; its scene pattern became a parameter
 func elementOf(l line, next, after *line, margin, width float64, prev lex.ElementType,
-	scene *regexp.Regexp) (lex.ElementType, string) {
+	scene *regexp.Regexp, dialog float64) (lex.ElementType, string) {
 	text := l.text()
 	d := l.x() - margin
 	right := width - 1.0 // the right margin of the text
 	inSpeech := prev == lex.TypeSpeaker || prev == lex.TypeParen || prev == lex.TypeDialog
+	// speechLow is where a speech under a name may start: halfway
+	// between the action's margin and the script's own dialogue indent,
+	// so the wiggle room grows with the distance between those two
+	// natural indents (a speech a little short of its column still
+	// counts, an action line at the margin never does). dialog <= 0
+	// keeps the old fixed dialogueFrom.
+	speechLow := dialogueFrom
+	if dialog > 0 {
+		speechLow = dialog / 2
+	}
 	// the line under a name: its speech (or a parenthetical), at the
 	// speech's indent
 	speechUnder := func(n *line) bool {
-		return n != nil && (n.x()-margin >= dialogueFrom && n.x()-margin < nameFrom ||
+		return n != nil && (n.x()-margin >= speechLow && n.x()-margin < nameFrom ||
 			// a short speech centred under its name (in capitals, as a
 			// sentence: "JAMIE!!!")
-			n.x()-margin >= dialogueFrom && centred(*n, margin, right) &&
+			n.x()-margin >= speechLow && centred(*n, margin, right) &&
 				(!n.upper() || parenLine(n.text()) || inSpeechEnd(n.text())) ||
 			// a parenthetical under the name, wherever it stands, on one
 			// line or more ("(A BIT DISTRAUGHT AND" at the margin)
@@ -1191,7 +1201,7 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		return lex.TypeScene, ocrSceneWord(text)
 	case prev == lex.TypeSpeaker && (d < nameTo || l.label) && (parenLine(text) || parenStart(text)),
 		// or in the speech, as deep as the names ("(DREAMY)")
-		inSpeech && d >= dialogueFrom && d < nameTo && parenLine(text):
+		inSpeech && d >= speechLow && d < nameTo && parenLine(text):
 		return lex.TypeParen, text // under its name, centred or not
 	case d < 0.3 && marginCue(text) && (speechUnder(next) || next == nil && speechUnder(after)),
 		d < 0.3 && nameLike(text) && !scene.MatchString(text) && parenUnder(cmp.Or(next, after), margin):
@@ -1241,15 +1251,15 @@ func elementOf(l line, next, after *line, margin, width float64, prev lex.Elemen
 		// a name at its speech's indent (a typescript's), glued to its
 		// parenthetical or not
 		return lex.TypeSpeaker, contd.ReplaceAllString(text, "")
-	case parenStart(text) && d >= dialogueFrom && d < nameFrom && (inSpeech || prev == ""):
+	case parenStart(text) && d >= speechLow && d < nameFrom && (inSpeech || prev == ""):
 		// (not "(IN GERMAN) Imagine, sir": speech that opens with its
 		// parenthetical inline)
 		return lex.TypeParen, text
 	case prev == lex.TypeParen && d >= parenFrom && d < nameFrom && inSpeech:
 		return lex.TypeParen, text // a parenthetical's second line
-	case d >= dialogueFrom && d < nameFrom && inSpeech:
+	case d >= speechLow && d < nameFrom && inSpeech:
 		return lex.TypeDialog, text
-	case inSpeech && d >= dialogueFrom && centred(l, margin, right) && (!l.upper() || inSpeechEnd(text)):
+	case inSpeech && d >= speechLow && centred(l, margin, right) && (!l.upper() || inSpeechEnd(text)):
 		return lex.TypeDialog, text // a short speech centred under its name
 	case d > 0.5 && centred(l, margin, right) && !(l.typed && next != nil && math.Abs(next.x()-l.x()) < 0.05):
 		// (not a typed paragraph's line, indented, the next line in under
