@@ -61,6 +61,9 @@ type Block struct {
 	// ID is a heading's anchor (Markdown's, as [text](#id) links to it;
 	// "" if none)
 	ID string
+	// Look is how the block prints in a PDF over the default (nil: the
+	// default; pdf_layout.go)
+	Look *Look
 }
 
 // Span is text in one format, a line break, a footnote or a comment.
@@ -76,6 +79,9 @@ type Span struct {
 	// Image, when set, makes the span a picture (Text its alt text, what
 	// plain text shows of it).
 	Image *Image
+	// Look is how the span prints in a PDF over its paragraph (nil: as
+	// the paragraph)
+	Look *SpanLook
 }
 
 // Image is a picture in the text: Src as the document names it (a path
@@ -89,7 +95,8 @@ type Image struct {
 }
 
 func (s Span) sameFormat(o Span) bool {
-	return s.Bold == o.Bold && s.Italic == o.Italic && s.Strike == o.Strike && s.Code == o.Code && s.Link == o.Link
+	return s.Bold == o.Bold && s.Italic == o.Italic && s.Strike == o.Strike && s.Code == o.Code && s.Link == o.Link &&
+		s.Look == o.Look
 }
 
 // Picture is the picture a paragraph is, when it holds one alone (and
@@ -139,6 +146,9 @@ type Doc struct {
 	// AltCaptions: a block picture without a title has its alt text as
 	// its caption.
 	AltCaptions bool
+	// Layout, when set, lays the PDF out on pages of its size through
+	// frames (pdf_layout.go), without a title page or page numbers.
+	Layout *Layout
 }
 
 // picture is the picture img names, read.

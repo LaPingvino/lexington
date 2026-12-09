@@ -125,6 +125,19 @@ func NewFpdf(orientation, unit, size string) *gofpdf.Fpdf {
 	return f
 }
 
+// NewFpdfSize is NewFpdf with pages of a size of their own, in points,
+// as wide and high as given (gofpdf's "P": its "L" would turn them).
+func NewFpdfSize(w, h float64) *gofpdf.Fpdf {
+	f := gofpdf.NewCustom(&gofpdf.InitType{OrientationStr: "P", UnitStr: "pt", Size: gofpdf.SizeType{Wd: w, Ht: h}})
+	f.SetCatalogSort(true)
+	f.SetCreator(Creator, true)
+	if !fixedDate.IsZero() {
+		f.SetCreationDate(fixedDate)
+		f.SetModificationDate(fixedDate)
+	}
+	return f
+}
+
 // Creator is the Creator a Lexington PDF names. One with revisions adds
 // the layout of their dates in its headers ("Lexington; revision dates
 // 02/01/06"), so that reading it back (pdfin) reads 01/12/26 as 1
