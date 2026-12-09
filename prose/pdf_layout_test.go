@@ -96,3 +96,28 @@ func TestLayoutOverflow(t *testing.T) {
 		t.Errorf("overflow not told: %v, %d pages", over, len(d.Pages))
 	}
 }
+
+// A paragraph that goes on into the next frame of a chain is drawn in
+// that frame, not at the first frame's left.
+func TestLayoutFrameChainShifts(t *testing.T) {
+	var blocks []*Block
+	for i := range 12 {
+		text := "Paragraph " + string(rune('A'+i)) + " with words."
+		blocks = append(blocks, &Block{Kind: Para, Spans: []Span{{Text: text}}})
+	}
+	doc := &Doc{Blocks: blocks, Layout: &Layout{W: 400, H: 300,
+		Frames: func(int) []Frame { return []Frame{{20, 20, 160, 150}, {220, 20, 160, 150}} }}}
+	var buf bytes.Buffer
+	d, err := doc.WritePDF(&buf, PDFFonts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tx := range texts(d.Pages[0]) {
+		if tx.X > 180 && tx.X < 220 {
+			t.Errorf("text between the frames: %+v", tx)
+		}
+	}
+	if last := find(texts(d.Pages[0]), "L"); last == nil || last.X < 220 {
+		t.Errorf("the last paragraph is not in the second frame: %+v", last)
+	}
+}

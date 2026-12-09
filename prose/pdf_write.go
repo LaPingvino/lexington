@@ -303,6 +303,10 @@ type pdfWriter struct {
 	// pageFresh: nothing of the flowing text is on the page yet; fixed:
 	// laying out placed blocks, which never go on to another frame
 	pageFresh, fixed bool
+	// origin is the text's left edge where the block being laid out
+	// started: a line that moved on to a frame further left or right is
+	// drawn shifted by the difference
+	origin float64
 }
 
 // pic is a picture in the PDF: its name there and its size in pixels, or
@@ -591,7 +595,14 @@ func (p *pdfWriter) emit(h float64, refs []*note, draw func(y float64)) {
 	} else if p.y+h+p.notesRoom(news) > p.limit()+0.01 && !p.atTop && !p.fixed {
 		p.advance(false)
 	}
-	line(p.y)
+	if dx := p.left - p.origin; dx != 0 && !p.fixed {
+		d := p.d
+		p.d = shifted{d, dx}
+		line(p.y)
+		p.d = d
+	} else {
+		line(p.y)
+	}
 	p.y += h
 	p.atTop = false
 	if !p.fixed {
@@ -1498,6 +1509,9 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 	body := style{size: textSize, italic: quoted}
 	look := b.Look
 	p.breakBefore(look)
+	left = p.left + indent // (a break moved it)
+	defer func(was float64) { p.origin = was }(p.origin)
+	p.origin = p.left
 	defer p.gapAfter(look)
 	switch b.Kind {
 	case Para:
@@ -1568,7 +1582,7 @@ func (p *pdfWriter) block(b *Block, indent float64, quoted, first bool) {
 				}
 				p.setFont(faceText, mst)
 				mw := p.d.GetStringWidth(mark)
-				x := left + indentStp - 6 - mw
+				x := p.origin + indent + indentStp - 6 - mw
 				if rtl {
 					x = p.right - (left - p.left) - indentStp + 6
 				}

@@ -3,6 +3,8 @@
 package prose
 
 import (
+	"github.com/phpdave11/gofpdf"
+
 	"github.com/LaPingvino/lexington/pdf"
 )
 
@@ -290,4 +292,25 @@ func indents(l *Look, left, right float64) (float64, float64, float64) {
 		return left, right, 0
 	}
 	return left + l.IndentLeft, right - l.IndentRight, l.IndentFirst
+}
+
+// shifted draws dx further right: the lines of a block that went on to
+// another frame, laid out for the first.
+type shifted struct {
+	pdf.Drawer
+	dx float64
+}
+
+func (s shifted) SetXY(x, y float64) { s.Drawer.SetXY(x+s.dx, y) }
+func (s shifted) SetX(x float64)     { s.Drawer.SetX(x + s.dx) }
+func (s shifted) GetX() float64      { return s.Drawer.GetX() - s.dx }
+func (s shifted) Rect(x, y, w, h float64, st string) {
+	s.Drawer.Rect(x+s.dx, y, w, h, st)
+}
+func (s shifted) Link(x, y, w, h float64, link int) { s.Drawer.Link(x+s.dx, y, w, h, link) }
+func (s shifted) LinkString(x, y, w, h float64, url string) {
+	s.Drawer.LinkString(x+s.dx, y, w, h, url)
+}
+func (s shifted) ImageOptions(name string, x, y, w, h float64, flow bool, o gofpdf.ImageOptions, link int, url string) {
+	s.Drawer.ImageOptions(name, x+s.dx, y, w, h, flow, o, link, url)
 }
