@@ -380,6 +380,12 @@ type Options struct {
 	// INT=BIN,EST= (cleared: kept as typed). The run reads the text in
 	// Translate from there on; Fountain out is the text as it is.
 	Translate, Words string
+	// Renumber renumbers the Fountain input's scenes by a strategy
+	// (cli/renumber.go: lex.ParseRenumberWords, fountain.RenumberText):
+	// clean, or keep LIST, only LIST, from A, to B, fold, letters,
+	// omitted drop|keep|runs. The run reads the renumbered text; Fountain
+	// out is the text as it is.
+	Renumber string
 	// ListPages writes, instead of the script, its pages as CSV: a PDF
 	// input's as it prints them (pdfin.ReadPages), any other's as
 	// Lexington's PDF would (Pages).
@@ -662,7 +668,8 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"all of them applied, in its order, or with -fix the ones it names.")
 	fs.BoolVar(&st.o.DryRun, "dryrun", false,
 		"With -fix or -fixes: write nothing, and say how many lines each correction matches and changes, with a diff; "+
-			"with -doubts, what each note taken would change; with -translate, the words proposed.")
+			"with -doubts, what each note taken would change; with -translate, the words proposed; "+
+			"with -renumber, each heading's old and new number.")
 	fs.BoolVar(&st.corrections, "corrections", false,
 		"List the corrections for -fix (the presets and your own), each in plain words.")
 	fs.BoolVar(&st.o.Lint, "lint", false, "Run the Fountain linter on the input file")
@@ -753,6 +760,17 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 		"Write the Fountain input's scene headings in this language's words (eo, de, ...: -languages lists them), "+
 			"each scene word as the matchups propose (INT. to EN.), and read it in that language from there on. "+
 			"Fountain out is the text with only its headings changed. -dryrun lists the proposals.")
+	fs.StringVar(&st.o.Renumber, "renumber", "",
+		"Number the Fountain input's scenes again, as Accolade's Renumber Scenes does: "+
+			"clean (every scene 1…n, A-numbers folded, OMITTED scenes dropped, their old text kept as boneyard), "+
+			"or a strategy in words: keep LIST (these numbers stay, the rest numbered around them) "+
+			"or only LIST (only these renumbered), "+
+			"from A and to B (only the scenes between; a scene's number or (3) the third), "+
+			"fold or letters (A-scenes numbered whole, or kept lettered), "+
+			"omitted drop, keep or runs (kept, a run printed as one): -renumber 'keep 1-40 letters omitted keep'. "+
+			"A locked script keeps its lock's lettering, and its production block follows "+
+			"(the numbers typed before the lock, the locked pages). "+
+			"Fountain out is the text with only its headings changed. -dryrun says what would change.")
 	fs.StringVar(&st.o.Words, "words", "",
 		"With -translate: what a scene word becomes, as a comma list, INT=BIN,EXT=EKST; WORD= keeps it as typed.")
 	fs.BoolVar(&st.languages, "languages", false,
@@ -880,8 +898,8 @@ func (st *flagState) after(fs *flag.FlagSet) (Options, bool, error) {
 // line does. Formats and scene languages missing from o are taken from
 // the file names (script.fr.fountain: French scene headings).
 func Convert(ctx context.Context, o Options) error {
-	if o.DryRun && !fixing(o) && o.Doubts == "" && o.Translate == "" {
-		return errors.New("-dryrun is for -fix, -fixes, -doubts and -translate")
+	if o.DryRun && !fixing(o) && o.Doubts == "" && o.Translate == "" && o.Renumber == "" {
+		return errors.New("-dryrun is for -fix, -fixes, -doubts, -translate and -renumber")
 	}
 	if o.ConfigFile == "" {
 		o.ConfigFile = rules.DefaultConfigName
@@ -949,8 +967,17 @@ func convert(ctx context.Context, o Options) error {
 			return terr
 		}
 		in = strings.NewReader(text)
-		if o.To == internal.FormatFountain && o.Strip == "" && !o.KeepLoose && !fixing(o) &&
-			!writesTable(o) && !o.LockPages && !o.NextRevision && !o.Lint {
+		if headingsOnly(o) && o.Renumber == "" {
+			return writeFountain(o, conf, text) // the text, its headings changed
+		}
+	}
+	if o.Renumber != "" {
+		text, done, rerr := renumberInput(o, conf, in)
+		if rerr != nil || done {
+			return rerr
+		}
+		in = strings.NewReader(text)
+		if headingsOnly(o) {
 			return writeFountain(o, conf, text) // the text, its headings changed
 		}
 	}
@@ -1588,7 +1615,7 @@ func stripInput(o Options, conf rules.TOMLConf, in io.Reader) (string, error) {
 // -keeploose as fountain.KeepLoose has it): a copy, never over the input.
 func writeFountain(o Options, conf rules.TOMLConf, text string) error {
 	if o.Output == "" || (o.Input != "-" && o.Output != "-" && sameFile(o.Input, o.Output)) {
-		return errors.New("-strip and -translate write a copy: give -o another file than the input")
+		return errors.New("-strip, -translate and -renumber write a copy: give -o another file than the input")
 	}
 	if o.KeepLoose {
 		crlf := strings.Contains(text, "\r\n")
@@ -1607,6 +1634,14 @@ func writeFountain(o Options, conf rules.TOMLConf, text string) error {
 		return errors.Join(err, closeOut())
 	}
 	return closeOut()
+}
+
+// headingsOnly tells whether the run, once -translate or -renumber
+// changed the Fountain input's headings, has nothing more to do than
+// write that text.
+func headingsOnly(o Options) bool {
+	return o.To == internal.FormatFountain && o.Strip == "" && !o.KeepLoose && !fixing(o) &&
+		!writesTable(o) && !o.LockPages && !o.NextRevision && !o.Lint
 }
 
 // sameFile reports whether two names are one file.

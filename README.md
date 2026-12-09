@@ -977,7 +977,22 @@ never given again). Free scenes count on from the pinned one before them
 and take a letter where a pinned number forces it.
 `lex.ParseNumberSet` reads a typed list against the script's labels,
 `5, 12A, 20-24`: a range runs from scene to scene in the script's order,
-whatever their labels.
+whatever their labels. `lex.PlanRenumber` turns a writer's strategy
+(`lex.RenumberStrategy`, as Accolade's Renumber Scenes… dialog has it)
+into that plan, and `fountain.RenumberText` writes it into a script: the
+headings, dropped OMITTED scenes kept as boneyard (`/* Omitted scene`),
+and the production block's lock lines and locked pages following.
+
+`-renumber` does it on the command line: `clean` (every scene 1…n, A-numbers
+folded, OMITTED dropped), or the strategy in words, as Accolade's
+`:renumber` takes them: `keep LIST` or `only LIST`, `from A` `to B`, `fold`
+or `letters`, `omitted drop|keep|runs`. `-dryrun` lists each heading's old
+and new number:
+
+```bash
+lexington -renumber 'keep 1-40 letters omitted keep' -dryrun script.fountain
+lexington -renumber clean script.fountain renumbered.fountain
+```
 
 Production reports come out as CSV: `-report scenes` (number, heading
 with INT/EXT, location and time apart, page, length in eighths of a page,

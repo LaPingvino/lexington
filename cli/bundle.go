@@ -201,7 +201,7 @@ func (c *carried) presets(o Options) []rules.Preset {
 // is written anew (as Fountain), not copied as it is.
 func transforms(o Options) bool {
 	return o.Strip != "" || o.KeepLoose || o.Loose || len(o.Tags) > 0 || o.Character != "" || o.Number != "" ||
-		fixing(o) || o.Translate != "" ||
+		fixing(o) || o.Translate != "" || o.Renumber != "" ||
 		(o.From != "" && o.From != internal.FormatFountain) ||
 		(o.SceneOut != "" && o.SceneOut != o.SceneIn)
 }
@@ -237,6 +237,11 @@ func convertToBundle(ctx context.Context, o Options, src *bundle.Bundle) error {
 	base, err := outputBase(o.Output, src)
 	if err != nil {
 		return err
+	}
+	if o.Renumber != "" {
+		if err := renumberIntoBundle(base); err != nil {
+			return err
+		}
 	}
 	var text []byte
 	kind := bundle.Fountain

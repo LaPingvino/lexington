@@ -562,8 +562,8 @@ func matchParts(pat, segs []string) bool {
 // dryRunBatch is -dryrun over many inputs: each one's report of what its
 // corrections would change, nothing written (no -o needed).
 func dryRunBatch(ctx context.Context, o Options, inputs []string) (*Summary, error) {
-	if !fixing(o) {
-		return nil, errors.New("-dryrun is for -fix and -fixes")
+	if !fixing(o) && o.Renumber == "" {
+		return nil, errors.New("-dryrun over many inputs is for -fix, -fixes and -renumber")
 	}
 	sum := &Summary{}
 	conf := confOf(o)

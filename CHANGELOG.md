@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`cli.Help()`:** the command line's flags by topic (name, kind, usage, default), for programs that document
   them. `-help` no longer prints every flag in `flag.PrintDefaults`' form: a program that read that text (Accolade's
   docs/help test) reads `cli.Help()` instead.
+- **`-renumber STRATEGY`** (help page): a Fountain script's scenes numbered again, as Accolade's Renumber
+  Scenes… does: `clean` (every scene 1…n, A-numbers folded, OMITTED scenes dropped with their old text kept as
+  boneyard), or in words, `keep LIST` / `only LIST`, `from A` `to B`, `fold` / `letters`, `omitted
+  drop|keep|runs`. A locked script keeps its lock's lettering, and its production block follows (the numbers
+  typed before the lock, the OMITTED runs setting, the locked pages' scenes). `-dryrun` lists each heading's old
+  and new number. A bundle with Accolade's breakdown or schedule is refused (they would no longer match).
+- **Renumbering in the library:** `lex.RenumberStrategy`, `lex.PlanRenumber`, `lex.UnlockPlan`,
+  `lex.HandNumbers(After)`, `lex.SentKeepList`, `lex.ParseRenumberWords`, `lex.PageLock.Renamed`; and in
+  `fountain` the text side: `SceneHeads`, `NumberWriter`, `PlanEdits` / `DropOmitted`, the production block's
+  lines (`SceneLockIn`, `HandNumbersIn`, `WithBlockLine`, …), `WithEndBlock` and `RenumberText`. Accolade's
+  Renumber, Unlock and `:renumber` use them, so the window, the terminal and the command line renumber alike.
 
 ### Changed
 - `-h`, `-help` and `help` print to standard output and exit 0 (`-h` exited 2). `-report` with an `.html` output

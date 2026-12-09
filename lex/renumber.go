@@ -28,7 +28,8 @@ const (
 	// OmittedDrop takes its number away: the heading goes and the gap
 	// closes (the scene's text is the caller's to keep).
 	OmittedDrop OmittedMode = iota
-	// OmittedKeep keeps it with its number: the gap stays. A run of
+	// OmittedKeep keeps it with its number: the gap stays (and so does
+	// OmittedPrintRuns, renumber_strategy.go). A run of
 	// OMITTED scenes prints as one heading only when asked
 	// (MergeOmittedRuns); the text keeps one a scene.
 	OmittedKeep

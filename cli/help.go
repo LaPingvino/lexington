@@ -58,7 +58,7 @@ var helpTopics = []helpTopic{
 	{Key: pageColumn, Aliases: []string{"pdf", "paper"}, Title: "The page: paper, breaks, numbers, title page",
 		Intro: "How pdf (and docx, odt, printed html where they can) lays the script out.",
 		Flags: []string{"page", "pagination", "scenenumbers", "number", "more", "contd", "continueds",
-			"header", "footer", "titlepage", "titlepages", "notitlepage", "mergeomitted", "lock", "lockpages"}},
+			"header", "footer", "titlepage", "titlepages", "notitlepage", "mergeomitted", "lock", "lockpages", "renumber"}},
 	{Key: "revisions", Title: "Revisions and their colours",
 		Flags: []string{"revisions", "revisionorder", "revisionorders", "nextrevision"}},
 	{Key: "colors", Aliases: []string{"colours"}, Title: "Colors of scenes and sections",
@@ -92,6 +92,7 @@ var helpCommon = [][2]string{
 	{"-o fountain/ 'old/*.fdr'", "many files at once"},
 	{"-report scenes script.fountain scenes.csv", "a report in place of the script"},
 	{"-fix drop-page-numbers -dryrun script.fountain", "what a correction would change"},
+	{"-renumber 'keep 1-40 letters' -dryrun script.fountain", "what renumbering the scenes would change"},
 }
 
 // helpTopic is the topic with key.
