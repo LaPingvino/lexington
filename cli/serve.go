@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/celtx"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/lex"
@@ -204,7 +205,7 @@ func RenderCeltx(ctx context.Context, data []byte, asHTML bool) ([]byte, error) 
 	if !ok {
 		return nil, errors.New("no PDF writer")
 	}
-	var d pdf.Drawing
+	var d canvas.Drawing
 	if asHTML {
 		pw.Record = &d
 	}

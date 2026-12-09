@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/celtx"
 	"github.com/LaPingvino/lexington/fdr"
@@ -310,8 +311,8 @@ type Options struct {
 	// lock and the measures are the merged PDF's.
 	MergeOmitted bool
 	// Record, writing a PDF, is filled with its pages as drawn
-	// (pdf.Recorder): what a program shows of it without reading it.
-	Record *pdf.Drawing
+	// (canvas.Recorder): what a program shows of it without reading it.
+	Record *canvas.Drawing
 	// Resume, writing a PDF, draws its pages into Record from a page's
 	// start (pdf.Resume): no PDF is made, Output is not written.
 	Resume *pdf.Resume

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/pdf"
 )
 
 // The papers and the format the tests print in.
@@ -103,7 +103,7 @@ func TestStyledTextPrintsAsCounted(t *testing.T) {
 					t.Errorf("%s: page %d row %d: %q beside a row across both columns", name, page, l.Row, l.Text())
 				}
 			}
-			var d pdf.Drawing
+			var d canvas.Drawing
 			w := o
 			w.To, w.Output, w.Record = formatPDF, filepath.Join(t.TempDir(), "t.pdf"), &d
 			if err := cli.Write(context.Background(), s, w); err != nil {
@@ -112,7 +112,7 @@ func TestStyledTextPrintsAsCounted(t *testing.T) {
 			for n, p := range d.Pages {
 				ys := map[int]bool{}
 				for _, m := range p.Marks {
-					tx, ok := m.(pdf.Text)
+					tx, ok := m.(canvas.Text)
 					if w := strings.TrimSpace(tx.Text); ok && w != "" && !pageNumber.MatchString(w) {
 						ys[int(math.Round(tx.Y))] = true
 					}

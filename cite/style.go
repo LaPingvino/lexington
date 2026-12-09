@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LaPingvino/lexington/prose"
+	"github.com/LaPingvino/inquire/prose"
 	"github.com/LaPingvino/lexington/syntax"
 )
 

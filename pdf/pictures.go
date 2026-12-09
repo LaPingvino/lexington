@@ -3,6 +3,7 @@ package pdf
 import (
 	"math"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -27,7 +28,7 @@ func (t *Tree) pictureSize(name string) (w, h float64, ok bool) {
 	f := t.Rules.Get(lex.TypeAction)
 	pageWidth, _ := t.PDF.GetPageSize()
 	width := pageWidth - f.Left - f.Right
-	pw, ph, err := ImageSize(t.pictures.files[name])
+	pw, ph, err := canvas.ImageSize(t.pictures.files[name])
 	if err != nil || pw == 0 || ph == 0 {
 		return width, missingLines * lineHeight, false
 	}
@@ -62,7 +63,7 @@ func (t *Tree) printPicture(name string) {
 	x, y := t.Rules.Get(lex.TypeAction).Left, t.PDF.GetY()
 	if ok {
 		if added, seen := t.pictures.added[name]; !seen {
-			_, _, err := AddImage(t.PDF, name, t.pictures.files[name])
+			_, _, err := canvas.AddImage(t.PDF, name, t.pictures.files[name])
 			added = err == nil
 			t.pictures.added[name] = added
 			ok = added
@@ -71,7 +72,7 @@ func (t *Tree) printPicture(name string) {
 		}
 	}
 	if ok {
-		DrawImage(t.PDF, name, x, y, w, h)
+		canvas.DrawImage(t.PDF, name, x, y, w, h)
 	} else { // a quiet box with the file's name
 		t.PDF.SetDrawColor(170, 170, 170)
 		t.PDF.SetLineWidth(0.01)

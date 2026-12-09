@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/rules"
@@ -62,7 +63,7 @@ func TestPaperSize(t *testing.T) {
 
 // A Doc of a size of its own has pages that size.
 func TestNewDocSize(t *testing.T) {
-	d := NewDocSize(300, 400)
+	d := canvas.NewDocSize(300, 400)
 	d.AddPage()
 	if w, h := d.GetPageSize(); w != 300 || h != 400 {
 		t.Errorf("page %v×%v", w, h)

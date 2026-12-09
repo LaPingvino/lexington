@@ -44,32 +44,9 @@ func standardWidth(base string, code int) float64 {
 	if code < 32 {
 		return 0
 	}
-	t := pdfw.StdWidths(StdName(family, style))
+	t := pdfw.StdWidths(pdfw.StdName(family, style))
 	if t == nil {
 		return 0
 	}
 	return float64(t[code])
-}
-
-// StdName is the PostScript name of a standard font: family Courier,
-// Helvetica or Times in a style ("", "B", "I", "BI").
-func StdName(family, style string) string {
-	names := map[string][4]string{
-		"Courier":   {"Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"},
-		"Helvetica": {"Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"},
-		"Times":     {"Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"},
-	}
-	n, ok := names[family]
-	if !ok {
-		return ""
-	}
-	switch style {
-	case "B":
-		return n[1]
-	case "I":
-		return n[2]
-	case "BI", "IB":
-		return n[3]
-	}
-	return n[0]
 }

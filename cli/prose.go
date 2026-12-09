@@ -14,13 +14,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/prose/notosans"
+	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/mddoc"
 	"github.com/LaPingvino/lexington/pdfin"
-	"github.com/LaPingvino/lexington/prose"
-	"github.com/LaPingvino/lexington/prose/notosans"
 )
 
 // Markdown documents (prose, not a screenplay): a .md file, or a bundle

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
@@ -87,14 +88,14 @@ func TestJoinedScript(t *testing.T) {
 		{Type: lex.TypeSpeaker, Contents: "ANNA"}, {Type: lex.TypeDialog, Contents: "Hello there."}, {Type: lex.TypeEmpty},
 		{Type: lex.TypeTrans, Contents: "FADE OUT."}, {Type: lex.TypeEmpty},
 	}
-	var d Drawing
+	var d canvas.Drawing
 	if _, err := (&PDFWriter{Elements: set, Record: &d}).Render(script); err != nil {
 		t.Fatal(err)
 	}
 	y := map[string]float64{}
 	for _, p := range d.Pages {
 		for _, m := range p.Marks {
-			if tx, ok := m.(Text); ok {
+			if tx, ok := m.(canvas.Text); ok {
 				y[strings.TrimSpace(tx.Text)] = tx.Y
 			}
 		}
@@ -126,14 +127,14 @@ func TestJoinedRightEdge(t *testing.T) {
 		{Type: lex.TypeAction, Contents: "She waits."}, {Type: lex.TypeEmpty},
 		{Type: lex.TypeTrans, Contents: "CUT TO:"}, {Type: lex.TypeEmpty},
 	}
-	var d Drawing
+	var d canvas.Drawing
 	if _, err := (&PDFWriter{Elements: set, Record: &d}).Render(script); err != nil {
 		t.Fatal(err)
 	}
 	end := map[string]float64{}
 	for _, p := range d.Pages {
 		for _, m := range p.Marks {
-			if tx, ok := m.(Text); ok {
+			if tx, ok := m.(canvas.Text); ok {
 				end[strings.TrimSpace(tx.Text)] = tx.X + tx.Width
 			}
 		}

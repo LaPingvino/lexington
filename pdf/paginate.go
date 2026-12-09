@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/lekhan"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
@@ -141,7 +142,7 @@ func (t *Tree) lines(f rules.Format, text string, width float64) int {
 // of its lines starts at, as lines counts them.
 func (t *Tree) wrap(f rules.Format, text string, width float64) (string, []int) {
 	fontName, spans := t.Fonts.spans(f.Font, strings.TrimRight(text, "\r\n"))
-	return t.wrapSpans(f, fontName, spans, width, !needsBidi(text, t.lineRTL(text)))
+	return t.wrapSpans(f, fontName, spans, width, !canvas.NeedsBidi(text, t.lineRTL(text)))
 }
 
 // wrapSpans is wrap for text taken into its spans already in its font;
@@ -239,7 +240,7 @@ func (t *Tree) breaks(chars []string, width float64, core bool) []int {
 		}
 		if !ok {
 			w = pdf.GetStringSymbolWidth(c)
-			if r, _ := utf8.DecodeRuneInString(c); !core && len(c) > 1 && zeroCell(r) {
+			if r, _ := utf8.DecodeRuneInString(c); !core && len(c) > 1 && lekhan.RuneWidth(r) == 0 {
 				w = 0 // no cell (a joiner, a direction mark), as Accolade counts
 			}
 			widths[c] = w

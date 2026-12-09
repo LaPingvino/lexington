@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/lex"
@@ -74,7 +75,7 @@ type PDFWriter struct {
 	ScriptLanguage rules.Language
 	// Record, when set, is filled with the pages as Write draws them
 	// (Recorder): what a program shows of the PDF without reading it.
-	Record *Drawing
+	Record *canvas.Drawing
 	// Resume, when set, draws the pages from a page's start (resume.go)
 	// into Record, and makes no PDF.
 	Resume *Resume
@@ -109,13 +110,17 @@ type PDFWriter struct {
 // that two PDFs of the same are the same.
 var fixedDate time.Time
 
-// NewFpdf is NewDoc: a document as Lexington's writers start one,
+// NewDoc is a document as Lexington's writers start one (canvas.NewDoc),
 // Lexington its Creator; the same script makes the same PDF (but for
-// its date).
-func NewFpdf(orientation, unit, size string) *Doc { return NewDoc(orientation, unit, size) }
-
-// NewFpdfSize is a Doc with pages of a size of their own, in points.
-func NewFpdfSize(w, h float64) *Doc { return NewDocSize(w, h) }
+// its date, which the tests fix).
+func NewDoc(orientation, unit, size string) *canvas.Doc {
+	d := canvas.NewDoc(orientation, unit, size)
+	d.SetCreator(Creator, true)
+	if !fixedDate.IsZero() {
+		d.SetCreationDate(fixedDate)
+	}
+	return d
+}
 
 // Creator is the Creator a Lexington PDF names. One with revisions adds
 // the layout of their dates in its headers ("Lexington; revision dates
@@ -135,7 +140,7 @@ func creatorFor(r *lex.Revisions) string {
 var pages = map[string]string{"letter": "Letter", "a4": "A4", "a5": "A5"}
 
 type Tree struct {
-	PDF          Drawer
+	PDF          canvas.Drawer
 	Rules        rules.Set
 	F            lex.Screenplay
 	DualDialogue bool          // Track if we're in dual dialogue mode
@@ -180,7 +185,7 @@ type Tree struct {
 	// the pages' starts (resume.go): where Render is, each page's start
 	// by PDF page, the script's lines on each page
 	loop      loopState
-	starts    map[int]PageStart
+	starts    map[int]canvas.PageStart
 	pageLines map[int][2]int
 	resume    *Resume
 	stopAt    int            // the page the Resume stopped before (0: none)
@@ -211,14 +216,14 @@ type printing struct {
 }
 
 // start begins following text printed from where the PDF is now.
-func (p *printing) start(pdf Drawer) {
+func (p *printing) start(pdf canvas.Drawer) {
 	p.on, p.page, p.top, p.spans = true, pdf.PageNo(), pdf.GetY(), nil
 }
 
 // cut ends the span on this page: the PDF is about to break to the next,
 // where the text goes on from the top margin (lower when the page starts
 // with a CONTINUED: pageBegins says so, at).
-func (p *printing) cut(pdf Drawer) {
+func (p *printing) cut(pdf canvas.Drawer) {
 	if !p.on {
 		return
 	}
@@ -228,20 +233,20 @@ func (p *printing) cut(pdf Drawer) {
 }
 
 // at: the text goes on from y on the page begun now (its header).
-func (p *printing) at(pdf Drawer, y float64) {
+func (p *printing) at(pdf canvas.Drawer, y float64) {
 	if p.on && p.page == pdf.PageNo() {
 		p.top = y
 	}
 }
 
-func (p *printing) add(pdf Drawer) {
+func (p *printing) add(pdf canvas.Drawer) {
 	if y := pdf.GetY(); pdf.PageNo() == p.page && y > p.top {
 		p.spans = append(p.spans, span{p.page, p.top, y})
 	}
 }
 
 // stop ends following, with the spans the text filled.
-func (p *printing) stop(pdf Drawer) []span {
+func (p *printing) stop(pdf canvas.Drawer) []span {
 	p.add(pdf)
 	p.on = false
 	return p.spans
@@ -416,7 +421,7 @@ func (t *Tree) Render() {
 		rows, info, t.found = t.lockRows(rows, info)
 	}
 	first := 0
-	if t.resume != nil && t.resume.From.at != nil { // from a page's start (resume.go)
+	if t.resume != nil && atOf(t.resume.From) != nil { // from a page's start (resume.go)
 		rows, info, first, _ = t.resumeRows(rows, info) // (PDFWriter.Render checked it)
 		t.loop.rows, t.loop.info, t.loop.i, t.loop.next = rows, info, first, first
 		t.resumeState()
@@ -1007,7 +1012,7 @@ func (t *Tree) flushDualDialogue() {
 
 func (t Tree) linePrint(format rules.Format, text string) {
 	pdf := t.PDF
-	if rtl := t.lineRTL(text); strings.TrimSpace(text) != "" && needsBidi(text, rtl) {
+	if rtl := t.lineRTL(text); strings.TrimSpace(text) != "" && canvas.NeedsBidi(text, rtl) {
 		pageWidth, _ := pdf.GetPageSize()
 		pdf.SetX(0)
 		pdf.SetLeftMargin(format.Left)
@@ -1197,7 +1202,7 @@ func (t Tree) renderDualDialogueLine(format rules.Format, text string, columnWid
 // the PDF's position, columnWidth wide: the height it took.
 func (t Tree) printDualDialogueLine(format rules.Format, text string, columnWidth float64) float64 {
 	currentY := t.PDF.GetY()
-	if rtl := t.lineRTL(text); strings.TrimSpace(text) != "" && needsBidi(text, rtl) {
+	if rtl := t.lineRTL(text); strings.TrimSpace(text) != "" && canvas.NeedsBidi(text, rtl) {
 		t.bidiPrint(format, text, rtl, t.PDF.GetX(), columnWidth)
 		return t.PDF.GetY() - currentY
 	}
@@ -1235,13 +1240,13 @@ func (p *PDFWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 // With a Resume it makes no PDF (nil), only the drawing.
 func (p *PDFWriter) Render(screenplay lex.Screenplay) ([]byte, error) {
 	if p.Resume != nil && p.Record == nil {
-		p.Record = &Drawing{}
+		p.Record = &canvas.Drawing{}
 		defer func() { p.Record = nil }()
 	}
 	f := p.tree(screenplay)
 	if r := p.Resume; r != nil {
 		f.resume = r
-		if r.From.at != nil {
+		if atOf(r.From) != nil {
 			if _, _, _, err := f.resumeRows(f.F, rowInfos(f.F)); err != nil {
 				return nil, err
 			}
@@ -1263,7 +1268,7 @@ func (p *PDFWriter) Render(screenplay lex.Screenplay) ([]byte, error) {
 		if !any {
 			return nil, ErrNoRevisedPages
 		}
-		docOf(f.PDF).RemovePages(keep)
+		canvas.DocOf(f.PDF).RemovePages(keep)
 	}
 	var buf bytes.Buffer
 	if err := f.PDF.Output(&buf); err != nil {
@@ -1304,11 +1309,11 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 	if !ok {
 		size = "Letter"
 	}
-	fpdf := NewFpdf("P", "in", size)
+	fpdf := NewDoc("P", "in", size)
 	fpdf.SetCreator(creatorFor(p.Revisions), true)
-	var pdf Drawer = fpdf
+	var pdf canvas.Drawer = fpdf
 	if p.Record != nil || p.Resume != nil {
-		r := NewRecorder(fpdf)
+		r := canvas.NewRecorder(fpdf)
 		pdf = r
 	}
 	width, height := pdf.GetPageSize()
@@ -1331,7 +1336,7 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 	printed = elements.ArrangeIn(printed, p.ScriptLanguage) // capitals, numbers, parentheticals beside the name
 	runes := fallbackRunes(printed, p.TitlePage, elements, continueds)
 	for _, style := range []string{"", "B", "I", "BI"} {
-		AddFont(pdf, "CourierPrime", style, withFallback(font.GetFont("CourierPrime", style), style, runes, p.Language))
+		canvas.AddFont(pdf, "CourierPrime", style, canvas.WithFallback(font.GetFont("CourierPrime", style), style, runes, p.Language))
 	}
 
 	// Set default font for the document
@@ -1360,8 +1365,8 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 		moreText:     cmp.Or(strings.TrimSpace(p.More), moreText),
 		contdText:    cmp.Or(strings.TrimSpace(p.Contd), contdText),
 	}
-	if _, ok := pdf.(*Recorder); ok {
-		t.starts, t.pageLines = map[int]PageStart{}, map[int][2]int{}
+	if _, ok := pdf.(*canvas.Recorder); ok {
+		t.starts, t.pageLines = map[int]canvas.PageStart{}, map[int][2]int{}
 	}
 	t.hl().on = lex.HasPageDirectives(t.F)
 	if hasTOC(t.F) && !p.tocPass { // a {{TOC}}'s pages: drawn once to know them
@@ -1380,10 +1385,10 @@ func (p *PDFWriter) tree(screenplay lex.Screenplay) *Tree {
 // drawing is what the tree's Recorder drew, each page with its start and
 // lines, numbered in the document (a Resume's from its first page), the
 // pages from the one a Resume stopped before left out.
-func (t *Tree) drawing() Drawing {
-	r, ok := t.PDF.(*Recorder)
+func (t *Tree) drawing() canvas.Drawing {
+	r, ok := t.PDF.(*canvas.Recorder)
 	if !ok {
-		return Drawing{}
+		return canvas.Drawing{}
 	}
 	d := r.Drawing()
 	if t.stopAt > 0 {

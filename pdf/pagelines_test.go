@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/layout"
@@ -156,7 +157,7 @@ func pageWords(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) (laid, drawn [][
 			laid[len(laid)-1] = append(laid[len(laid)-1], strings.Fields(l.Text())...)
 		}
 	}
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w.Record = &d
 	if _, err := w.Render(s); err != nil {
 		t.Fatal(err)
@@ -168,7 +169,7 @@ func pageWords(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) (laid, drawn [][
 	for _, p := range d.Pages[first:] {
 		var words []string
 		for _, m := range p.Marks {
-			if x, ok := m.(pdf.Text); ok && x.Y > 72 { // below the top margin
+			if x, ok := m.(canvas.Text); ok && x.Y > 72 { // below the top margin
 				words = append(words, strings.Fields(x.Text)...)
 			}
 		}
@@ -388,8 +389,8 @@ Join = "right"
 			joined := 0 // the name again with its speech on its line
 			for _, p := range all.Pages {
 				for k, m := range p.Marks {
-					if x, ok := m.(pdf.Text); ok && strings.HasSuffix(x.Text, "(CONT'D):") && k+1 < len(p.Marks) {
-						if y, ok := p.Marks[k+1].(pdf.Text); ok && y.Y == x.Y {
+					if x, ok := m.(canvas.Text); ok && strings.HasSuffix(x.Text, "(CONT'D):") && k+1 < len(p.Marks) {
+						if y, ok := p.Marks[k+1].(canvas.Text); ok && y.Y == x.Y {
 							joined++
 						}
 					}
@@ -407,7 +408,7 @@ Join = "right"
 				resumable++
 				end := min(i+2, len(all.Pages))
 				last := all.Pages[end-1].Number
-				d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > last }})
+				d, err := draw(&pdf.Resume{From: from, Stop: func(s canvas.PageStart) bool { return s.Page > last }})
 				if err != nil {
 					t.Fatalf("from page %d: %v", from.Page, err)
 				}

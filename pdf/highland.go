@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"strconv"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -223,7 +224,7 @@ func (t *Tree) drawPageTexts(p int, label, last string, pageWidth, pageHeight fl
 			fontName, text := t.Fonts.font(act.Font, text)
 			pageFont(pdf, fontName, size)
 			core := fontName == "Helvetica" || fontName == "Times"
-			w := cellWidth(pdf, text, core)
+			w := canvas.CellWidth(pdf, text, core)
 			x := 1.0
 			switch i {
 			case 1:
@@ -232,11 +233,11 @@ func (t *Tree) drawPageTexts(p int, label, last string, pageWidth, pageHeight fl
 				x = pageWidth - 1 - w
 			}
 			pdf.SetXY(x, y)
-			var sh *fontShaper
+			var sh *canvas.Shaper
 			if !core {
 				sh = t.Fonts.shaper(fontName, "")
 			}
-			shapedCell(pdf, sh, fontName, "", size, w, 0, text, "L")
+			canvas.ShapedCell(pdf, sh, fontName, "", size, w, 0, text, "L")
 		}
 	}
 	draw(h.footerOf[p], pageHeight-0.5)

@@ -3,6 +3,7 @@ package pdf
 import (
 	"math"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 )
@@ -106,7 +107,7 @@ type gap struct {
 
 // forcedBreak notes the rest of the page a forced break leaves, from the
 // last text printed to the next page's top, in the scene it is in.
-func (m *measuring) forcedBreak(pdf Drawer) {
+func (m *measuring) forcedBreak(pdf canvas.Drawer) {
 	if m == nil || len(m.starts) == 0 {
 		return
 	}
@@ -121,7 +122,7 @@ func (m *measuring) forcedBreak(pdf Drawer) {
 
 // scene marks a scene starting where the PDF is now (its heading not yet
 // printed: heading puts it where the heading landed).
-func (m *measuring) scene(pdf Drawer) {
+func (m *measuring) scene(pdf canvas.Drawer) {
 	if m != nil {
 		m.starts = append(m.starts, place{pdf.PageNo(), pdf.GetY()})
 	}

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
-	"github.com/LaPingvino/lexington/pdf"
 )
 
 // TestDualDialogueTakesTheBlockColour: with colours as text over the
@@ -21,7 +21,7 @@ func TestDualDialogueTakesTheBlockColour(t *testing.T) {
 		colour := map[string]color.RGBA{}
 		for _, p := range d.Pages {
 			for _, m := range p.Marks {
-				if tx, ok := m.(pdf.Text); ok {
+				if tx, ok := m.(canvas.Text); ok {
 					colour[strings.TrimSpace(tx.Text)] = tx.Color
 				}
 			}

@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 )
@@ -40,7 +41,7 @@ func (t *Tree) flat(row lex.Line, box joinBox) bool {
 	// text that is shaped or runs right to left (bidiPrint), the row's
 	// or one on its line: printed whole, as linePrint prints it
 	for _, c := range append(lex.Screenplay{{Contents: text}}, row.Joined()...) {
-		if t.lineRTL(c.Contents) || needsBidi(c.Contents, t.lineRTL(c.Contents)) {
+		if t.lineRTL(c.Contents) || canvas.NeedsBidi(c.Contents, t.lineRTL(c.Contents)) {
 			return true
 		}
 	}

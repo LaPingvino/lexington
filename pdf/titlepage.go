@@ -3,6 +3,7 @@ package pdf
 import (
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/titlepage"
@@ -153,7 +154,7 @@ func (t *Tree) titlePictureSize(f titlepage.Field, fm rules.Format) (w, h float6
 	width, _ := t.PDF.GetPageSize()
 	room := width - fm.Left - fm.Right
 	h = titlepage.PictureHeight(f.Entry) * t.vsc()
-	pw, ph, err := ImageSize(t.titlePics[f.Picture])
+	pw, ph, err := canvas.ImageSize(t.titlePics[f.Picture])
 	if err != nil || pw == 0 || ph == 0 {
 		return min(room, h*4/3), h
 	}
@@ -181,11 +182,11 @@ func (t *Tree) drawTitlePicture(f titlepage.Field, fm rules.Format) {
 	name := "titlepage:" + f.Picture
 	ok := false
 	if data, there := t.titlePics[f.Picture]; there {
-		_, _, err := AddImage(t.PDF, name, data)
+		_, _, err := canvas.AddImage(t.PDF, name, data)
 		ok = err == nil
 	}
 	if ok {
-		DrawImage(t.PDF, name, x, y, w, h)
+		canvas.DrawImage(t.PDF, name, x, y, w, h)
 	} else {
 		t.PDF.SetDrawColor(170, 170, 170)
 		t.PDF.SetLineWidth(0.01)

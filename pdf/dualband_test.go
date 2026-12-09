@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
-	"github.com/LaPingvino/lexington/pdf"
 )
 
 // The colour styles and the scope the band test draws in, and names and
@@ -31,13 +31,13 @@ func TestDualDialogueUnderTheBlockBand(t *testing.T) {
 		dual := c.dual
 		d := whole(t, drawer(t, script, cli.Options{ColorStyle: c.style, ColorScope: scopeBlock, DualNames: dual}))
 		for _, p := range d.Pages {
-			var bands []pdf.Box
+			var bands []canvas.Box
 			for _, m := range p.Marks {
-				if b, ok := m.(pdf.Box); ok && b.Fill && b.Blend == "Multiply" {
+				if b, ok := m.(canvas.Box); ok && b.Fill && b.Blend == "Multiply" {
 					bands = append(bands, b)
 				}
 			}
-			under := func(tx pdf.Text) bool {
+			under := func(tx canvas.Text) bool {
 				for _, b := range bands {
 					if tx.Y > b.Y && tx.Y <= b.Y+b.H+1 && tx.X >= b.X-1 && tx.X+tx.Width <= b.X+b.W+1 {
 						return true
@@ -46,7 +46,7 @@ func TestDualDialogueUnderTheBlockBand(t *testing.T) {
 				return false
 			}
 			for _, m := range p.Marks {
-				tx, ok := m.(pdf.Text)
+				tx, ok := m.(canvas.Text)
 				if !ok {
 					continue
 				}

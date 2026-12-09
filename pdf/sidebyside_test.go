@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
@@ -13,7 +14,7 @@ import (
 
 // drawAV draws a script with the av preset (its pagination off if
 // loose).
-func drawAV(t *testing.T, src string, loose ...bool) pdf.Drawing {
+func drawAV(t *testing.T, src string, loose ...bool) canvas.Drawing {
 	t.Helper()
 	p, ok := rules.GetPreset("av")
 	if !ok {
@@ -23,7 +24,7 @@ func drawAV(t *testing.T, src string, loose ...bool) pdf.Drawing {
 	if len(loose) > 0 && loose[0] {
 		set = set.WithPagination(rules.Pagination{})
 	}
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w := &pdf.PDFWriter{Elements: set, Record: &d}
 	if _, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src))); err != nil {
 		t.Fatal(err)
@@ -33,16 +34,16 @@ func drawAV(t *testing.T, src string, loose ...bool) pdf.Drawing {
 
 // placed is a run of text and the page it is on (from 0).
 type placed struct {
-	pdf.Text
+	canvas.Text
 	page int
 }
 
 // find is the first run that starts with text.
-func find(t *testing.T, d pdf.Drawing, text string) placed {
+func find(t *testing.T, d canvas.Drawing, text string) placed {
 	t.Helper()
 	for i, p := range d.Pages {
 		for _, m := range p.Marks {
-			if x, ok := m.(pdf.Text); ok && strings.HasPrefix(x.Text, text) {
+			if x, ok := m.(canvas.Text); ok && strings.HasPrefix(x.Text, text) {
 				return placed{x, i}
 			}
 		}
@@ -127,7 +128,7 @@ func avRowsKept(t *testing.T, loose bool) {
 	}
 	for i, p := range d.Pages {
 		for _, m := range p.Marks {
-			if x, ok := m.(pdf.Text); ok && x.Y > 723.5 { // (the last line's baseline is at 723.06)
+			if x, ok := m.(canvas.Text); ok && x.Y > 723.5 { // (the last line's baseline is at 723.06)
 				t.Errorf("page %d: %q at %.1f, below the foot", i+1, x.Text, x.Y)
 			}
 		}

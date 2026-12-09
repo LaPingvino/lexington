@@ -200,7 +200,7 @@ var ordinalDay = regexp.MustCompile(`(\d)(?:st|nd|rd|th)\b`)
 var numericDate = regexp.MustCompile(`(?:^|[^\d./-])(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?:[^\d./-]|$)`)
 
 // lexingtonCreator is the Creator Lexington's PDFs name, with the layout
-// of their revision dates where they print any (pdf.NewFpdf).
+// of their revision dates where they print any (pdf.NewDoc).
 var lexingtonCreator = regexp.MustCompile(`^Lexington(?:\b.*; revision dates (.+))?`)
 
 // writer is the program a PDF names as its writer: its Creator and

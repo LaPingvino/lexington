@@ -400,10 +400,10 @@ func TestRevisionDatesReadBackWithoutCreator(t *testing.T) {
 	if !strings.Contains(string(data), "/Creator ") {
 		t.Fatal("no Creator")
 	}
-	// as gofpdf wrote it then: no Creator, its Producer (the same
+	// as gofpdf wrote it then: no Creator, its Producer for InQuire's (the same
 	// lengths: the offsets stay)
 	data = []byte(strings.Replace(string(data), "/Creator ", "/Creatox ", 1))
-	data = []byte(strings.Replace(string(data), "/Producer (Lexington)", "/Producer (FPDF 1.7 )", 1))
+	data = []byte(strings.Replace(string(data), "/Producer (InQuire)", "/Producer (FPDF1.7)", 1))
 	_, sets, _, err := pdfin.ReadPages(strings.NewReader(string(data)), int64(len(data)), pdfin.Options{})
 	if err != nil {
 		t.Fatal(err)

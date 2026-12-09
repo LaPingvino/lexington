@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/pdfin"
@@ -314,15 +315,15 @@ func TestHebrewTitleCentred(t *testing.T) {
 // the shadda, one on a plain letter where it stood; each drawn once, apart
 // from the letters (the page view draws them there too).
 func TestArabicMarksPlaced(t *testing.T) {
-	var d pdf.Drawing
+	var d canvas.Drawing
 	s := fountain.Parse(rules.DefaultConf().Scenes("ar"), strings.NewReader("خارجي - بيت - نهار\n\nأَعُودَ حَتَّى\n"))
 	if err := (&pdf.PDFWriter{OutputFile: filepath.Join(t.TempDir(), "ar.pdf"), Elements: rules.Default, Record: &d}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	var marks []pdf.Text
+	var marks []canvas.Text
 	base := 0.0
 	for _, m := range d.Pages[0].Marks {
-		if tx, ok := m.(pdf.Text); ok {
+		if tx, ok := m.(canvas.Text); ok {
 			switch {
 			case strings.ContainsAny(tx.Text, "\u064e\u064f\u0651"):
 				if len([]rune(tx.Text)) != 1 {

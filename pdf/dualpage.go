@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/LaPingvino/inquire/direction"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 )
@@ -836,9 +837,9 @@ func withinEmphasis(text string) bool {
 // the row's direction if it would not by itself.
 func (t *Tree) keepDirection(row, rest string) string {
 	if rtl := t.lineRTL(row); t.lineRTL(rest) != rtl {
-		mark := lex.LRM
+		mark := direction.LRM
 		if rtl {
-			mark = lex.RLM
+			mark = direction.RLM
 		}
 		return string(mark) + rest
 	}

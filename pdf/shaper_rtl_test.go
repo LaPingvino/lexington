@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,17 +12,15 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
-	"github.com/LaPingvino/lexington/lex"
+
+	"github.com/LaPingvino/inquire/direction"
 )
 
-// A program laying out its own text prints right-to-left text through
-// Shaper: composed (Arabic joined, Hebrew's forms), its lines in visual
-// order (VisualRuns), each right-to-left run turned around with its marks
-// placed (CellRTL); pdftotext reads it back as written.
 func TestShaperRightToLeft(t *testing.T) {
 	data := font.GetFont(font.CourierPrimeName, "")
-	s := ShaperOf(data)
+	s := canvas.ShaperOf(data)
 	if got := s.Compose("سلام"); got != "\uFEB3\uFEFC\u0645" { // seen initial, lam-alef final, meem alone
 		t.Errorf("سلام composed %+q, want its joined forms", got)
 	}
@@ -34,7 +33,7 @@ func TestShaperRightToLeft(t *testing.T) {
 	if got := s.Compose("abc क"); got != "abc क" {
 		t.Errorf("composed %q", got)
 	}
-	var nilShaper *Shaper
+	var nilShaper *canvas.Shaper
 	if nilShaper.Compose("سلام") != "سلام" {
 		t.Error("a nil shaper composes")
 	}
@@ -42,8 +41,8 @@ func TestShaperRightToLeft(t *testing.T) {
 	// a Hebrew paragraph with a Latin word and a number: right to left,
 	// the Latin and the number left to right inside it
 	para := []rune("שלום world 12 (עולם).")
-	lv := Levels(para, lex.LineRTL(string(para), false))
-	runs := VisualRuns(lv, 0, len(para))
+	lv := canvas.Levels(para, direction.LineRTL(string(para), false))
+	runs := canvas.VisualRuns(lv, 0, len(para))
 	var seen []string
 	for _, r := range runs {
 		seen = append(seen, string(para[r.Start:r.End]))
@@ -62,17 +61,17 @@ func TestShaperRightToLeft(t *testing.T) {
 		t.Errorf("the runs cover %d of %d characters", covered, len(para))
 	}
 
-	d := NewFpdf("P", "pt", "A4")
-	AddFont(d, "m", "", data)
+	d := NewDoc("P", "pt", "A4")
+	canvas.AddFont(d, "m", "", data)
 	d.SetAutoPageBreak(false, 0)
 	d.SetCellMargin(0)
 	d.AddPage()
 	d.SetFont("m", "", 12)
 	print := func(y float64, text string, rtl bool) {
 		rs := []rune(text)
-		lv := Levels(rs, rtl)
+		lv := canvas.Levels(rs, rtl)
 		x := 40.0
-		for _, r := range VisualRuns(lv, 0, len(rs)) {
+		for _, r := range canvas.VisualRuns(lv, 0, len(rs)) {
 			part := string(rs[r.Start:r.End])
 			w := s.Width(d, part)
 			d.SetXY(x, y)
@@ -81,7 +80,7 @@ func TestShaperRightToLeft(t *testing.T) {
 			} else {
 				s.Cell(d, "m", "", 12, w, 20, part, "L")
 			}
-			if got := d.GetX(); abs(got-(x+w)) > 1e-6 {
+			if got := d.GetX(); math.Abs(got-(x+w)) > 1e-6 {
 				t.Errorf("after %q at %.2f, want %.2f", part, got, x+w)
 			}
 			x += w

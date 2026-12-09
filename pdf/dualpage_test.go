@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -31,11 +32,11 @@ type dualAt struct {
 
 // tokens are where each line's first word that starts with L or R and
 // two digits stands, and how often each other text is printed.
-func tokens(d pdf.Drawing) (map[string]dualAt, map[string][]int) {
+func tokens(d canvas.Drawing) (map[string]dualAt, map[string][]int) {
 	at, texts := map[string]dualAt{}, map[string][]int{}
 	for p, page := range d.Pages {
 		for _, m := range page.Marks {
-			x, ok := m.(pdf.Text)
+			x, ok := m.(canvas.Text)
 			if !ok {
 				continue
 			}
@@ -77,7 +78,7 @@ func TestDualDialogueBreaksOverPages(t *testing.T) {
 		}
 		src := "INT. KITCHEN - DAY\n\nSteam rises.\n\n" + dualSide(c.left, "L", 40, mid) + "\n\n" +
 			dualSide(c.right, "R", 40, mid) + "\n\nThe kettle stops.\n"
-		var d pdf.Drawing
+		var d canvas.Drawing
 		w := &pdf.PDFWriter{Elements: rules.Default, DualNames: c.names, ParenMerge: c.merge, Record: &d}
 		if _, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src))); err != nil {
 			t.Fatal(err)
@@ -146,7 +147,7 @@ func TestDualDialogueThatFitsStaysWhole(t *testing.T) {
 		s = append(s, side("R")...)
 		s = append(s, lex.Line{Type: lex.TypeDualClose}, lex.Line{Type: lex.TypeEmpty},
 			lex.Line{Type: lex.TypeAction, Contents: "After."})
-		var d pdf.Drawing
+		var d canvas.Drawing
 		w := &pdf.PDFWriter{Elements: rules.Default, DualNames: true, ParenMerge: lex.ParenMergeSpeaker, Record: &d}
 		if _, err := w.Render(s); err != nil {
 			t.Fatal(err)
@@ -163,10 +164,10 @@ func TestDualDialogueThatFitsStaysWhole(t *testing.T) {
 
 // render prints a Fountain script with the default rules and returns
 // its drawing.
-func renderDual(t *testing.T, src string, w pdf.PDFWriter) pdf.Drawing {
+func renderDual(t *testing.T, src string, w pdf.PDFWriter) canvas.Drawing {
 	t.Helper()
 	pdf.FixDate()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w.Elements, w.Record = rules.Default, &d
 	if _, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src))); err != nil {
 		t.Fatal(err)
@@ -312,7 +313,7 @@ func TestDualDialogueContinuesWithItsHead(t *testing.T) {
 		for p, page := range d.Pages {
 			var ys []float64
 			for _, m := range page.Marks {
-				if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+				if x, ok := m.(canvas.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
 					ys = append(ys, x.Y)
 				}
 			}
@@ -345,7 +346,7 @@ func TestDualDialogueNoContdBeforeTheName(t *testing.T) {
 	for p, page := range d.Pages {
 		var n int
 		for _, m := range page.Marks {
-			if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+			if x, ok := m.(canvas.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
 				n++
 			}
 		}
@@ -361,7 +362,7 @@ func TestRTLDualDialogueRowCuts(t *testing.T) {
 	speech := strings.Repeat("אני הולכת הביתה עכשיו כי כבר מאוחר מאוד. ", 90)
 	src := "@מרים\n" + speech + "\n\n@דני ^\n" + speech + "\n"
 	pdf.FixDate()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	s := fountain.Parse(rules.DefaultConf().Scenes("he"), strings.NewReader(src))
 	if _, err := (&pdf.PDFWriter{Elements: rules.Default, RTL: true, Record: &d}).Render(s); err != nil {
 		t.Fatal(err)
@@ -372,7 +373,7 @@ func TestRTLDualDialogueRowCuts(t *testing.T) {
 	for p, page := range d.Pages {
 		for _, m := range page.Marks {
 			// the last line's baseline is within a line of the 1" margin
-			if x, ok := m.(pdf.Text); ok && x.Y > page.Height-60 {
+			if x, ok := m.(canvas.Text); ok && x.Y > page.Height-60 {
 				t.Errorf("page %d: %q at %.1f, below the foot (%.1f)", p+1, x.Text, x.Y, page.Height-60)
 			}
 		}
@@ -380,7 +381,7 @@ func TestRTLDualDialogueRowCuts(t *testing.T) {
 	more := 0
 	for _, page := range d.Pages {
 		for _, m := range page.Marks {
-			if x, ok := m.(pdf.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
+			if x, ok := m.(canvas.Text); ok && strings.TrimSpace(x.Text) == "(MORE)" {
 				more++
 			}
 		}

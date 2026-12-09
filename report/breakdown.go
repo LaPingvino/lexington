@@ -10,6 +10,7 @@ import (
 
 	"github.com/LaPingvino/lexington/pdf"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -332,24 +333,24 @@ var sheetBoxes = []string{"Background Actors", "Stunts", "Vehicles", "Props", "S
 
 // newPDF starts a PDF in points on paper (sheetPaper), recording it in
 // record if set.
-func newPDF(orientation, paper string, record *pdf.Drawing) pdf.Drawer {
+func newPDF(orientation, paper string, record *canvas.Drawing) canvas.Drawer {
 	size, ok := sheetPaper[strings.ToLower(paper)]
 	if !ok {
 		size = "Letter"
 	}
-	f := pdf.NewFpdf(orientation, "pt", size)
+	f := pdf.NewDoc(orientation, "pt", size)
 	if record != nil {
-		return pdf.NewRecorder(f)
+		return canvas.NewRecorder(f)
 	}
 	return f
 }
 
 // output writes the PDF to w, and its drawing to record if set.
-func output(p pdf.Drawer, w io.Writer, record *pdf.Drawing) error {
+func output(p canvas.Drawer, w io.Writer, record *canvas.Drawing) error {
 	if err := p.Output(w); err != nil {
 		return err
 	}
-	if r, ok := p.(*pdf.Recorder); ok && record != nil {
+	if r, ok := p.(*canvas.Recorder); ok && record != nil {
 		*record = r.Drawing()
 	}
 	return nil
@@ -365,19 +366,19 @@ func WriteSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string) err
 }
 
 // DrawSheetsPDF is WriteSheetsPDF, and the sheets' pages as drawn.
-func DrawSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string) (pdf.Drawing, error) {
-	var d pdf.Drawing
+func DrawSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string) (canvas.Drawing, error) {
+	var d canvas.Drawing
 	err := writeSheetsPDF(w, title, sheets, paper, &d)
 	return d, err
 }
 
-func writeSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string, record *pdf.Drawing) error {
+func writeSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string, record *canvas.Drawing) error {
 	p := newPDF("P", paper, record)
 	p.SetMargins(36, 36, 36)
 	p.SetAutoPageBreak(false, 36)
 	const face = "sheet"
-	pdf.AddFont(p, face, "", font.GetFont(font.CourierPrimeName, ""))
-	pdf.AddFont(p, face, "B", font.GetFont(font.CourierPrimeName, "B"))
+	canvas.AddFont(p, face, "", font.GetFont(font.CourierPrimeName, ""))
+	canvas.AddFont(p, face, "B", font.GetFont(font.CourierPrimeName, "B"))
 	pw, ph := p.GetPageSize()
 	left, top := 36.0, 36.0
 	width := pw - 2*left
@@ -500,7 +501,7 @@ func writeSheetsPDF(w io.Writer, title string, sheets []Sheet, paper string, rec
 }
 
 // fit is s cut to fit width (with "…").
-func fit(p pdf.Drawer, s string, width float64) string {
+func fit(p canvas.Drawer, s string, width float64) string {
 	if p.GetStringWidth(s) <= width {
 		return s
 	}

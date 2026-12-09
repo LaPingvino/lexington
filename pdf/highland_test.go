@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
@@ -17,7 +18,7 @@ import (
 // from the right).
 func drawnMargins(t *testing.T, src string) []string {
 	t.Helper()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))
 	if err := (&pdf.PDFWriter{OutputFile: filepath.Join(t.TempDir(), "h.pdf"), Elements: rules.Default, Record: &d}).Write(nil, s); err != nil {
 		t.Fatal(err)
@@ -26,7 +27,7 @@ func drawnMargins(t *testing.T, src string) []string {
 	for _, p := range d.Pages {
 		var line []string
 		for _, m := range p.Marks {
-			tx, ok := m.(pdf.Text)
+			tx, ok := m.(canvas.Text)
 			if !ok {
 				continue
 			}
@@ -90,7 +91,7 @@ func TestHeaderFooterPrinted(t *testing.T) {
 // A {{TOC}} lists the sections with the pages they print on, as
 // numbered; {{SERIES}} numbers the chapters.
 func TestTOCPrinted(t *testing.T) {
-	var d pdf.Drawing
+	var d canvas.Drawing
 	src := "{{TOC}}\n\n# Chapter {{SERIES}}\n\nINT. ROOM - DAY\n\nText.\n\n===\n\n# Chapter {{SERIES}}\n\n{{PAGENUMBER: 10}}\n\nINT. HALL - DAY\n\nMore.\n"
 	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))
 	if err := (&pdf.PDFWriter{OutputFile: filepath.Join(t.TempDir(), "toc.pdf"), Elements: rules.Default, Record: &d}).Write(nil, s); err != nil {
@@ -98,7 +99,7 @@ func TestTOCPrinted(t *testing.T) {
 	}
 	var texts []string
 	for _, m := range d.Pages[0].Marks {
-		if tx, ok := m.(pdf.Text); ok && tx.Y < 1.6*72 {
+		if tx, ok := m.(canvas.Text); ok && tx.Y < 1.6*72 {
 			texts = append(texts, tx.Text)
 		}
 	}

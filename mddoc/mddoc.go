@@ -19,11 +19,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/prose"
 	"github.com/LaPingvino/lexington/cite"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/inquire/images"
-	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/prose"
 	"github.com/LaPingvino/lexington/syntax"
 )
 
@@ -211,7 +211,7 @@ func (p Setup) PDFMissing(text string, fonts prose.PDFFonts) string {
 }
 
 // PDF is the document's PDF, and its pages.
-func (p Setup) PDF(text, title string, titlePage []string, fonts prose.PDFFonts) ([]byte, pdf.Drawing, error) {
+func (p Setup) PDF(text, title string, titlePage []string, fonts prose.PDFFonts) ([]byte, canvas.Drawing, error) {
 	var b bytes.Buffer
 	d, err := p.Doc(text, title, titlePage).WritePDF(&b, fonts)
 	return b.Bytes(), d, err

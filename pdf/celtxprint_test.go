@@ -4,24 +4,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
 
 // drawn is the texts a writer draws of a script, page by page.
-func drawn(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) [][]pdf.Text {
+func drawn(t *testing.T, w pdf.PDFWriter, s lex.Screenplay) [][]canvas.Text {
 	t.Helper()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w.Elements, w.Record = rules.Default, &d
 	if _, err := w.Render(s); err != nil {
 		t.Fatal(err)
 	}
-	var out [][]pdf.Text
+	var out [][]canvas.Text
 	for _, p := range d.Pages {
-		var page []pdf.Text
+		var page []canvas.Text
 		for _, m := range p.Marks {
-			if tx, ok := m.(pdf.Text); ok {
+			if tx, ok := m.(canvas.Text); ok {
 				page = append(page, tx)
 			}
 		}

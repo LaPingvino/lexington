@@ -3,9 +3,6 @@ package pdf_test
 import (
 	"bytes"
 	"context"
-	"fmt"
-	"image"
-	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -15,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/canvas/fidelity"
 	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
@@ -30,7 +29,7 @@ type drawnCase struct {
 	o      cli.Options
 	script lex.Screenplay // printed through pdf.PDFWriter instead, if set
 	w      *pdf.PDFWriter
-	make   func(io.Writer) (pdf.Drawing, error) // a report's PDF, if set
+	make   func(io.Writer) (canvas.Drawing, error) // a report's PDF, if set
 	// substitute: the standard fonts, painted in the Go fonts (the PDF
 	// does not embed them): the same places, other letterforms
 	substitute bool
@@ -125,11 +124,11 @@ func reportCases(t *testing.T) []drawnCase {
 		{ID: "d3", Date: day(4), Call: "6:30", Scenes: []int{5}},
 	}}
 	return []drawnCase{
-		{name: "report-sheets", make: func(w io.Writer) (pdf.Drawing, error) { return report.DrawSheetsPDF(w, "Shoot", r.Sheets(b), "a4") }},
-		{name: "report-oneliner", make: func(w io.Writer) (pdf.Drawing, error) {
+		{name: "report-sheets", make: func(w io.Writer) (canvas.Drawing, error) { return report.DrawSheetsPDF(w, "Shoot", r.Sheets(b), "a4") }},
+		{name: "report-oneliner", make: func(w io.Writer) (canvas.Drawing, error) {
 			return report.DrawOneLinerPDF(w, "Shoot", r, b, s, report.StripOptions{}, "letter")
 		}},
-		{name: "report-dood", make: func(w io.Writer) (pdf.Drawing, error) { return report.DrawDOODPDF(w, "Shoot", r, b, s, "") }},
+		{name: "report-dood", make: func(w io.Writer) (canvas.Drawing, error) { return report.DrawDOODPDF(w, "Shoot", r, b, s, "") }},
 	}
 }
 
@@ -140,9 +139,9 @@ func pagesOnly(only, colours bool) *lex.Revisions {
 }
 
 // draw prints a case, recording it: the PDF and its drawing.
-func (c drawnCase) draw(t *testing.T, record bool) ([]byte, pdf.Drawing) {
+func (c drawnCase) draw(t *testing.T, record bool) ([]byte, canvas.Drawing) {
 	t.Helper()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	out := filepath.Join(t.TempDir(), c.name+".pdf")
 	if c.make != nil {
 		var buf bytes.Buffer
@@ -211,9 +210,6 @@ func TestRecorderKeepsThePDF(t *testing.T) {
 	}
 }
 
-// fidelityDPI is the resolution the pages are compared at.
-const fidelityDPI = 100
-
 // The recorded pages, painted by the Rasterizer, look like the PDF's
 // pages as pdftoppm paints them: per page, the ink of each lies on the
 // ink of the other (within a pixel), and where there is colour the
@@ -229,25 +225,25 @@ func TestDrawingLooksLikeThePDF(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			data, d := c.draw(t, true)
-			shots := pdftoppm(t, data)
+			shots := fidelity.Pdftoppm(t, data)
 			if len(shots) != len(d.Pages) {
 				t.Fatalf("%d pages drawn, the PDF has %d", len(d.Pages), len(shots))
 			}
-			r := pdf.NewRasterizer(&d)
+			r := canvas.NewRasterizer(&d)
 			for i, want := range shots {
-				got := r.Page(i, fidelityDPI/72.0)
-				m := compare(got, want)
+				got := r.Page(i, fidelity.DPI/72.0)
+				m := fidelity.Compare(got, want)
 				if c.substitute { // other letterforms: their ink 90% on the PDF's
-					if m.size != "" || m.score() < 0.9 {
+					if m.Size != "" || m.Score() < 0.9 {
 						t.Errorf("page %d: %v", i+1, m)
 					}
 					continue
 				}
 				mu.Lock()
-				worst = min(worst, m.score())
+				worst = min(worst, m.Score())
 				mu.Unlock()
-				if !m.ok() {
-					saveFailure(t, c.name, i, got, want)
+				if !m.OK() {
+					fidelity.SaveFailure(t, os.Getenv("LEXINGTON_FIDELITY"), c.name, i, got, want)
 					t.Errorf("page %d: %v", i+1, m)
 				}
 			}
@@ -263,219 +259,38 @@ func TestFidelityCatchesDifferences(t *testing.T) {
 	}
 	c := drawnCase{name: "colour", input: colourScript, o: cli.Options{ColorStyle: "marker"}}
 	data, d := c.draw(t, true)
-	want := pdftoppm(t, data)[1] // the first page after the title page
+	want := fidelity.Pdftoppm(t, data)[1] // the first page after the title page
 	page := d.Pages[1]
 	texts := []int{}
 	boxes := []int{}
 	for i, m := range page.Marks {
 		switch m.(type) {
-		case pdf.Text:
+		case canvas.Text:
 			texts = append(texts, i)
-		case pdf.Box:
+		case canvas.Box:
 			boxes = append(boxes, i)
 		}
 	}
-	mutate := func(name string, f func(marks []pdf.Mark) []pdf.Mark) {
-		marks := f(append([]pdf.Mark(nil), page.Marks...))
-		m := pdf.Drawing{Pages: []pdf.DrawnPage{{Width: page.Width, Height: page.Height, Marks: marks}}, Fonts: d.Fonts}
-		if r := compare(m.Image(0, fidelityDPI/72.0), want); r.ok() {
+	mutate := func(name string, f func(marks []canvas.Mark) []canvas.Mark) {
+		marks := f(append([]canvas.Mark(nil), page.Marks...))
+		m := canvas.Drawing{Pages: []canvas.DrawnPage{{Width: page.Width, Height: page.Height, Marks: marks}}, Fonts: d.Fonts}
+		if r := fidelity.Compare(m.Image(0, fidelity.DPI/72.0), want); r.OK() {
 			t.Errorf("%s: not seen (%v)", name, r)
 		}
 	}
-	mutate("a line moved", func(marks []pdf.Mark) []pdf.Mark {
-		t := marks[texts[2]].(pdf.Text)
+	mutate("a line moved", func(marks []canvas.Mark) []canvas.Mark {
+		t := marks[texts[2]].(canvas.Text)
 		t.Y += 3.6
 		marks[texts[2]] = t
 		return marks
 	})
-	mutate("a run left out", func(marks []pdf.Mark) []pdf.Mark {
+	mutate("a run left out", func(marks []canvas.Mark) []canvas.Mark {
 		return append(marks[:texts[3]:texts[3]], marks[texts[3]+1:]...)
 	})
-	mutate("a colour changed", func(marks []pdf.Mark) []pdf.Mark {
-		b := marks[boxes[0]].(pdf.Box)
+	mutate("a colour changed", func(marks []canvas.Mark) []canvas.Mark {
+		b := marks[boxes[0]].(canvas.Box)
 		b.FillColor.R, b.FillColor.B = b.FillColor.B, b.FillColor.R
 		marks[boxes[0]] = b
 		return marks
 	})
-}
-
-// pdftoppm paints a PDF's pages.
-func pdftoppm(t *testing.T, data []byte) []image.Image {
-	t.Helper()
-	dir := t.TempDir()
-	in := filepath.Join(dir, "in.pdf")
-	if err := os.WriteFile(in, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("pdftoppm", "-r", fmt.Sprint(fidelityDPI), "-png", in, filepath.Join(dir, "p")).CombinedOutput(); err != nil {
-		t.Fatalf("pdftoppm: %v %s", err, out)
-	}
-	files, _ := filepath.Glob(filepath.Join(dir, "p-*.png"))
-	var imgs []image.Image
-	for _, f := range files { // (p-1, p-2 … sort as numbers do: zero-padded)
-		r, err := os.Open(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := png.Decode(r)
-		r.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		imgs = append(imgs, img)
-	}
-	return imgs
-}
-
-// match is how two pages compare: the share of each one's ink that lies
-// on (a pixel from) the other's, and of the coloured pixels whose
-// colours agree.
-type match struct {
-	ink, inkBack, colour float64
-	inkPixels            int
-	size                 string
-}
-
-func (m match) score() float64 { return min(m.ink, m.inkBack, m.colour) }
-
-// ok is the tolerance: 99.5% of the ink and of the colour (a line moved
-// by 0.05in, or one run left out, on a page of 5000 ink pixels is 98%).
-func (m match) ok() bool { return m.size == "" && m.score() >= 0.995 }
-
-func (m match) String() string {
-	if m.size != "" {
-		return m.size
-	}
-	return fmt.Sprintf("ink drawn on the PDF's %.4f, the PDF's on drawn %.4f, colour %.4f (%d ink pixels)",
-		m.ink, m.inkBack, m.colour, m.inkPixels)
-}
-
-func rgb(img image.Image, x, y int) (int, int, int) {
-	r, g, b, _ := img.At(x, y).RGBA()
-	return int(r >> 8), int(g >> 8), int(b >> 8)
-}
-
-// inkOf is where a page has ink: dark pixels.
-func inkOf(img image.Image) [][]bool {
-	b := img.Bounds()
-	ink := make([][]bool, b.Dy())
-	for y := range ink {
-		ink[y] = make([]bool, b.Dx())
-		for x := range ink[y] {
-			r, g, bl := rgb(img, b.Min.X+x, b.Min.Y+y)
-			ink[y][x] = (r+g+bl)/3 < 140
-		}
-	}
-	return ink
-}
-
-// covered is the share of a's ink with b's ink within a pixel.
-func covered(a, b [][]bool) (float64, int) {
-	n, hit := 0, 0
-	for y := range a {
-		for x := range a[y] {
-			if !a[y][x] {
-				continue
-			}
-			n++
-		near:
-			for dy := -1; dy <= 1; dy++ {
-				for dx := -1; dx <= 1; dx++ {
-					if yy, xx := y+dy, x+dx; yy >= 0 && yy < len(b) && xx >= 0 && xx < len(b[yy]) && b[yy][xx] {
-						hit++
-						break near
-					}
-				}
-			}
-		}
-	}
-	if n == 0 {
-		return 1, 0
-	}
-	return float64(hit) / float64(n), n
-}
-
-func compare(got, want image.Image) match {
-	gb, wb := got.Bounds(), want.Bounds()
-	if d := gb.Dx() - wb.Dx(); d < -1 || d > 1 || gb.Dy()-wb.Dy() < -1 || gb.Dy()-wb.Dy() > 1 {
-		return match{size: fmt.Sprintf("size %v, the PDF's %v", gb.Size(), wb.Size())}
-	}
-	gi, wi := inkOf(got), inkOf(want)
-	var m match
-	var n int
-	m.ink, n = covered(gi, wi)
-	m.inkBack, m.inkPixels = covered(wi, gi)
-	if n == 0 && m.inkPixels > 0 || n > 0 && m.inkPixels == 0 {
-		m.ink, m.inkBack = 0, 0
-	}
-	// colour: the pixels coloured (not grey) in either, away from the
-	// ink's edges, agree within 40 a channel
-	w, h := min(gb.Dx(), wb.Dx()), min(gb.Dy(), wb.Dy())
-	coloured, agree := 0, 0
-	for y := 2; y < h-2; y++ {
-		for x := 2; x < w-2; x++ {
-			r1, g1, b1 := rgb(got, gb.Min.X+x, gb.Min.Y+y)
-			r2, g2, b2 := rgb(want, wb.Min.X+x, wb.Min.Y+y)
-			if spread(r1, g1, b1) < 24 && spread(r2, g2, b2) < 24 {
-				continue
-			}
-			if inkNear(gi, x, y) || inkNear(wi, x, y) {
-				continue
-			}
-			coloured++
-			// within the colours about it (an edge may fall a pixel away,
-			// or be painted in part)
-			lo, hi := [3]int{255, 255, 255}, [3]int{}
-			for dy := -1; dy <= 1; dy++ {
-				for dx := -1; dx <= 1; dx++ {
-					r2, g2, b2 := rgb(want, wb.Min.X+x+dx, wb.Min.Y+y+dy)
-					for k, v := range [3]int{r2, g2, b2} {
-						lo[k], hi[k] = min(lo[k], v), max(hi[k], v)
-					}
-				}
-			}
-			in := true
-			for k, v := range [3]int{r1, g1, b1} {
-				in = in && v >= lo[k]-40 && v <= hi[k]+40
-			}
-			if in {
-				agree++
-			}
-		}
-	}
-	m.colour = 1
-	if coloured > 0 {
-		m.colour = float64(agree) / float64(coloured)
-	}
-	return m
-}
-
-func inkNear(ink [][]bool, x, y int) bool {
-	for dy := -2; dy <= 2; dy++ {
-		for dx := -2; dx <= 2; dx++ {
-			if ink[y+dy][x+dx] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func spread(r, g, b int) int { return max(r, g, b) - min(r, g, b) }
-
-// saveFailure keeps both pages of a failure, under $LEXINGTON_FIDELITY.
-func saveFailure(t *testing.T, name string, i int, got, want image.Image) {
-	dir := os.Getenv("LEXINGTON_FIDELITY")
-	if dir == "" {
-		return
-	}
-	for k, img := range map[string]image.Image{"drawn": got, "pdf": want} {
-		f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-%s.png", name, i+1, k)))
-		if err != nil {
-			t.Log(err)
-			return
-		}
-		png.Encode(f, img)
-		f.Close()
-	}
 }

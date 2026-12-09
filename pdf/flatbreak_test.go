@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
-	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -50,7 +50,7 @@ func TestFlatSpeechBreaksAsASpeech(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var d pdf.Drawing
+		var d canvas.Drawing
 		w := o
 		w.To, w.Output, w.Record = formatPDF, filepath.Join(t.TempDir(), "t.pdf"), &d
 		if err := cli.Write(context.Background(), s, w); err != nil {
@@ -73,7 +73,7 @@ func TestFlatSpeechBreaksAsASpeech(t *testing.T) {
 		}
 		for _, p := range d.Pages {
 			for _, m := range p.Marks {
-				if tx, ok := m.(pdf.Text); ok && tx.Y > p.Height-0.5*72 {
+				if tx, ok := m.(canvas.Text); ok && tx.Y > p.Height-0.5*72 {
 					t.Errorf("%s: %q past the page's foot (%.0f of %.0f)", c.elements, tx.Text, tx.Y, p.Height)
 				}
 			}

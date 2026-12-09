@@ -8,7 +8,9 @@ import (
 
 	"golang.org/x/image/font/sfnt"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -16,8 +18,6 @@ var (
 	courier     *sfnt.Font
 	courierOnce sync.Once
 )
-
-//go:generate go run gen_joining.go
 
 // Unsupported is what the PDF cannot print of a script as it is written:
 // the characters neither its font (Courier Badi) nor a font on the
@@ -46,10 +46,10 @@ func unsupported(s lex.Screenplay) (missing []rune, scripts []string) {
 	var buf sfnt.Buffer
 	seen := map[rune]bool{}
 	unshaped := map[string]bool{}
-	shaper := shaperFor(font.CourierPrimeName, font.GetFont(font.CourierPrimeName, ""))
+	shaper := canvas.ShaperOf(font.GetFont(font.CourierPrimeName, ""))
 	for _, l := range lex.Printable(s, nil) {
-		if shaper != nil && !unshaped["Arabic"] && hasArabic(string(l.Contents)) {
-			if _, n := shaper.shape(string(l.Contents)); n > 0 {
+		if shaper != nil && !unshaped["Arabic"] && canvas.HasArabic(string(l.Contents)) {
+			if _, n := shaper.Shape(string(l.Contents)); n > 0 {
 				unshaped["Arabic"] = true
 			}
 		}
@@ -58,7 +58,7 @@ func unsupported(s lex.Screenplay) (missing []rune, scripts []string) {
 				continue
 			}
 			seen[r] = true
-			if unicode.Is(joining, r) && !unicode.Is(unicode.Arabic, r) {
+			if unicode.Is(canvas.Joining, r) && !unicode.Is(unicode.Arabic, r) {
 				unshaped[scriptOf(r)] = true
 			}
 			if courier != nil {
@@ -69,7 +69,7 @@ func unsupported(s lex.Screenplay) (missing []rune, scripts []string) {
 		}
 	}
 	if len(missing) > 0 { // those the computer's fonts have print
-		has := systemHas(lacked(nil, missing))
+		has := sysfont.Has(canvas.Lacked(nil, missing))
 		missing = slices.DeleteFunc(missing, func(r rune) bool { return has[r] })
 	}
 	sort.Slice(missing, func(i, j int) bool { return missing[i] < missing[j] })

@@ -2,33 +2,34 @@ package pdf
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/pdfin"
+
+	"github.com/LaPingvino/inquire/lekhan"
 )
 
-// A program laying out its own text (Accolade's prose) prints Devanagari
-// shaped through Shaper: Width is what Cell prints, the shaper is one a
-// file, and the text reads back as written.
 func TestShaperCell(t *testing.T) {
 	data := font.GetFont(font.CourierPrimeName, "")
-	s := ShaperOf(data)
+	s := canvas.ShaperOf(data)
 	if s == nil {
 		t.Fatal("no shaper for Courier Badi")
 	}
-	if ShaperOf(bytes.Clone(data)) != s {
+	if canvas.ShaperOf(bytes.Clone(data)) != s {
 		t.Error("a copy of the file has a shaper of its own")
 	}
-	if ShaperOf([]byte("not a font")) != nil || ShaperOf(nil) != nil {
+	if canvas.ShaperOf([]byte("not a font")) != nil || canvas.ShaperOf(nil) != nil {
 		t.Error("a shaper for what is not a font")
 	}
-	d := NewFpdf("P", "pt", "A4")
-	AddFont(d, "deva", "", data)
+	d := NewDoc("P", "pt", "A4")
+	canvas.AddFont(d, "deva", "", data)
 	d.SetAutoPageBreak(false, 0)
 	d.SetCellMargin(0)
 	d.AddPage()
@@ -43,10 +44,10 @@ func TestShaperCell(t *testing.T) {
 	d.SetXY(40, 100)
 	w := s.Width(d, line)
 	s.Cell(d, "deva", "", 14, w, 20, line, "L")
-	if got := d.GetX(); abs(got-(40+w)) > 1e-6 {
+	if got := d.GetX(); math.Abs(got-(40+w)) > 1e-6 {
 		t.Errorf("after the cell at %.2f, want %.2f", got, 40+w)
 	}
-	var nilShaper *Shaper
+	var nilShaper *canvas.Shaper
 	d.SetXY(40, 140)
 	nilShaper.Cell(d, "deva", "", 14, 100, 20, "abc", "L") // as CellFormat
 	if w := nilShaper.Width(d, "abc"); w != d.GetStringWidth("abc") {
@@ -89,14 +90,14 @@ func TestShaperCell(t *testing.T) {
 		{'क', '्', true}, {'्', 'ष', true}, {'र', 0x200D, true}, {0x200D, 'य', true}, {'क', 'ि', true},
 		{'क', 'ख', false}, {' ', 'क', false},
 	} {
-		if JoinsBefore(c.a, c.b) != c.join {
-			t.Errorf("JoinsBefore(%q, %q) is %v", c.a, c.b, !c.join)
+		if lekhan.Joins(c.a, c.b) != c.join {
+			t.Errorf("lekhan.Joins(%q, %q) is %v", c.a, c.b, !c.join)
 		}
 	}
-	if rs := []rune("क्\u200dष, a"); DevanagariRunEnd(rs, 0) != 4 {
-		t.Errorf("the run of %q ends at %d", string(rs), DevanagariRunEnd(rs, 0))
+	if rs := []rune("क्\u200dष, a"); canvas.DevanagariRunEnd(rs, 0) != 4 {
+		t.Errorf("the run of %q ends at %d", string(rs), canvas.DevanagariRunEnd(rs, 0))
 	}
-	if !HasDevanagari("a क") || HasDevanagari("a\u200d") || !DevanagariRune(0x200D) {
+	if !canvas.HasDevanagari("a क") || canvas.HasDevanagari("a\u200d") || !canvas.DevanagariRune(0x200D) {
 		t.Error("HasDevanagari / DevanagariRune")
 	}
 }

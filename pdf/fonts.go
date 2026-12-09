@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
 )
@@ -21,7 +22,7 @@ import (
 // In the embedded and file fonts a Hebrew letter with points prints as
 // its presentation form when the font has it (composeHebrew).
 type fonts struct {
-	pdf       Drawer
+	pdf       canvas.Drawer
 	translate func(string) string
 	files     map[string]string          // a file's path to its name in the PDF
 	has       map[string]func(rune) bool // a font's name to its glyph test
@@ -31,7 +32,7 @@ type fonts struct {
 	spanned   map[[2]string]spannedText  // texts taken into spans (spans)
 }
 
-func newFonts(pdf Drawer, runes []rune, lang string) *fonts {
+func newFonts(pdf canvas.Drawer, runes []rune, lang string) *fonts {
 	return &fonts{pdf: pdf, translate: pdf.UnicodeTranslatorFromDescriptor(""),
 		files: map[string]string{}, has: map[string]func(rune) bool{}, data: map[string][]byte{}, runes: runes, lang: lang,
 		spanned: map[[2]string]spannedText{}}
@@ -43,20 +44,20 @@ func newFonts(pdf Drawer, runes []rune, lang string) *fonts {
 func (f *fonts) compose(name, text string) string {
 	has, ok := f.has[name]
 	if !ok {
-		has = glyphTest(font.GetFont(name, ""))
+		has = canvas.GlyphTest(font.GetFont(name, ""))
 		f.has[name] = has
 	}
 	if has == nil {
 		return text
 	}
-	text = composeHebrew(text, has)
-	if hasArabic(text) {
+	text = canvas.ComposeHebrew(text, has)
+	if canvas.HasArabic(text) {
 		data, ok := f.data[name]
 		if !ok {
 			data = font.GetFont(name, "")
 		}
-		if s := shaperFor(name, data); s != nil {
-			text, _ = s.shape(text)
+		if s := canvas.ShaperOf(data); s != nil {
+			text, _ = s.Shape(text)
 		}
 	}
 	return text
@@ -68,7 +69,7 @@ func (f *fonts) compose(name, text string) string {
 // own face. Nil where they are not known (no Arabic, or the style's face
 // shapes text other than printed): the marks are then placed by
 // reshaping the printed form (markOffsets).
-func (f *fonts) marks(name, style, text, printed string) []markAt {
+func (f *fonts) marks(name, style, text, printed string) []canvas.MarkPlace {
 	if f == nil {
 		return nil
 	}
@@ -77,11 +78,11 @@ func (f *fonts) marks(name, style, text, printed string) []markAt {
 	if has == nil || sh == nil {
 		return nil
 	}
-	text = composeHebrew(text, has)
-	if !hasArabic(text) {
+	text = canvas.ComposeHebrew(text, has)
+	if !canvas.HasArabic(text) {
 		return nil
 	}
-	out, marks, _ := sh.shapeMarks(text)
+	out, marks, _ := sh.ShapeMarks(text)
 	if out != printed {
 		return nil
 	}
@@ -90,7 +91,7 @@ func (f *fonts) marks(name, style, text, printed string) []markAt {
 
 // shaper is the shaper of the (embedded or file) font name in a style,
 // nil if it has none.
-func (f *fonts) shaper(name, style string) *fontShaper {
+func (f *fonts) shaper(name, style string) *canvas.Shaper {
 	if f == nil {
 		return nil
 	}
@@ -108,7 +109,7 @@ func (f *fonts) shaper(name, style string) *fontShaper {
 	if data == nil {
 		return nil
 	}
-	return shaperFor(name+"/"+strings.ToUpper(style), data)
+	return canvas.ShaperOf(data)
 }
 
 // core are the standard fonts by the names one can give them.
@@ -201,12 +202,12 @@ func (f *fonts) file(path string) string {
 				break
 			}
 		}
-		AddFont(f.pdf, name, style, withFallback(b, style, f.runes, f.lang))
+		canvas.AddFont(f.pdf, name, style, canvas.WithFallback(b, style, f.runes, f.lang))
 		f.data[name+"/"+style] = b
 	}
-	AddFont(f.pdf, name, "", withFallback(regular, "", f.runes, f.lang))
+	canvas.AddFont(f.pdf, name, "", canvas.WithFallback(regular, "", f.runes, f.lang))
 	f.files[path] = name
-	f.has[name] = glyphTest(regular)
+	f.has[name] = canvas.GlyphTest(regular)
 	f.data[name] = regular
 	return name
 }

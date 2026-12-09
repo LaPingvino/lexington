@@ -2,9 +2,13 @@ package pdf_test
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
@@ -25,9 +29,9 @@ Rain.
 [[board: missing.png]]
 `
 
-func drawFrames(t *testing.T, src string, pics map[string][]byte) ([]byte, pdf.Drawing) {
+func drawFrames(t *testing.T, src string, pics map[string][]byte) ([]byte, canvas.Drawing) {
 	t.Helper()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w := &pdf.PDFWriter{Elements: rules.Default, Pictures: pics, Record: &d}
 	data, err := w.Render(fountain.ParseLines(fountain.Scene, strings.NewReader(src)))
 	if err != nil {
@@ -36,7 +40,7 @@ func drawFrames(t *testing.T, src string, pics map[string][]byte) ([]byte, pdf.D
 	return data, d
 }
 
-func marks[T pdf.Mark](d pdf.Drawing) (out []T) {
+func marks[T canvas.Mark](d canvas.Drawing) (out []T) {
 	for _, p := range d.Pages {
 		for _, m := range p.Marks {
 			if x, ok := m.(T); ok {
@@ -47,10 +51,10 @@ func marks[T pdf.Mark](d pdf.Drawing) (out []T) {
 	return out
 }
 
-func pageText(p pdf.DrawnPage) string {
+func pageText(p canvas.DrawnPage) string {
 	var b strings.Builder
 	for _, m := range p.Marks {
-		if x, ok := m.(pdf.Text); ok {
+		if x, ok := m.(canvas.Text); ok {
 			b.WriteString(x.Text + "\n")
 		}
 	}
@@ -62,9 +66,9 @@ func pageText(p pdf.DrawnPage) string {
 // name; without Pictures the PDF is as before, the notes left out.
 func TestPrintFrames(t *testing.T) {
 	pdf.FixDate()
-	png := encoded(t, "png", picture(160, 90))
+	pic := pngPicture(t, 160, 90)
 	plain, _ := drawFrames(t, framesScript, nil)
-	var none pdf.Drawing
+	var none canvas.Drawing
 	same, err := (&pdf.PDFWriter{Elements: rules.Default, Record: &none}).Render(fountain.ParseLines(fountain.Scene, strings.NewReader(framesScript)))
 	if err != nil || !bytes.Equal(plain, same) {
 		t.Fatal("without pictures the PDF changed")
@@ -72,8 +76,8 @@ func TestPrintFrames(t *testing.T) {
 	if strings.Contains(pageText(none.Pages[0]), "board") {
 		t.Error("a board note printed without Pictures")
 	}
-	_, d := drawFrames(t, framesScript, map[string][]byte{"door.png": png, "bob.png": png})
-	imgs := marks[pdf.Image](d)
+	_, d := drawFrames(t, framesScript, map[string][]byte{"door.png": pic, "bob.png": pic})
+	imgs := marks[canvas.Image](d)
 	if len(imgs) != 2 {
 		t.Fatalf("%d pictures drawn, want 2", len(imgs))
 	}
@@ -87,9 +91,9 @@ func TestPrintFrames(t *testing.T) {
 	if !strings.Contains(text, "missing.png") || strings.Contains(text, "board") {
 		t.Errorf("page text %q", text)
 	}
-	var texts []pdf.Text
+	var texts []canvas.Text
 	for _, m := range d.Pages[0].Marks {
-		if x, ok := m.(pdf.Text); ok {
+		if x, ok := m.(canvas.Text); ok {
 			texts = append(texts, x)
 		}
 	}
@@ -110,7 +114,7 @@ func TestPrintFrames(t *testing.T) {
 
 // A frame that does not fit at a page's foot goes to the next page whole.
 func TestFrameNotBroken(t *testing.T) {
-	png := encoded(t, "png", picture(160, 90))
+	pic := pngPicture(t, 160, 90)
 	var b strings.Builder
 	b.WriteString("INT. HOUSE - DAY\n\n")
 	for i := 0; i < 40; i++ {
@@ -119,13 +123,36 @@ func TestFrameNotBroken(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		b.WriteString("Look.\n[[board: f.png]]\n\n")
 	}
-	_, d := drawFrames(t, b.String(), map[string][]byte{"f.png": png})
-	for _, im := range marks[pdf.Image](d) {
+	_, d := drawFrames(t, b.String(), map[string][]byte{"f.png": pic})
+	for _, im := range marks[canvas.Image](d) {
 		if im.Y+im.H > 11*72-0.5*72+1 {
 			t.Errorf("a frame runs to %.0fpt, past the page's foot", im.Y+im.H)
 		}
 	}
-	if n := len(marks[pdf.Image](d)); n != 4 {
+	if n := len(marks[canvas.Image](d)); n != 4 {
 		t.Errorf("%d frames", n)
 	}
+}
+
+// pngPicture is a test picture as a PNG: blocks of colour, w × h pixels.
+func pngPicture(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.NRGBA{200, 40, 40, 255}
+			if x >= w/2 {
+				c = color.NRGBA{40, 60, 200, 255}
+			}
+			if y >= h/2 {
+				c.G = 180
+			}
+			img.Set(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
 }

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/report"
 )
 
@@ -50,7 +50,7 @@ func TestLinesAsThePDF(t *testing.T) {
 				body = true
 			}
 		}
-		var d pdf.Drawing
+		var d canvas.Drawing
 		o.To, o.Output, o.Record = "pdf", filepath.Join(t.TempDir(), "t.pdf"), &d
 		if err := Write(context.Background(), s, o); err != nil {
 			t.Fatal(err)
@@ -84,7 +84,7 @@ func TestPagesWithPictures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var d pdf.Drawing
+	var d canvas.Drawing
 	w := o
 	w.To, w.Output, w.Record = "pdf", filepath.Join(t.TempDir(), "t.pdf"), &d
 	if err = Write(context.Background(), s, w); err != nil {

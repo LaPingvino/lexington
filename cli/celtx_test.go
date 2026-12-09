@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/inquire/canvas"
 )
 
 const flagFrom = "-from"
@@ -138,7 +138,7 @@ func TestCeltxMetasPrinted(t *testing.T) {
 		page  string
 		width float64
 	}{{"", 595.28}, {"letter", 612}} {
-		var d pdf.Drawing
+		var d canvas.Drawing
 		o := Options{Input: in, Output: filepath.Join(dir, "x.pdf"), Page: c.page, Record: &d}
 		if err := Convert(context.Background(), o); err != nil {
 			t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCeltxMetasPrinted(t *testing.T) {
 		}
 		left, right := 0, 0
 		for _, m := range d.Pages[1].Marks {
-			if tx, ok := m.(pdf.Text); ok && (strings.TrimSpace(tx.Text) == "1" || strings.TrimSpace(tx.Text) == "2") {
+			if tx, ok := m.(canvas.Text); ok && (strings.TrimSpace(tx.Text) == "1" || strings.TrimSpace(tx.Text) == "2") {
 				if tx.X < 100 {
 					left++
 				} else {
@@ -187,7 +187,7 @@ func TestCeltxTitlePageAndFormat(t *testing.T) {
 	dir := t.TempDir()
 	pages := func(args ...string) int {
 		t.Helper()
-		var d pdf.Drawing
+		var d canvas.Drawing
 		o, ok, err := parseFlags(args)
 		if err != nil || !ok {
 			t.Fatal(err)

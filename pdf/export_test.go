@@ -1,6 +1,8 @@
 package pdf
 
-import "time"
+import (
+	"time"
+)
 
 // FixDate makes every PDF's dates the same, so that two PDFs of a
 // script compare.

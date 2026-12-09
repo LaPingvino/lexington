@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
@@ -22,15 +23,15 @@ type printedLine struct {
 // printedLines are page 1's lines, top to bottom, their runs joined.
 func printedLines(t *testing.T, script string) []printedLine {
 	t.Helper()
-	var d pdf.Drawing
+	var d canvas.Drawing
 	s := fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(script))
 	if err := (&pdf.PDFWriter{OutputFile: filepath.Join(t.TempDir(), "x.pdf"), Elements: rules.Default, Record: &d}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	byY := map[float64][]pdf.Text{}
+	byY := map[float64][]canvas.Text{}
 	var ys []float64
 	for _, m := range d.Pages[0].Marks {
-		tx, ok := m.(pdf.Text)
+		tx, ok := m.(canvas.Text)
 		if !ok || strings.TrimSpace(tx.Text) == "" {
 			continue
 		}

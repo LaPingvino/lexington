@@ -8,22 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/titlepage"
 )
 
 // titleTexts are the title page's texts, by their text.
-func titleTexts(t *testing.T, src string, w PDFWriter) (map[string]Text, DrawnPage) {
+func titleTexts(t *testing.T, src string, w PDFWriter) (map[string]canvas.Text, canvas.DrawnPage) {
 	t.Helper()
-	var d Drawing
+	var d canvas.Drawing
 	w.Record = &d
 	if _, err := w.Render(fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(src))); err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]Text{}
+	out := map[string]canvas.Text{}
 	for _, m := range d.Pages[0].Marks {
-		if tx, ok := m.(Text); ok {
+		if tx, ok := m.(canvas.Text); ok {
 			tx.X, tx.Y, tx.Width = tx.X/72, tx.Y/72, tx.Width/72 // (inches)
 			out[strings.TrimSpace(tx.Text)] = tx
 		}
@@ -74,9 +75,9 @@ func TestTitlePageTemplate(t *testing.T) {
 	if r := tx["WGA 1"]; r.Y > 1 || r.X+r.Width > 7.55 || r.X+r.Width < 7.4 {
 		t.Errorf("registration not at its place: %+v", r)
 	}
-	var pic *Image
+	var pic *canvas.Image
 	for _, m := range page.Marks {
-		if im, ok := m.(Image); ok {
+		if im, ok := m.(canvas.Image); ok {
 			im.X, im.Y, im.W, im.H = im.X/72, im.Y/72, im.W/72, im.H/72
 			pic = &im
 		}

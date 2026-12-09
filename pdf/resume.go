@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -33,20 +34,8 @@ import (
 // changed before it, or it is not a place one can start from).
 var ErrNotResumable = errors.New("pdf: the pages cannot be drawn again from that start")
 
-// PageStart is where a page's text starts in the script.
-type PageStart struct {
-	// Page is the page's number in the PDF (as DrawnPage.Number).
-	Page int
-	// Line is the script's line its first text is from (lex.Line.Source;
-	// 0 if not known), Word the word of that row it starts at.
-	Line, Word int
-	at         *resumeAt // nil: the drawing cannot start here
-}
-
-// Resumable reports whether a drawing can start at s.
-func (s PageStart) Resumable() bool { return s.at != nil }
-
-// resumeAt is what drawing from a start needs.
+// resumeAt is what drawing from a start needs: a page start's At
+// (canvas.PageStart) in a drawing of a screenplay.
 type resumeAt struct {
 	rows   lex.Screenplay // the printed screenplay the start is in (Tree.F)
 	row    int            // the row of rows the text starts in
@@ -56,6 +45,12 @@ type resumeAt struct {
 	ctx    []lex.Line     // the rows before, as pagination looks back on them
 	ctxBlk []int          // their colour blocks
 	state  carried
+}
+
+// atOf is what drawing from s needs, nil if it cannot start there.
+func atOf(s canvas.PageStart) *resumeAt {
+	a, _ := s.At.(*resumeAt)
+	return a
 }
 
 // carried is what the pages before a page leave to it.
@@ -78,20 +73,19 @@ type carried struct {
 type Resume struct {
 	// From is a page's start in a drawing of the screenplay (as it was
 	// before an edit after it); the zero PageStart draws from the start.
-	From PageStart
+	From canvas.PageStart
 	// Stop, if set, is asked as each later page starts, with where it
 	// starts: true ends the drawing before that page (Drawing.Next).
-	Stop func(PageStart) bool
+	Stop func(canvas.PageStart) bool
 }
 
-// Same reports whether the pages drawn from s are those drawn from o (of
-// the same settings): s and o start the same page number with the same
-// carried over, and the script from there on is the same. A drawing made
-// again after an edit can stop at a start that is Same as the old
-// drawing's start of that page: the rest is the old drawing's.
-func (s PageStart) Same(o PageStart) bool {
-	a, b := s.at, o.at
-	if a == nil || b == nil || s.Page != o.Page || s.Word != o.Word || a.state != b.state ||
+// Same reports whether the pages drawn from a are those drawn from o (of
+// the same settings): the same carried over, and the script from there
+// on the same. canvas.PageStart.Same asks it of two starts of the same
+// page and word.
+func (a *resumeAt) Same(o canvas.Resumable) bool {
+	b, ok := o.(*resumeAt)
+	if a == nil || !ok || b == nil || a.state != b.state ||
 		(a.rest == nil) != (b.rest == nil) || !sameRows(a.prefix, b.prefix) || !sameRows(a.ctx, b.ctx) {
 		return false
 	}
@@ -124,39 +118,41 @@ func sameRows(a, b []lex.Line) bool {
 	return true
 }
 
-// of is s in rows, the same up to it.
-func (s PageStart) of(rows lex.Screenplay) PageStart {
-	if s.at != nil {
-		at := *s.at
+// startIn is s in rows, the same up to it.
+func startIn(s canvas.PageStart, rows lex.Screenplay) canvas.PageStart {
+	if a := atOf(s); a != nil {
+		at := *a
 		at.rows = rows
-		s.at = &at
+		s.At = &at
 	}
 	return s
 }
 
-// rows are the printed rows a drawing was drawn from (nil if not known).
-func (d Drawing) rows() lex.Screenplay {
+// rowsOf are the printed rows a drawing was drawn from (nil if not known).
+func rowsOf(d canvas.Drawing) lex.Screenplay {
 	for _, p := range d.Pages {
-		if p.Start.at != nil {
-			return p.Start.at.rows
+		if a := atOf(p.Start); a != nil {
+			return a.rows
 		}
 	}
-	if d.Next != nil && d.Next.at != nil {
-		return d.Next.at.rows
+	if d.Next != nil {
+		if a := atOf(*d.Next); a != nil {
+			return a.rows
+		}
 	}
 	return nil
 }
 
 // rebased is s, a start of a drawing's page after start o, in the drawing
 // whose start n is Same as o: its rows and lines moved as n's are.
-func (s PageStart) rebased(o, n PageStart) PageStart {
+func rebased(s, o, n canvas.PageStart) canvas.PageStart {
 	if s.Line > 0 && n.Line > 0 && o.Line > 0 {
 		s.Line += n.Line - o.Line
 	}
-	if s.at != nil && o.at != nil && n.at != nil {
-		at := *s.at
-		at.rows, at.row = n.at.rows, s.at.row+n.at.row-o.at.row
-		s.at = &at
+	if sa, oa, na := atOf(s), atOf(o), atOf(n); sa != nil && oa != nil && na != nil {
+		at := *sa
+		at.rows, at.row = na.rows, sa.row+na.row-oa.row
+		s.At = &at
 	}
 	return s
 }
@@ -193,8 +189,8 @@ func (t *Tree) resumable() bool {
 }
 
 // startHere is the start of page (the PDF's), begun now.
-func (t *Tree) startHere(page int) PageStart {
-	st := PageStart{Page: page + t.offset}
+func (t *Tree) startHere(page int) canvas.PageStart {
+	st := canvas.PageStart{Page: page + t.offset}
 	l := &t.loop
 	rows, info := l.rows, l.info
 	s := t.state()
@@ -226,7 +222,7 @@ func (t *Tree) startHere(page int) PageStart {
 			// does only: not from within it)
 			if !ok || in.origin < 0 || w == 0 || cut >= len(row.Contents) ||
 				f.Prefix != "" || row.Continued != "" || !flows(row.Type) && row.Type != lex.TypeDialog ||
-				strings.ContainsAny(row.Contents, "*_") || needsBidi(row.Contents, t.lineRTL(row.Contents)) {
+				strings.ContainsAny(row.Contents, "*_") || canvas.NeedsBidi(row.Contents, t.lineRTL(row.Contents)) {
 				return st
 			}
 			at.state.color = t.colorOf[in.block]
@@ -234,7 +230,7 @@ func (t *Tree) startHere(page int) PageStart {
 			rest.Contents = strings.TrimSpace(row.Contents[cut:])
 			at.row, at.rest, at.block = in.origin, &rest, in.block
 			at.ctx, at.ctxBlk = lookback(rows, info, n)
-			st.at = at
+			st.At = at
 			return st
 		}
 	}
@@ -263,7 +259,7 @@ func (t *Tree) startHere(page int) PageStart {
 		at.rest, at.block = &rest, in.block
 	}
 	at.ctx, at.ctxBlk = lookback(rows, info, n)
-	st.at = at
+	st.At = at
 	return st
 }
 
@@ -295,7 +291,7 @@ func lookback(rows lex.Screenplay, info []rowInfo, n int) ([]lex.Line, []int) {
 // information, and the row to start at; ErrNotResumable if the script
 // changed before the start.
 func (t *Tree) resumeRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, []rowInfo, int, error) {
-	at := t.resume.From.at
+	at := atOf(t.resume.From)
 	if at == nil || !t.resumable() || at.row >= len(t.F) || at.row >= len(at.rows) || len(at.ctx) != len(at.ctxBlk) {
 		return nil, nil, 0, ErrNotResumable
 	}
@@ -327,48 +323,13 @@ func (t *Tree) resumeRows(rows lex.Screenplay, info []rowInfo) (lex.Screenplay, 
 // resumeState sets the state the pages before the start leave to it,
 // and begins its page.
 func (t *Tree) resumeState() {
-	c := t.resume.From.at.state
+	c := atOf(t.resume.From).state
 	t.offset = t.resume.From.Page - 1
 	s := t.state()
 	s.bodyFirst = c.bodyFirst - t.offset
 	s.inScene, s.scene, s.rtl, s.contd, s.continuing = c.inScene, c.scene, c.rtl, c.contd, c.continuing
 	t.loop.lastsection = c.lastsection
 	t.pageBegins()
-}
-
-// PageOf is the index of the page a line of the script prints on (the
-// first, for a row broken over pages; for a line printing nothing, the
-// page before the next that prints), 0 if none is known.
-func (d Drawing) PageOf(line int) int {
-	at := 0
-	for i, p := range d.Pages {
-		if p.First == 0 {
-			continue
-		}
-		if p.First > line {
-			break
-		}
-		at = i
-		if p.Last >= line {
-			return i
-		}
-	}
-	return at
-}
-
-// Equal reports whether p and q look the same: their size and marks.
-func (p DrawnPage) Equal(q DrawnPage) bool {
-	return p.Width == q.Width && p.Height == q.Height && slices.Equal(p.Marks, q.Marks)
-}
-
-// pageIndex is the index of the page numbered n in d, -1 if none.
-func (d Drawing) pageIndex(n int) int {
-	for i, p := range d.Pages {
-		if p.Number == n {
-			return i
-		}
-	}
-	return -1
 }
 
 // Reflowed says what Reflow did.
@@ -386,12 +347,12 @@ type Reflowed struct {
 // old's. draw draws the script as edited with a Resume (nil: whole). A
 // start that cannot be drawn from is passed for the one before; ctx
 // cancels it between pages (its error then).
-func Reflow(ctx context.Context, old Drawing, line int, draw func(*Resume) (Drawing, error)) (Drawing, Reflowed, error) {
-	stop := func(s PageStart) bool {
+func Reflow(ctx context.Context, old canvas.Drawing, line int, draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, Reflowed, error) {
+	stop := func(s canvas.PageStart) bool {
 		if ctx.Err() != nil {
 			return true
 		}
-		i := old.pageIndex(s.Page)
+		i := old.PageIndex(s.Page)
 		return i >= 0 && s.Same(old.Pages[i].Start)
 	}
 	from := max(old.PageOf(line)-1, 0)
@@ -414,10 +375,10 @@ func Reflow(ctx context.Context, old Drawing, line int, draw func(*Resume) (Draw
 		if err != nil {
 			return old, Reflowed{From: from}, err
 		}
-		out := Drawing{Fonts: d.Fonts, Images: mergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages[:from])}
-		if rows := d.rows(); rows != nil { // the pages before: of the rows as edited (the same before them)
+		out := canvas.Drawing{Fonts: d.Fonts, Images: canvas.MergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages[:from])}
+		if rows := rowsOf(d); rows != nil { // the pages before: of the rows as edited (the same before them)
 			for i := range out.Pages {
-				out.Pages[i].Start = out.Pages[i].Start.of(rows)
+				out.Pages[i].Start = startIn(out.Pages[i].Start, rows)
 			}
 		}
 		out.Pages = append(out.Pages, d.Pages...)
@@ -426,14 +387,14 @@ func Reflow(ctx context.Context, old Drawing, line int, draw func(*Resume) (Draw
 		}
 		got := Reflowed{From: from, Drawn: len(d.Pages)}
 		if d.Next != nil {
-			if j := old.pageIndex(d.Next.Page); j >= 0 {
+			if j := old.PageIndex(d.Next.Page); j >= 0 {
 				o := old.Pages[j].Start
 				shift := 0
 				if o.Line > 0 && d.Next.Line > 0 {
 					shift = d.Next.Line - o.Line
 				}
 				for _, p := range old.Pages[j:] {
-					p.Start = p.Start.rebased(o, *d.Next)
+					p.Start = rebased(p.Start, o, *d.Next)
 					if p.First > 0 {
 						p.First += shift
 					}
@@ -455,9 +416,9 @@ func Reflow(ctx context.Context, old Drawing, line int, draw func(*Resume) (Draw
 // before's), as if the pages after them started where they did: what a
 // view shows at once, while Reflow finds the rest. It gives the index of
 // the first page drawn and how many were.
-func Redraw(old Drawing, first, last int, draw func(*Resume) (Drawing, error)) (Drawing, int, int, error) {
+func Redraw(old canvas.Drawing, first, last int, draw func(*Resume) (canvas.Drawing, error)) (canvas.Drawing, int, int, error) {
 	last = max(first, last)
-	stop := func(s PageStart) bool { return s.Line == 0 || s.Line > last }
+	stop := func(s canvas.PageStart) bool { return s.Line == 0 || s.Line > last }
 	from := old.PageOf(first)
 	for {
 		for from > 0 && !old.Pages[from].Start.Resumable() {
@@ -475,7 +436,7 @@ func Redraw(old Drawing, first, last int, draw func(*Resume) (Drawing, error)) (
 		if err != nil {
 			return old, from, 0, err
 		}
-		out := Drawing{Fonts: old.Fonts, Images: mergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages)}
+		out := canvas.Drawing{Fonts: old.Fonts, Images: canvas.MergeImages(old.Images, d.Images), Pages: slices.Clone(old.Pages)}
 		n := 0
 		for _, p := range d.Pages {
 			if i := from + n; i < len(out.Pages) {

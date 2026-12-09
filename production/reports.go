@@ -5,7 +5,7 @@ package production
 import (
 	"bytes"
 
-	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/report"
 )
 
@@ -78,9 +78,9 @@ func DrawsPDF(kind string) bool {
 }
 
 // PDF is Lexington's PDF of kind (DrawsPDF), and its drawing.
-func (rd *Reports) PDF(kind string) ([]byte, pdf.Drawing, error) {
+func (rd *Reports) PDF(kind string) ([]byte, canvas.Drawing, error) {
 	var b bytes.Buffer
-	var d pdf.Drawing
+	var d canvas.Drawing
 	var err error
 	switch kind {
 	case report.KindSheets:

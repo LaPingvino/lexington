@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
-	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -29,14 +29,14 @@ func TestJoinedRowUnderTheBlockMarker(t *testing.T) {
 	o := cli.Options{Conf: &conf, Elements: "joined", ColorStyle: styleMarker, ColorScope: scopeBlock}
 	dr := whole(t, drawer(t, script, o))
 	for _, p := range dr.Pages {
-		var marks []pdf.Box
+		var marks []canvas.Box
 		for _, m := range p.Marks {
-			if b, ok := m.(pdf.Box); ok && b.Fill && b.Blend == "Multiply" {
+			if b, ok := m.(canvas.Box); ok && b.Fill && b.Blend == "Multiply" {
 				marks = append(marks, b)
 			}
 		}
 		for _, m := range p.Marks {
-			tx, ok := m.(pdf.Text)
+			tx, ok := m.(canvas.Text)
 			if !ok {
 				continue
 			}

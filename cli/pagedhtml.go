@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/LaPingvino/lexington/pdf"
+	"github.com/LaPingvino/inquire/canvas"
 )
 
 // cursorAt is where a cursor goes in the pages: the script's line it is
@@ -26,7 +26,7 @@ type cursorAt struct {
 // PDF has them, in CSS 2.1 alone (absolute positions in points, no
 // web fonts), for the Gecko 1.9 of Celtx 2.9's print preview; the
 // cursor, if any, a <span id="cursor"> where its letter is.
-func pagedHTML(d pdf.Drawing, title string, cur cursorAt) []byte {
+func pagedHTML(d canvas.Drawing, title string, cur cursorAt) []byte {
 	page, x, y := placeCursor(d, cur)
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">` + "\n")
@@ -50,9 +50,9 @@ div.page div { position: absolute; font-size: 0; line-height: 0; overflow: hidde
 		fmt.Fprintf(&b, `<div class="page" style="width: %spt; height: %spt;">`, pt(p.Width), pt(p.Height))
 		for _, m := range p.Marks {
 			switch m := m.(type) {
-			case pdf.Text:
+			case canvas.Text:
 				writeText(&b, m)
-			case pdf.Box:
+			case canvas.Box:
 				writeBox(&b, m)
 			}
 		}
@@ -69,7 +69,7 @@ div.page div { position: absolute; font-size: 0; line-height: 0; overflow: hidde
 // ems (Courier New's).
 const ascent = 0.77
 
-func writeText(b *strings.Builder, t pdf.Text) {
+func writeText(b *strings.Builder, t canvas.Text) {
 	if strings.TrimSpace(t.Text) == "" {
 		return
 	}
@@ -89,7 +89,7 @@ func writeText(b *strings.Builder, t pdf.Text) {
 	b.WriteString(`">` + stdhtml.EscapeString(t.Text) + "</span>")
 }
 
-func writeBox(b *strings.Builder, x pdf.Box) {
+func writeBox(b *strings.Builder, x canvas.Box) {
 	if !x.Fill && !x.Stroke {
 		return
 	}
@@ -142,7 +142,7 @@ func pt(v float64) string {
 // placeCursor is the page (an index in d.Pages; -1 none) and the place
 // on it of the cursor: before its letter in the row's text as drawn, else
 // at the start of the row, else at the top of its page.
-func placeCursor(d pdf.Drawing, cur cursorAt) (page int, x, y float64) {
+func placeCursor(d canvas.Drawing, cur cursorAt) (page int, x, y float64) {
 	if cur.line <= 0 {
 		return -1, 0, 0
 	}
@@ -156,7 +156,7 @@ func placeCursor(d pdf.Drawing, cur cursorAt) (page int, x, y float64) {
 	started, done := false, 0 // the row's letters drawn before
 	for i := at; i < len(d.Pages) && (i == at || d.Pages[i].First <= cur.line); i++ {
 		for _, m := range d.Pages[i].Marks {
-			t, ok := m.(pdf.Text)
+			t, ok := m.(canvas.Text)
 			if !ok {
 				continue
 			}
@@ -182,7 +182,7 @@ func placeCursor(d pdf.Drawing, cur cursorAt) (page int, x, y float64) {
 
 // sameBefore is how many lines of the cursor's row's text before it are
 // on its page.
-func sameBefore(d pdf.Drawing, cur cursorAt, page int) int {
+func sameBefore(d canvas.Drawing, cur cursorAt, page int) int {
 	n := 0
 	for _, line := range cur.same {
 		if d.PageOf(line) == page {
@@ -194,7 +194,7 @@ func sameBefore(d pdf.Drawing, cur cursorAt, page int) int {
 
 // letterX is where a drawn text's kth letter starts (its runes all of a
 // width: the screenplay's Courier).
-func letterX(t pdf.Text, k int) float64 {
+func letterX(t canvas.Text, k int) float64 {
 	runes := len([]rune(t.Text))
 	if runes == 0 {
 		return t.X

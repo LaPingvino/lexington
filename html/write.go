@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/LaPingvino/inquire/direction"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/rules"
 	"github.com/LaPingvino/lexington/titlepage"
@@ -509,7 +510,7 @@ func (h *HTMLWriter) Write(w io.Writer, screenplay lex.Screenplay) error {
 // right-to-left language, which is "rtl" (a browser reads "auto" there as
 // left to right).
 func (h *HTMLWriter) dir(text string) string {
-	if _, own := lex.OwnDirection(text); !own && h.RTL {
+	if _, own := direction.Own(text); !own && h.RTL {
 		return "rtl"
 	}
 	return "auto"

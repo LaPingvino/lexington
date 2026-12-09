@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -31,7 +32,7 @@ func TestUnsupported(t *testing.T) {
 	}
 	// Chinese: Courier Badi has none; a font on the computer may
 	want := "你好"
-	if len(systemHas([]rune("你好"))) == 2 {
+	if len(sysfont.Has([]rune("你好"))) == 2 {
 		want = ""
 	}
 	if m, _ := Unsupported(line("你好你")); string(m) != want {

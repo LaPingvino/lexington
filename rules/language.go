@@ -82,7 +82,7 @@ type Language struct {
 	// has none for: what translates to what (matchups.go).
 	Matchup []string `toml:"Matchup"`
 	// Direction is the way its text runs, "rtl" or "ltr": what a line
-	// with no direction of its own takes (lex.OwnDirection).
+	// with no direction of its own takes (direction.Own).
 	Direction string `toml:"Direction"`
 	// Cues are the cue rules, by name (see above).
 	Cues []string `toml:"Cues"`

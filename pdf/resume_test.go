@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/cli"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
@@ -93,11 +94,11 @@ func featureScript(seed uint64, scenes int) string {
 }
 
 // drawer draws a script with o: from a Resume, or whole (nil).
-func drawer(t testing.TB, text string, o cli.Options) func(*pdf.Resume) (pdf.Drawing, error) {
+func drawer(t testing.TB, text string, o cli.Options) func(*pdf.Resume) (canvas.Drawing, error) {
 	s := fountain.ParseLines(rules.DefaultConf().Scenes("en"), strings.NewReader(text))
 	dir := t.TempDir()
-	return func(r *pdf.Resume) (pdf.Drawing, error) {
-		var d pdf.Drawing
+	return func(r *pdf.Resume) (canvas.Drawing, error) {
+		var d canvas.Drawing
 		o := o
 		o.To, o.Record, o.Resume = "pdf", &d, r
 		o.Output, o.ConfigFile = filepath.Join(dir, "out.pdf"), filepath.Join(dir, "none.toml")
@@ -106,7 +107,7 @@ func drawer(t testing.TB, text string, o cli.Options) func(*pdf.Resume) (pdf.Dra
 	}
 }
 
-func whole(t testing.TB, draw func(*pdf.Resume) (pdf.Drawing, error)) pdf.Drawing {
+func whole(t testing.TB, draw func(*pdf.Resume) (canvas.Drawing, error)) canvas.Drawing {
 	t.Helper()
 	d, err := draw(nil)
 	if err != nil {
@@ -147,7 +148,7 @@ func readFile(name string) string {
 
 // samePages fails unless got is want: each page's number, look, lines
 // and start.
-func samePages(t *testing.T, what string, got, want []pdf.DrawnPage) {
+func samePages(t *testing.T, what string, got, want []canvas.DrawnPage) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("%s: %d pages, want %d", what, len(got), len(want))
@@ -171,7 +172,7 @@ func samePages(t *testing.T, what string, got, want []pdf.DrawnPage) {
 }
 
 // sameStart reports whether a and b are the same start.
-func sameStart(a, b pdf.PageStart) bool {
+func sameStart(a, b canvas.PageStart) bool {
 	return a.Resumable() == b.Resumable() && (!a.Resumable() || a.Same(b)) && a.Page == b.Page && a.Line == b.Line && a.Word == b.Word
 }
 
@@ -192,7 +193,7 @@ func TestResumeDrawsTheSamePages(t *testing.T) {
 				}
 				resumable++
 				end := i + 3
-				d, err := draw(&pdf.Resume{From: from, Stop: func(s pdf.PageStart) bool { return s.Page > all.Pages[min(end, len(all.Pages))-1].Number }})
+				d, err := draw(&pdf.Resume{From: from, Stop: func(s canvas.PageStart) bool { return s.Page > all.Pages[min(end, len(all.Pages))-1].Number }})
 				if err != nil {
 					t.Fatalf("from page %d: %v", from.Page, err)
 				}
@@ -381,7 +382,7 @@ func TestRedrawDrawsTheEditedPage(t *testing.T) {
 	}
 	found := false
 	for _, m := range got.Pages[20].Marks {
-		if tx, ok := m.(pdf.Text); ok && strings.Contains(tx.Text, "zebra") {
+		if tx, ok := m.(canvas.Text); ok && strings.Contains(tx.Text, "zebra") {
 			found = true
 		}
 	}
@@ -409,9 +410,9 @@ func TestReflowCancels(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	pages := 0
 	draw := drawer(t, edited, cli.Options{})
-	got, _, err := pdf.Reflow(ctx, d, 41, func(r *pdf.Resume) (pdf.Drawing, error) {
+	got, _, err := pdf.Reflow(ctx, d, 41, func(r *pdf.Resume) (canvas.Drawing, error) {
 		stop := r.Stop
-		r.Stop = func(s pdf.PageStart) bool {
+		r.Stop = func(s canvas.PageStart) bool {
 			if pages++; pages == 3 {
 				cancel() // typing again
 			}

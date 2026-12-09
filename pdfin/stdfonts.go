@@ -5,7 +5,6 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 
-	ipdf "github.com/LaPingvino/lexington/internal/pdf"
 	"github.com/LaPingvino/inquire/pdfw"
 )
 
@@ -49,7 +48,7 @@ func standardWidth(font, s string, size float64) float64 {
 	if size <= 0 {
 		size = 12
 	}
-	t := pdfw.StdWidths(ipdf.StdName(family, style))
+	t := pdfw.StdWidths(pdfw.StdName(family, style))
 	if t == nil {
 		return 0
 	}

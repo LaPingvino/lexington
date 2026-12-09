@@ -8,24 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/inquire/font"
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/pdfw/sysfont"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/rules"
 )
 
-// needSystemCJK skips a test when no font on the computer has Japanese.
-func needSystemCJK(t *testing.T) {
-	t.Helper()
-	if len(systemGlyphs([]rune("パ症"), false, "")) < 2 {
-		t.Skip("no font on this computer has Japanese")
-	}
-}
-
 const cjkScript = "Title: パリ症候群\nAuthor: Someone\n\nINT. BARN - DAY\n\nRain. 東京 here.\n"
 
-func drawCJK(t *testing.T) (Drawing, []byte) {
+func drawCJK(t *testing.T) (canvas.Drawing, []byte) {
 	t.Helper()
-	var d Drawing
+	var d canvas.Drawing
 	data, err := (&PDFWriter{Elements: rules.Default, Record: &d}).Render(fountain.Parse(rules.DefaultConf().Scenes("en"), strings.NewReader(cjkScript)))
 	if err != nil {
 		t.Fatal(err)
@@ -33,19 +26,17 @@ func drawCJK(t *testing.T) (Drawing, []byte) {
 	return d, data
 }
 
-func textMark(d Drawing, s string) (Text, bool) {
+func textMark(d canvas.Drawing, s string) (canvas.Text, bool) {
 	for _, p := range d.Pages {
 		for _, m := range p.Marks {
-			if tx, ok := m.(Text); ok && strings.Contains(tx.Text, s) {
+			if tx, ok := m.(canvas.Text); ok && strings.Contains(tx.Text, s) {
 				return tx, true
 			}
 		}
 	}
-	return Text{}, false
+	return canvas.Text{}, false
 }
 
-// A character Courier Badi lacks takes the cells the Lekhan width gives
-// it (CJK two), found on the computer or not: the title is centred by them.
 func TestFallbackCells(t *testing.T) {
 	d, _ := drawCJK(t)
 	title, ok := textMark(d, "パリ症候群")
@@ -68,13 +59,11 @@ func TestFallbackCells(t *testing.T) {
 	}
 }
 
-// With a font on the computer that has them, they print: the Drawing's
-// font has their glyphs, and its pages paint them.
 func TestFallbackFromSystem(t *testing.T) {
 	needSystemCJK(t)
 	d, data := drawCJK(t)
 	title, _ := textMark(d, "パリ症候群")
-	has := glyphTest(d.Fonts[title.Font])
+	has := canvas.GlyphTest(d.Fonts[title.Font])
 	for _, r := range "パリ症候群東京" {
 		if !has(r) {
 			t.Errorf("the drawing's font has no %c", r)
@@ -114,55 +103,6 @@ func TestFallbackFromSystem(t *testing.T) {
 	}
 }
 
-// A character no font has gets an empty glyph of its cells; a font that
-// lacks nothing of the script is the font itself, byte for byte.
-func TestMergeGlyphs(t *testing.T) {
-	base := font.GetFont(font.CourierPrimeName, "")
-	if out := withFallback(base, "", []rune("Ĉu Русский"), ""); !bytes.Equal(out, base) {
-		t.Error("a script Courier Badi has all of changed its font")
-	}
-	out := mergeGlyphs(base, []rune("パ"), nil)
-	if out == nil {
-		t.Fatal("not merged")
-	}
-	f := NewFpdf("P", "pt", "Letter")
-	f.AddUTF8FontFromBytes("m", "", out)
-	f.SetFont("m", "", 12)
-	if w := f.GetStringWidth("パ"); w < 14.35 || w > 14.45 {
-		t.Errorf("an empty glyph is %.2fpt wide, want two cells", w)
-	}
-	if w := f.GetStringWidth("A"); w < 7.19 || w > 7.21 {
-		t.Errorf("A is %.2fpt wide after merging", w)
-	}
-}
-
-// A combining mark the font lacks (a Bengali u, a Thai vowel above) is
-// wanted from the computer's fonts too, else it prints as the font's
-// box; merged, it takes no cell: it is drawn on the letter before.
-func TestFallbackMarks(t *testing.T) {
-	base := font.GetFont(font.CourierPrimeName, "")
-	want := lacked(hasGlyph(base), []rune("কুমির สวัสดี"))
-	for _, r := range "ুัี" {
-		if !strings.ContainsRune(string(want), r) {
-			t.Errorf("U+%04X not wanted from the computer's fonts", r)
-		}
-	}
-	out := mergeGlyphs(base, []rune("কু"), nil)
-	if out == nil {
-		t.Fatal("not merged")
-	}
-	f := NewFpdf("P", "pt", "Letter")
-	f.AddUTF8FontFromBytes("m", "", out)
-	f.SetFont("m", "", 12)
-	if w := f.GetStringWidth("ক"); w < 7.19 || w > 7.21 {
-		t.Errorf("ক is %.2fpt wide, want a cell", w)
-	}
-	if w := f.GetStringWidth("ু"); w != 0 {
-		t.Errorf("ু is %.2fpt wide, want none", w)
-	}
-}
-
-// Hekaya's script is asked for in Arabic.
 func TestFontLang(t *testing.T) {
 	for in, want := range map[string]string{"hekaya": "ar", "Hekaya ": "ar", "ja": "ja", "": ""} {
 		if got := fontLang(in); got != want {
@@ -171,17 +111,10 @@ func TestFontLang(t *testing.T) {
 	}
 }
 
-// A Japanese script's font and a Chinese one's, made of the computer's
-// fonts for the same Han characters, differ (each its region's forms).
-func TestLanguageFallbackFontsDiffer(t *testing.T) {
-	const han = "直骨"
-	ja, zh := systemGlyphs([]rune(han), false, "ja"), systemGlyphs([]rune(han), false, "zh")
-	if ja['直'].Face == "" || ja['直'].Face == zh['直'].Face {
-		t.Skip("no Japanese and Chinese faces of their own here")
-	}
-	base := font.GetFont("CourierPrime", "")
-	jaF, zhF := withFallback(base, "", []rune(han), "ja"), withFallback(base, "", []rune(han), "zh")
-	if bytes.Equal(jaF, zhF) || bytes.Equal(jaF, base) {
-		t.Error("the Japanese and the Chinese script's fonts are the same")
+// needSystemCJK skips a test on a computer with no font for Japanese.
+func needSystemCJK(t *testing.T) {
+	t.Helper()
+	if len(sysfont.Glyphs([]rune("パ症"), false, "")) < 2 {
+		t.Skip("no font on this computer has Japanese")
 	}
 }

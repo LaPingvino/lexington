@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/lexington/lex"
-	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -408,13 +408,13 @@ func (r Report) DOODTable(b Breakdown, s Schedule) Table {
 }
 
 // schedulePDF starts a PDF of the schedule's reports in Courier Prime.
-func schedulePDF(orientation, paper string, record *pdf.Drawing) (pdf.Drawer, string) {
+func schedulePDF(orientation, paper string, record *canvas.Drawing) (canvas.Drawer, string) {
 	p := newPDF(orientation, paper, record)
 	p.SetMargins(36, 36, 36)
 	p.SetAutoPageBreak(false, 36)
 	const face = "sched"
-	pdf.AddFont(p, face, "", font.GetFont(font.CourierPrimeName, ""))
-	pdf.AddFont(p, face, "B", font.GetFont(font.CourierPrimeName, "B"))
+	canvas.AddFont(p, face, "", font.GetFont(font.CourierPrimeName, ""))
+	canvas.AddFont(p, face, "B", font.GetFont(font.CourierPrimeName, "B"))
 	return p, face
 }
 
@@ -447,13 +447,13 @@ func WriteOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedu
 }
 
 // DrawOneLinerPDF is WriteOneLinerPDF, and its pages as drawn.
-func DrawOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string) (pdf.Drawing, error) {
-	var d pdf.Drawing
+func DrawOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string) (canvas.Drawing, error) {
+	var d canvas.Drawing
 	err := writeOneLinerPDF(w, title, r, b, s, o, paper, &d)
 	return d, err
 }
 
-func writeOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string, record *pdf.Drawing) error {
+func writeOneLinerPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, o StripOptions, paper string, record *canvas.Drawing) error {
 	p, face := schedulePDF("P", paper, record)
 	strips := byOrder(r.Strips(b, o))
 	pw, ph := p.GetPageSize()
@@ -579,13 +579,13 @@ func WriteDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, 
 }
 
 // DrawDOODPDF is WriteDOODPDF, and its pages as drawn.
-func DrawDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string) (pdf.Drawing, error) {
-	var d pdf.Drawing
+func DrawDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string) (canvas.Drawing, error) {
+	var d canvas.Drawing
 	err := writeDOODPDF(w, title, r, b, s, paper, &d)
 	return d, err
 }
 
-func writeDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string, record *pdf.Drawing) error {
+func writeDOODPDF(w io.Writer, title string, r Report, b Breakdown, s Schedule, paper string, record *canvas.Drawing) error {
 	p, face := schedulePDF("L", paper, record)
 	rows := r.DOOD(b, s)
 	pw, ph := p.GetPageSize()
