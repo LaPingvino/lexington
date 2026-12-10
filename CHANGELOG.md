@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Word 97–2003 `.doc` out:** `-to doc` (or `film.doc`, `old.fdr film.doc`) writes a screenplay as a binary Word document through InQuire, laid out as the DOCX is: Courier Prime 12 on the page and margins of `-page`, a paragraph style per element with its indents, alignment and emphasis (Scene Heading, Action, Character, Parenthetical, Dialogue, Transition right-aligned…), blank lines as space before, page breaks, the title page on a page of its own and the page number at the top right from the first script page (`1.`), dual dialogue as a two-column table. Scene headings are Word headings (outline level 2) in their own style. `office.Bundle` builds the InQuire document of a screenplay that every InQuire format is written from.
+
+### Changed
+- **EPUB, RTF and FictionBook from the screenplay's layout, not from Markdown:** `-to epub`, `-to rtf` and `-to fb2` are written from the same InQuire document as `.doc` (`office.Bundle`), no longer through the screenplay's Markdown. They now carry a style per element (EPUB as CSS classes, RTF as paragraph styles with the format's indents and Courier Prime; FictionBook keeps the text, its reader its own look), the title page's fields as centred paragraphs on a page of their own in place of emphasis, cues and dialogue as their own paragraphs in place of a quote, scene headings as level-2 headings (the e-book's contents) and space before where the script has blank lines. Dual dialogue is the two speeches one after the other (side by side only in `.doc`). They have no page numbers. `-to markdown` is unchanged and still the Markdown it was. EPUBs pass epubcheck.
+
+### Dependencies
+- InQuire with the `.doc` writer (its RTF and HTML/EPUB writers now write a paragraph's own spacing, indents, alignment, keep-with-next and page break; RTF a heading with a style of its own in that style).
+
 ## [1.82.0] - 2026-12-10
 
 ### Changed

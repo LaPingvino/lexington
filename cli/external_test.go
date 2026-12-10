@@ -70,7 +70,7 @@ func TestExternalFormatsTitlePage(t *testing.T) {
 	}
 }
 
-// EPUB, RTF, FictionBook and Markdown are InQuire's, without pandoc or
+// EPUB, RTF, FictionBook, Word 97–2003 and Markdown are InQuire's, without pandoc or
 // Calibre: titled and authored as the title page is, the script's text
 // in them, and read back by InQuire.
 func TestInQuireFormats(t *testing.T) {
@@ -78,7 +78,7 @@ func TestInQuireFormats(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "barn.fountain")
 	writeFile(t, in, []byte("Title: The Barn\nAuthor: Joop\n\nINT. BARN - DAY\n\nRain on the *roof*.\n\nANNA\nWe stay.\n"))
-	for _, to := range []string{"epub", "rtf", "fb2", "markdown"} {
+	for _, to := range []string{"epub", "rtf", "fb2", "doc", "markdown"} {
 		f, ok := FormatFor(to)
 		if !ok || f.Needs != "" || !f.Available() {
 			t.Fatalf("%s: needs %q", to, f.Needs)

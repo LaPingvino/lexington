@@ -69,7 +69,8 @@ type Format struct {
 	// Calibre, wkhtmltopdf, or a LaTeX (pdflatex, xelatex or lualatex).
 	Needs string
 	// InQuire: written by InQuire's format registry (its Key is
-	// InQuire's name for it), from the screenplay's Markdown.
+	// InQuire's name for it), from the screenplay laid out as a document
+	// (office.Bundle; Markdown from the screenplay's Markdown).
 	InQuire bool
 	// Ext is the file extension, when it is not Key.
 	Ext string
@@ -102,6 +103,7 @@ var Formats = []Format{
 	{Key: "html", Name: "HTML"},
 	{Key: "docx", Name: "Word (DOCX)"},
 	{Key: "odt", Name: "OpenDocument (ODT)"},
+	{Key: formatDOC, Name: "Word 97–2003 (DOC)", InQuire: true},
 	{Key: "fdx", Name: "Final Draft (FDX)", Modes: true, Clean: fdx.CleanDrops},
 	{Key: formatFDR, Name: "Final Draft 5–7 (FDR)"},
 	{Key: formatFadeIn, Name: "Fade In", Modes: true, Clean: osf.CleanDrops},
@@ -1971,8 +1973,16 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		return w, nil
 	case internal.FormatLex:
 		return &lex.LexWriter{}, nil
-	case "epub", "fb2", "rtf", formatPandocMarkdown:
+	case formatPandocMarkdown:
 		return &inquireWriter{format: o.To, titlePage: o.tpl}, nil
+	case formatDOC, "epub", "fb2", "rtf":
+		dual, err := dualOptions(o, conf)
+		if err != nil {
+			return nil, err
+		}
+		return &bundleWriter{format: o.To, opt: office.BundleOptions{Elements: elements,
+			ScriptLanguage: conf.Language(o.SceneIn), Page: pageFor(o), TitlePage: o.tpl,
+			TitlePictures: o.TitlePictures, Dual: dual, PageNumbers: o.To == formatDOC}}, nil
 	case internal.FormatFountain:
 		lang := conf.Language(o.SceneOut)
 		return &fountain.FountainWriter{SceneConfig: conf.Scenes(o.SceneOut), Language: &lang}, nil

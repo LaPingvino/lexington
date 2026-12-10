@@ -919,6 +919,12 @@
       "write": true
     },
     {
+      "key": "doc",
+      "name": "Word 97–2003 (DOC)",
+      "read": false,
+      "write": true
+    },
+    {
       "key": "latex",
       "name": "LaTeX",
       "read": false,

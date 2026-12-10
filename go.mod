@@ -26,3 +26,5 @@ require (
 go 1.26.0
 
 // Version: v1.1.0
+
+replace github.com/LaPingvino/inquire => ../inquire-docwrite

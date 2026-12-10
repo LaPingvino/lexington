@@ -56,7 +56,7 @@ var helpTopics = []helpTopic{
 		Flags: []string{"config", "dumpconfig", "formats", "e", "presets"},
 		More:  listSettings},
 	{Key: pageColumn, Aliases: []string{"pdf", "paper"}, Title: "The page: paper, breaks, numbers, title page",
-		Intro: "How pdf (and docx, odt, printed html where they can) lays the script out.",
+		Intro: "How pdf (and docx, doc, odt, epub, rtf, printed html where they can) lays the script out.",
 		Flags: []string{"page", "pagination", "scenenumbers", "number", "more", "contd", "continueds",
 			"header", "footer", "titlepage", "titlepages", "notitlepage", "mergeomitted", "lock", "lockpages", "renumber"}},
 	{Key: "revisions", Title: "Revisions and their colours",

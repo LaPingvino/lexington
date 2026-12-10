@@ -114,7 +114,7 @@ lexington help all      # every flag
 - **Dual Dialogue**: Proper formatting of simultaneous character dialogue in HTML and direct PDF
 - **Configurable Styling**: Customize margins, fonts, and layout through configuration files
 - **International Support**: Scene headings in multiple languages
-- **E-books and documents without other programs**: EPUB, RTF, FictionBook and Markdown written by InQuire, Lexington's document engine; pandoc and Calibre only for the formats InQuire lacks (reStructuredText, Org, AZW3, MOBI…)
+- **E-books and documents without other programs**: Word 97–2003 (.doc), EPUB, RTF, FictionBook and Markdown written by InQuire, Lexington's document engine (.doc, EPUB, RTF and FictionBook in the screenplay's layout, a style per element); pandoc and Calibre only for the formats InQuire lacks (reStructuredText, Org, AZW3, MOBI…)
 - **Professional Formatting**: Industry-standard screenplay layout
 
 ### Reading Fountain: the spec's rules
@@ -708,7 +708,7 @@ What `-mode clean` leaves out, or writes otherwise, that roundtrip keeps as Foun
 - **Trelby**: Emphasis: dropped, as Trelby styles only whole element types; Dual dialogue: the two speeches one after the other, without the caret; Centred text: action indented to the centre; a line nearly as wide as the page plain action; Sections and synopses: a deeper section and a synopsis are plain notes; Notes: kept, the outline's plain notes among them; Scene numbers: left out: Trelby numbers scenes itself; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
 - **Celtx**: Dual dialogue: the two speeches one after the other, without the caret; Centred text: plain action, without `> <`: Celtx has no centring; Lyrics: plain dialogue or action, without the `~`; Sections and synopses: sections and synopses not on a heading are plain notes; Notes: kept, the outline's plain notes among them; Act breaks: an act break is a plain note; Scene numbers: left out: Celtx numbers scenes itself; Lines of a paragraph: kept; lyrics of their own are lines of action, without the `~`; Title page: the fields Celtx has no place for (Draft date, Notes) left out; Boneyard: left out, an OMITTED scene's kept text too: what the writer cut is not handed on.
 
-Written only: HTML, Word (DOCX), OpenDocument (ODT), LaTeX, PDF through HTML (wkhtmltopdf), PDF through LaTeX (LaTeX), EPUB, FictionBook (FB2), Rich Text (RTF), Markdown, Kindle (AZW3) (Calibre), Mobipocket (MOBI) (Calibre), Mobipocket (PRC) (Calibre), eReader (PDB) (Calibre), Sony Reader (LRF) (Calibre), Microsoft Reader (LIT) (Calibre), reStructuredText (pandoc), Pandoc JSON (pandoc), Pandoc native (pandoc), Manual page (pandoc), Textile (pandoc), MediaWiki (pandoc), Org mode (pandoc), AsciiDoc (pandoc).
+Written only: HTML, Word (DOCX), OpenDocument (ODT), Word 97–2003 (DOC), LaTeX, PDF through HTML (wkhtmltopdf), PDF through LaTeX (LaTeX), EPUB, FictionBook (FB2), Rich Text (RTF), Markdown, Kindle (AZW3) (Calibre), Mobipocket (MOBI) (Calibre), Mobipocket (PRC) (Calibre), eReader (PDB) (Calibre), Sony Reader (LRF) (Calibre), Microsoft Reader (LIT) (Calibre), reStructuredText (pandoc), Pandoc JSON (pandoc), Pandoc native (pandoc), Manual page (pandoc), Textile (pandoc), MediaWiki (pandoc), Org mode (pandoc), AsciiDoc (pandoc).
 <!-- formats:end -->
 
 ### Other programs' formats: Fade In, Trelby, KIT Scenarist, Celtx, Final Draft 5–7

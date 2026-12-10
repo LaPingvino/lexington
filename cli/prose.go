@@ -43,9 +43,11 @@ func init() { prose.Generator = "Lexington" }
 const formatMarkdown = "md"
 
 // formatPandocMarkdown is the screenplay's Markdown, written through
-// InQuire's Markdown writer (once pandoc's); ocrRedo is -ocr's choice to read a scan's text layer again.
+// InQuire's Markdown writer (once pandoc's); formatDOC Word 97–2003's;
+// ocrRedo is -ocr's choice to read a scan's text layer again.
 const (
 	formatPandocMarkdown = "markdown"
+	formatDOC            = "doc"
 	ocrRedo              = "redo"
 )
 
