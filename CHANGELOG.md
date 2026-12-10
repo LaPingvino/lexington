@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.82.0] - 2026-12-10
+
 ### Changed
 - **EPUB, RTF, FictionBook and Markdown without pandoc or Calibre:** a screenplay's `-to epub`, `-to rtf`, `-to fb2` and `-to markdown` are written by InQuire v0.2.0's format registry (from the screenplay's Markdown, titled and authored as its title page is); FictionBook no longer needs Calibre. A Markdown document's `.epub`, `.rtf`, `.fb2` and `.tex` are InQuire's too, its citations in its style as the DOCX has them (`mddoc.Formats` adds `epub`, `rtf`, `fb2`, `latex`; `mddoc.Exports`). pandoc stays for what InQuire does not write (reStructuredText, Org, AsciiDoc, man, Textile, MediaWiki, pandoc's JSON and native), Calibre for AZW3, MOBI, PRC, PDB, LRF and LIT; the error when one is missing says InQuire does not write that format. `help formats` marks InQuire's formats.
 - **Documents read into Markdown through InQuire:** `mddoc.ReadFile` (and `lexington notes.X notes.md`) reads Word (`.docx` and 97–2003 `.doc`), OpenDocument, RTF, EPUB, FictionBook and web pages by InQuire's format registry, as plain Markdown (no front matter, styles, ids, sizes or divs; superscripts as their text); a picture without data, or one that could not be saved, is marked `<!-- image left out: … -->` and counted, as before. A `.doc`'s pictures, headers, comments and text boxes are not read yet: the command line says so. `mddoc.Read` is gone (`ReadFile` reads); `mddoc.LeftOut` says what a kind of file loses.
