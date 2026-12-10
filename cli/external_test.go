@@ -110,3 +110,26 @@ func TestInQuireFormats(t *testing.T) {
 		t.Errorf("rst without pandoc: %v", err)
 	}
 }
+
+// An old Final Draft script as a .doc: its title page and elements in
+// their styles, on Letter.
+func TestFDRToDOC(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "lamp.doc")
+	in := "../fdr/testdata/lighthouse.fdr"
+	if err := Convert(t.Context(), Options{Input: in, Output: out, To: formatDOC}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := formats.ReadFile(out, formats.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"THE LAMP", "{.SceneHeading}\nINT. LIGHTHOUSE - NIGHT", "{.Character}\nKEEPER",
+		"{.Dialogue}\nNot tonight", "{.Transition}\nCUT TO:"} {
+		if !strings.Contains(b.Content, want) {
+			t.Errorf("no %q in\n%s", want, b.Content)
+		}
+	}
+	if b.Styles.Page["paper"] != "letter" {
+		t.Errorf("page %v", b.Styles.Page)
+	}
+}
