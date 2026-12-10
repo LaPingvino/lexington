@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.84.0] - 2026-12-10
+
+### Changed
+- **Markdown documents through InQuire's one model:** `mddoc` writes Word, ODT, HTML and PDF through InQuire v0.4.0's format registry and typesetter instead of its old parallel writers. Its two looks are data: `mddoc/manuscript.toml` (PDF) and `mddoc/office.toml` (Word and ODT). `Setup.NotesAt` is a string, one of `mddoc.NotesPlaces`. PDFs are as before except A5, which is now the ISO size (419.53pt; it was 420.94pt, unlike Lexington's own Word and ODT).
+- **Reading documents into Markdown** (`ReadFile`) gives plain Markdown again (1.83.0 returned InQuire's front matter and a Word file's whole style sheet).
+- Word and ODT files carry heading bookmarks and name Lexington as their generator; a note cited twice is one note.
+
 ## [1.83.0] - 2026-12-10
 
 ### Added
