@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.83.0] - 2026-12-10
+
 ### Added
 - **Word 97–2003 `.doc` out:** `-to doc` (or `film.doc`, `old.fdr film.doc`) writes a screenplay as a binary Word document through InQuire, laid out as the DOCX is: Courier Prime 12 on the page and margins of `-page`, a paragraph style per element with its indents, alignment and emphasis (Scene Heading, Action, Character, Parenthetical, Dialogue, Transition right-aligned…), blank lines as space before, page breaks, the title page on a page of its own and the page number at the top right from the first script page (`1.`), dual dialogue as a two-column table. Scene headings are Word headings (outline level 2) in their own style. `office.Bundle` builds the InQuire document of a screenplay that every InQuire format is written from.
 
