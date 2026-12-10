@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: MIT OR GPL-3.0-or-later
+
+package timing
+
+import (
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/LaPingvino/lexington/lex"
+	"github.com/LaPingvino/lexington/textfrag"
+)
+
+// Matching a cut's timed lines to a script's (Align): Accolade's
+// adaptation links the other way round. Each entry's words are looked
+// for in the script's speeches (and its action, for SDH), compared as
+// textfrag.Words reads them (case, quotes and punctuation aside), in
+// the order of the film:
+//
+//  1. Anchors: entries of three words or more whose words are in the
+//     script once, word for word. Those in the script's order (the
+//     longest run of them that is) fix the film to the script; an
+//     anchor out of that order is matched as the others are.
+//  2. Between two anchors, each entry is looked for after the one
+//     before it: word for word first, then near (a line changed on the
+//     set or in the cut: four words or more, at most a quarter of them
+//     added, dropped or changed), the first that fits; then before it,
+//     back to the anchor, among the words no entry took. So a "Yes."
+//     said twice lands on each of the script's in turn, and an
+//     improvised one where the script has none between the anchors is
+//     an added line, not the next scene's.
+//  3. An entry of four words or more found nowhere there is looked for
+//     in the whole script, among the words no entry took: one place is
+//     its match (a scene moved in the cut), several are ambiguous, said
+//     as such with the places.
+//
+// An entry that matches nothing is an added line; a script line (a
+// speech, or an action paragraph) whose words no entry matched is cut.
+
+// Unit is a line of the script the entries are matched to: a speech
+// (its dialogue and lyrics; not its parentheticals) or, with SDH, an
+// action paragraph.
+type Unit struct {
+	Kind    lex.ElementType // lex.TypeDialog for a speech, lex.TypeAction
+	Speaker string          // the character, in capitals, as cues name them; "" for action
+	Cue     string          // the cue as written
+	Text    string          // its text, plain: rows joined by a space
+	Rows    []int           // its rows in the screenplay
+	Source  int             // the Fountain line of its first row (0: not known)
+	Scene   string          // the heading of the scene it is in
+	// Translation is the unit that translates it (the dual dialogue side
+	// whose cue is marked (TRANSLATION) or (SUBTITLE)), Translates the
+	// one it translates; -1 for none.
+	Translation, Translates int
+	// Words are its words in the Script's Text.
+	textfrag.Range
+}
+
+// Script is a screenplay's units, and their text with its words indexed
+// (the units' texts, each after a blank line).
+type Script struct {
+	Units []Unit
+	*textfrag.Text
+	unitOf []int // each word's unit
+}
+
+// NewScript is a screenplay's units: its speeches, and its action
+// paragraphs too with action (for SDH).
+func NewScript(s lex.Screenplay, action bool) *Script {
+	var units []Unit
+	scene := ""
+	cur := -1 // the unit being read
+	var dual []int
+	inDual := false
+	plain := func(c string) string { return strings.TrimSpace(lex.Unstyled(lex.StripNotes(c))) }
+	add := func(u *Unit, row int, text string) {
+		if text == "" {
+			return
+		}
+		if u.Text != "" {
+			u.Text += " "
+		}
+		u.Text += text
+		u.Rows = append(u.Rows, row)
+	}
+	for i, l := range s {
+		switch l.Type {
+		case lex.TypeScene:
+			scene, _ = lex.SceneNumber(l.Contents)
+			scene = strings.TrimSpace(scene)
+			cur = -1
+		case lex.TypeSpeaker:
+			units = append(units, Unit{Kind: lex.TypeDialog, Speaker: CueName(l.Contents), Cue: plain(l.Contents),
+				Source: l.Source, Scene: scene, Translation: -1, Translates: -1})
+			cur = len(units) - 1
+			if inDual {
+				dual = append(dual, cur)
+			}
+		case lex.TypeDialog, lex.TypeLyrics:
+			if cur >= 0 && units[cur].Kind == lex.TypeDialog {
+				add(&units[cur], i, plain(l.Contents))
+			}
+		case lex.TypeParen:
+		case lex.TypeAction:
+			if !action {
+				cur = -1
+				continue
+			}
+			if cur < 0 || units[cur].Kind != lex.TypeAction {
+				units = append(units, Unit{Kind: lex.TypeAction, Source: l.Source, Scene: scene, Translation: -1, Translates: -1})
+				cur = len(units) - 1
+			}
+			add(&units[cur], i, plain(l.Contents))
+		case lex.TypeDualOpen:
+			inDual, dual = true, nil
+		case lex.TypeDualNext:
+		case lex.TypeDualClose:
+			inDual = false
+			pairTranslations(units, dual)
+			cur = -1
+		default:
+			cur = -1
+		}
+	}
+	var b strings.Builder
+	var kept []Unit
+	for _, u := range units {
+		if u.Text == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(u.Text)
+		kept = append(kept, u)
+	}
+	// (the translations' indices, among the units kept)
+	index := map[int]int{}
+	n := 0
+	for i, u := range units {
+		if u.Text != "" {
+			index[i] = n
+			n++
+		}
+	}
+	re := func(i int) int {
+		if j, ok := index[i]; ok && i >= 0 {
+			return j
+		}
+		return -1
+	}
+	for i := range kept {
+		kept[i].Translation, kept[i].Translates = re(kept[i].Translation), re(kept[i].Translates)
+	}
+	sc := &Script{Units: kept, Text: textfrag.NewText(b.String())}
+	sc.unitOf = make([]int, len(sc.Words))
+	ends := make([]int, len(kept)) // each unit's end in the text, in bytes
+	at := 0
+	for i, k := range kept {
+		if i > 0 {
+			at += 2
+		}
+		at += len(k.Text)
+		ends[i] = at
+	}
+	u := 0
+	for w := range sc.Words {
+		for u < len(kept)-1 && sc.Spans[w][0] >= ends[u] {
+			u++
+		}
+		sc.unitOf[w] = u
+	}
+	for i := range kept {
+		kept[i].From, kept[i].To = -1, -1
+	}
+	for w, u := range sc.unitOf {
+		if kept[u].From < 0 {
+			kept[u].From = w
+		}
+		kept[u].To = w + 1
+	}
+	for i := range kept {
+		if kept[i].From < 0 { // no words: punctuation only
+			kept[i].From, kept[i].To = 0, 0
+		}
+	}
+	return sc
+}
+
+// pairTranslations ties the two sides of a dual dialogue when one's cue
+// is marked as the other's translation.
+func pairTranslations(units []Unit, sides []int) {
+	if len(sides) != 2 {
+		return
+	}
+	a, b := sides[0], sides[1]
+	switch {
+	case lex.IsTranslationCue(units[b].Cue) && !lex.IsTranslationCue(units[a].Cue):
+		units[a].Translation, units[b].Translates = b, a
+	case lex.IsTranslationCue(units[a].Cue) && !lex.IsTranslationCue(units[b].Cue):
+		units[b].Translation, units[a].Translates = a, b
+	}
+}
+
+// CueName is the character a cue (or a timing file's speaker) names: in
+// capitals, without notes, extension ((V.O.)) and Fountain's @ and ^.
+func CueName(cue string) string {
+	n := strings.TrimSpace(lex.StripNotes(cue))
+	n = strings.TrimSpace(strings.TrimSuffix(n, "^"))
+	n = strings.TrimPrefix(n, "@")
+	if i := strings.Index(n, "("); i >= 0 {
+		n = n[:i]
+	}
+	return strings.ToUpper(strings.Join(strings.Fields(n), " "))
+}
+
+// UnitsIn are the units a range of the script's words is in, in order.
+func (sc *Script) UnitsIn(r textfrag.Range) []int {
+	var out []int
+	for w := r.From; w < r.To && w < len(sc.unitOf); w++ {
+		if u := sc.unitOf[w]; len(out) == 0 || out[len(out)-1] != u {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// Line is the script's text of a range of its words as a line to say:
+// with the punctuation around the words (a closing full stop, an
+// opening quote), the units' breaks as spaces.
+func (sc *Script) Line(r textfrag.Range) string {
+	if r.From >= r.To || r.To > len(sc.Words) {
+		return ""
+	}
+	start, end := sc.Spans[r.From][0], sc.Spans[r.To-1][1]
+	for start > 0 {
+		c := rune(sc.Text.Text[start-1])
+		if c >= 0x80 || unicode.IsSpace(c) || unicode.IsLetter(c) || unicode.IsDigit(c) || c == ',' || c == '.' {
+			break
+		}
+		start--
+	}
+	for end < len(sc.Text.Text) && !unicode.IsSpace(rune(sc.Text.Text[end])) {
+		end++
+	}
+	return strings.Join(strings.Fields(sc.Text.Text[start:end]), " ")
+}
+
+// Quality is how an entry was found in the script.
+type Quality string
+
+// The qualities.
+const (
+	Exact     Quality = "exact"     // its words, word for word
+	Near      Quality = "near"      // nearly its words: the line was changed
+	Ambiguous Quality = "ambiguous" // more than one place fits as well
+	Added     Quality = "added"     // nowhere: a line not in the script
+)
+
+// Match is where an entry is in the script.
+type Match struct {
+	Quality Quality
+	// Range is the script's words it matched (exact, near).
+	textfrag.Range
+	// Distance is how many words differ (near).
+	Distance int
+	// Candidates are the places that fit as well (ambiguous).
+	Candidates []textfrag.Range
+}
+
+// Found reports whether the entry has its place in the script.
+func (m Match) Found() bool { return m.Quality == Exact || m.Quality == Near }
+
+// Result is a timing matched to a script: a match per entry, and the
+// units no entry matched (cut).
+type Result struct {
+	Script  *Script
+	Entries []Entry
+	Matches []Match
+	Cut     []int
+}
+
+// matcher is Align's state.
+type matcher struct {
+	sc   *Script
+	es   []Entry
+	ws   [][]string
+	used []bool // the script's words an entry took
+}
+
+// Align matches entries (in the film's order) to the script's units.
+func Align(sc *Script, es []Entry) *Result {
+	m := &matcher{sc: sc, es: es, ws: make([][]string, len(es)), used: make([]bool, len(sc.Words))}
+	for i, e := range es {
+		m.ws[i] = textfrag.Words(e.Text)
+	}
+	anchors := m.anchors()
+	res := &Result{Script: sc, Entries: es, Matches: make([]Match, len(es))}
+	cursor, back := 0, 0
+	for i := range es {
+		var mt Match
+		if a, ok := anchors[i]; ok {
+			mt = Match{Quality: Exact, Range: a}
+			back = a.From
+		} else {
+			mt = m.search(i, cursor, back, m.regionEnd(anchors, i, cursor))
+		}
+		m.take(mt)
+		if mt.Found() {
+			cursor = mt.To
+		}
+		res.Matches[i] = mt
+	}
+	res.Cut = m.cut()
+	return res
+}
+
+// take marks a found match's words as taken.
+func (m *matcher) take(mt Match) {
+	if !mt.Found() {
+		return
+	}
+	for w := mt.From; w < mt.To; w++ {
+		m.used[w] = true
+	}
+}
+
+// cut are the units none of whose words was taken.
+func (m *matcher) cut() []int {
+	var out []int
+	for i, u := range m.sc.Units {
+		taken := false
+		for w := u.From; w < u.To; w++ {
+			taken = taken || m.used[w]
+		}
+		if !taken && u.To > u.From {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// anchors are the entries that fix the film to the script (step 1).
+func (m *matcher) anchors() map[int]textfrag.Range {
+	type cand struct {
+		entry int
+		at    textfrag.Range
+	}
+	var cs []cand
+	for i, ws := range m.ws {
+		if len(ws) < 3 {
+			continue
+		}
+		if occ := m.sc.Occurrences(ws); len(occ) == 1 {
+			cs = append(cs, cand{i, textfrag.Range{From: occ[0], To: occ[0] + len(ws)}})
+		}
+	}
+	// the longest run of them in the script's order
+	tails := []int{} // tails[k]: the cs index ending a run of k+1 with the lowest place
+	prev := make([]int, len(cs))
+	for i, c := range cs {
+		k := sort.Search(len(tails), func(k int) bool { return cs[tails[k]].at.From >= c.at.From })
+		if k > 0 {
+			prev[i] = tails[k-1]
+		} else {
+			prev[i] = -1
+		}
+		if k == len(tails) {
+			tails = append(tails, i)
+		} else {
+			tails[k] = i
+		}
+	}
+	out := map[int]textfrag.Range{}
+	if len(tails) == 0 {
+		return out
+	}
+	for i := tails[len(tails)-1]; i >= 0; i = prev[i] {
+		out[cs[i].entry] = cs[i].at
+	}
+	// overlapping anchors (one line said twice): the first only
+	last := -1
+	keys := make([]int, 0, len(out))
+	for k := range out {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	for _, k := range keys {
+		if out[k].From < last {
+			delete(out, k)
+			continue
+		}
+		last = out[k].To
+	}
+	return out
+}
+
+// window is how far after a match a line is looked for when no anchor
+// lies ahead in the script (after a scene the cut moved).
+const window = 300
+
+// regionEnd is where entry i is looked for up to: the next anchor's
+// place, when it is after cursor.
+func (m *matcher) regionEnd(anchors map[int]textfrag.Range, i, cursor int) int {
+	next := len(m.sc.Words)
+	for j := i + 1; j < len(m.ws); j++ {
+		if a, ok := anchors[j]; ok {
+			next = a.From
+			break
+		}
+	}
+	if next < cursor {
+		next = min(len(m.sc.Words), cursor+window)
+	}
+	return next
+}
+
+// free reports whether no entry took a range's words.
+func (m *matcher) free(r textfrag.Range) bool {
+	for w := r.From; w < r.To; w++ {
+		if m.used[w] {
+			return false
+		}
+	}
+	return true
+}
+
+// search looks for entry i (steps 2 and 3): after cursor up to end,
+// then from back to cursor, then (four words or more) anywhere.
+func (m *matcher) search(i, cursor, back, end int) Match {
+	ws := m.ws[i]
+	if len(ws) == 0 {
+		return Match{Quality: Added}
+	}
+	speaker := CueName(m.es[i].Speaker)
+	if mt, ok := m.within(ws, speaker, cursor, end); ok {
+		return mt
+	}
+	if mt, ok := m.within(ws, speaker, back, cursor); ok {
+		return mt
+	}
+	if len(ws) < 4 {
+		return Match{Quality: Added}
+	}
+	var exact []textfrag.Range
+	for _, w := range m.sc.Occurrences(ws) {
+		if r := (textfrag.Range{From: w, To: w + len(ws)}); m.free(r) {
+			exact = append(exact, r)
+		}
+	}
+	switch {
+	case len(exact) == 1:
+		return Match{Quality: Exact, Range: exact[0]}
+	case len(exact) > 1:
+		return Match{Quality: Ambiguous, Candidates: exact}
+	}
+	var near []textfrag.Near
+	for _, n := range m.sc.Nearest(ws, 0, len(m.sc.Words), nearLimit(ws)) {
+		if m.free(n.Range) {
+			near = append(near, n)
+		}
+	}
+	switch {
+	case len(near) == 1:
+		return Match{Quality: Near, Range: near[0].Range, Distance: near[0].Distance}
+	case len(near) > 1:
+		mt := Match{Quality: Ambiguous}
+		for _, n := range near {
+			mt.Candidates = append(mt.Candidates, n.Range)
+		}
+		return mt
+	}
+	return Match{Quality: Added}
+}
+
+// nearLimit is how many words may differ for a near match: a quarter
+// (at least one), and none under four words.
+func nearLimit(ws []string) int {
+	if len(ws) < 4 {
+		return 0
+	}
+	return max(1, len(ws)/4)
+}
+
+// within looks for words in the script's words [from, to) no entry
+// took: word for word, the first (the first of the speaker's, when the
+// entry names one and a unit of theirs has them); else near, the
+// nearest, the first of those.
+func (m *matcher) within(ws []string, speaker string, from, to int) (Match, bool) {
+	if from >= to {
+		return Match{}, false
+	}
+	var first, theirs *textfrag.Range
+	for _, w := range m.sc.Occurrences(ws) {
+		r := textfrag.Range{From: w, To: w + len(ws)}
+		if w < from || r.To > to || !m.free(r) {
+			continue
+		}
+		if first == nil {
+			first = &r
+		}
+		if speaker != "" && m.sc.Units[m.sc.unitOf[w]].Speaker == speaker {
+			theirs = &r
+			break
+		}
+		if speaker == "" {
+			break
+		}
+	}
+	switch {
+	case theirs != nil:
+		return Match{Quality: Exact, Range: *theirs}, true
+	case first != nil:
+		return Match{Quality: Exact, Range: *first}, true
+	}
+	if limit := nearLimit(ws); limit > 0 {
+		for _, n := range m.sc.Nearest(ws, from, to, limit) {
+			if m.free(n.Range) {
+				return Match{Quality: Near, Range: n.Range, Distance: n.Distance}, true
+			}
+		}
+	}
+	return Match{}, false
+}
