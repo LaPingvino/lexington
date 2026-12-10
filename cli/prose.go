@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/formats"
+	"github.com/LaPingvino/inquire/images"
 	"github.com/LaPingvino/inquire/typeset/notosans"
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/internal"

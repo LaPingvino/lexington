@@ -48,7 +48,8 @@ func TestWriteOfficeSetup(t *testing.T) {
 		if b.Doc.Blocks[2].Attr.Get("page-break-before") != "true" {
 			t.Errorf("%s: the text not on a page of its own: %v", f, b.Doc.Blocks[2].Attr)
 		}
-		if !strings.Contains(strings.Join(styles, " "), "Caption") || !strings.Contains(strings.Join(styles, " "), "Bibliography") {
+		all := strings.Join(styles, " ")
+		if !strings.Contains(all, "Caption") || !strings.Contains(all, "Bibliography") {
 			t.Errorf("%s: styles %q", f, styles)
 		}
 	}
