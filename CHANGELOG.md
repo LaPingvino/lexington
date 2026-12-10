@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.85.0] - 2026-12-10
+
+### Changed
+- **PDF reading lives in InQuire now** (v0.5.0): the PDF parser and the general reading — text with positions, columns and reading order, garbled-text detection, OCR through Tesseract, right-to-left and small caps — moved to InQuire's `pdfparse` and `pdfread`, so any PDF can be read as a document there, not only screenplays. Lexington's `pdfin` keeps the screenplay classification on top. Screenplay output from PDFs is unchanged (compared on the PDF corpus), except one stray space after a soft hyphen that is gone.
+- PDFs written through InQuire copy out the right text where one glyph stands for several characters (a missing glyph, a space and a no-break space).
+
 ## [1.84.0] - 2026-12-10
 
 ### Changed
