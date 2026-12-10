@@ -195,3 +195,15 @@ func mustPNG(t *testing.T) []byte {
 	}
 	return b.Bytes()
 }
+
+// A picture linked to a file that isn't there (Word's r:link, a web
+// page's img beside it) stays the link it was, not "left out".
+func TestReadFileLinkedPictureKept(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "page.html")
+	write(t, page, []byte(`<html><body><p>A <img src="lost.png" alt="Lost"> one.</p></body></html>`))
+	md, dropped, err := ReadFile(page, nil)
+	if err != nil || dropped != 0 || !strings.Contains(md, "![Lost](lost.png)") {
+		t.Errorf("%q, %d, %v", md, dropped, err)
+	}
+}

@@ -168,8 +168,12 @@ func havePicture(b *bundle.Bundle, url string) bool {
 	case images.IsRemote(url), strings.HasPrefix(strings.ToLower(url), "data:"):
 		return true
 	}
-	_, ok := b.Files[url]
-	return ok
+	if _, ok := b.Files[url]; ok {
+		return true
+	}
+	// a picture linked, not embedded (Word's r:link, ODT's file beside
+	// it): kept as the link it was, a file next to the document
+	return !path.IsAbs(url) && !strings.Contains(url, ":") && !strings.HasPrefix(url, "../")
 }
 
 // savePictures saves the pictures b's document shows with save, refs

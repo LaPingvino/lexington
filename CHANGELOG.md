@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.85.1] - 2026-12-10
+
+### Fixed
+- Reading a document into Markdown keeps a picture that is linked, not embedded (Word's linked pictures, a web page's picture beside it), as the link it was, instead of marking it left out.
+
 ## [1.85.0] - 2026-12-10
 
 ### Changed
