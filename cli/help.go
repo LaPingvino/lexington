@@ -99,6 +99,13 @@ var helpTopics = []helpTopic{
 			"Reports… makes it: its breakdown (breakdown sheets, elements) and shooting schedule (oneliner, dood, " +
 			"ics); a plain Fountain script's Beat tags are its breakdown.",
 		Flags: []string{"report", "lengths"}},
+	{Key: "timing", Aliases: []string{"adr", "spotting", "subtitles", "srt", "vtt"},
+		Title: "Timing: ADR cue sheets, spotting lists and subtitles",
+		Intro: "The timing of a cut (SRT, WebVTT, Audacity labels, CSV) matched to the script's lines, in order, " +
+			"tolerant of lines changed on the set: an ADR cue sheet or a spotting list (csv, html, pdf), " +
+			"subtitles of the script's text at the cut's times, or the match as a layer for Accolade. " +
+			"The script is never changed.",
+		Flags: []string{"timing", "fps", "cue", "reel", "sublength", "subspeed", "sdh"}},
 }
 
 // helpCommon are -h's examples: what most runs are.
