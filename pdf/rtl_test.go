@@ -9,12 +9,12 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/LaPingvino/inquire/canvas"
+	"github.com/LaPingvino/inquire/pdfread"
 	"golang.org/x/text/unicode/norm"
 
-	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -35,19 +35,19 @@ He looks at the sign: "פתוח" and smiles.
 
 // printRTL prints a script, its language right to left or not, and reads
 // its pages back as printed (left to right, as seen).
-func printRTL(t *testing.T, src string, rtl bool) [][]pdfin.PageLine {
+func printRTL(t *testing.T, src string, rtl bool) [][]pdfread.PageLine {
 	t.Helper()
 	return printRTLWith(t, src, rtl, rules.Default)
 }
 
-func printRTLWith(t *testing.T, src string, rtl bool, set rules.Set) [][]pdfin.PageLine {
+func printRTLWith(t *testing.T, src string, rtl bool, set rules.Set) [][]pdfread.PageLine {
 	t.Helper()
 	s := fountain.Parse(rules.DefaultConf().Scenes("he"), strings.NewReader(src))
 	file := filepath.Join(t.TempDir(), "rtl.pdf")
 	if err := (&pdf.PDFWriter{OutputFile: file, Elements: set, RTL: rtl}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,22 +85,22 @@ func TestHebrewPrintsRightToLeft(t *testing.T) {
 	}
 	const near = 0.06 // the cell's margin, rounding
 	page := pages[0]
-	find := func(text string) pdfin.PageLine {
+	find := func(text string) pdfread.PageLine {
 		for _, l := range page {
 			if l.Text == text || strings.Contains(l.Text, text) {
 				return l
 			}
 		}
 		t.Fatalf("no line %q on the page: %v", text, page)
-		return pdfin.PageLine{}
+		return pdfread.PageLine{}
 	}
-	ends := func(l pdfin.PageLine, text string, at float64) {
+	ends := func(l pdfread.PageLine, text string, at float64) {
 		t.Helper()
 		if end := l.X + width(text); math.Abs(end-at) > near {
 			t.Errorf("%q ends at %.2f\", want %.2f\"", l.Text, end, at)
 		}
 	}
-	starts := func(l pdfin.PageLine, at float64) {
+	starts := func(l pdfread.PageLine, at float64) {
 		t.Helper()
 		if math.Abs(l.X-at) > near {
 			t.Errorf("%q starts at %.2f\", want %.2f\"", l.Text, l.X, at)
@@ -150,7 +150,7 @@ func TestLeftToRightUnchanged(t *testing.T) {
 // the first speaker on the right.
 func TestHebrewDualDialogue(t *testing.T) {
 	pages := printRTL(t, "@מרים\nאני הולכת.\n\n@דני ^\nאני נשאר.\n", true)
-	var names pdfin.PageLine
+	var names pdfread.PageLine
 	for _, l := range pages[0] {
 		if strings.Contains(l.Text, "םירמ") {
 			names = l
@@ -258,7 +258,7 @@ func TestHebrewPresentationForms(t *testing.T) {
 	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

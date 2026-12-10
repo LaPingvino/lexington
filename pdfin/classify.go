@@ -10,6 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -1685,7 +1687,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 				}
 				rest = rest[:n-1]
 			}
-			if t := joinRuns(rest); scene.MatchString(t) || t == strings.ToUpper(t) {
+			if t := pdfread.JoinRuns(rest); scene.MatchString(t) || t == strings.ToUpper(t) {
 				l.numberAt = l.Runs[0].X
 				l.Runs = append(append([]run(nil), rest...), run{X: rest[len(rest)-1].End, End: rest[len(rest)-1].End, Text: "#" + num + "#"})
 			}
@@ -1693,11 +1695,11 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 		l.Runs = headingTime(l.Runs, scene)
 		// or only right of it
 		if n := len(l.Runs); n >= 2 && sceneNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > width*6.0/8.5 &&
-			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(joinRuns(l.Runs[:n-1])) {
+			!strings.HasSuffix(l.Runs[n-2].Text, "#") && scene.MatchString(pdfread.JoinRuns(l.Runs[:n-1])) {
 			num := strings.TrimSuffix(l.Runs[n-1].Text, ".")
 			l.Runs = append(append([]run(nil), l.Runs[:n-1]...), run{X: l.Runs[n-2].End, End: l.Runs[n-2].End, Text: "#" + num + "#"})
 		} else if n >= 2 && elementNumber.MatchString(l.Runs[n-1].Text) && l.Runs[n-1].X > 0.75*width &&
-			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(joinRuns(l.Runs[:n-1])) &&
+			l.Runs[n-1].X-l.Runs[n-2].End > 0.3 && !scene.MatchString(pdfread.JoinRuns(l.Runs[:n-1])) &&
 			strings.Fields(l.Runs[0].Text)[0] != l.Runs[n-1].Text {
 			// (not a numbered shot's number, the same on the left: "20 TINA
 			// rises. 20")
@@ -1717,7 +1719,7 @@ func cleanPage(ls []line, running map[string]bool, marks markColumns, scene *reg
 func numberedLine(l line, num string, scene *regexp.Regexp) bool {
 	first := strings.Fields(l.Runs[0].Text)
 	return len(first) > 0 && strings.TrimSuffix(first[0], ".") == strings.TrimSuffix(num, ".") ||
-		scene.MatchString(joinRuns(l.Runs[:len(l.Runs)-1]))
+		scene.MatchString(pdfread.JoinRuns(l.Runs[:len(l.Runs)-1]))
 }
 
 // continuedLine: CONTINUED, between its scene's numbers or not: 56
@@ -1730,7 +1732,7 @@ func continuedLine(l line) bool {
 	if len(core) >= 2 && sceneNumber.MatchString(core[len(core)-1].Text) {
 		core = core[:len(core)-1]
 	}
-	ct := strings.ToUpper(joinRuns(core))
+	ct := strings.ToUpper(pdfread.JoinRuns(core))
 	if m := numberedHeading.FindStringSubmatch(ct); m != nil && len(core) == len(l.Runs)-1 { // 137A CONTINUED: 137A
 		ct = m[2]
 	}
@@ -1767,7 +1769,7 @@ func headingTime(runs []run, scene *regexp.Regexp) []run {
 	if n < 2 || runs[n-1].X-runs[n-2].End < 1.0 {
 		return runs
 	}
-	head, part := joinRuns(runs[:n-1]), strings.TrimSpace(runs[n-1].Text)
+	head, part := pdfread.JoinRuns(runs[:n-1]), strings.TrimSpace(runs[n-1].Text)
 	var text string
 	switch {
 	case !scene.MatchString(head) && len(strings.Fields(part)) == 1 && scene.MatchString(part+" ") &&
@@ -1886,7 +1888,7 @@ func marginMarks(pages [][]line, width float64) markColumns {
 					runs = runs[:len(runs)-1]
 				}
 			}
-			text.WriteString(joinRuns(runs))
+			text.WriteString(pdfread.JoinRuns(runs))
 		}
 	}
 	m := markColumns{}
@@ -2181,10 +2183,10 @@ func titlePage(ls []line, width float64, scene *regexp.Regexp, names ...string) 
 		if k := listedFrom(l, rw, coloured); stage > 0 && k >= 0 {
 			meta = true
 			if k > 0 {
-				t = joinRuns(l.Runs[:k])
+				t = pdfread.JoinRuns(l.Runs[:k])
 				out = append(out, lex.Line{Type: detailKey(t), Contents: t})
 			}
-			out = append(out, lex.Line{Type: revisionsKey, Contents: joinRuns(l.Runs[k:])})
+			out = append(out, lex.Line{Type: revisionsKey, Contents: pdfread.JoinRuns(l.Runs[k:])})
 			continue
 		}
 		// what the script is based on (or a detail), on its lines: "Based
@@ -2304,7 +2306,7 @@ const revisionsKey = "Revisions"
 // revision sets' list, -1 if it is none.
 func listedFrom(l line, rw revisionWords, original bool) int {
 	for k := range l.Runs {
-		if _, _, ok := rw.listed(joinRuns(l.Runs[k:]), original); ok {
+		if _, _, ok := rw.listed(pdfread.JoinRuns(l.Runs[k:]), original); ok {
 			return k
 		}
 	}

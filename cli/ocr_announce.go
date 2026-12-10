@@ -6,14 +6,14 @@ import (
 	"log"
 	"sync"
 
-	"github.com/LaPingvino/lexington/pdfin"
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 // announcedOCR is an OCR that says on its first page that a page without
 // a text layer is being read with it (which takes a while), or with
 // -ocr redo that the scanned pages are.
 type announcedOCR struct {
-	pdfin.OCR
+	pdfread.OCR
 	redo bool
 	once sync.Once
 }
@@ -36,7 +36,7 @@ func (a *announcedOCR) HOCR(ctx context.Context, img image.Image) (string, error
 // HOCRAt passes the scan's resolution on, if the OCR takes it.
 func (a *announcedOCR) HOCRAt(ctx context.Context, img image.Image, dpi float64) (string, error) {
 	a.announce()
-	if r, ok := a.OCR.(pdfin.ResolutionOCR); ok {
+	if r, ok := a.OCR.(pdfread.ResolutionOCR); ok {
 		return r.HOCRAt(ctx, img, dpi)
 	}
 	return a.OCR.HOCR(ctx, img)

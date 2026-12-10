@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/lexington/pdfin"
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 func writeFiles(t *testing.T, dir string, files map[string]string) {
@@ -27,7 +27,7 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 // pdfText is a PDF's text, its lines joined by "|".
 func pdfText(t *testing.T, p string) string {
 	t.Helper()
-	pages, err := pdfin.Pages(p)
+	pages, err := pdfread.Pages(p)
 	if err != nil {
 		t.Fatal(err)
 	}

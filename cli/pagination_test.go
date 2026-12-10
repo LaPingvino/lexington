@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaPingvino/lexington/pdfin"
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 // -pagination: on by default (no page ends with a scene heading), none
@@ -34,7 +34,7 @@ func TestPaginationFlag(t *testing.T) {
 			if got := Main(context.Background(), append(append([]string{"-i", in, "-o", out}, conf...), flags...)); got != 0 {
 				t.Fatalf("%q: exit %d", flags, got)
 			}
-			pages, err := pdfin.Pages(out)
+			pages, err := pdfread.Pages(out)
 			if err != nil {
 				t.Fatal(err)
 			}

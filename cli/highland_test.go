@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/bundle"
-	"github.com/LaPingvino/lexington/pdfin"
 )
 
 // highlandSamples are the real .highland files (bundle/testdata/highland,
@@ -68,7 +69,7 @@ func TestHighlandSamplesCLI(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pages, err := pdfin.Pages(pdf)
+			pages, err := pdfread.Pages(pdf)
 			if err != nil || len(pages) == 0 {
 				t.Fatal(err)
 			}

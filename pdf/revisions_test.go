@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -66,9 +68,9 @@ func writeRevised(t *testing.T, s lex.Screenplay, r *lex.Revisions) string {
 
 // marked are the lines of each page that have the mark at the right
 // margin, and the page's first line (the header, if any).
-func readRevised(t *testing.T, file string) (pages [][]pdfin.PageLine) {
+func readRevised(t *testing.T, file string) (pages [][]pdfread.PageLine) {
 	t.Helper()
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +79,7 @@ func readRevised(t *testing.T, file string) (pages [][]pdfin.PageLine) {
 
 // asterisks are the marks on a page: the lines ending in " *" (pdfin joins
 // the mark to its line) or standing alone at the margin.
-func asterisks(page []pdfin.PageLine) (n int, lines []string) {
+func asterisks(page []pdfread.PageLine) (n int, lines []string) {
 	for _, l := range page {
 		if strings.HasSuffix(l.Text, "*") {
 			n++
@@ -87,7 +89,7 @@ func asterisks(page []pdfin.PageLine) (n int, lines []string) {
 	return n, lines
 }
 
-func header(page []pdfin.PageLine) string {
+func header(page []pdfread.PageLine) string {
 	for _, l := range page {
 		if strings.Contains(l.Text, "Revision") {
 			return strings.TrimSpace(pageNumberAfter.ReplaceAllString(l.Text, ""))

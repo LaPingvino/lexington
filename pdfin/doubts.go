@@ -10,6 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -197,7 +199,7 @@ func namesOf(out lex.Screenplay, body []line, owner []int) *lex.Names {
 			continue // (the cue's own line; a dual dialogue's speech may go to its cue's row)
 		}
 		for i, r := range l.Runs {
-			if i > 0 && r.X-l.Runs[i-1].End > wideSpaces {
+			if i > 0 && r.X-l.Runs[i-1].End > pdfread.WideSpaces {
 				names.Add(spans...) // (another column's)
 				spans = spans[:0]
 			}

@@ -12,10 +12,13 @@
 // names, else Blue. Text in a colour without a mark is that colour: a
 // scene's in a note on its heading with the colour's name as a tag
 // (colors.go).
+//
+// The PDF's lines and runs, OCR, right-to-left pages, small capitals and
+// garbled text layers are InQuire's general PDF reading (pdfread, on its
+// parser pdfparse); what is screenplay-shaped is here.
 package pdfin
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"math"
@@ -26,48 +29,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/LaPingvino/lexington/internal/pdf"
+	"github.com/LaPingvino/inquire/pdfread"
 
 	"github.com/LaPingvino/lexington/lex"
 )
 
-// run is text printed in one go on a line, in inches from the page's
-// left edge.
-type run struct {
-	X, End float64 // where it starts and (about) ends
-	Text   string
-	Bold   bool
-	Italic bool
-	Size   float64 // the font size in points (OCR: the words' height), 0 if not known
-	// SmallCaps: letters of it were small capitals (a word processor's
-	// small caps: lower-case letters drawn as smaller capitals), read
-	// back in lower case
-	SmallCaps bool
-	// SmallFirst: its first glyph is a letter that was a small capital,
-	// read in lower case (a typist's lower case the page shows as a
-	// capital: a sentence may start there all the same)
-	SmallFirst bool
-	// Wide are the stretches of typed spaces in it as wide as a gutter
-	// (wideSpaces): a word processor's two columns set with spaces, not
-	// placed apart, are one run
-	Wide []wideGap
-	// Inks are its letters by the colour they are printed in (#rrggbb;
-	// "" black, or so dark it reads as black)
-	Inks map[string]int
-}
-
-// wideGap is a stretch of spaces in a run: after its first words words
-// (of strings.Fields), from where the text before it ends to where the
-// text after it starts.
-type wideGap struct {
-	words      int
-	end, start float64
-	small      bool // the text after it starts as SmallFirst says
-}
-
-// wideSpaces: spaces typed over as much as this (inches, four of them
-// at least) set two pieces of a line apart as a gap between runs would.
-const wideSpaces = 0.5
+// run is text printed in one go on a line (pdfread.Run), in inches from
+// the page's left edge.
+type run = pdfread.Run
 
 // line is a printed line: its runs from left to right.
 type line struct {
@@ -118,7 +87,7 @@ func (l line) nearFoot(d float64) bool {
 
 func (l line) x() float64   { return l.Runs[0].X }
 func (l line) end() float64 { return l.Runs[len(l.Runs)-1].End }
-func (l line) text() string { return joinRuns(l.Runs) }
+func (l line) text() string { return pdfread.JoinRuns(l.Runs) }
 func (l line) upper() bool  { t := l.text(); return t == strings.ToUpper(t) && hasLetter(t) }
 func (l line) bold() bool   { return l.Runs[0].Bold }
 
@@ -126,38 +95,9 @@ func (l line) bold() bool   { return l.Runs[0].Bold }
 func (l line) inks() map[string]int {
 	var m map[string]int
 	for _, r := range l.Runs {
-		m = addInks(m, r.Inks)
+		m = pdfread.AddInks(m, r.Inks)
 	}
 	return m
-}
-
-// addInks is the letters of a and b by colour, in a new map.
-func addInks(a, b map[string]int) map[string]int {
-	if len(b) == 0 {
-		return a
-	}
-	m := make(map[string]int, len(a)+len(b))
-	for k, v := range a {
-		m[k] += v
-	}
-	for k, v := range b {
-		m[k] += v
-	}
-	return m
-}
-
-// inkOf is the colour a piece of text is printed in, as #rrggbb; ""
-// for black, colours so dark they read as black, and grays (a
-// printer's black in a lighter shade, an OCR layer's).
-func inkOf(t pdf.Text) string {
-	if !t.Colored {
-		return ""
-	}
-	c := [3]uint8{uint8(math.Round(t.Color[0] * 255)), uint8(math.Round(t.Color[1] * 255)), uint8(math.Round(t.Color[2] * 255))}
-	if lex.Dark(c) || lex.Gray(c) {
-		return ""
-	}
-	return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])
 }
 
 // smallCaps: the line has letters set in small capitals.
@@ -168,13 +108,6 @@ func (l line) smallCaps() bool {
 		}
 	}
 	return false
-}
-func joinRuns(rs []run) string {
-	var p []string
-	for _, r := range rs {
-		p = append(p, r.Text)
-	}
-	return strings.Join(p, " ")
 }
 
 func hasLetter(s string) bool {
@@ -204,48 +137,6 @@ func ReadFileWith(path string, opts Options) (lex.Screenplay, error) {
 		return nil, err
 	}
 	return ReadWith(f, st.Size(), opts)
-}
-
-// ScannedPages counts the pages of the PDF file at path that have no text
-// (scanned: OCR reads them) and all its pages, without reading them, so a
-// program can ask how to read them first.
-func ScannedPages(path string) (scanned, pages int, err error) {
-	err = eachPage(path, func(i int, p pdf.Page) {
-		pages++
-		if len(lines(i, p)) == 0 {
-			scanned++
-		}
-	})
-	return scanned, pages, err
-}
-
-// eachPage gives do every page of the PDF file at path, numbered from 1
-// (a page the PDF lacks is left out).
-func eachPage(path string, do func(i int, p pdf.Page)) (err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if p := recover(); p != nil { // the PDF library panics on some files
-			err = fmt.Errorf("reading the PDF: %v", p)
-		}
-	}()
-	doc, err := pdf.NewReader(f, st.Size())
-	if err != nil {
-		return err
-	}
-	for i := 1; i <= doc.NumPage(); i++ {
-		if p := doc.Page(i); !p.V.IsNull() {
-			do(i, p)
-		}
-	}
-	return nil
 }
 
 // Read reads the screenplay in a PDF.
@@ -319,114 +210,29 @@ type document struct {
 
 // readPages is the lines of every page that could be read (OCRed if opts
 // has an OCR), the pages' width in inches, and the PDF's writer.
-func readPages(r io.ReaderAt, size int64, opts Options) (_ document, err error) {
-	pages, width, w, err := readLines(r, size, opts)
-	return document{pages, width, w}, err
-}
-
-// readLines is readPages's reading.
-//
-//nolint:gocyclo // long-standing: readPages's body, its writer added
-func readLines(r io.ReaderAt, size int64, opts Options) (pages [][]line, width float64, w writer, err error) {
-	defer func() {
-		if p := recover(); p != nil { // the PDF library panics on some files
-			err = fmt.Errorf("reading the PDF: %v", p)
-		}
-	}()
-	doc, err := pdf.NewReader(r, size)
+func readPages(r io.ReaderAt, size int64, opts Options) (document, error) {
+	d, err := pdfread.Read(r, size, pdfread.Options{OCR: opts.OCR, OCRText: opts.OCRText, Progress: opts.Progress,
+		Skipped: opts.Skipped, Context: opts.Context, MaxPages: opts.MaxPages})
 	if err != nil {
-		return nil, 0, writer{}, err
+		return document{}, err
 	}
-	var firstErr error
-	width = 8.5
-	ctx := opts.Context
-	if ctx == nil {
-		ctx = context.Background()
+	pages := make([][]line, len(d.Pages))
+	for i, p := range d.Pages {
+		pages[i] = fromRead(p)
 	}
-	last := doc.NumPage()
-	if opts.MaxPages > 0 && opts.MaxPages < last {
-		last = opts.MaxPages
-	}
-	for i := 1; i <= last; i++ {
-		if err := ctx.Err(); err != nil {
-			return nil, 0, writer{}, err
-		}
-		p := doc.Page(i)
-		if p.V.IsNull() {
-			continue
-		}
-		if _, _, w, _, ok := mediaBox(p); ok {
-			width = w
-		}
-		ls, err := readPage(ctx, i, p, width, opts)
-		// every page counts, read or not, so the count reaches the end
-		if opts.Progress != nil {
-			opts.Progress(i, last)
-		}
-		if ctx.Err() != nil {
-			return nil, 0, writer{}, ctx.Err()
-		}
-		if err != nil {
-			// a page that cannot be read is left out, not the script
-			if firstErr == nil {
-				firstErr = fmt.Errorf("page %d: %v", i, err)
-			}
-			if opts.Skipped != nil {
-				opts.Skipped(i, err)
-			}
-			continue
-		}
-		pages = append(pages, ls)
-	}
-	if len(pages) == 0 {
-		if firstErr != nil {
-			return nil, 0, writer{}, firstErr
-		}
-		return nil, 0, writer{}, fmt.Errorf("no pages")
-	}
-	all := 0
-	for _, p := range pages {
-		all += len(p)
-	}
-	if all == 0 {
-		return nil, 0, writer{}, fmt.Errorf("the PDF has no text: a scanned document needs OCR")
-	}
-	info := doc.Trailer().Key("Info")
-	return pages, width, writer{info.Key("Creator").Text(), info.Key("Producer").Text()}, nil
+	return document{pages, d.Width, writer{d.Creator, d.Producer}}, nil
 }
 
-// readPage is a page's lines: its text, or what OCR reads in its scan.
-func readPage(ctx context.Context, i int, p pdf.Page, width float64, opts Options) (ls []line, err error) {
-	defer func() {
-		if r := recover(); r != nil { // the PDF library panics on broken data
-			err = fmt.Errorf("%v", r)
-		}
-	}()
-	defer func() { // each line knows its paper's height (line.nearFoot)
-		if _, _, _, h, ok := mediaBox(p); ok {
-			for k := range ls {
-				ls[k].pageH = h
-			}
-		}
-	}()
-	ls = lines(i, p)
-	if opts.OCR != nil && (len(ls) == 0 || opts.OCRText && isScan(p)) { // a scanned page
-		read, err := ocrPage(ctx, i, p, width, opts.OCR)
-		if err == nil || len(ls) == 0 || ctx.Err() != nil {
-			ls = read
-			return ls, err
-		}
-		// OCR could not read it: its own text layer, then
+// fromRead are lines as pdfread reads them, as the lines classified here.
+func fromRead(ls []pdfread.Line) []line {
+	if ls == nil {
+		return nil
 	}
-	if rtlPage(ls) {
-		mirror(ls, width, true)
+	out := make([]line, len(ls))
+	for i, l := range ls {
+		out[i] = line{Page: l.Page, Y: l.Y, Runs: l.Runs, pageH: l.PageH, ocr: l.OCR, scanned: l.Scanned}
 	}
-	if len(ls) > 0 && isScan(p) { // a scan's text layer, an OCR's
-		for k := range ls {
-			ls[k].scanned = true
-		}
-	}
-	return ls, nil
+	return out
 }
 
 // joinSplitLines joins the pieces of a line a scan's text layer prints at
@@ -478,7 +284,7 @@ func joinPieces(a, b []run) []run {
 		}
 		rest = append(rest, r)
 	}
-	rest = mergeRuns(rest)
+	rest = pdfread.MergeRuns(rest)
 	if tag == nil || len(rest) == 0 {
 		return rest
 	}
@@ -491,212 +297,6 @@ func joinPieces(a, b []run) []run {
 	}
 	tag.X, tag.End = last.End, last.End
 	return append(rest, *tag)
-}
-
-// mergeRuns are runs from left to right, those that overlap or nearly
-// touch made one (words of an OCR text layer, each placed on its own,
-// estimated too wide).
-func mergeRuns(runs []run) []run {
-	sort.SliceStable(runs, func(a, b int) bool { return runs[a].X < runs[b].X })
-	var joined []run
-	for _, r := range runs {
-		if n := len(joined); n > 0 && r.X < joined[n-1].End+0.15 {
-			j := &joined[n-1]
-			j.SmallCaps = j.SmallCaps || r.SmallCaps
-			j.Inks = addInks(j.Inks, r.Inks)
-			for _, w := range r.Wide {
-				w.words += len(strings.Fields(j.Text))
-				j.Wide = append(j.Wide, w)
-			}
-			j.Text = strings.TrimRight(j.Text, " ") + " " + strings.TrimLeft(r.Text, " ")
-			j.End = math.Max(j.End, r.End)
-			continue
-		}
-		joined = append(joined, r)
-	}
-	return joined
-}
-
-// ocrPage is a page's lines as OCR reads its scan.
-func ocrPage(ctx context.Context, i int, p pdf.Page, width float64, ocr OCR) ([]line, error) {
-	img, err := pageImage(p)
-	if err != nil {
-		return nil, err
-	}
-	dpi := float64(img.Bounds().Dx()) / width
-	hocr, err := hocrOf(ctx, ocr, img, dpi)
-	if err != nil {
-		return nil, err
-	}
-	ls := hocrLines(i, hocr, dpi)
-	if rtlPage(ls) {
-		mirror(ls, width, false)
-	}
-	return ls, nil
-}
-
-// mediaBox is the page's paper in inches: where it starts and its width
-// and height. Its own box or, as many writers give all pages one, the
-// one it inherits from its page tree; ok is false when it has none.
-func mediaBox(p pdf.Page) (x0, y0, width, height float64, ok bool) {
-	box := p.MediaBox()
-	if box.Len() != 4 {
-		return 0, 0, 0, 0, false
-	}
-	a, b, c, d := box.Index(0).Float64(), box.Index(1).Float64(), box.Index(2).Float64(), box.Index(3).Float64()
-	if c-a <= 0 || d-b <= 0 {
-		return 0, 0, 0, 0, false
-	}
-	return a / 72, b / 72, (c - a) / 72, (d - b) / 72, true
-}
-
-// lines are a page's text lines, top to bottom.
-func lines(page int, p pdf.Page) []line {
-	x0, y0, width, height := 0.0, 0.0, 8.5, 11.0
-	if bx, by, w, h, ok := mediaBox(p); ok {
-		x0, y0, width, height = bx, by, w, h
-	}
-	// a page shown upside down (/Rotate 180, as some scans are, their OCR
-	// text upside down with them): read as it is shown, its glyphs turned
-	// the right way up, else every line's words came out back to front
-	turned := p.Rotate() == 180
-	type glyph struct {
-		x, y, size, w float64 // w: the glyph's width, 0 if the PDF does not say
-		s             string
-		bold, italic  bool
-		font          string
-		sc            bool   // a small capital, read in lower case
-		ink           string // its colour (#rrggbb), "" black
-	}
-	var gs []glyph
-	for _, t := range p.Content().Text {
-		if t.S == "" || t.S == "\n" || t.S == "\r" || t.S == "\uFFFD" { // no Unicode for it: lost
-			continue
-		}
-		font := strings.ToLower(t.Font)
-		x, y, size, w := t.X/72-x0, height-(t.Y/72-y0), t.FontSize, t.W/72
-		if turned {
-			x, y, size, w = width-x, height-y, math.Abs(size), math.Abs(w)
-		}
-		gs = append(gs, glyph{x, y, size, w, t.S,
-			strings.Contains(font, "bold") || strings.HasSuffix(t.Font, "B"),
-			strings.Contains(font, "italic") || strings.Contains(font, "oblique"), t.Font, false, inkOf(t)})
-	}
-	smallCapitals(len(gs), func(i int) (x, y, size float64, s, font string) {
-		g := gs[i]
-		return g.x, g.y, g.size, g.s, g.font
-	}, func(i int, full float64) {
-		gs[i].size, gs[i].sc = full, true
-		gs[i].s = strings.ToLower(gs[i].s)
-	})
-	// rows: glyphs on (nearly) the same baseline, in the order printed
-	sort.SliceStable(gs, func(i, j int) bool { return gs[i].y < gs[j].y-0.02 })
-	var out []line
-	for i := 0; i < len(gs); {
-		j := i
-		for j < len(gs) && math.Abs(gs[j].y-gs[i].y) < 0.03 {
-			j++
-		}
-		row := gs[i:j]
-		// runs in the order the PDF draws them: a glyph goes on the run if
-		// it is where the run's text ends, or where the glyph before it was
-		// (a run drawn from one position, glyphs without widths); then the
-		// runs from left to right
-		var runs []run
-		est, last := -1.0, -1.0 // where the run's text should end; the glyph before
-		// the typed spaces since the run's last other glyph: how many, and
-		// where that glyph ended (wideGap)
-		spaces, textEnd := 0, 0.0
-		for _, g := range row {
-			em := g.size / 72 // the font size, in inches
-			if em == 0 {
-				em = 1.0 / 6
-			}
-			cw := 0.6 * em // Courier's width, where the PDF gives none
-			onRun := math.Abs(g.x-last) < 0.02 || (g.x >= est-0.5*em && g.x <= est+0.9*em)
-			if len(runs) == 0 || !onRun {
-				if len(runs) > 0 && strings.TrimSpace(runs[len(runs)-1].Text) == "" {
-					runs = runs[:len(runs)-1]
-				}
-				runs = append(runs, run{X: g.x, Bold: g.bold, Italic: g.italic, Size: g.size})
-				est, spaces = g.x, 0
-			}
-			r := &runs[len(runs)-1]
-			r.SmallCaps = r.SmallCaps || g.sc
-			if strings.IndexFunc(g.s, unicode.IsLetter) >= 0 {
-				if r.Inks == nil {
-					r.Inks = map[string]int{}
-				}
-				r.Inks[g.ink]++
-			}
-			// a run starts at its first glyph that is not a space: a line
-			// indented with spaces (Ghostscript's "(    NAME)Tj") stands
-			// where its text does, not where its spaces began (in a font
-			// whose widths are unknown, its glyphs all drawn from one
-			// position: where the estimate has got to)
-			if strings.TrimSpace(r.Text) == "" && strings.TrimSpace(g.s) != "" {
-				r.X, r.Text = g.x, ""
-				if math.Abs(g.x-last) < 0.02 {
-					r.X = math.Max(est, g.x)
-				}
-				first, _ := utf8.DecodeRuneInString(g.s)
-				r.SmallFirst = g.sc && unicode.IsLower(first)
-			}
-			if g.s == " " {
-				spaces++
-			} else {
-				if spaces >= 4 && strings.TrimSpace(r.Text) != "" && g.x-textEnd >= wideSpaces {
-					first, _ := utf8.DecodeRuneInString(g.s)
-					r.Wide = append(r.Wide, wideGap{len(strings.Fields(r.Text)), textEnd, g.x, g.sc && unicode.IsLower(first)})
-				}
-				spaces = 0
-			}
-			// a glyph after the run's estimated end with a gap is a space
-			// the PDF left out
-			if g.x > est+0.15*em && !strings.HasSuffix(r.Text, " ") && g.s != " " {
-				r.Text += " "
-			}
-			r.Text += g.s
-			adv := g.w
-			if adv <= 0 { // one of the standard fonts, which need not say
-				adv = standardWidth(g.font, g.s, g.size)
-			}
-			if adv <= 0 { // Courier's width a character; a combining mark has none
-				for _, c := range g.s {
-					if !unicode.Is(unicode.Mn, c) {
-						adv += cw
-					}
-				}
-			}
-			// from the glyph's own position: the PDF's widths can be wider
-			// than its spacing (tight tracking), and adding them up drifted
-			// past the text until a word was split in two; glyphs drawn
-			// from one position add up
-			if math.Abs(g.x-last) < 0.02 {
-				est = math.Max(est, g.x) + adv
-			} else {
-				est = g.x + adv
-			}
-			last = g.x
-			r.End = est
-			if g.s != " " {
-				textEnd = est
-			}
-		}
-		runs = mergeRuns(runs)
-		var clean []run
-		for _, r := range runs {
-			r.Text = strings.Join(strings.Fields(r.Text), " ")
-			if r.Text != "" {
-				clean = append(clean, r)
-			}
-		}
-		if len(clean) > 0 {
-			out = append(out, line{Page: page, Y: row[0].y, Runs: clean})
-		}
-		i = j
-	}
-	return out
 }
 
 var (

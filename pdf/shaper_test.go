@@ -11,9 +11,8 @@ import (
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
-	"github.com/LaPingvino/lexington/pdfin"
-
 	"github.com/LaPingvino/inquire/lekhan"
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 func TestShaperCell(t *testing.T) {
@@ -61,7 +60,7 @@ func TestShaperCell(t *testing.T) {
 	if err := os.WriteFile(file, b.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

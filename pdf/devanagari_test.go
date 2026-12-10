@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/image/font/sfnt"
-
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/inquire/font"
 	"github.com/LaPingvino/inquire/lekhan"
+	"github.com/LaPingvino/inquire/pdfread"
+	"golang.org/x/image/font/sfnt"
+
 	"github.com/LaPingvino/lexington/fountain"
-	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -43,7 +43,7 @@ func printDeva(t *testing.T) string {
 
 func TestDevanagariTextReadBack(t *testing.T) {
 	file := printDeva(t)
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

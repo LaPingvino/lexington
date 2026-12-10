@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fdx"
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
-	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/rules"
 )
 
@@ -360,7 +361,7 @@ func TestLockedRevisedPages(t *testing.T) {
 	if err := (&pdf.PDFWriter{OutputFile: file, Lock: &lock, Revisions: &r}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	printed, err := pdfin.Pages(file)
+	printed, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +413,7 @@ func TestContinueds(t *testing.T) {
 	if err := (&pdf.PDFWriter{OutputFile: file, Continueds: true}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +457,7 @@ func TestContinueds(t *testing.T) {
 	if err := (&pdf.PDFWriter{OutputFile: file, Continueds: true}).Write(nil, long); err != nil {
 		t.Fatal(err)
 	}
-	pages, err = pdfin.Pages(file)
+	pages, err = pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

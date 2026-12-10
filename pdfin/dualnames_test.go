@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -115,7 +117,7 @@ Grandpa!
 	if err := w.Write(nil, orig); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

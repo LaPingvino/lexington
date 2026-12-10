@@ -22,7 +22,7 @@ import (
 // FictionBook or LaTeX. No pandoc, no Calibre.
 
 // Reads are the extensions ReadFile reads (a PDF is read as prose by
-// pdfin.ReadProseFile; Markdown and text are themselves).
+// pdfread.ReadProseFile; Markdown and text are themselves).
 var Reads = []string{".docx", ".odt", ".rtf", ".doc", ".epub", ".fb2", ".html", ".htm", ".xhtml"}
 
 // Exports are the formats Write writes through InQuire (by InQuire's

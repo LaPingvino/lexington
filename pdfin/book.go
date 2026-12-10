@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -195,7 +197,7 @@ func (b book) prepare(ls []line, margin, step, width float64) []line {
 			l.foot = true
 			for near(i+1) && b.atMargin(ls[i+1], margin) && !footStart(ls[i+1].text()) {
 				i++
-				l.Runs = mergeRuns(append(append([]run(nil), l.Runs...), shifted(ls[i].Runs, l.end()+0.1)...))
+				l.Runs = pdfread.MergeRuns(append(append([]run(nil), l.Runs...), shifted(ls[i].Runs, l.end()+0.1)...))
 			}
 		case b.cueAt(ls, i, prev, margin, step, right, names, talk):
 			l.cue, talk = true, true
@@ -203,7 +205,7 @@ func (b book) prepare(ls []line, margin, step, width float64) []line {
 			if openParen(l.text()) && near(i+1) && strings.HasSuffix(strings.TrimSpace(ls[i+1].text()), ")") &&
 				!strings.Contains(ls[i+1].text(), "(") {
 				i++
-				l.Runs = mergeRuns(append(append([]run(nil), l.Runs...), shifted(ls[i].Runs, l.end()+0.1)...))
+				l.Runs = pdfread.MergeRuns(append(append([]run(nil), l.Runs...), shifted(ls[i].Runs, l.end()+0.1)...))
 			} else if openParen(l.text()) {
 				// else the name, and its parenthetical as a line of its own at
 				// the margin, which the next lines go on
@@ -242,7 +244,7 @@ func marginShot(l line, margin float64, b book) line {
 	first := l.Runs[0]
 	// (or in a run of its own before the heading's)
 	if len(l.Runs) >= 2 && utf8.RuneCountInString(first.Text) <= 3 && b.atAction(line{Runs: l.Runs[1:]}, margin) &&
-		shotWords(joinRuns(l.Runs[1:])) {
+		shotWords(pdfread.JoinRuns(l.Runs[1:])) {
 		l.Runs = l.Runs[1:]
 		return l
 	}
@@ -514,10 +516,10 @@ func (b book) shotAt(l line, prev *line, margin, step float64) bool {
 // joinShot joins a shot heading's next line to it, its number kept at
 // the end ("A CORNER OF A MILITARY WARE-" #4# / "HOUSE—").
 func joinShot(head, more []run) []run {
-	text := joinRuns(head)
+	text := pdfread.JoinRuns(head)
 	num := numberTag.FindString(text)
 	text = strings.TrimSpace(numberTag.ReplaceAllString(text, " "))
-	text = joinWrapped(text, strings.TrimSpace(numberTag.ReplaceAllString(joinRuns(more), " ")))
+	text = joinWrapped(text, strings.TrimSpace(numberTag.ReplaceAllString(pdfread.JoinRuns(more), " ")))
 	if num != "" {
 		text += " " + strings.TrimSpace(num)
 	}

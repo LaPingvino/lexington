@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -121,7 +123,7 @@ func readPagesOf(t *testing.T, file string) (lex.Screenplay, []PrintedPage) {
 // each starting with its first printed line and ending with its last.
 func checkRows(t *testing.T, file string, s lex.Screenplay, pages []PrintedPage) {
 	t.Helper()
-	printed, err := Pages(file)
+	printed, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

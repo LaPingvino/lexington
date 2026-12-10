@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/pdfin"
@@ -16,18 +18,18 @@ import (
 
 // printedPages prints a script and reads its pages back: each page's
 // lines, without the page number at its top.
-func printedPages(t *testing.T, s lex.Screenplay, set rules.Set, page string) [][]pdfin.PageLine {
+func printedPages(t *testing.T, s lex.Screenplay, set rules.Set, page string) [][]pdfread.PageLine {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "x.pdf")
 	if err := (&pdf.PDFWriter{OutputFile: file, Elements: set, Page: page}).Write(nil, s); err != nil {
 		t.Fatal(err)
 	}
-	pages, err := pdfin.Pages(file)
+	pages, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, p := range pages {
-		var body []pdfin.PageLine
+		var body []pdfread.PageLine
 		for k, l := range p {
 			if k > 0 || !pageNumber.MatchString(l.Text) {
 				body = append(body, l)
@@ -42,7 +44,7 @@ var pageNumber = regexp.MustCompile(`^\d+\.$`)
 
 // kind is what a printed line is, by its indent on the page (the
 // default rules' margins, scaled to the paper) and its text.
-func kind(l pdfin.PageLine, scale float64) string {
+func kind(l pdfread.PageLine, scale float64) string {
 	x := l.X / scale
 	switch {
 	case l.Text == "(MORE)":
@@ -118,7 +120,7 @@ func script(pad int, subject lex.Screenplay) lex.Screenplay {
 var tagged = regexp.MustCompile(`^(Pad|House|Before|Tail \d+-)`)
 
 // badBreaks are the ways the pages of a script break badly.
-func badBreaks(pages [][]pdfin.PageLine, scale float64) []string {
+func badBreaks(pages [][]pdfread.PageLine, scale float64) []string {
 	var bad []string
 	count := map[string]map[int]int{} // a paragraph's lines on each page
 	for p, page := range pages {
@@ -226,7 +228,7 @@ func paginates(t *testing.T, page string, scale float64, name string, subject le
 	}
 }
 
-func texts(ls []pdfin.PageLine) []string {
+func texts(ls []pdfread.PageLine) []string {
 	var out []string
 	for _, l := range ls {
 		out = append(out, l.Text)
@@ -237,7 +239,7 @@ func texts(ls []pdfin.PageLine) []string {
 // moved reports whether a page ends short of its foot (something went
 // over to the next): its last line higher than Letter's 9.9", on taller
 // paper (A4) as much lower as the paper is taller.
-func moved(pages [][]pdfin.PageLine, paper string) bool {
+func moved(pages [][]pdfread.PageLine, paper string) bool {
 	foot := 9.9
 	if paper == "a4" {
 		foot += 11.69 - 11
@@ -310,7 +312,7 @@ func TestMoreReadsBack(t *testing.T) {
 		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default}).Write(nil, script(pad, subjects["speaker"])); err != nil {
 			t.Fatal(err)
 		}
-		pages, err := pdfin.Pages(file)
+		pages, err := pdfread.Pages(file)
 		if err != nil {
 			t.Fatal(err)
 		}

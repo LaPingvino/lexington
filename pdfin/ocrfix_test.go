@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/inquire/pdfread"
 )
 
 // A page of the tester's script as both OCRs read it, told its
@@ -47,7 +49,7 @@ center: THE END`
 		if err != nil {
 			t.Fatal(err)
 		}
-		ls := hocrLines(2, string(h), 150)
+		ls := fromRead(pdfread.HOCRLines(2, string(h), 150))
 		// FADE IN: aside, which a page of its own reads as a heading's
 		got := kinds(classified([][]line{ls[1:]}, 8.5, scenePrefix, nil))
 		if w := strings.Replace(want, "%s", c.she, 1); got != w {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -277,38 +279,10 @@ func TestTitlePageDetails(t *testing.T) {
 	}
 }
 
-func TestHOCRLines(t *testing.T) {
-	// 100 dpi: a heading and the two columns of dual dialogue, which
-	// Tesseract gives as separate lines on one baseline
-	hocr := `<div class='ocr_page'>
-<span class='ocr_line' title="bbox 150 100 400 112; baseline 0 0">
-<span class='ocrx_word' title='bbox 150 100 180 112; x_wconf 95'>INT.</span>
-<span class='ocrx_word' title='bbox 190 100 250 112; x_wconf 95'>HOUSE</span></span>
-<span class='ocr_line' title="bbox 250 200 290 212"><span class='ocrx_word' title='bbox 250 200 290 212'>ANNA</span></span>
-<span class='ocr_line' title="bbox 550 201 590 212"><span class='ocrx_word' title='bbox 550 201 590 212'>BRAM</span></span>
-<span class='ocr_line' title="bbox 200 220 300 232"><span class='ocrx_word' title='bbox 200 220 230 232'>Tom &amp;</span><span class='ocrx_word' title='bbox 240 220 300 232'><strong>Jerry</strong></span></span>
-</div>`
-	ls := hocrLines(1, hocr, 100)
-	var got []string
-	for _, l := range ls {
-		var rs []string
-		for _, r := range l.Runs {
-			rs = append(rs, r.Text)
-		}
-		got = append(got, strings.Join(rs, " | "))
-	}
-	if strings.Join(got, "\n") != "INT. HOUSE\nANNA | BRAM\nTom & Jerry" {
-		t.Errorf("lines:\n%s", strings.Join(got, "\n"))
-	}
-	if ls[0].Runs[0].X != 1.5 || ls[1].Runs[1].X != 5.5 {
-		t.Errorf("positions: %+v", ls)
-	}
-}
-
 // A scanned script (images only) reads back with OCR, if tesseract is
 // installed.
 func TestScannedScript(t *testing.T) {
-	ts, ok := InstalledTesseract()
+	ts, ok := pdfread.InstalledTesseract()
 	if !ok {
 		t.Skip("no tesseract")
 	}
@@ -421,7 +395,7 @@ func TestScenePattern(t *testing.T) {
 
 // ScannedPages tells a scan from a printed script without reading either.
 func TestScannedPages(t *testing.T) {
-	scanned, pages, err := ScannedPages("testdata/scanned-tv-episode.pdf")
+	scanned, pages, err := pdfread.ScannedPages("testdata/scanned-tv-episode.pdf")
 	if err != nil || pages == 0 || scanned != pages {
 		t.Errorf("the scan: %d of %d scanned (%v)", scanned, pages, err)
 	}
@@ -430,7 +404,7 @@ func TestScannedPages(t *testing.T) {
 	if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default}).Write(nil, fountain.Parse(scenes, strings.NewReader(string(src)))); err != nil {
 		t.Fatal(err)
 	}
-	if scanned, pages, err := ScannedPages(file); err != nil || pages == 0 || scanned != 0 {
+	if scanned, pages, err := pdfread.ScannedPages(file); err != nil || pages == 0 || scanned != 0 {
 		t.Errorf("the printed one: %d of %d scanned (%v)", scanned, pages, err)
 	}
 }

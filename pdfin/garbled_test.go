@@ -12,40 +12,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
-
-// Words of a printed script look like words; a scan's stray marks, glued
-// punctuation, mixed case and spread letters do not.
-func TestTextQualityWords(t *testing.T) {
-	for _, c := range []struct {
-		text string
-		odd  int
-	}{
-		{"INT. HOUSE - DAY", 0},
-		{"He's well-known in the U.S.A. -- since 1,000 B.C. at 3:15, the 21st.", 0},
-		{"McDONALD (O.S.) and/or MacLeod... scene 12A, 4-A, 80s", 0},
-		{"Tink ! « Oui ! » Je te tiens ? ... Bram", 0},
-		{"Love you ♪ & 20% off — fine {{12}}", 0},
-		{"שלום, עולם! צה״ל", 0},
-		{"Привет, мир. Ἐν ἀρχῇ ἦν ὁ λόγος", 0},
-		{"你好，世界。「こんにちは」", 0},
-		{"_ Marta (softly) |", 2},
-		{"door. }", 1},
-		{"Ivo_(pointing l0ve tHe", 3},
-		{"THE OLD“MILL”", 1},
-		{"T H R E E", 5}, // every letter of the spread word
-		{"Рrivet", 1},    // a Cyrillic Р before Latin letters
-	} {
-		var q TextQuality
-		q.add(c.text)
-		if q.Odd != c.odd {
-			t.Errorf("%q: %d odd, want %d", c.text, q.Odd, c.odd)
-		}
-	}
-}
 
 // Every page Lexington prints scores 1, in every script it prints, and
 // none counts as garbled.
@@ -77,7 +49,7 @@ EXT. ΑΓΟΡΑ - NIGHT
 		if err := (&pdf.PDFWriter{OutputFile: file, Elements: rules.Default}).Write(nil, fountain.Parse(scenes, strings.NewReader(src))); err != nil {
 			t.Fatal(err)
 		}
-		layers, err := TextLayers(file)
+		layers, err := pdfread.TextLayers(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +58,7 @@ EXT. ΑΓΟΡΑ - NIGHT
 				t.Errorf("%s page %d: %+v scores %.3f", name, pt.Page, pt, pt.Quality.Score())
 			}
 		}
-		if g, _, err := GarbledPages(file); g != 0 || err != nil {
+		if g, _, err := pdfread.GarbledPages(file); g != 0 || err != nil {
 			t.Errorf("%s: %d garbled (%v)", name, g, err)
 		}
 	}
@@ -107,21 +79,6 @@ var garbledLines = []string{
 	"Half past six and still no word from her —",
 	"Maybe the road is closed, maybe she is |",
 	"still at the mar- | ket in the town.",
-}
-
-var cleanLines = []string{
-	"MARTA (softly)",
-	"The boat is late again. We wait by the pier.",
-	"(she folds the map and puts it away)",
-	"CUT TO:",
-	"THE OLD MILL AT DUSK",
-	"Rain on the roof. Ivo and the dog come",
-	"in from the yard, shaking off the water,",
-	"and sit down by the stove.",
-	"IVO (pointing at the clock on the wall)",
-	"Half past six and still no word from her.",
-	"Maybe the road is closed, maybe she is",
-	"still at the market in the town.",
 }
 
 // scanPDF is a one-page PDF as a scanner makes it: a page-sized image
@@ -174,25 +131,13 @@ func (o wordsOCR) HOCR(context.Context, image.Image) (string, error) {
 		string(o) + `</span></span></div>`, nil
 }
 
-// A scan whose text layer is garbled is counted, and with OCRText OCR
-// reads it in place of the layer; a scan with a good layer is not
-// counted, and without OCRText the layer is read.
+// A scan whose text layer is garbled is read by OCR in place of the
+// layer with OCRText, and its layer without (pdfread counts the garbled
+// pages).
 func TestGarbledScan(t *testing.T) {
 	dir := t.TempDir()
-	garbled, clean := filepath.Join(dir, "garbled.pdf"), filepath.Join(dir, "clean.pdf")
+	garbled := filepath.Join(dir, "garbled.pdf")
 	os.WriteFile(garbled, scanPDF(garbledLines...), 0o600)
-	os.WriteFile(clean, scanPDF(cleanLines...), 0o600)
-	if g, pages, err := GarbledPages(garbled); g != 1 || pages != 1 || err != nil {
-		layers, _ := TextLayers(garbled)
-		t.Errorf("garbled: %d of %d (%v) %+v", g, pages, err, layers)
-	}
-	if g, _, err := GarbledPages(clean); g != 0 || err != nil {
-		layers, _ := TextLayers(clean)
-		t.Errorf("clean: %d garbled (%v) %+v", g, err, layers)
-	}
-	if s, _, _ := ScannedPages(garbled); s != 0 {
-		t.Errorf("a scan with a text layer is no scan to ScannedPages: %d", s)
-	}
 	read := func(opts Options) string {
 		got, err := ReadFileWith(garbled, opts)
 		if err != nil {
@@ -205,25 +150,6 @@ func TestGarbledScan(t *testing.T) {
 	}
 	if got := read(Options{OCR: wordsOCR("READ BY OCR")}); strings.Contains(got, "READ BY OCR") || !strings.Contains(got, "MARTA") {
 		t.Errorf("without OCRText read:\n%s", got)
-	}
-}
-
-// A line whose words sit at two heights (a skewed scan's layer) counts
-// as split.
-func TestSplitLines(t *testing.T) {
-	var ls []line
-	for i, text := range []string{"one line here", "the next one", "and its", "rest a little lower", "another line", "the last"} {
-		y := 1 + float64(i)/6
-		if i == 3 {
-			y = ls[2].Y + 0.04
-		}
-		if i > 3 {
-			y = 1 + float64(i-1)/6
-		}
-		ls = append(ls, ln(1, y, at(1.5, text)))
-	}
-	if q := qualityOf(ls); q.Split != 1 || q.Odd != 0 {
-		t.Errorf("%+v", q)
 	}
 }
 
@@ -259,7 +185,7 @@ func TestJoinSplitLines(t *testing.T) {
 func TestJoinPiecesNumber(t *testing.T) {
 	a := []run{at(1.5, "INT. HARBOUR"), {X: 2.7, End: 2.7, Text: "#30#"}}
 	b := []run{at(2.75, "OFFICE - NIGHT 30")}
-	if got := joinRuns(joinPieces(a, b)); got != "INT. HARBOUR OFFICE - NIGHT #30#" {
+	if got := pdfread.JoinRuns(joinPieces(a, b)); got != "INT. HARBOUR OFFICE - NIGHT #30#" {
 		t.Errorf("got %q", got)
 	}
 }

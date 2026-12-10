@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/pdf"
 )
 
@@ -179,7 +181,7 @@ action: They sit down.`
 // it; narrower ones (a typist's two after a full stop) are not.
 func TestSplitWide(t *testing.T) {
 	l := ln(1, 1, run{X: 1.5, End: 6.5, Text: "Two words.  Three more here",
-		Wide: []wideGap{{words: 2, end: 2.6, start: 4.4, small: true}}})
+		Wide: []pdfread.WideGap{{Words: 2, End: 2.6, Start: 4.4, Small: true}}})
 	a := splitWide(l)
 	if len(a.Runs) != 2 || a.Runs[0].Text != "Two words." || a.Runs[1].Text != "Three more here" ||
 		a.Runs[0].End != 2.6 || a.Runs[1].X != 4.4 || !a.Runs[1].SmallFirst {

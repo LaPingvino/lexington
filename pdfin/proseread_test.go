@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/LaPingvino/inquire/lekhan"
+	"github.com/LaPingvino/inquire/pdfread"
 	"github.com/LaPingvino/inquire/typeset"
+
 	"github.com/LaPingvino/lexington/mddoc"
 )
 
@@ -24,7 +26,7 @@ func readProse(t *testing.T, md string, titlePage []string) (lines []string, pag
 	if werr := os.WriteFile(file, data, 0o644); werr != nil {
 		t.Fatal(werr)
 	}
-	read, err := Pages(file)
+	read, err := pdfread.Pages(file)
 	if err != nil {
 		t.Fatal(err)
 	}

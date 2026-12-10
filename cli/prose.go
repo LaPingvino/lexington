@@ -16,11 +16,12 @@ import (
 
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/images"
+	"github.com/LaPingvino/inquire/pdfread"
 	"github.com/LaPingvino/inquire/typeset/notosans"
+
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/mddoc"
-	"github.com/LaPingvino/lexington/pdfin"
 )
 
 // Lexington names itself the maker of the DOCX and ODT files it writes.
@@ -173,7 +174,7 @@ func proseText(ctx context.Context, o Options) (text string, err error) {
 // prosePDF reads a PDF as prose, as Markdown: its scanned pages with OCR
 // as -ocr says, in -scenein's language.
 func prosePDF(ctx context.Context, o Options) (string, error) {
-	opts := pdfin.Options{Context: ctx, Skipped: func(page int, err error) {
+	opts := pdfread.Options{Context: ctx, Skipped: func(page int, err error) {
 		fmt.Fprintf(os.Stderr, "page %d: %v\n", page, err)
 	}}
 	if o.OCR != "off" {
@@ -182,7 +183,7 @@ func prosePDF(ctx context.Context, o Options) (string, error) {
 			opts.OCR, opts.OCRText = ocr, o.OCR == ocrRedo
 		}
 	}
-	p, err := pdfin.ReadProseFile(o.Input, opts)
+	p, err := pdfread.ReadProseFile(o.Input, opts)
 	if err != nil {
 		return "", err
 	}

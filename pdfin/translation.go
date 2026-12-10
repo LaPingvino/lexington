@@ -7,6 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/lex"
 )
 
@@ -189,10 +191,12 @@ func columnRow(l line, pg page) (float64, bool) {
 			continue
 		}
 		left, right, ok := splitRow(l, b.X)
-		if !ok || len(left) == 0 || len(right) == 0 || letters(joinRuns(left)) < 2 || letters(joinRuns(right)) < 2 {
+		if !ok || len(left) == 0 || len(right) == 0 ||
+			letters(pdfread.JoinRuns(left)) < 2 || letters(pdfread.JoinRuns(right)) < 2 {
 			continue // (not a stray mark beside a line)
 		}
-		if lt, rt := joinRuns(left), joinRuns(right); openParen(lt) || pg.cols == nil && (parenLine(lt) || parenLine(rt)) ||
+		lt, rt := pdfread.JoinRuns(left), pdfread.JoinRuns(right)
+		if openParen(lt) || pg.cols == nil && (parenLine(lt) || parenLine(rt)) ||
 			parenLine(lt) && parenLine(rt) || pg.cols != nil && !pg.cols[int(math.Round(b.X*20))] {
 			// a parenthetical spread over its line ("(still   holding
 			// forth)"), or beside one ("(MORE)   (CONTINUED)"); a gap where
@@ -301,7 +305,7 @@ func newSide() side { return side{lastY: -1} }
 // parenthetical, the line before it goes on (a wrapped line), or a
 // paragraph of its own.
 func (s *side) add(rs []run, y, step float64) {
-	text := joinRuns(rs)
+	text := pdfread.JoinRuns(rs)
 	if more.MatchString(text) {
 		return // (MORE) under a column that goes on, beside the other's last line
 	}
@@ -670,7 +674,7 @@ func shortColumns(ls []line, i int, pg page) (float64, bool) {
 	if left[0].X-pg.margin < 0.2 || pg.dialog > 0 && words > pg.dialog-0.2 {
 		return 0, false
 	}
-	if rt := joinRuns(right); sceneNumber.MatchString(rt) || pageNumber.MatchString(rt) {
+	if rt := pdfread.JoinRuns(right); sceneNumber.MatchString(rt) || pageNumber.MatchString(rt) {
 		return 0, false
 	}
 	// the name above it, over the gap (a blank line under its
@@ -730,12 +734,12 @@ func splitWide(l line) line {
 		piece.Wide = nil
 		from := 0
 		for _, w := range r.Wide {
-			if w.words <= from || w.words >= len(ws) {
+			if w.Words <= from || w.Words >= len(ws) {
 				continue
 			}
-			piece.Text, piece.End = strings.Join(ws[from:w.words], " "), w.end
+			piece.Text, piece.End = strings.Join(ws[from:w.Words], " "), w.End
 			rs = append(rs, piece)
-			piece.X, piece.SmallFirst, from = w.start, w.small, w.words
+			piece.X, piece.SmallFirst, from = w.Start, w.Small, w.Words
 		}
 		piece.Text, piece.End = strings.Join(ws[from:], " "), r.End
 		rs = append(rs, piece)
@@ -1134,7 +1138,7 @@ func parenPair(src []line, colX float64) ([2]string, bool) {
 	if !ok || len(left) == 0 || len(right) == 0 {
 		return [2]string{}, false
 	}
-	pair := [2]string{joinRuns(left), joinRuns(right)}
+	pair := [2]string{pdfread.JoinRuns(left), pdfread.JoinRuns(right)}
 	return pair, parenLine(pair[0]) && parenLine(pair[1])
 }
 

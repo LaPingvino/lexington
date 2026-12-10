@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaPingvino/inquire/pdfread"
+
 	"github.com/LaPingvino/lexington/fountain"
 	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
@@ -107,7 +109,7 @@ func revised(t *testing.T, white string, c change) (blue string, pages []Page, b
 		t.Fatal(err)
 	}
 	if testing.Verbose() {
-		pp, perr := pdfin.Pages(file)
+		pp, perr := pdfread.Pages(file)
 		if perr != nil {
 			t.Fatal(perr)
 		}
