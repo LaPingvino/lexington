@@ -71,7 +71,7 @@ func ReadFile(path string, save func(name string, data []byte) (string, error)) 
 	}
 	mdf, _ := formats.Lookup("markdown")
 	var out bytes.Buffer
-	err = mdf.Write(b, &out, formats.Options{WriteAsset: func(name string, _ []byte) (string, error) {
+	err = mdf.Write(b, &out, formats.Options{Portable: true, WriteAsset: func(name string, _ []byte) (string, error) {
 		return refs[name], nil // saved above ("": as it is)
 	}})
 	return out.String(), dropped, err
