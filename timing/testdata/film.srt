@@ -1,0 +1,45 @@
+1
+00:00:01,000 --> 00:00:02,500
+ANNA: Is the lamp still burning?
+
+2
+00:00:03,000 --> 00:00:03,600
+TOM: Yes.
+
+3
+00:00:04,000 --> 00:00:06,000
+<i>Then we wait for the boat.</i>
+
+4
+00:00:06,500 --> 00:00:08,500
+The boat is not coming tonight.
+
+5
+00:00:08,600 --> 00:00:11,000
+The harbour master closed
+the harbour at six.
+
+6
+00:00:11,500 --> 00:00:12,400
+- Are you sure?
+- Yes.
+
+7
+00:00:20,000 --> 00:00:22,000
+Look, there on the water.
+
+8
+00:00:22,500 --> 00:00:23,000
+Yes.
+
+9
+00:00:23,200 --> 00:00:25,000
+It's the boat after all.
+
+10
+00:00:25,500 --> 00:00:27,000
+Ahoy, lighthouse!
+
+11
+00:00:27,500 --> 00:00:28,500
+Hold the rail.

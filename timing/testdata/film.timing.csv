@@ -1,0 +1,13 @@
+TC In;TC Out;Character;Line;Reason;Notes
+00:00:01:00;00:00:02:12;ANNA;Is the lamp still burning?;;
+00:00:03:00;00:00:03:15;TOM;Yes.;;
+00:00:04:00;00:00:06:00;ANNA;Then we wait for the boat.;;
+00:00:06:12;00:00:08:12;TOM;The boat is not coming tonight.;;
+00:00:08:15;00:00:11:00;TOM;The harbour master closed the harbour at six.;wrong word;say port
+00:00:11:12;00:00:12:00;ANNA;Are you sure?;;
+00:00:12:00;00:00:12:10;TOM;Yes.;noise;plane overhead
+00:00:20:00;00:00:22:00;TOM;Look, there on the water.;;
+00:00:22:12;00:00:23:00;ANNA;Yes.;;
+00:00:23:05;00:00:25:00;ANNA;It's the boat after all.;;
+00:00:25:12;00:00:27:00;GRETA;Ahoy, lighthouse!;;
+00:00:27:12;00:00:28:12;ANNA;Hold the rail.;new line;
