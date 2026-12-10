@@ -82,8 +82,9 @@ var helpTopics = []helpTopic{
 	{Key: "documents", Aliases: []string{formatPandocMarkdown, "md", "prose", "citations"},
 		Title: "Markdown documents: notes, citations, page",
 		Intro: "A Markdown document (notes.md, or a bundle holding Markdown) is written as " +
-			"html, docx, odt, pdf or txt (and with pandoc as epub, rtf, latex…); " +
-			"docx, odt, html and pdf are read back into Markdown (notes.docx notes.md, pictures kept beside it). " +
+			"html, docx, odt, pdf, txt, epub, rtf, fb2 or latex (and with pandoc as org, rst, asciidoc…); " +
+			"docx, doc, odt, rtf, epub, fb2, html and pdf are read back into Markdown " +
+			"(notes.docx notes.md, pictures kept beside it). " +
 			"-page sets its paper; its front matter's bibliography: and csl: its citations.",
 		Flags: []string{"doctitlepage", "docnotes", "notesperchapter", "altcaptions", "library"}},
 	{Key: "versions", Aliases: []string{"merge", "drafts"},
@@ -317,8 +318,11 @@ func listFormats(w io.Writer) {
 	fmt.Fprintln(w, "\n  Formats out (-to):")
 	for _, f := range Formats {
 		needs := ""
-		if f.Needs != "" {
+		switch {
+		case f.Needs != "":
 			needs = "  (needs " + f.Needs + ")"
+		case f.InQuire:
+			needs = "  (by InQuire)"
 		}
 		fmt.Fprintf(w, "    %-10s %s%s\n", f.Key, f.Name, needs)
 	}

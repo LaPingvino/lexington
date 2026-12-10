@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/LaPingvino/inquire/formats"
 )
 
 // fakePrograms puts stand-ins for wkhtmltopdf, pdflatex and ebook-convert
@@ -65,5 +67,46 @@ func TestExternalFormatsTitlePage(t *testing.T) {
 		if i, j := strings.Index(loud, "A storm comes."), strings.LastIndex(loud, "The Barn"); i < 0 || j < 0 || i > j {
 			t.Errorf("%s: the Logline is not above the title:\n%s", to, loud)
 		}
+	}
+}
+
+// EPUB, RTF, FictionBook and Markdown are InQuire's, without pandoc or
+// Calibre: titled and authored as the title page is, the script's text
+// in them, and read back by InQuire.
+func TestInQuireFormats(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // no pandoc, no ebook-convert
+	dir := t.TempDir()
+	in := filepath.Join(dir, "barn.fountain")
+	writeFile(t, in, []byte("Title: The Barn\nAuthor: Joop\n\nINT. BARN - DAY\n\nRain on the *roof*.\n\nANNA\nWe stay.\n"))
+	for _, to := range []string{"epub", "rtf", "fb2", "markdown"} {
+		f, ok := FormatFor(to)
+		if !ok || f.Needs != "" || !f.Available() {
+			t.Fatalf("%s: needs %q", to, f.Needs)
+		}
+		out := filepath.Join(dir, "barn."+f.Extension())
+		if err := Convert(t.Context(), Options{Input: in, Output: out, To: to}); err != nil {
+			t.Fatalf("%s: %v", to, err)
+		}
+		b, err := formats.ReadFile(out, formats.Options{})
+		if err != nil {
+			t.Fatalf("%s: read back: %v", to, err)
+		}
+		text := b.Content
+		if b.Meta.Title != "The Barn" || b.Meta.Author != "Joop" {
+			t.Errorf("%s: title %q, author %q", to, b.Meta.Title, b.Meta.Author)
+		}
+		for _, want := range []string{"INT. BARN - DAY", "roof", "ANNA", "We stay."} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: no %q in\n%s", to, want, text)
+			}
+		}
+		if strings.Contains(text, "newpage") {
+			t.Errorf("%s: LaTeX's \\newpage as text", to)
+		}
+	}
+	// what InQuire does not write still needs pandoc, and says so
+	err := Convert(t.Context(), Options{Input: in, Output: filepath.Join(dir, "barn.rst"), To: "rst"})
+	if err == nil || !strings.Contains(err.Error(), "pandoc") {
+		t.Errorf("rst without pandoc: %v", err)
 	}
 }

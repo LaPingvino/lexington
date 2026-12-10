@@ -32,16 +32,18 @@ func init() { prose.Generator = "Lexington" }
 // page, Word, OpenDocument, a PDF or plain text by mddoc, with its page
 // setup (-page, -doctitlepage, -notes, -notesperchapter, -altcaptions)
 // and its citations (its front matter's bibliography:, else a library
-// beside it or in its bundle, else -library; in its csl: style). And the
-// other way: Word, OpenDocument, a web page or a PDF read as prose, into
-// Markdown (notes.docx notes.md), the pictures kept beside it.
+// beside it or in its bundle, else -library; in its csl: style); as
+// EPUB, RTF, FictionBook and LaTeX through InQuire, as the rest pandoc
+// writes with pandoc. And the other way: Word (DOCX and 97–2003 .doc),
+// OpenDocument, RTF, EPUB, FictionBook, a web page or a PDF read as
+// prose, into Markdown (notes.docx notes.md), the pictures kept beside it.
 
 // formatMarkdown is a Markdown document's own key, as its extension
-// says it (-to md); -to markdown is the screenplay's, through pandoc.
+// says it (-to md); -to markdown is the screenplay's, through InQuire.
 const formatMarkdown = "md"
 
 // formatPandocMarkdown is the screenplay's Markdown, written through
-// pandoc; ocrRedo is -ocr's choice to read a scan's text layer again.
+// InQuire's Markdown writer (once pandoc's); ocrRedo is -ocr's choice to read a scan's text layer again.
 const (
 	formatPandocMarkdown = "markdown"
 	ocrRedo              = "redo"
@@ -103,6 +105,8 @@ func proseConvert(ctx context.Context, o Options, src *bundle.Bundle) error {
 		to = "txt"
 	case "htm":
 		to = internal.FormatHTML
+	case "tex":
+		to = internal.FormatLaTeX
 	}
 	setup, err := proseSetup(o, src, text)
 	if err != nil {
@@ -143,6 +147,9 @@ func proseText(ctx context.Context, o Options) (text string, err error) {
 		text, dropped, err = mddoc.ReadFile(o.Input, save)
 		if dropped > 0 {
 			fmt.Fprintf(os.Stderr, "%s: %d pictures or objects left out\n", filepath.Base(o.Input), dropped)
+		}
+		if lost := mddoc.LeftOut(o.Input); lost != "" && err == nil {
+			fmt.Fprintf(os.Stderr, "%s: not read from this kind of file: %s\n", filepath.Base(o.Input), lost)
 		}
 		return text, err
 	}
@@ -246,19 +253,18 @@ func proseInputs(o Options, src *bundle.Bundle, text string) (mddoc.Inputs, stri
 	return in, file
 }
 
-// pandocProse writes the document as one of pandoc's formats (EPUB,
-// RTF, LaTeX…), citing as mddoc does with --citeproc.
+// pandocProse writes the document as one of the formats only pandoc
+// writes (Org, reStructuredText, AsciiDoc…; EPUB, RTF, FictionBook and
+// LaTeX are InQuire's, in mddoc), citing as mddoc does with --citeproc.
 func pandocProse(o Options, to, text, title string, src *bundle.Bundle) ([]byte, error) {
 	f, ok := FormatFor(to)
-	if to == "tex" {
-		f, ok = FormatFor(internal.FormatLaTeX)
-	}
-	if !ok || f.Needs != needsPandoc && f.Key != internal.FormatLaTeX {
-		return nil, fmt.Errorf("a Markdown document is written as %s, or with pandoc as epub, rtf, latex, org…; not as %s",
+	if !ok || f.Needs != needsPandoc {
+		return nil, fmt.Errorf("a Markdown document is written as %s, or with pandoc as org, rst, asciidoc…; not as %s",
 			strings.Join(mddoc.Formats, ", "), to)
 	}
 	if _, err := exec.LookPath(needsPandoc); err != nil {
-		return nil, fmt.Errorf("%s needs pandoc, which is not installed", f.Name)
+		return nil, fmt.Errorf("%s needs pandoc, which is not installed (InQuire, Lexington's document engine, "+
+			"writes %s without it)", f.Name, strings.Join(mddoc.Formats, ", "))
 	}
 	in, _ := proseInputs(o, src, text)
 	c, err := in.CiteExport(text)

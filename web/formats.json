@@ -942,8 +942,25 @@
       "key": "epub",
       "name": "EPUB",
       "read": false,
-      "write": true,
-      "needs": "pandoc"
+      "write": true
+    },
+    {
+      "key": "fb2",
+      "name": "FictionBook (FB2)",
+      "read": false,
+      "write": true
+    },
+    {
+      "key": "rtf",
+      "name": "Rich Text (RTF)",
+      "read": false,
+      "write": true
+    },
+    {
+      "key": "markdown",
+      "name": "Markdown",
+      "read": false,
+      "write": true
     },
     {
       "key": "azw3",
@@ -962,13 +979,6 @@
     {
       "key": "prc",
       "name": "Mobipocket (PRC)",
-      "read": false,
-      "write": true,
-      "needs": "Calibre"
-    },
-    {
-      "key": "fb2",
-      "name": "FictionBook (FB2)",
       "read": false,
       "write": true,
       "needs": "Calibre"
@@ -993,20 +1003,6 @@
       "read": false,
       "write": true,
       "needs": "Calibre"
-    },
-    {
-      "key": "rtf",
-      "name": "Rich Text (RTF)",
-      "read": false,
-      "write": true,
-      "needs": "pandoc"
-    },
-    {
-      "key": "markdown",
-      "name": "Markdown",
-      "read": false,
-      "write": true,
-      "needs": "pandoc"
     },
     {
       "key": "rst",

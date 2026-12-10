@@ -16,6 +16,8 @@ const (
 	dualDialogueOpen  = "<div style=\"display: flex; justify-content: space-between;\">\n<div style=\"width: 48%;\">\n\n"
 	dualDialogueNext  = "</div>\n<div style=\"width: 48%;\">\n\n"
 	dualDialogueClose = "</div>\n</div>\n\n"
+	centerOpen        = "<div style=\"text-align: center;\">\n\n"
+	centerClose       = "</div>\n\n"
 
 	// Blockquote markers for dialogue blocks
 	dialogueBlockStart = "> "
@@ -180,7 +182,10 @@ func (s *markdownState) processContentElements(line lex.Line) error {
 	case "trans":
 		return s.writeFormatted("**%s**\n\n", strings.ToUpper(processInlineMarkup(line.Contents)))
 	case lex.TypeCenter:
-		return s.writeFormatted("<center>%s</center>\n\n", processInlineMarkup(line.Contents))
+		// a div, not HTML's old <center> (no element in XHTML, which an
+		// EPUB is): its text between blank lines is Markdown, its
+		// emphasis rendered
+		return s.writeFormatted(centerOpen+"%s\n\n"+centerClose, processInlineMarkup(line.Contents))
 	case lex.TypeEmpty:
 		return s.processEmptyLine()
 	case "section":

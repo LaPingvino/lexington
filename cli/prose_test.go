@@ -77,10 +77,12 @@ func docxText(t *testing.T, path string) string {
 }
 
 // A Markdown document is written as each of mddoc's formats, its
-// citations taken from the library its front matter names.
+// citations taken from the library its front matter names; EPUB, RTF,
+// FictionBook and LaTeX by InQuire, without pandoc.
 func TestMarkdownOut(t *testing.T) {
 	dir, md := writeNotes(t)
-	for _, ext := range []string{"pdf", "docx", "odt", "html", "txt"} {
+	t.Setenv("PATH", t.TempDir()) // no pandoc
+	for _, ext := range []string{"pdf", "docx", "odt", "html", "txt", "epub", "rtf", "fb2", "tex"} {
 		out := filepath.Join(dir, "notes."+ext)
 		run(t, Options{Input: md, Output: out})
 		data, err := os.ReadFile(out)
@@ -100,6 +102,15 @@ func TestMarkdownOut(t *testing.T) {
 		case "docx":
 			if x := docxText(t, out); !strings.Contains(x, "Doe 2020") {
 				t.Errorf("docx: no citation")
+			}
+		case "epub":
+			if !bytes.HasPrefix(data, []byte("PK")) || !bytes.Contains(data, []byte("application/epub+zip")) {
+				t.Errorf("epub: %q", data[:min(60, len(data))])
+			}
+		case "rtf", "fb2", "tex":
+			s := string(data)
+			if !strings.Contains(s, "Chapter one") || !strings.Contains(s, "Doe") || !strings.Contains(s, "My Notes") {
+				t.Errorf("%s: no heading, title or citation:\n%s", ext, s)
 			}
 		}
 	}
@@ -145,10 +156,12 @@ func TestMarkdownLibrary(t *testing.T) {
 	}
 }
 
-// Word, OpenDocument and HTML are read back into Markdown.
+// Word, OpenDocument, HTML, RTF, EPUB and FictionBook are read back
+// into Markdown, without pandoc.
 func TestMarkdownIn(t *testing.T) {
 	dir, md := writeNotes(t)
-	for _, ext := range []string{"docx", "odt", "html"} {
+	t.Setenv("PATH", t.TempDir()) // no pandoc
+	for _, ext := range []string{"docx", "odt", "html", "rtf", "epub", "fb2"} {
 		doc := filepath.Join(dir, "notes."+ext)
 		run(t, Options{Input: md, Output: doc})
 		back := filepath.Join(dir, "back-"+ext+".md")

@@ -4,7 +4,9 @@
 // as a web page, Word, OpenDocument, a PDF or plain text, with its page
 // setup (the paper, a title page, where the notes print), its pictures
 // and its citations (cite: in the front matter's csl: style, from its
-// library), and reads Word, OpenDocument and web pages back as Markdown.
+// library), and reads Word, OpenDocument, RTF, EPUB, FictionBook and web
+// pages back as Markdown (inquire.go: InQuire's format registry, which
+// writes its EPUB, RTF, FictionBook and LaTeX too).
 // It puts prose and cite together as Accolade's Export and Live Preview
 // use them; lexington notes.md notes.pdf (cli) is the same.
 package mddoc
@@ -15,8 +17,8 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/LaPingvino/inquire/canvas"
@@ -217,17 +219,19 @@ func (p Setup) PDF(text, title string, titlePage []string, fonts prose.PDFFonts)
 	return b.Bytes(), d, err
 }
 
-// Formats are the formats Write writes, by their extensions.
-var Formats = []string{"html", "docx", "odt", "pdf", "md", "txt"}
+// Formats are the formats Write writes: its own by their extensions,
+// then InQuire's (Exports).
+var Formats = append([]string{formatHTML, "docx", "odt", "pdf", "md", "txt"}, Exports...)
 
-// formatDOCX is Word's format, by its extension.
-const formatDOCX = "docx"
+// formatDOCX is Word's format, by its extension; formatHTML a web
+// page's.
+const formatDOCX, formatHTML = "docx", "html"
 
 // ErrFormat: a format Write does not write.
 var ErrFormat = errors.New("not a format a Markdown document is written as")
 
 // Write is the document text as format (Formats: html, docx, odt, pdf,
-// md, txt): the front matter and the notes left out (as a preview shows
+// md, txt; epub, rtf, fb2, latex through InQuire): the front matter and the notes left out (as a preview shows
 // it), except in the Markdown as written. A PDF is written in fonts; one
 // that cannot print all of the document (letters its fonts have not
 // got) is an error naming what (PDFMissing): a browser prints those.
@@ -237,7 +241,7 @@ func (p Setup) Write(format, text, title string, titlePage []string, fonts prose
 		return []byte(text), nil
 	case "txt":
 		return []byte(prose.FromMarkdown(p.CitedBody(text)).Plain()), nil
-	case "html":
+	case formatHTML:
 		return p.HTML(text, title, titlePage)
 	case formatDOCX, "odt":
 		d := p.Doc(text, title, titlePage)
@@ -256,51 +260,8 @@ func (p Setup) Write(format, text, title string, titlePage []string, fonts prose
 		data, _, err := p.PDF(text, title, titlePage, fonts)
 		return data, err
 	}
+	if slices.Contains(Exports, format) {
+		return p.export(format, text, title)
+	}
 	return nil, fmt.Errorf("%w: %s", ErrFormat, format)
-}
-
-// Reads are the extensions Read reads (a PDF is read as prose by
-// pdfin.ReadProseFile; Markdown and text are themselves).
-var Reads = []string{".docx", ".odt", ".html", ".htm", ".xhtml"}
-
-// Read reads a Word document, an OpenDocument text or a web page (by its
-// extension, ext) as a prose document.
-func Read(data []byte, ext string) (*prose.Doc, error) {
-	switch strings.ToLower(ext) {
-	case ".docx":
-		return prose.ReadDOCX(bytes.NewReader(data), int64(len(data)))
-	case ".odt":
-		return prose.ReadODT(bytes.NewReader(data), int64(len(data)))
-	case ".html", ".htm", ".xhtml":
-		return prose.ReadHTML(bytes.NewReader(data))
-	}
-	return nil, fmt.Errorf("%w: %s", ErrFormat, ext)
-}
-
-// ReadFile reads the document at path (Read) as Markdown, keeping its
-// pictures: save (nil: none saved, the Markdown names files not there)
-// puts each where the Markdown links it from. A web page's pictures
-// beside it are copied too; one on the web stays a link, never fetched.
-// dropped counts the images and objects left out.
-func ReadFile(path string, save func(name string, data []byte) (string, error)) (md string, dropped int, err error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", 0, err
-	}
-	d, err := Read(data, filepath.Ext(path))
-	if err != nil {
-		return "", 0, err
-	}
-	if save != nil {
-		dir := images.Dir(filepath.Dir(path))
-		d.EachImage(func(img *prose.Image) {
-			if img.Data == nil && !images.IsRemote(img.Src) && !strings.HasPrefix(strings.ToLower(img.Src), "data:") {
-				if p := images.New(dir).Load(img.Src); p.Data != nil {
-					img.Data, img.Src = p.Orig, filepath.Base(filepath.FromSlash(img.Src))
-				}
-			}
-		})
-		_ = d.SaveImages(save) //nolint:errcheck // one that could not be saved is left out (a comment), as before
-	}
-	return d.Markdown(), d.Dropped + d.Unsaved(), nil
 }

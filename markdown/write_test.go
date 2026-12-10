@@ -59,7 +59,7 @@ func TestMarkdownWrite(t *testing.T) {
 		{"Action After Dialogue", "Another action line.", true},
 		{"Transition", "**FADE TO BLACK.**", true},
 		{"Page Break", "\\newpage", true},
-		{"Centered Text", "<center>Centered Text</center>", true},
+		{"Centered Text", "<div style=\"text-align: center;\">\n\nCentered Text\n\n</div>", true},
 		{"Bogus Content", "This should not be in the output", false},
 	}
 
@@ -260,7 +260,7 @@ func TestInlineMarkupProcessing(t *testing.T) {
 		// Underline markup (converted to <u> tags)
 		{"Underline in action", "She walks to the <u>underlined</u> door.", true},
 		{"Underline in parenthetical", "> *(*whispers* <u>quietly</u>)*", true},
-		{"Underline in center", "<center>**THE** <u>END</u></center>", true},
+		{"Underline in center", "<div style=\"text-align: center;\">\n\n**THE** <u>END</u>\n\n</div>", true},
 
 		// Make sure fountain markup is properly converted
 		{"Fountain bold to markdown", "**bold**", true},

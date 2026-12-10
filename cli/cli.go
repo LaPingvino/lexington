@@ -66,8 +66,11 @@ type Format struct {
 	// Name is how people call it.
 	Name string
 	// Needs is the program it is made with ("" for none): pandoc,
-	// wkhtmltopdf, or a LaTeX (pdflatex, xelatex or lualatex).
+	// Calibre, wkhtmltopdf, or a LaTeX (pdflatex, xelatex or lualatex).
 	Needs string
+	// InQuire: written by InQuire's format registry (its Key is
+	// InQuire's name for it), from the screenplay's Markdown.
+	InQuire bool
 	// Ext is the file extension, when it is not Key.
 	Ext string
 	// Modes: the format takes Options.Mode, writing what it has no place
@@ -111,16 +114,16 @@ var Formats = []Format{
 	{Key: "lex", Name: "Lexington's own (lex)"},
 	{Key: "htmlpdf", Name: "PDF through HTML", Needs: "wkhtmltopdf", Ext: internal.FormatPDF},
 	{Key: "latexpdf", Name: "PDF through LaTeX", Needs: needsLaTeX, Ext: internal.FormatPDF},
-	{Key: "epub", Name: "EPUB", Needs: needsPandoc},
+	{Key: "epub", Name: "EPUB", InQuire: true},
+	{Key: "fb2", Name: "FictionBook (FB2)", InQuire: true},
+	{Key: "rtf", Name: "Rich Text (RTF)", InQuire: true},
+	{Key: formatPandocMarkdown, Name: "Markdown", InQuire: true, Ext: "md"},
 	{Key: "azw3", Name: "Kindle (AZW3)", Needs: needsCalibre},
 	{Key: "mobi", Name: "Mobipocket (MOBI)", Needs: needsCalibre},
 	{Key: "prc", Name: "Mobipocket (PRC)", Needs: needsCalibre},
-	{Key: "fb2", Name: "FictionBook (FB2)", Needs: needsCalibre},
 	{Key: "pdb", Name: "eReader (PDB)", Needs: needsCalibre},
 	{Key: "lrf", Name: "Sony Reader (LRF)", Needs: needsCalibre},
 	{Key: "lit", Name: "Microsoft Reader (LIT)", Needs: needsCalibre},
-	{Key: "rtf", Name: "Rich Text (RTF)", Needs: needsPandoc},
-	{Key: formatPandocMarkdown, Name: "Markdown", Needs: needsPandoc, Ext: "md"},
 	{Key: "rst", Name: "reStructuredText", Needs: needsPandoc},
 	{Key: "json", Name: "Pandoc JSON", Needs: needsPandoc},
 	{Key: "native", Name: "Pandoc native", Needs: needsPandoc},
@@ -1968,6 +1971,8 @@ func createWriter(o Options, conf rules.TOMLConf) (writer.Writer, error) {
 		return w, nil
 	case internal.FormatLex:
 		return &lex.LexWriter{}, nil
+	case "epub", "fb2", "rtf", formatPandocMarkdown:
+		return &inquireWriter{format: o.To, titlePage: o.tpl}, nil
 	case internal.FormatFountain:
 		lang := conf.Language(o.SceneOut)
 		return &fountain.FountainWriter{SceneConfig: conf.Scenes(o.SceneOut), Language: &lang}, nil
@@ -2185,7 +2190,8 @@ func latexPDF(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
 func pandoc(o Options, screenplay lex.Screenplay) error {
 	pandoc, err := exec.LookPath("pandoc")
 	if err != nil {
-		return fmt.Errorf("'%s' output requires pandoc, but it could not be found in your system's PATH", o.To)
+		return fmt.Errorf("'%s' output requires pandoc (InQuire, Lexington's document engine, does not write it), "+
+			"but it could not be found in your system's PATH", o.To)
 	}
 	title, author := titleAuthor(screenplay)
 	var buf bytes.Buffer
@@ -2223,8 +2229,8 @@ func titleAuthor(screenplay lex.Screenplay) (title, author string) {
 func calibre(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
 	convert, err := exec.LookPath("ebook-convert")
 	if err != nil {
-		return fmt.Errorf("'%s' output requires Calibre's ebook-convert, "+
-			"but it could not be found in your system's PATH", o.To)
+		return fmt.Errorf("'%s' output requires Calibre's ebook-convert (InQuire, Lexington's document engine, "+
+			"writes EPUB, not this), but it could not be found in your system's PATH", o.To)
 	}
 	dir, err := os.MkdirTemp("", "lexington-ebook-")
 	if err != nil {
