@@ -1,30 +1,27 @@
 package pdfin
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/LaPingvino/inquire/lekhan"
-	inqprose "github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/typeset"
+	"github.com/LaPingvino/lexington/mddoc"
 )
 
-// readProse is a Markdown document's PDF (InQuire's prose) read back by
-// Pages: its lines, page by page, and how many pages were drawn.
+// readProse is a Markdown document's PDF (mddoc's, through InQuire's
+// typesetter) read back by Pages: its lines, page by page, and how many
+// pages were drawn.
 func readProse(t *testing.T, md string, titlePage []string) (lines []string, pages, drawn int) {
 	t.Helper()
-	d := inqprose.FromMarkdown(md)
-	d.TitlePage = titlePage
-	d.Paper = "a5"
-	var b bytes.Buffer
-	drawing, err := d.WritePDF(&b, inqprose.PDFFonts{})
+	data, drawing, err := mddoc.Setup{Paper: "a5"}.PDF(md, "", titlePage, typeset.PDFFonts{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(t.TempDir(), "doc.pdf")
-	if werr := os.WriteFile(file, b.Bytes(), 0o644); werr != nil {
+	if werr := os.WriteFile(file, data, 0o644); werr != nil {
 		t.Fatal(werr)
 	}
 	read, err := Pages(file)

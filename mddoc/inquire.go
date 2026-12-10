@@ -4,7 +4,6 @@ package mddoc
 
 import (
 	"bytes"
-	"cmp"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -12,10 +11,8 @@ import (
 	"strings"
 
 	"github.com/LaPingvino/inquire/bundle"
-	"github.com/LaPingvino/inquire/cite"
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/images"
-	"github.com/LaPingvino/inquire/markdown"
 	"github.com/LaPingvino/inquire/model"
 )
 
@@ -220,46 +217,4 @@ func savePictures(b *bundle.Bundle, save func(name string, data []byte) (string,
 		return true
 	})
 	return dropped
-}
-
-// export writes the document text as an InQuire format (Exports): its
-// body with its citations in its style (CitedBody), its pictures
-// (p.Pics), titled title, by its front matter's author.
-func (p Setup) export(format, text, title string) ([]byte, error) {
-	f, ok := formats.Lookup(format)
-	if !ok || !f.CanWrite() {
-		return nil, fmt.Errorf("%w: %s", ErrFormat, format)
-	}
-	body := strings.ReplaceAll(p.CitedBody(text), cite.EntryMark, "")
-	var asset func(name string) ([]byte, bool)
-	if p.Pics != nil {
-		asset = func(name string) ([]byte, bool) {
-			pic := p.Pics.Load(name)
-			if pic == nil || pic.Err != nil {
-				return nil, false
-			}
-			data := pic.Data
-			if data == nil {
-				data = pic.Orig
-			}
-			return data, data != nil
-		}
-	}
-	b, err := markdown.ImportWith(body, asset)
-	if err != nil {
-		return nil, err
-	}
-	b.Meta.Kind = "document" // a story's rules and page breaks make no slides
-	b.Meta.Title = cmp.Or(FrontMatterValue(text, "title"), title)
-	b.Meta.Author = FrontMatterValue(text, "author")
-	b.Meta.Date = FrontMatterValue(text, "date")
-	b.Meta.Lang = FrontMatterValue(text, "lang")
-	if p.Paper != "" {
-		b.Meta.Paper = p.Paper
-	}
-	var out bytes.Buffer
-	if err := f.Write(b, &out, formats.Options{}); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
 }

@@ -14,7 +14,7 @@ import (
 
 	"github.com/LaPingvino/inquire/formats"
 	"github.com/LaPingvino/inquire/images"
-	"github.com/LaPingvino/inquire/prose"
+	"github.com/LaPingvino/inquire/typeset"
 )
 
 // story is a story draft of our own (testdata/story.doc is it, as Word
@@ -61,7 +61,7 @@ func TestReadFileFormats(t *testing.T) {
 	}
 
 	for _, f := range []string{"docx", "odt", "epub", "fb2", "rtf"} {
-		data, err := Setup{}.Write(f, story, "The Lighthouse Keeper", nil, prose.PDFFonts{})
+		data, err := Setup{}.Write(f, story, "The Lighthouse Keeper", nil, typeset.PDFFonts{})
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
@@ -121,7 +121,7 @@ func TestWriteInQuire(t *testing.T) {
 	text := "---\nauthor: Joop\n---\n" + story + "\n![a dot](dot.png)\n\n<!-- Notes\nthe writer's own\n-->\n"
 	p := Setup{Pics: images.New(images.Dir(dir))}
 	for _, f := range Exports {
-		data, err := p.Write(f, text, "The Lighthouse Keeper", nil, prose.PDFFonts{})
+		data, err := p.Write(f, text, "The Lighthouse Keeper", nil, typeset.PDFFonts{})
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}

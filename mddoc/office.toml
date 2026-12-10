@@ -1,0 +1,118 @@
+# The look of a Markdown document as Word, OpenDocument and RTF (mddoc):
+# Word's own styles by name, a serif text and sans-serif headings, as
+# Lexington's own Word writer had them.
+
+[paragraph.Normal]
+font = "Liberation Serif"
+size = 12
+line-height = "115%"
+space-after = "8pt"
+
+[paragraph.Body]
+based-on = "Normal"
+
+[paragraph.Heading1]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 18
+bold = true
+space-before = "16pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 1
+
+[paragraph.Heading2]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 15
+bold = true
+space-before = "14pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 2
+
+[paragraph.Heading3]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 13
+bold = true
+space-before = "12pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 3
+
+[paragraph.Heading4]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 12
+bold = true
+space-before = "10pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 4
+
+[paragraph.Heading5]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 12
+bold = true
+space-before = "8pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 5
+
+[paragraph.Heading6]
+based-on = "Normal"
+font = "Liberation Sans"
+size = 11
+bold = true
+space-before = "6pt"
+space-after = "6pt"
+keep-with-next = true
+outline-level = 6
+
+[paragraph.Title]
+based-on = "Normal"
+size = 20
+
+[paragraph.Subtitle]
+based-on = "Normal"
+size = 12
+
+[paragraph.Quote]
+based-on = "Normal"
+indent-left = "0.5in"
+indent-right = "0.5in"
+
+[paragraph.Bibliography]
+based-on = "Normal"
+indent-left = "0.5in"
+indent-first = "-0.5in"
+
+[paragraph.Code]
+based-on = "Normal"
+font = "Courier New"
+mono = true
+size = 10
+line-height = "100%"
+space-after = "0pt"
+
+[paragraph.ListBullet]
+based-on = "Normal"
+space-after = "3pt"
+
+[paragraph.ListNumber]
+based-on = "Normal"
+space-after = "3pt"
+
+[paragraph.Caption]
+based-on = "Normal"
+align = "center"
+size = 10
+italic = true
+
+[paragraph.FootnoteText]
+based-on = "Normal"
+size = 10
+line-height = "100%"
+space-after = "0pt"

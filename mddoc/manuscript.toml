@@ -1,0 +1,98 @@
+# The look of a Markdown document's PDF (mddoc: Accolade's, lexington
+# notes.md notes.pdf): over InQuire's default styles, each style here in
+# full. A style's font of Noto Sans is the PDF's own face (the fonts the
+# PDF is written in).
+
+[paragraph.Normal]
+size = 11
+leading = 1.45
+space-before = "6.6pt"
+space-after = "0pt"
+
+[paragraph.Heading1]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 1
+size = 20
+space-before = "18pt"
+space-after = "4pt"
+
+[paragraph.Heading2]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 2
+size = 16
+space-before = "14.4pt"
+space-after = "3.2pt"
+
+[paragraph.Heading3]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 3
+size = 13.5
+space-before = "12.15pt"
+space-after = "2.7pt"
+
+[paragraph.Heading4]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 4
+size = 12
+space-before = "10.8pt"
+space-after = "2.4pt"
+
+[paragraph.Heading5]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 5
+size = 11
+space-before = "9.9pt"
+space-after = "2.2pt"
+
+[paragraph.Heading6]
+based-on = "Normal"
+bold = true
+keep-with-next = true
+outline-level = 6
+italic = true
+size = 11
+space-before = "9.9pt"
+space-after = "2.2pt"
+
+[paragraph.Quote]
+based-on = "Normal"
+italic = true
+indent-left = "20pt"
+
+[paragraph.Bibliography]
+based-on = "Normal"
+indent-left = "40pt"
+indent-first = "-40pt"
+
+[paragraph.Code]
+based-on = "Normal"
+mono = true
+background = "#f2f2f2"
+size = 9
+leading = 1.45
+
+[paragraph.ListBullet]
+based-on = "Normal"
+space-after = "0pt"
+
+[paragraph.ListNumber]
+based-on = "Normal"
+space-after = "0pt"
+
+[paragraph.Footer]
+based-on = "Normal"
+align = "center"
+size = 9
+leading = 2
+color = "#5a5a5a"
+space-before = "0pt"

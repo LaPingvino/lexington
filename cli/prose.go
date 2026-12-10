@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaPingvino/inquire/images"
-	"github.com/LaPingvino/inquire/prose"
-	"github.com/LaPingvino/inquire/prose/notosans"
+	"github.com/LaPingvino/inquire/formats"
+	"github.com/LaPingvino/inquire/typeset/notosans"
 	"github.com/LaPingvino/lexington/bundle"
 	"github.com/LaPingvino/lexington/internal"
 	"github.com/LaPingvino/lexington/mddoc"
@@ -24,7 +24,7 @@ import (
 )
 
 // Lexington names itself the maker of the DOCX and ODT files it writes.
-func init() { prose.Generator = "Lexington" }
+func init() { formats.SetGenerator("Lexington") }
 
 // Markdown documents (prose, not a screenplay): a .md file, or a bundle
 // holding Markdown (a .textbundle's, an .accolade of Accolade's Markdown
@@ -208,7 +208,7 @@ func proseSetup(o Options, src *bundle.Bundle, text string) (mddoc.Setup, error)
 	if i < 0 {
 		return s, fmt.Errorf("-docnotes %s: foot, chapter or end", o.Notes)
 	}
-	s.NotesAt = prose.NotesPlace(i)
+	s.NotesAt = mddoc.NotesPlaces[i]
 	in, file := proseInputs(o, src, text)
 	dir := images.Dir("")
 	if file != "" {
