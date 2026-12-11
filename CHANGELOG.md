@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.86.0] - 2026-12-11
+
 ### Added
 - **Timed scripts: ADR cue sheets, spotting lists and subtitles** (Accolade's docs/TIMING.md, step 1). `lexington -timing film.srt -to adr.csv film.fountain adr.csv` matches the timing of a cut to the script's lines and writes:
   - `-to adr` (`.csv`, `.html`, `.pdf`): the ADR cue sheet, the lines to record again (those the timing gives a reason, and those the script has changed since they were shot), columns cue, reel, character, in, out, duration, line as shot, line to record, reason, notes, take; `-cue '{initials} {reel}-{n:03}'`, `-reel 20m` and `-fps 23.976|24|25|29.97|29.97df|30|50|59.94|59.94df` set the numbering, reels and timecodes.
@@ -19,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Packages `timecode` (SMPTE timecodes at exact frame rates, drop-frame included; clock times; arithmetic and conversion) and `timing` (the formats, the matcher, the layer, subtitles); `report.TimingTable` (kinds `adr`, `spotting`) and `report.ADRScript`.
 - The `adr` preset: the ADR sheet as a page, AV's rows side by side in three columns (cue and timecodes, character and line, reason and take). A `sidebyside` rule's `Pattern` names the headings over the columns (`VIDEO|AUDIO` by default); a third heading prints the transitions after a speech as a column of their own.
 - `textfrag.Text`: a text's words indexed, to find a directive (`Find`), write the shortest one that names a range alone (`Directive`) and find words edited a little (`Nearest`); `textfrag.PrefixDistance` and `textfrag.Distance` (Accolade's `prefixDistance`, moved).
+
+### Changed
+- Built on InQuire v0.6.0 (named lists and counters, `.inqs`).
 
 ## [1.85.1] - 2026-12-10
 

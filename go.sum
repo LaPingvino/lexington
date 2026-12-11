@@ -1,7 +1,7 @@
 github.com/BurntSushi/toml v1.5.0 h1:W5quZX/G/csjUnuI8SUYlsHs9M38FC7znL0lIO+DvMg=
 github.com/BurntSushi/toml v1.5.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
-github.com/LaPingvino/inquire v0.5.0 h1:WczS0aHGH+t+WWG0J8GKSIMxrsSTXxx+4iwUKBJibKk=
-github.com/LaPingvino/inquire v0.5.0/go.mod h1:NpmTP6nFe87pck2Y5Vngm43ix3dzmKRjqXW53ttNa2Q=
+github.com/LaPingvino/inquire v0.6.0 h1:YQ4emoAZpOOoxvzJ3XNSszFYAWj5Qz7FuJ3rIh68tXY=
+github.com/LaPingvino/inquire v0.6.0/go.mod h1:NpmTP6nFe87pck2Y5Vngm43ix3dzmKRjqXW53ttNa2Q=
 github.com/danlock/gogosseract v0.0.11-0ad3421.0.20250623141706-2521da518be1 h1:uN7Las4zfDnzbpQFMsV4QI1n18125bEvv+w7CVCqjXc=
 github.com/danlock/gogosseract v0.0.11-0ad3421.0.20250623141706-2521da518be1/go.mod h1:RuRHabVKTv5twZYQyjSNUNdpOITLrN22+QwxpFLqMSQ=
 github.com/danlock/pkg v0.0.18-fc7c42d h1:r9FTBUoqrJyASFVZUPnHeUpNKfkC4Pv71RiZ7HVAbXA=
