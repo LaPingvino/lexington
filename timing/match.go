@@ -3,6 +3,8 @@
 package timing
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -60,6 +62,8 @@ type Unit struct {
 // (the units' texts, each after a blank line).
 type Script struct {
 	Units []Unit
+	// Action: its action paragraphs are units too (SDH).
+	Action bool
 	*textfrag.Text
 	unitOf []int // each word's unit
 }
@@ -152,7 +156,7 @@ func NewScript(s lex.Screenplay, action bool) *Script {
 	for i := range kept {
 		kept[i].Translation, kept[i].Translates = re(kept[i].Translation), re(kept[i].Translates)
 	}
-	sc := &Script{Units: kept, Text: textfrag.NewText(b.String())}
+	sc := &Script{Units: kept, Action: action, Text: textfrag.NewText(b.String())}
 	sc.unitOf = make([]int, len(sc.Words))
 	ends := make([]int, len(kept)) // each unit's end in the text, in bytes
 	at := 0
@@ -288,8 +292,11 @@ type matcher struct {
 	used []bool // the script's words an entry took
 }
 
-// Align matches entries (in the film's order) to the script's units.
+// Align matches entries to the script's units, in the film's order:
+// by their start times (the result's Entries are so ordered).
 func Align(sc *Script, es []Entry) *Result {
+	es = slices.Clone(es)
+	slices.SortStableFunc(es, func(a, b Entry) int { return cmp.Compare(a.Start, b.Start) })
 	m := &matcher{sc: sc, es: es, ws: make([][]string, len(es)), used: make([]bool, len(sc.Words))}
 	for i, e := range es {
 		m.ws[i] = textfrag.Words(e.Text)
@@ -325,15 +332,24 @@ func (m *matcher) take(mt Match) {
 	}
 }
 
-// cut are the units none of whose words was taken.
+// cut are the units none of whose words was taken, nor of the
+// translation beside them (a speech and its translation are one line).
 func (m *matcher) cut() []int {
+	taken := func(i int) bool {
+		if i < 0 {
+			return false
+		}
+		u := m.sc.Units[i]
+		for w := u.From; w < u.To; w++ {
+			if m.used[w] {
+				return true
+			}
+		}
+		return false
+	}
 	var out []int
 	for i, u := range m.sc.Units {
-		taken := false
-		for w := u.From; w < u.To; w++ {
-			taken = taken || m.used[w]
-		}
-		if !taken && u.To > u.From {
+		if u.To > u.From && !taken(i) && !taken(u.Translation) && !taken(u.Translates) {
 			out = append(out, i)
 		}
 	}

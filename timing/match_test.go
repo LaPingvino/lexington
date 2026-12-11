@@ -171,3 +171,31 @@ func TestLayerRoundTrip(t *testing.T) {
 		t.Errorf("cut %v", res2.Cut)
 	}
 }
+
+// Entries are matched in the order of their times, whatever the file's
+// (an ADR list grouped by character): the same as in order.
+func TestAlignSortsByTime(t *testing.T) {
+	es := readFile(t, "film.srt")
+	var shuffled []Entry // the cues backwards (a cue's two speakers kept in their order)
+	cs := cues(es)
+	for i := len(cs) - 1; i >= 0; i-- {
+		shuffled = append(shuffled, cs[i]...)
+	}
+	res := Align(scriptFile(t, false), shuffled)
+	if got := summary(res); strings.Join(got, "|") != strings.Join(wantFilm, "|") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A layer made with the action lines says so: its fragments are of the
+// script's words with them.
+func TestLayerSDH(t *testing.T) {
+	sc := scriptFile(t, true)
+	l := Align(sc, []Entry{{Text: "A gull cries."}, {Text: "Look, there on the water."}}).Layer("", "")
+	if !l.SDH || l.Links[0].Quality != Exact {
+		t.Fatalf("%+v", l)
+	}
+	if got := summary(Resolve(l, scriptFile(t, l.SDH))); got[0] != "@08 exact" || got[1] != "TOM@09 exact" {
+		t.Errorf("%q", got)
+	}
+}

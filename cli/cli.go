@@ -747,7 +747,7 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"a header row names the columns), or a timing layer -to timing wrote. Its lines are matched to the script's, in order; "+
 			"-to says what to write: adr (the lines to record again: those with a reason, and those the script has changed), "+
 			"spotting (every line), as csv, html or pdf (-to adr.pdf, or the output's name says); srt or vtt, subtitles of the "+
-			"script's text at the cut's times (-to film.srt writes film.srt); timing, the match as JSON for Accolade. "+
+			"script's text at the cut's times (-to film.srt: as a file's name says it; the file is OUT); timing, the match as JSON for Accolade. "+
 			"How the lines matched (added, ambiguous, cut) is said as it runs.")
 	fs.StringVar(&st.o.Timing.FPS, "fps", "",
 		"With -timing: the frame rate of the timecodes: "+strings.Join(timecode.RateNames(), ", ")+" (default 24; df: drop-frame).")

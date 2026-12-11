@@ -52,7 +52,11 @@ func TestSubtitleTranslation(t *testing.T) {
 		{Start: 2 * time.Second, End: 4 * time.Second, Text: "Comment allez-vous?"},
 		{Start: 5 * time.Second, End: 6 * time.Second, Text: "Very well."},
 	}
-	subs, _ := Align(sc, es).Subtitles(SubtitleOptions{})
+	res := Align(sc, es)
+	if len(res.Cut) != 0 { // the translation is said with its speech: not cut
+		t.Errorf("cut %v", res.Cut)
+	}
+	subs, _ := res.Subtitles(SubtitleOptions{})
 	if len(subs) != 2 || subs[0].Text != "Hello, my friends. How are you?" || subs[0].End != 4*time.Second || subs[1].Text != "Very well." {
 		t.Errorf("%+v", subs)
 	}

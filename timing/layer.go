@@ -18,7 +18,10 @@ type Layer struct {
 	// Timing is the file the entries were read from, "" for none.
 	Timing string `json:"timing,omitempty"`
 	// Rate is the frame rate the timecodes are shown at, "" for none.
-	Rate  string `json:"rate,omitempty"`
+	Rate string `json:"rate,omitempty"`
+	// SDH: the script's action lines were matched too; the fragments
+	// are of the script's words with them (NewScript's action).
+	SDH   bool   `json:"sdh,omitempty"`
 	Links []Link `json:"links"`
 }
 
@@ -33,7 +36,7 @@ type Link struct {
 
 // Layer is the result as a layer to keep.
 func (r *Result) Layer(timingFile, rate string) Layer {
-	l := Layer{Timing: timingFile, Rate: rate, Links: make([]Link, len(r.Entries))}
+	l := Layer{Timing: timingFile, Rate: rate, SDH: r.Script.Action, Links: make([]Link, len(r.Entries))}
 	for i, e := range r.Entries {
 		mt := r.Matches[i]
 		lk := Link{Entry: e, Quality: mt.Quality}
@@ -69,7 +72,8 @@ func (l Layer) Entries() []Entry {
 	return out
 }
 
-// Resolve finds the layer's links in a script, as it is now: each
+// Resolve finds the layer's links in a script, as it is now (made with
+// the layer's SDH as its action: NewScript(s, l.SDH)): each
 // fragment where it finds its words (the first after the link before
 // when it finds them more than once); a link whose fragment no longer
 // finds them, and one that had none, matched again as Align matches.

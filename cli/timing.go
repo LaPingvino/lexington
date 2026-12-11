@@ -56,9 +56,10 @@ const (
 
 // timingOutput is what -to (and the output's name) ask of a run with a
 // timing: kind (report.KindADR, report.KindSpotting, srt, vtt, timing)
-// and format (csv, html, pdf; srt, vtt; json), and the file to write when
-// -to names one (-to film.srt) and -o does not.
-func timingOutput(to, output string) (kind, format, file string, err error) {
+// and format (csv, html, pdf; srt, vtt; json). -to names those only, as
+// a file's name would (adr.csv, film.srt): the file written is OUT (or
+// -o), standard output without one.
+func timingOutput(to, output string) (kind, format string, err error) {
 	reports := report.TimingKinds
 	tables := []string{formatCSV, internal.FormatHTML, internal.FormatPDF}
 	ext := func(name string) string { return strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".") }
@@ -72,19 +73,18 @@ func timingOutput(to, output string) (kind, format, file string, err error) {
 		return "", "", false
 	}
 	named := output != "" && output != "-"
-	asked := strings.TrimSpace(to)
-	to = strings.ToLower(asked)
+	to = strings.ToLower(strings.TrimSpace(to))
 	if to == "" {
 		if !named {
-			return "", "", "", errors.New("-timing writes what -to says: adr or spotting (.csv, .html, .pdf), srt, vtt or timing")
+			return "", "", errors.New("-timing writes what -to says: adr or spotting (.csv, .html, .pdf), srt, vtt or timing")
 		}
 		to = filepath.Base(output)
 		if k, f, ok := subtitle(ext(to)); ok {
-			return k, f, "", nil
+			return k, f, nil
 		}
 	}
 	if k, f, ok := subtitle(to); ok {
-		return k, f, "", nil
+		return k, f, nil
 	}
 	if !strings.Contains(to, ".") {
 		if slices.Contains(reports, to) {
@@ -92,9 +92,9 @@ func timingOutput(to, output string) (kind, format, file string, err error) {
 			if named && slices.Contains(tables, ext(output)) {
 				f = ext(output)
 			}
-			return to, f, "", nil
+			return to, f, nil
 		}
-		return "", "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
+		return "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
 	}
 	// adr.csv, film.adr.html; film.srt
 	parts := strings.Split(to, ".")
@@ -102,18 +102,15 @@ func timingOutput(to, output string) (kind, format, file string, err error) {
 	for _, p := range parts[:len(parts)-1] {
 		if slices.Contains(reports, p) {
 			if !slices.Contains(tables, e) {
-				return "", "", "", fmt.Errorf("-to %s: a %s is written as csv, html or pdf", to, p)
+				return "", "", fmt.Errorf("-to %s: a %s is written as csv, html or pdf", to, p)
 			}
-			return p, e, "", nil
+			return p, e, nil
 		}
 	}
 	if k, f, ok := subtitle(e); ok {
-		if !named {
-			file = asked
-		}
-		return k, f, file, nil
+		return k, f, nil
 	}
-	return "", "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
+	return "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
 }
 
 // timingRun reads the timing of a run, and matches it to the script.
@@ -131,12 +128,12 @@ func timingRun(o Options, screenplay lex.Screenplay) (*timing.Result, timecode.R
 		return nil, rate, err
 	}
 	defer f.Close()
-	sc := timing.NewScript(screenplay, t.SDH)
 	if strings.EqualFold(filepath.Ext(t.File), ".json") {
 		l, err := timing.ReadLayer(f)
 		if err != nil {
 			return nil, rate, fmt.Errorf("%s: %w", t.File, err)
 		}
+		sc := timing.NewScript(screenplay, l.SDH) // (its fragments are of those words)
 		if t.FPS == "" && l.Rate != "" {
 			if r, err := timecode.ParseRate(l.Rate); err == nil {
 				rate = r
@@ -144,6 +141,7 @@ func timingRun(o Options, screenplay lex.Screenplay) (*timing.Result, timecode.R
 		}
 		return timing.Resolve(l, sc), rate, nil
 	}
+	sc := timing.NewScript(screenplay, t.SDH)
 	es, err := timing.Read(f, t.File, "", rate)
 	if err != nil {
 		return nil, rate, fmt.Errorf("%s: %w", t.File, err)
@@ -210,12 +208,9 @@ func matchSummary(w io.Writer, name string, res *timing.Result) {
 
 // writeTiming writes what a run with a timing asks (timingOutput).
 func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) error {
-	kind, format, file, err := timingOutput(o.timingTo, o.Output)
+	kind, format, err := timingOutput(o.timingTo, o.Output)
 	if err != nil {
 		return err
-	}
-	if file != "" {
-		o.Output = file
 	}
 	if o.Output != "-" && o.Output != "" {
 		if a, b := filepath.Clean(o.Output), filepath.Clean(o.Timing.File); a == b {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -59,12 +60,19 @@ func TestTimingCommands(t *testing.T) {
 	if !strings.Contains(got, "\n- Are you sure?\n- Yes.\n") {
 		t.Errorf("film.srt:\n%s", got)
 	}
-	// -to film.srt writes film.srt
-	wd, _ := os.Getwd()
-	abs := func(p string) string { a, _ := filepath.Abs(filepath.Join(wd, p)); return a }
-	got = runTiming(t, dir, out("named.srt"), "-timing", abs(srt), "-to", out("named.srt"), abs(script))
+	// -to film.srt says the format, as a file's name does; the file is OUT
+	got = runTiming(t, dir, out("named.srt"), "-timing", srt, "-to", "film.srt", script, out("named.srt"))
 	if !strings.HasPrefix(got, "1\n00:00:01,000 --> ") {
 		t.Errorf("named.srt:\n%s", got)
+	}
+	o, _, err := parseFlags([]string{"-config", filepath.Join(dir, "none.toml"), "-timing", srt, "-to", "film.srt", script})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	o.sink = &b
+	if err := Convert(context.Background(), o); err != nil || !strings.HasPrefix(b.String(), "1\n00:00:01,000 --> ") {
+		t.Errorf("-timing film.srt -to film.srt: %v\n%s", err, b.String())
 	}
 	// the layer, and the layer read back as the timing
 	layer := runTiming(t, dir, out("film.json"), "-timing", srt, "-to", "timing", "-fps", "29.97df", "-o", out("film.json"), "-i", script)
