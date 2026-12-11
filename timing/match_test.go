@@ -208,3 +208,71 @@ func TestLayerSDH(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A line changed at its last or first word is still the whole script
+// line (each unit's text as it is), symbols at its ends too; a near
+// cue in a speech split over cues keeps to its part.
+func TestNearCoversTheLine(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("testdata", "changed.fountain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc := script(t, string(b), false)
+	res := Align(sc, readFile(t, "changed.srt"))
+	want := []struct {
+		q    Quality
+		line string
+	}{
+		{Near, "Listen. Do you hear that humming?"},
+		{Near, "The fox jumps over the fence too."},
+		{Near, "Quiet now. Old ships come back with the tide."},
+		{Near, "Wait for the boat to come home."},
+		{Exact, "We only did what the star told us. 🟙"},
+		{Near, "The gulls are loud tonight."},
+		{Exact, "They always are before a storm comes in."},
+	}
+	if len(res.Matches) != len(want) {
+		t.Fatalf("%d matches", len(res.Matches))
+	}
+	for i, w := range want {
+		if m := res.Matches[i]; m.Quality != w.q || sc.Line(m.Range) != w.line {
+			t.Errorf("entry %d: %s %q, want %s %q", i+1, m.Quality, sc.Line(m.Range), w.q, w.line)
+		}
+	}
+	if len(res.Cut) != 0 {
+		t.Errorf("cut %v", res.Cut)
+	}
+	// the layer's fragment names the whole line, and is found again so
+	l := res.Layer("changed.srt", "")
+	if f := l.Links[0].Fragment; !strings.Contains(f, "humming") {
+		t.Errorf("fragment %q", f)
+	}
+	back := Resolve(l, sc)
+	for i, w := range want {
+		if m := back.Matches[i]; m.Quality != w.q || sc.Line(m.Range) != w.line {
+			t.Errorf("layer, entry %d: %s %q, want %s %q", i+1, m.Quality, sc.Line(m.Range), w.q, w.line)
+		}
+	}
+	// a layer as 1.86.0 wrote it, the fragment short of the last word
+	l.Links[0].Fragment = "text=Listen,that"
+	if m := Resolve(l, sc).Matches[0]; m.Quality != Near || sc.Line(m.Range) != want[0].line {
+		t.Errorf("old layer: %s %q", m.Quality, sc.Line(m.Range))
+	}
+	// subtitles out and read back: the whole lines, the cut's times
+	subs, _ := res.Subtitles(SubtitleOptions{})
+	var srt bytes.Buffer
+	if err = WriteSRT(&srt, subs); err != nil {
+		t.Fatal(err)
+	}
+	es, _, err := ReadSRT(&srt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := Align(sc, es)
+	for i, w := range want {
+		m := again.Matches[i]
+		if !m.Found() || sc.Line(m.Range) != w.line || strings.Join(strings.Fields(es[i].Text), " ") != w.line {
+			t.Errorf("read back, entry %d: %s %q (%q), want %q", i+1, m.Quality, sc.Line(m.Range), es[i].Text, w.line)
+		}
+	}
+}

@@ -18,9 +18,12 @@ func readFile(t *testing.T, name string) []Entry {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	es, err := Read(f, name, "", timecode.R24)
+	es, bad, err := Read(f, name, "", timecode.R24)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if name != "bad.srt" && len(bad) > 0 {
+		t.Errorf("%s: %v", name, bad)
 	}
 	return es
 }
@@ -66,18 +69,19 @@ func TestReadFormats(t *testing.T) {
 }
 
 func TestReadCSVWithoutHeader(t *testing.T) {
-	es, err := ReadCSV(strings.NewReader("1.5,3,\"Hello, you\",MARY,noise\n00:00:04.000,00:00:05.000,Bye\n"), timecode.R25)
+	es, _, err := ReadCSV(strings.NewReader("1.5,3,\"Hello, you\",MARY,noise\n00:00:04.000,00:00:05.000,Bye\n"),
+		timecode.R25)
 	if err != nil || len(es) != 2 || es[0].Text != "Hello, you" || es[0].Speaker != "MARY" ||
 		es[0].Reason != "noise" || es[1].Start != 4*time.Second {
 		t.Errorf("%+v %v", es, err)
 	}
-	if _, err := ReadCSV(strings.NewReader("start,end,text\nsoon,later,x\n"), timecode.R25); err == nil {
+	if _, _, err := ReadCSV(strings.NewReader("start,end,text\nsoon,later,x\n"), timecode.R25); err == nil {
 		t.Error("bad times read")
 	}
 }
 
 func TestVTTEntities(t *testing.T) {
-	es,
+	es, _,
 		err := ReadVTT(strings.NewReader("WEBVTT\n\n00:01.000 --> 00:02.000\n<v.loud Mr. Smith>Tom &amp; Jerry " +
 		"&lt;3<00:01.500> <c.x>now</c>\n"))
 	if err != nil || len(es) != 1 || es[0].Speaker != "Mr. Smith" || es[0].Text != "Tom & Jerry <3 now" {
@@ -92,7 +96,7 @@ func TestWriteRoundTrip(t *testing.T) {
 	if err := WriteVTT(&b, es); err != nil {
 		t.Fatal(err)
 	}
-	back, err := ReadVTT(&b)
+	back, _, err := ReadVTT(&b)
 	if err != nil || len(back) != len(es) {
 		t.Fatalf("%d of %d (%v)", len(back), len(es), err)
 	}
@@ -109,8 +113,58 @@ func TestWriteRoundTrip(t *testing.T) {
 	if !strings.Contains(b.String(), "6\n00:00:11,500 --> 00:00:12,400\n- Are you sure?\n- Yes.\n") {
 		t.Errorf("srt:\n%s", b.String())
 	}
-	back, err = ReadSRT(&b)
+	back, _, err = ReadSRT(&b)
 	if err != nil || len(back) != len(es) || back[6].Text != "Yes." || back[6].Start != es[6].Start {
 		t.Errorf("srt back: %d %v", len(back), err)
+	}
+}
+
+// What is not a timed line as it should be is said, line by line, and
+// the rest read: a cue without a timing line, one without text, one
+// that ends before it starts (kept).
+func TestMalformed(t *testing.T) {
+	f, err := os.Open(filepath.Join("testdata", "bad.srt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	es, bad, err := Read(f, "bad.srt", "", timecode.R24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, e := range es {
+		texts = append(texts, e.Text)
+	}
+	if len(es) != 3 || es[1].Start != 3*time.Second || es[2].End != 8*time.Second {
+		t.Errorf("entries: %q", texts)
+	}
+	want := []struct {
+		line int
+		what string
+	}{{9, "no timing line"}, {13, "without text"}, {16, "before it starts"}, {20, "without text"}}
+	if len(bad) != len(want) {
+		t.Fatalf("malformed: %v", bad)
+	}
+	for i, w := range want {
+		if bad[i].Line != w.line || !strings.Contains(bad[i].What, w.what) {
+			t.Errorf("malformed %d: %v, want line %d %q", i, bad[i], w.line, w.what)
+		}
+	}
+	if s := bad[0].String(); !strings.HasPrefix(s, `line 9: no timing line (start --> end) but "soon --> later"`) {
+		t.Errorf("%s", s)
+	}
+	// the same in the other formats
+	_, bad, err = ReadVTT(strings.NewReader("WEBVTT\n\nNOTE fine\n\n00:01.000 --> 00:02.000\n\nx\n00:03.000\nWhat?\n"))
+	if err != nil || len(bad) != 2 || bad[0].Line != 5 || bad[1].Line != 7 {
+		t.Errorf("vtt: %v", bad)
+	}
+	_, bad, err = ReadLabels(strings.NewReader("1\t2\tHello\n3\t4\t\n6\t5\tBye\n"))
+	if err != nil || len(bad) != 2 || bad[0].Line != 2 || bad[1].Line != 3 {
+		t.Errorf("labels: %v", bad)
+	}
+	_, bad, err = ReadCSV(strings.NewReader("start,end,text\n1,2,Hello\n3,4,\n\"6\",5,\"Bye,\nthen\"\n"), timecode.R24)
+	if err != nil || len(bad) != 2 || bad[0].Line != 3 || bad[1].Line != 4 {
+		t.Errorf("csv: %v", bad)
 	}
 }

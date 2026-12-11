@@ -26,7 +26,7 @@ func timed(t *testing.T, name string) *timing.Result {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	es, err := timing.Read(f, name, "", timecode.R24)
+	es, _, err := timing.Read(f, name, "", timecode.R24)
 	if err != nil {
 		t.Fatal(err)
 	}

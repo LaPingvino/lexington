@@ -65,7 +65,8 @@ type Script struct {
 	// Action: its action paragraphs are units too (SDH).
 	Action bool
 	*textfrag.Text
-	unitOf []int // each word's unit
+	unitOf []int    // each word's unit
+	spans  [][2]int // each unit's place in Text, in bytes
 }
 
 // NewScript is a screenplay's units: its speeches, and its action
@@ -156,6 +157,7 @@ func (r *unitReader) row(i int, l lex.Line) {
 func newScript(units []Unit, action bool) *Script {
 	var b strings.Builder
 	var kept []Unit
+	var spans [][2]int
 	index := map[int]int{} // each unit kept's place among them
 	for i, u := range units {
 		if u.Text == "" {
@@ -164,6 +166,7 @@ func newScript(units []Unit, action bool) *Script {
 		if b.Len() > 0 {
 			b.WriteString("\n\n")
 		}
+		spans = append(spans, [2]int{b.Len(), b.Len() + len(u.Text)})
 		b.WriteString(u.Text)
 		index[i] = len(kept)
 		kept = append(kept, u)
@@ -177,7 +180,7 @@ func newScript(units []Unit, action bool) *Script {
 	for i := range kept {
 		kept[i].Translation, kept[i].Translates = re(kept[i].Translation), re(kept[i].Translates)
 	}
-	sc := &Script{Units: kept, Action: action, Text: textfrag.NewText(b.String())}
+	sc := &Script{Units: kept, Action: action, Text: textfrag.NewText(b.String()), spans: spans}
 	sc.unitOf = make([]int, len(sc.Words))
 	end, u := 0, 0 // the unit's end in the text, in bytes
 	if len(kept) > 0 {
@@ -243,12 +246,20 @@ func (sc *Script) UnitsIn(r textfrag.Range) []int {
 
 // Line is the script's text of a range of its words as a line to say:
 // with the punctuation around the words (a closing full stop, an
-// opening quote), the units' breaks as spaces.
+// opening quote), the units' breaks as spaces. From a unit's first word
+// it is from the unit's start, to its last to its end: what is written
+// before or after the words (a symbol, an emoji, a dash) is the line's.
 func (sc *Script) Line(r textfrag.Range) string {
 	if r.From >= r.To || r.To > len(sc.Words) {
 		return ""
 	}
 	start, end := sc.Spans[r.From][0], sc.Spans[r.To-1][1]
+	if u := sc.Units[sc.unitOf[r.From]]; r.From == u.From {
+		start = sc.spans[sc.unitOf[r.From]][0]
+	}
+	if u := sc.Units[sc.unitOf[r.To-1]]; r.To == u.To {
+		end = sc.spans[sc.unitOf[r.To-1]][1]
+	}
 	for start > 0 {
 		c := rune(sc.Text.Text[start-1])
 		if c >= 0x80 || unicode.IsSpace(c) || unicode.IsLetter(c) || unicode.IsDigit(c) || c == ',' || c == '.' {
@@ -330,8 +341,33 @@ func Align(sc *Script, es []Entry) *Result {
 		}
 		res.Matches[i] = mt
 	}
+	m.whole(res.Matches)
 	res.Cut = m.cut()
 	return res
+}
+
+// whole widens each near match to its units' edges, over the words no
+// entry took: a line changed at its first or last word is found short
+// of that word (dropping it costs what changing it does), and the line
+// to say is the script's whole line. Done once all entries have their
+// places, so that a speech said in several cues keeps each its part.
+func (m *matcher) whole(ms []Match) {
+	for i := range ms {
+		mt := &ms[i]
+		if mt.Quality != Near || mt.From >= mt.To {
+			continue
+		}
+		first, last := m.sc.Units[m.sc.unitOf[mt.From]], m.sc.Units[m.sc.unitOf[mt.To-1]]
+		for mt.From > first.From && !m.used[mt.From-1] {
+			mt.From--
+			m.used[mt.From] = true
+		}
+		for mt.To < last.To && !m.used[mt.To] {
+			m.used[mt.To] = true
+			mt.To++
+		}
+		mt.Distance = textfrag.Distance(m.ws[i], m.sc.Words[mt.From:mt.To])
+	}
 }
 
 // take marks a found match's words as taken.

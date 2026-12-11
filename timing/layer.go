@@ -119,6 +119,7 @@ func Resolve(l Layer, sc *Script) *Result {
 		}
 		res.Matches[i] = mt
 	}
+	m.whole(res.Matches)
 	res.Cut = m.cut()
 	return res
 }

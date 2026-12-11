@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,4 +146,28 @@ func outOr(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// A timing's malformed cues are said on stderr, and the rest is read.
+func TestTimingMalformed(t *testing.T) {
+	dir := t.TempDir()
+	var notes bytes.Buffer
+	log.SetOutput(&notes)
+	defer log.SetOutput(os.Stderr)
+	got := runTiming(t, dir, filepath.Join(dir, "subs.srt"), "-timing", filepath.Join(timingData, "bad.srt"),
+		filepath.Join(timingData, "changed.fountain"), filepath.Join(dir, "subs.srt"))
+	if strings.Count(got, "-->") != 3 || !strings.Contains(got, "Listen. Do you hear that humming?\n") {
+		t.Errorf("subs.srt:\n%s", got)
+	}
+	for _, want := range []string{
+		`bad.srt: line 9: no timing line (start --> end) but "soon --> later"; left out: "Old ships come back."`,
+		"bad.srt: line 13: a cue (00:00:06,000 --> 00:00:07,000) without text; left out",
+		"bad.srt: line 16: ends (00:00:08,000) before it starts (00:00:09,000); kept",
+		"bad.srt: line 20: a cue",
+		"bad.srt: 3 timed lines",
+	} {
+		if !strings.Contains(notes.String(), want) {
+			t.Errorf("no %q in\n%s", want, notes.String())
+		}
+	}
 }
