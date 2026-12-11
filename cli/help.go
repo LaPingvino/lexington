@@ -106,7 +106,7 @@ var helpTopics = []helpTopic{
 			"subtitles of the script's text at the cut's times, or the match as a layer for Accolade. " +
 			"The script is never changed. To mark lines for ADR: -to spotting.csv, fill in the reason column " +
 			"in a spreadsheet, then -timing spotting.csv -to adr.pdf.",
-		Flags: []string{"timing", "fps", "cue", "reel", "sublength", "subspeed", "sdh"}},
+		Flags: []string{"timing", "fps", "cue", "reel", "sublength", "subspeed", "sdh", "changed"}},
 }
 
 // helpCommon are -h's examples: what most runs are.

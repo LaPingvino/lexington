@@ -70,7 +70,7 @@ func TestADRSheet(t *testing.T) {
 func TestSpottingList(t *testing.T) {
 	res := timed(t, "film.srt")
 	tb, err := TimingTable(KindSpotting, res, TimingOptions{Rate: timecode.R25, ReelLength: 20 * time.Second,
-		CuePattern: "{reel}{n:03}"})
+		CuePattern: "{reel}{n:03}", MarkChanged: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestSpottingList(t *testing.T) {
 		r[ColCharacter].Text != "" {
 		t.Errorf("row 12: %v", r)
 	}
-	adr, err := TimingTable(KindADR, res, TimingOptions{})
+	adr, err := TimingTable(KindADR, res, TimingOptions{MarkChanged: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,5 +131,29 @@ func TestADRScript(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("no\n%s\nin\n%s", want, s)
 		}
+	}
+}
+
+// A near match is no ADR line unless MarkChanged asks for it: with a
+// transcription as the timing, near matches are its own slips.
+func TestMarkChangedOff(t *testing.T) {
+	res := timed(t, "film.srt")
+	off, err := TimingTable(KindSpotting, res, TimingOptions{Rate: timecode.R25, ReelLength: 20 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := off.Rows[4]; r[ColReason].Text != "" || r[ColMatch].Text != "near" {
+		t.Errorf("row 5 without MarkChanged: %v", r)
+	}
+	on, err := TimingTable(KindADR, res, TimingOptions{Rate: timecode.R25, MarkChanged: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adr, err := TimingTable(KindADR, res, TimingOptions{Rate: timecode.R25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(on.Rows) != len(adr.Rows)+1 {
+		t.Errorf("ADR rows: %d with MarkChanged, %d without", len(on.Rows), len(adr.Rows))
 	}
 }

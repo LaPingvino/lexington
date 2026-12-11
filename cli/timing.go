@@ -42,6 +42,9 @@ type TimingOptions struct {
 	// SDH matches action lines too (subtitles for the deaf and hard of
 	// hearing describe sounds).
 	SDH bool
+	// Changed puts the lines the script has changed since they were shot
+	// on the ADR sheet (report.TimingOptions.MarkChanged).
+	Changed bool
 }
 
 // The outputs of a run with a timing (-to): a report, subtitles, or the
@@ -244,7 +247,8 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 		case timingLayer:
 			return res.Layer(o.Timing.File, rate.String()).Write(w)
 		}
-		t, terr := report.TimingTable(kind, res, report.TimingOptions{Rate: rate, CuePattern: o.Timing.Cue, ReelLength: reel})
+		t, terr := report.TimingTable(kind, res, report.TimingOptions{Rate: rate, CuePattern: o.Timing.Cue, ReelLength: reel,
+			MarkChanged: o.Timing.Changed})
 		if terr != nil {
 			return terr
 		}

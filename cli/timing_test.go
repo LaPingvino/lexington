@@ -106,7 +106,7 @@ func TestTimingMarkingRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	adr := filepath.Join(dir, "adr.csv")
-	got = runTiming(t, dir, adr, "-timing", spotting, "-to", "adr.csv", script, adr)
+	got = runTiming(t, dir, adr, "-timing", spotting, "-to", "adr.csv", "-changed", script, adr)
 	want := "TOM 1-002,1,TOM,00:00:11:12,00:00:12:09,00:21,Yes.,Yes.,noise,plane,,exact\r\n" +
 		"1-001,1,,00:00:27:12,00:00:28:12,01:00,Hold the rail.,,new line,not in the script,,added\r\n"
 	if !strings.HasSuffix(got, want) || strings.Count(got, "\r\n") != 4 {

@@ -769,6 +769,9 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"faster ones are reported.")
 	fs.BoolVar(&st.o.Timing.SDH, "sdh", false,
 		"With -timing: match the action lines too (subtitles for the deaf and hard of hearing: [a gull cries]).")
+	fs.BoolVar(&st.o.Timing.Changed, "changed", false,
+		"With -timing and -to adr: put the lines the script has changed since they were shot on the sheet too, "+
+			"reason \"line changed\" (off by default: a transcription's slips would read as changes).")
 	fs.StringVar(&st.o.LockFile, "lock", "",
 		"Keep the locked pages in this file (as -lockpages writes them): each page's breaks and number, A-pages (12A) for text that grew; the FDX gets them as <LockedPages>.")
 	fs.BoolVar(&st.o.LockPages, "lockpages", false,

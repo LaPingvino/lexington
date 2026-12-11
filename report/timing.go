@@ -93,12 +93,19 @@ type TimingOptions struct {
 	// ReelLength is how long a reel runs, the first from 0; 0 for all
 	// in one reel.
 	ReelLength time.Duration
+	// MarkChanged gives a line the script has changed since it was shot
+	// (a near match) the reason ReasonChanged when the timing gives none,
+	// so it goes on the ADR sheet. Off by default: with a transcription
+	// (Whisper and the like) as the timing, near matches are mostly the
+	// transcription's own slips, not changed lines.
+	MarkChanged bool
 }
 
 // TimingTable is the report kind (KindADR, KindSpotting) of a timing
 // matched to a script: the spotting list a row for each entry, in the
 // order of their times; the ADR sheet those with a reason (the timing's,
-// or ReasonChanged for a line the script has changed). Cut lines are no
+// or, with MarkChanged, ReasonChanged for a line the script has
+// changed). Cut lines are no
 // rows: they are not in the film (Result.Cut).
 func TimingTable(kind string, res *timing.Result, o TimingOptions) (Table, error) {
 	t := Table{Kind: kind, Columns: TimingColumns}
@@ -149,7 +156,7 @@ func timingRow(res *timing.Result, i int, o TimingOptions) []Cell {
 			}
 			character = strings.Join(names, " / ")
 		}
-		if mt.Quality == timing.Near && reason == "" {
+		if o.MarkChanged && mt.Quality == timing.Near && reason == "" {
 			reason = ReasonChanged
 		}
 	case timing.Ambiguous:
