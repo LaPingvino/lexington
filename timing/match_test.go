@@ -55,7 +55,8 @@ var wantFilm = []string{
 
 func TestAlignFormats(t *testing.T) {
 	sc := scriptFile(t, false)
-	if len(sc.Units) != 10 || sc.Units[3].Text != "The boat is not coming tonight. The harbour master closed the port at six." {
+	if len(sc.Units) != 10 ||
+		sc.Units[3].Text != "The boat is not coming tonight. The harbour master closed the port at six." {
 		t.Fatalf("units: %d %q", len(sc.Units), sc.Units[3].Text)
 	}
 	for _, name := range []string{"film.srt", "film.vtt", "film.labels.txt", "film.timing.csv"} {
@@ -88,8 +89,10 @@ func TestAlignRepeated(t *testing.T) {
 		t.Errorf("got %q want %q", got, want)
 	}
 	// an improvised "Yes." before the script's: added, the script's kept for its own
-	sc = script(t, "INT. A - DAY\n\nANNA\nIs the lamp still burning?\n\nTOM\nThen we wait for the boat tonight.\n\nANNA\nYes.\n", false)
-	es = []Entry{{Text: "Is the lamp still burning?"}, {Text: "Yes."}, {Text: "Then we wait for the boat tonight."}, {Text: "Yes."}}
+	sc = script(t,
+		"INT. A - DAY\n\nANNA\nIs the lamp still burning?\n\nTOM\nThen we wait for the boat tonight.\n\nANNA\nYes.\n", false)
+	es = []Entry{{Text: "Is the lamp still burning?"}, {Text: "Yes."},
+		{Text: "Then we wait for the boat tonight."}, {Text: "Yes."}}
 	got = summary(Align(sc, es))
 	want = []string{"ANNA@00 exact", "added", "TOM@01 exact", "ANNA@02 exact"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
@@ -107,7 +110,9 @@ func TestAlignRepeated(t *testing.T) {
 // script (out of the film's order), nothing to tell which: ambiguous,
 // with both places.
 func TestAlignAmbiguous(t *testing.T) {
-	sc := script(t, "INT. A - DAY\n\nTOM\nWe should go home now.\n\nANNA\nThe night is long and dark here.\n\nTOM\nWe should go home now.\n\nANNA\nIt was a fine day for it.\n", false)
+	sc := script(t,
+		"INT. A - DAY\n\nTOM\nWe should go home now.\n\nANNA\nThe night is long and dark here.\n\nTOM\nWe should go "+
+			"home now.\n\nANNA\nIt was a fine day for it.\n", false)
 	es := []Entry{{Text: "It was a fine day for it."}, {Text: "We should go home now."}}
 	res := Align(sc, es)
 	got := summary(res)
@@ -149,8 +154,12 @@ func TestLayerRoundTrip(t *testing.T) {
 	if err != nil || len(l.Links) != 12 || l.Links[0].Entry.Start != res.Entries[0].Start {
 		t.Fatalf("read back: %v %d", err, len(l.Links))
 	}
-	src, _ := os.ReadFile(filepath.Join("testdata", "film.fountain"))
-	edited := strings.Replace(string(src), "ANNA\nIs the lamp still burning?\n", "GRETA\nA new line at the top.\n\nANNA\nIs the lamp still burning?\n", 1)
+	src, err := os.ReadFile(filepath.Join("testdata", "film.fountain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(src), "ANNA\nIs the lamp still burning?\n",
+		"GRETA\nA new line at the top.\n\nANNA\nIs the lamp still burning?\n", 1)
 	edited = strings.Replace(edited, "closed the port at six", "shut the port at six", 1)
 	sc2 := script(t, edited, false)
 	res2 := Resolve(l, sc2)

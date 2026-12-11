@@ -127,57 +127,56 @@ func (t *Text) Directive(r Range) (d Directive, unique bool) {
 	if r.From < 0 || r.To > len(t.Words) || r.From >= r.To {
 		return Directive{}, false
 	}
-	n := r.To - r.From
-	shown := t.Shown
-	mk := func(k, m int) Directive {
-		if k+m >= n {
-			return Directive{Start: shown(r.From, r.To)}
-		}
-		return Directive{Start: shown(r.From, r.From+k), End: shown(r.To-m, r.To)}
-	}
-	finds := func(d Directive) bool {
-		got := t.Find(d)
-		return len(got) == 1 && got[0] == r
-	}
-	try := func(pre, suf string) (Directive, bool) {
-		// the fewest words first: k of the start, m of the end
-		for total := 1; total <= min(n, 2*maxTerm); total++ {
-			for k := min(total, maxTerm); k >= 1; k-- {
-				m := total - k
-				if m > maxTerm || k+m < n && m == 0 || k+m > n {
-					continue
-				}
-				d := mk(k, m)
-				d.Prefix, d.Suffix = pre, suf
-				if finds(d) {
-					return d, true
-				}
-			}
-		}
-		return Directive{}, false
-	}
-	if d, ok := try("", ""); ok {
-		return d, true
-	}
-	before := func(k int) string { return shown(max(0, r.From-k), r.From) }
-	after := func(k int) string { return shown(r.To, min(len(t.Words), r.To+k)) }
+	before := func(k int) string { return t.Shown(max(0, r.From-k), r.From) }
+	after := func(k int) string { return t.Shown(r.To, min(len(t.Words), r.To+k)) }
+	contexts := [][2]string{{"", ""}}
 	for k := 1; k <= maxContext && r.From-k >= 0; k++ {
-		if d, ok := try(before(k), ""); ok {
-			return d, true
-		}
+		contexts = append(contexts, [2]string{before(k), ""})
 	}
 	for k := 1; k <= maxContext && r.To+k <= len(t.Words); k++ {
-		if d, ok := try("", after(k)); ok {
-			return d, true
-		}
+		contexts = append(contexts, [2]string{"", after(k)})
 	}
 	pre, suf := before(maxContext), after(maxContext)
-	if d, ok := try(pre, suf); ok {
-		return d, true
+	contexts = append(contexts, [2]string{pre, suf})
+	for _, c := range contexts {
+		if found, ok := t.shortest(r, c[0], c[1]); ok {
+			return found, true
+		}
 	}
-	d = mk(min(n, 4), min(max(n-4, 0), 3))
+	n := r.To - r.From
+	d = t.terms(r, min(n, 4), min(max(n-4, 0), 3))
 	d.Prefix, d.Suffix = pre, suf
 	return d, false
+}
+
+// terms is the directive of range r's first k words and last m (all of
+// it as the start when they meet).
+func (t *Text) terms(r Range, k, m int) Directive {
+	if k+m >= r.To-r.From {
+		return Directive{Start: t.Shown(r.From, r.To)}
+	}
+	return Directive{Start: t.Shown(r.From, r.From+k), End: t.Shown(r.To-m, r.To)}
+}
+
+// shortest is the directive with the fewest words that finds range r
+// alone, with the context pre and suf: k of the start and m of the end,
+// the fewest in all first.
+func (t *Text) shortest(r Range, pre, suf string) (Directive, bool) {
+	n := r.To - r.From
+	for total := 1; total <= min(n, 2*maxTerm); total++ {
+		for k := min(total, maxTerm); k >= 1; k-- {
+			m := total - k
+			if m > maxTerm || k+m < n && m == 0 || k+m > n {
+				continue
+			}
+			d := t.terms(r, k, m)
+			d.Prefix, d.Suffix = pre, suf
+			if got := t.Find(d); len(got) == 1 && got[0] == r {
+				return d, true
+			}
+		}
+	}
+	return Directive{}, false
 }
 
 // Near is a stretch of a text found for words that may differ from it:

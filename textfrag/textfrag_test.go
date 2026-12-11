@@ -162,7 +162,8 @@ func TestTextDirective(t *testing.T) {
 func TestNearest(t *testing.T) {
 	tx := NewText("The boat is not coming tonight. The harbour master closed the port at six. Yes.")
 	got := tx.Nearest(Words("The harbour master closed the harbour at six"), 0, len(tx.Words), 2)
-	if len(got) != 1 || got[0].Distance != 1 || tx.Shown(got[0].From, got[0].To) != "The harbour master closed the port at six" {
+	if len(got) != 1 || got[0].Distance != 1 ||
+		tx.Shown(got[0].From, got[0].To) != "The harbour master closed the port at six" {
 		t.Errorf("near: %+v", got)
 	}
 	if got := tx.Nearest(Words("something else entirely here"), 0, len(tx.Words), 1); got != nil {

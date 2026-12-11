@@ -68,7 +68,10 @@ func TestClockTime(t *testing.T) {
 	for _, r := range []Rate{R23976, R24, R25, R2997DF, R2997NDF, R30, R50, R5994DF, R5994NDF} {
 		for n := int64(0); n < 5000; n += 7 {
 			// a frame's start, written to the millisecond, is that frame
-			ms, _ := ParseClock(Clock(r.Duration(n), ','))
+			ms, err := ParseClock(Clock(r.Duration(n), ','))
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got := r.Frames(ms); got != n {
 				t.Fatalf("%s frame %d: %s is frame %d", r, n, Clock(r.Duration(n), ','), got)
 			}
@@ -117,7 +120,8 @@ func TestParseClock(t *testing.T) {
 
 func TestParseRate(t *testing.T) {
 	for in, want := range map[string]Rate{
-		"23.976": R23976, "23.98": R23976, "24": R24, "25fps": R25, "29.97 DF": R2997DF, "29.97df": R2997DF,
+		"23.976": R23976, "23.98": R23976, "30df": R2997DF, "60 DF": R5994DF, "24": R24, "25fps": R25,
+		"29.97 DF": R2997DF, "29.97df": R2997DF,
 		"29.97": R2997NDF, "29.97 NDF": R2997NDF, "30": R30, "50": R50, "59.94DF": R5994DF, "59.94": R5994NDF,
 	} {
 		got, err := ParseRate(in)

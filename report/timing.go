@@ -40,7 +40,7 @@ var TimingKinds = []string{KindADR, KindSpotting}
 var TimingColumns = []Column{
 	{Key: "cue", Title: "Cue"},
 	{Numeric: true, Key: "reel", Title: "Reel"},
-	{Key: "character", Title: "Character"},
+	{Key: "character", Title: titleCharacter},
 	{Numeric: true, Key: "in", Title: "In"},
 	{Numeric: true, Key: "out", Title: "Out"},
 	{Numeric: true, Key: "duration", Title: "Duration"},
@@ -51,6 +51,8 @@ var TimingColumns = []Column{
 	{Key: "take", Title: "Take"},
 	{Key: "match", Title: "Match", Data: true},
 }
+
+const titleCharacter = "Character"
 
 // The columns' places in a row.
 const (
@@ -119,56 +121,62 @@ func TimingTable(kind string, res *timing.Result, o TimingOptions) (Table, error
 	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(res.Entries[a].Start, res.Entries[b].Start) })
 	counts := map[string]int{}
 	for _, i := range order {
-		e, mt := res.Entries[i], res.Matches[i]
-		sc := res.Script
-		reason, notes := e.Reason, e.Notes
-		character := timing.CueName(e.Speaker)
-		toRecord := ""
-		switch mt.Quality {
-		case timing.Exact, timing.Near:
-			toRecord = sc.Line(mt.Range)
-			if character == "" {
-				var names []string
-				for _, u := range sc.UnitsIn(mt.Range) {
-					if n := sc.Units[u].Speaker; n != "" && !slices.Contains(names, n) {
-						names = append(names, n)
-					}
-				}
-				character = strings.Join(names, " / ")
-			}
-			if mt.Quality == timing.Near && reason == "" {
-				reason = ReasonChanged
-			}
-		case timing.Ambiguous:
-			notes = join(notes, fmt.Sprintf("in the script %d times", len(mt.Candidates)))
-		case timing.Added:
-			notes = join(notes, "not in the script")
-		}
-		if kind == KindADR && reason == "" {
+		row := timingRow(res, i, o)
+		if kind == KindADR && row[ColReason].Text == "" {
 			continue
 		}
-		in, out := timecode.At(e.Start, o.Rate), timecode.At(e.End, o.Rate)
-		reel := 1
-		if o.ReelLength > 0 {
-			reel = 1 + int(e.Start/o.ReelLength)
-		}
-		dur := out.Sub(in)
-		t.Rows = append(t.Rows, []Cell{
-			text(cueNumber(pattern, character, reel, counts)),
-			num(reel),
-			text(character),
-			{Text: in.String(), Value: float64(in.Frame)},
-			{Text: out.String(), Value: float64(out.Frame)},
-			{Text: shortDuration(dur, o.Rate), Value: float64(dur)},
-			text(strings.Join(strings.Fields(e.Text), " ")),
-			text(toRecord),
-			text(reason),
-			text(notes),
-			text(""),
-			text(string(mt.Quality)),
-		})
+		row[ColCue] = text(cueNumber(pattern, row[ColCharacter].Text, int(row[ColReel].Value), counts))
+		t.Rows = append(t.Rows, row)
 	}
 	return t, nil
+}
+
+// timingRow is entry i's row, its cue not numbered yet.
+func timingRow(res *timing.Result, i int, o TimingOptions) []Cell {
+	e, mt, sc := res.Entries[i], res.Matches[i], res.Script
+	reason, notes := e.Reason, e.Notes
+	character := timing.CueName(e.Speaker)
+	toRecord := ""
+	switch mt.Quality {
+	case timing.Exact, timing.Near:
+		toRecord = sc.Line(mt.Range)
+		if character == "" {
+			var names []string
+			for _, u := range sc.UnitsIn(mt.Range) {
+				if n := sc.Units[u].Speaker; n != "" && !slices.Contains(names, n) {
+					names = append(names, n)
+				}
+			}
+			character = strings.Join(names, " / ")
+		}
+		if mt.Quality == timing.Near && reason == "" {
+			reason = ReasonChanged
+		}
+	case timing.Ambiguous:
+		notes = join(notes, fmt.Sprintf("in the script %d times", len(mt.Candidates)))
+	case timing.Added:
+		notes = join(notes, "not in the script")
+	}
+	in, out := timecode.At(e.Start, o.Rate), timecode.At(e.End, o.Rate)
+	reel := 1
+	if o.ReelLength > 0 {
+		reel = 1 + int(e.Start/o.ReelLength)
+	}
+	dur := out.Sub(in)
+	return []Cell{
+		{},
+		num(reel),
+		text(character),
+		{Text: in.String(), Value: float64(in.Frame)},
+		{Text: out.String(), Value: float64(out.Frame)},
+		{Text: shortDuration(dur, o.Rate), Value: float64(dur)},
+		text(strings.Join(strings.Fields(e.Text), " ")),
+		text(toRecord),
+		text(reason),
+		text(notes),
+		text(""),
+		text(string(mt.Quality)),
+	}
 }
 
 func join(a, b string) string {
@@ -195,7 +203,16 @@ func shortDuration(frames int64, r timecode.Rate) string {
 	return fmt.Sprintf("%02d:%02d", s, f)
 }
 
-var cueSlot = regexp.MustCompile(`\{(initials|name|reel|n)(?::(0?)(\d+))?\}`)
+// The slots of a cue pattern.
+const (
+	slotInitials = "initials"
+	slotName     = "name"
+	slotReel     = "reel"
+	slotN        = "n"
+)
+
+var cueSlot = regexp.MustCompile(`\{(` + strings.Join([]string{slotInitials, slotName, slotReel, slotN}, "|") +
+	`)(?::(0?)(\d+))?\}`)
 
 // cueNumber fills a cue pattern for a line; counts are the lines
 // numbered so far, by the text of the pattern without {n}.
@@ -205,13 +222,13 @@ func cueNumber(pattern, character string, reel int, counts map[string]int) strin
 			m := cueSlot.FindStringSubmatch(s)
 			var v string
 			switch m[1] {
-			case "initials":
+			case slotInitials:
 				v = Initials(character)
-			case "name":
+			case slotName:
 				v = character
-			case "reel":
+			case slotReel:
 				v = strconv.Itoa(reel)
-			case "n":
+			case slotN:
 				if !withN {
 					return "\x00"
 				}

@@ -29,6 +29,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -63,7 +64,8 @@ type entryJSON struct {
 
 // MarshalJSON writes the entry with its times as HH:MM:SS.mmm.
 func (e Entry) MarshalJSON() ([]byte, error) {
-	return json.Marshal(entryJSON{timecode.Clock(e.Start, '.'), timecode.Clock(e.End, '.'), e.Text, e.Speaker, e.Reason, e.Notes, e.ID})
+	return json.Marshal(entryJSON{timecode.Clock(e.Start, '.'), timecode.Clock(e.End, '.'),
+		e.Text, e.Speaker, e.Reason, e.Notes, e.ID})
 }
 
 // UnmarshalJSON reads what MarshalJSON writes.
@@ -248,8 +250,8 @@ func ReadVTT(r io.Reader) ([]Entry, error) {
 		if k == 0 && strings.HasPrefix(b[0], "WEBVTT") {
 			continue
 		}
-		head := strings.Fields(b[0] + " ")
-		if len(head) > 0 && (head[0] == "NOTE" || head[0] == "STYLE" || head[0] == "REGION") && !strings.Contains(b[0], "-->") {
+		if head := strings.Fields(b[0] + " "); len(head) > 0 && !strings.Contains(b[0], "-->") &&
+			slices.Contains([]string{"NOTE", "STYLE", "REGION"}, head[0]) {
 			continue
 		}
 		i := 0
@@ -372,29 +374,59 @@ func ReadLabels(r io.Reader) ([]Entry, error) {
 	return out, sc.Err()
 }
 
+// The fields a CSV's columns fill.
+const (
+	fieldStart = iota
+	fieldEnd
+	fieldText
+	fieldSpeaker
+	fieldReason
+	fieldNotes
+	fieldID
+	fieldCount
+)
+
 // csvColumns are the names a CSV's header may give its columns, by the
 // field they fill (lower case, spaces, dashes and underscores left out).
-var csvColumns = map[string][]string{
-	"start":   {"start", "in", "begin", "from", "starttime", "timecodein", "tcin", "recordin", "recin", "srcin", "time", "timecode"},
-	"end":     {"end", "out", "stop", "to", "endtime", "timecodeout", "tcout", "recordout", "recout", "srcout"},
-	"text":    {"text", "line", "dialogue", "dialog", "subtitle", "caption", "words", "transcript", "lineasshot", "content"},
-	"speaker": {"character", "speaker", "name", "who", "role", "voice", "actor"},
-	"reason":  {"reason", "adrreason", "why"},
-	"notes":   {"notes", "note", "comment", "comments", "remarks"},
-	"id":      {"cue", "id", "number", "no", "#", "cuenumber"},
+var csvColumns = [fieldCount][]string{
+	fieldStart: {"start", "in", "begin", "from", "starttime", "timecodein", "tcin", "recordin", "recin", "srcin",
+		"time", "timecode"},
+	fieldEnd: {"end", "out", "stop", "to", "endtime", "timecodeout", "tcout", "recordout", "recout", "srcout"},
+	fieldText: {"text", "line", "dialogue", "dialog", "subtitle", "caption", "words", "transcript",
+		"lineasshot", "content"},
+	fieldSpeaker: {"character", "speaker", "name", "who", "role", "voice", "actor"},
+	fieldReason:  {"reason", "adrreason", "why"},
+	fieldNotes:   {"notes", "note", "comment", "comments", "remarks"},
+	fieldID:      {"cue", "id", "number", "no", "#", "cuenumber"},
 }
 
-// columnOf is the field a header's name fills, "" for none.
-func columnOf(name string) string {
+// csvPlain are the columns of a CSV without a header row:
+// start,end,text,character,reason,notes.
+var csvPlain = [fieldCount]int{0, 1, 2, 3, 4, 5, -1}
+
+// columnOf is the field a header's name fills, -1 for none.
+func columnOf(name string) int {
 	k := strings.ToLower(strings.NewReplacer(" ", "", "_", "", "-", "", ".", "").Replace(strings.TrimSpace(name)))
 	for field, names := range csvColumns {
-		for _, n := range names {
-			if k == n {
-				return field
-			}
+		if slices.Contains(names, k) {
+			return field
 		}
 	}
-	return ""
+	return -1
+}
+
+// csvHeader is the columns a CSV's first row names, if it is a header:
+// one that names a start and an end column.
+func csvHeader(row []string) (cols [fieldCount]int, ok bool) {
+	for i := range cols {
+		cols[i] = -1
+	}
+	for i, f := range row {
+		if c := columnOf(f); c >= 0 && cols[c] < 0 {
+			cols[c] = i
+		}
+	}
+	return cols, cols[fieldStart] >= 0 && cols[fieldEnd] >= 0
 }
 
 // ReadCSV reads a table of timed lines: comma, semicolon or tab
@@ -418,44 +450,30 @@ func ReadCSV(r io.Reader, rate timecode.Rate) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	cols := map[string]int{"start": 0, "end": 1, "text": 2, "speaker": 3, "reason": 4, "notes": 5, "id": -1}
+	cols := csvPlain
 	if len(rows) > 0 {
-		named := map[string]int{}
-		for i, f := range rows[0] {
-			if c := columnOf(f); c != "" {
-				if _, dup := named[c]; !dup {
-					named[c] = i
-				}
-			}
+		if named, ok := csvHeader(rows[0]); ok {
+			cols, rows = named, rows[1:]
 		}
-		_, hasStart := named["start"]
-		_, hasEnd := named["end"]
-		if hasStart && hasEnd {
-			cols = map[string]int{"start": -1, "end": -1, "text": -1, "speaker": -1, "reason": -1, "notes": -1, "id": -1}
-			for c, i := range named {
-				cols[c] = i
-			}
-			rows = rows[1:]
-		}
-	}
-	get := func(row []string, c string) string {
-		if i := cols[c]; i >= 0 && i < len(row) {
-			return strings.TrimSpace(row[i])
-		}
-		return ""
 	}
 	var out []Entry
 	for n, row := range rows {
-		if len(row) == 0 || len(row) == 1 && strings.TrimSpace(row[0]) == "" {
+		get := func(c int) string {
+			if i := cols[c]; i >= 0 && i < len(row) {
+				return strings.TrimSpace(row[i])
+			}
+			return ""
+		}
+		if strings.TrimSpace(strings.Join(row, "")) == "" {
 			continue
 		}
-		start, err1 := timecode.ParseAny(get(row, "start"), rate)
-		end, err2 := timecode.ParseAny(get(row, "end"), rate)
+		start, err1 := timecode.ParseAny(get(fieldStart), rate)
+		end, err2 := timecode.ParseAny(get(fieldEnd), rate)
 		if err := errors.Join(err1, err2); err != nil {
 			return nil, fmt.Errorf("CSV row %d: %w", n+1, err)
 		}
-		out = append(out, Entry{Start: start, End: end, Text: get(row, "text"), Speaker: get(row, "speaker"),
-			Reason: get(row, "reason"), Notes: get(row, "notes"), ID: get(row, "id")})
+		out = append(out, Entry{Start: start, End: end, Text: get(fieldText), Speaker: get(fieldSpeaker),
+			Reason: get(fieldReason), Notes: get(fieldNotes), ID: get(fieldID)})
 	}
 	return out, nil
 }
@@ -492,7 +510,7 @@ func WriteSRT(w io.Writer, es []Entry) error {
 	bw := bufio.NewWriter(w)
 	for i, c := range cues(es) {
 		if i > 0 {
-			bw.WriteString("\n")
+			fmt.Fprint(bw, "\n")
 		}
 		fmt.Fprintf(bw, "%d\n%s --> %s\n", i+1, timecode.Clock(c[0].Start, ','), timecode.Clock(c[0].End, ','))
 		for _, e := range c {
@@ -500,7 +518,7 @@ func WriteSRT(w io.Writer, es []Entry) error {
 			if len(c) > 1 {
 				text = "- " + text
 			}
-			bw.WriteString(text + "\n")
+			fmt.Fprint(bw, text+"\n")
 		}
 	}
 	return bw.Flush()
@@ -511,12 +529,12 @@ func WriteSRT(w io.Writer, es []Entry) error {
 // ID as its cue's.
 func WriteVTT(w io.Writer, es []Entry) error {
 	bw := bufio.NewWriter(w)
-	bw.WriteString("WEBVTT\n")
+	fmt.Fprint(bw, "WEBVTT\n")
 	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 	for _, c := range cues(es) {
-		bw.WriteString("\n")
+		fmt.Fprint(bw, "\n")
 		if id := c[0].ID; id != "" && !strings.Contains(id, "-->") && !strings.Contains(id, "\n") {
-			bw.WriteString(id + "\n")
+			fmt.Fprint(bw, id+"\n")
 		}
 		fmt.Fprintf(bw, "%s --> %s\n", timecode.Clock(c[0].Start, '.'), timecode.Clock(c[0].End, '.'))
 		for _, e := range c {
@@ -526,7 +544,7 @@ func WriteVTT(w io.Writer, es []Entry) error {
 			} else if len(c) > 1 {
 				text = "- " + text
 			}
-			bw.WriteString(text + "\n")
+			fmt.Fprint(bw, text+"\n")
 		}
 	}
 	return bw.Flush()

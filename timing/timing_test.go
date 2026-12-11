@@ -55,7 +55,8 @@ func TestReadFormats(t *testing.T) {
 		t.Errorf("srt: %+v %+v %q", srt[5], srt[6], srt[2].Text)
 	}
 	vtt := readFile(t, "film.vtt")
-	if vtt[0].ID != "intro" || vtt[6].Speaker != "Tom" || vtt[8].Speaker != "Anna" || vtt[9].Text != "It's the boat after all." {
+	if vtt[0].ID != "intro" || vtt[6].Speaker != "Tom" || vtt[8].Speaker != "Anna" ||
+		vtt[9].Text != "It's the boat after all." {
 		t.Errorf("vtt: %+v %+v %+v", vtt[0], vtt[6], vtt[9])
 	}
 	csv := readFile(t, "film.timing.csv")
@@ -66,7 +67,8 @@ func TestReadFormats(t *testing.T) {
 
 func TestReadCSVWithoutHeader(t *testing.T) {
 	es, err := ReadCSV(strings.NewReader("1.5,3,\"Hello, you\",MARY,noise\n00:00:04.000,00:00:05.000,Bye\n"), timecode.R25)
-	if err != nil || len(es) != 2 || es[0].Text != "Hello, you" || es[0].Speaker != "MARY" || es[0].Reason != "noise" || es[1].Start != 4*time.Second {
+	if err != nil || len(es) != 2 || es[0].Text != "Hello, you" || es[0].Speaker != "MARY" ||
+		es[0].Reason != "noise" || es[1].Start != 4*time.Second {
 		t.Errorf("%+v %v", es, err)
 	}
 	if _, err := ReadCSV(strings.NewReader("start,end,text\nsoon,later,x\n"), timecode.R25); err == nil {
@@ -75,7 +77,9 @@ func TestReadCSVWithoutHeader(t *testing.T) {
 }
 
 func TestVTTEntities(t *testing.T) {
-	es, err := ReadVTT(strings.NewReader("WEBVTT\n\n00:01.000 --> 00:02.000\n<v.loud Mr. Smith>Tom &amp; Jerry &lt;3<00:01.500> <c.x>now</c>\n"))
+	es,
+		err := ReadVTT(strings.NewReader("WEBVTT\n\n00:01.000 --> 00:02.000\n<v.loud Mr. Smith>Tom &amp; Jerry " +
+		"&lt;3<00:01.500> <c.x>now</c>\n"))
 	if err != nil || len(es) != 1 || es[0].Speaker != "Mr. Smith" || es[0].Text != "Tom & Jerry <3 now" {
 		t.Errorf("%+v %v", es, err)
 	}
@@ -93,12 +97,13 @@ func TestWriteRoundTrip(t *testing.T) {
 		t.Fatalf("%d of %d (%v)", len(back), len(es), err)
 	}
 	for i := range es {
-		if back[i].Start != es[i].Start || back[i].End != es[i].End || back[i].Speaker != es[i].Speaker || back[i].Text != es[i].Text {
+		if back[i].Start != es[i].Start || back[i].End != es[i].End || back[i].Speaker != es[i].Speaker ||
+			back[i].Text != es[i].Text {
 			t.Errorf("vtt %d: %+v, was %+v", i, back[i], es[i])
 		}
 	}
 	b.Reset()
-	if err := WriteSRT(&b, es); err != nil {
+	if err = WriteSRT(&b, es); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), "6\n00:00:11,500 --> 00:00:12,400\n- Are you sure?\n- Yes.\n") {

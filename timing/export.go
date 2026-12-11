@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/LaPingvino/lexington/timecode"
 )
 
 // Subtitles from a script and its timing: the script's text at the
@@ -48,12 +50,8 @@ type Problem struct {
 }
 
 func (p Problem) String() string {
-	return fmt.Sprintf("subtitle %d (%s): %s: %q", p.Cue, clockOf(p.Start), p.Detail, strings.ReplaceAll(p.Text, "\n", " / "))
-}
-
-func clockOf(d time.Duration) string {
-	ms := d / time.Millisecond
-	return fmt.Sprintf("%02d:%02d:%02d,%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
+	return fmt.Sprintf("subtitle %d (%s): %s: %q", p.Cue, timecode.Clock(p.Start, ','), p.Detail,
+		strings.ReplaceAll(p.Text, "\n", " / "))
 }
 
 // Subtitles are the result's entries as subtitles of the script's text
@@ -94,11 +92,19 @@ func (r *Result) Subtitles(o SubtitleOptions) ([]Entry, []Problem) {
 		lastTranslated = -1
 		out = append(out, sub)
 	}
-	var problems []Problem
 	for i := range out {
 		out[i].Text = Break(strings.Join(strings.Fields(out[i].Text), " "), o.MaxLine)
 	}
+	return out, check(out, o)
+}
+
+// check are the subtitles over o's limits.
+func check(out []Entry, o SubtitleOptions) []Problem {
+	var problems []Problem
 	for n, c := range cues(out) {
+		add := func(kind, detail, text string) {
+			problems = append(problems, Problem{n + 1, c[0].Start, kind, detail, text})
+		}
 		chars, lines := 0, 0
 		var text []string
 		for _, e := range c {
@@ -108,23 +114,23 @@ func (r *Result) Subtitles(o SubtitleOptions) ([]Entry, []Problem) {
 				k := utf8.RuneCountInString(l)
 				chars += k
 				if k > o.MaxLine {
-					problems = append(problems, Problem{n + 1, c[0].Start, "length", fmt.Sprintf("a line of %d characters (%d at most)", k, o.MaxLine), l})
+					add("length", fmt.Sprintf("a line of %d characters (%d at most)", k, o.MaxLine), l)
 				}
 			}
 		}
 		all := strings.Join(text, "\n")
 		if lines > 2 {
-			problems = append(problems, Problem{n + 1, c[0].Start, "lines", fmt.Sprintf("%d lines (2 at most)", lines), all})
+			add("lines", fmt.Sprintf("%d lines (2 at most)", lines), all)
 		}
-		if secs := c[0].Duration().Seconds(); secs > 0 {
-			if cps := float64(chars) / secs; cps > o.MaxCPS+1e-9 {
-				problems = append(problems, Problem{n + 1, c[0].Start, "speed", fmt.Sprintf("%.1f characters a second (%g at most)", cps, o.MaxCPS), all})
-			}
-		} else if chars > 0 {
-			problems = append(problems, Problem{n + 1, c[0].Start, "speed", "no time to read it", all})
+		secs := c[0].Duration().Seconds()
+		switch {
+		case secs > 0 && float64(chars)/secs > o.MaxCPS+1e-9:
+			add("speed", fmt.Sprintf("%.1f characters a second (%g at most)", float64(chars)/secs, o.MaxCPS), all)
+		case secs <= 0 && chars > 0:
+			add("speed", "no time to read it", all)
 		}
 	}
-	return out, problems
+	return problems
 }
 
 // Break breaks a text into as few lines of at most max characters as

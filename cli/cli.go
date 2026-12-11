@@ -38,8 +38,8 @@ import (
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/report"
-	"github.com/LaPingvino/lexington/timecode"
 	"github.com/LaPingvino/lexington/rules"
+	"github.com/LaPingvino/lexington/timecode"
 	"github.com/LaPingvino/lexington/titlepage"
 	"github.com/LaPingvino/lexington/trelby"
 	"github.com/LaPingvino/lexington/writer"
@@ -743,23 +743,30 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"A Fountain script's cast is who speaks and who is introduced in capitals in the action. "+
 			"Pages are measured as -e and -page print them.")
 	fs.StringVar(&st.o.Timing.File, "timing", "",
-		"The timing of the script's cut: SRT, WebVTT, Audacity labels (start⇥end⇥text) or CSV (start,end,text[,character][,reason][,notes]; "+
-			"a header row names the columns), or a timing layer -to timing wrote. Its lines are matched to the script's, in order; "+
-			"-to says what to write: adr (the lines to record again: those with a reason, and those the script has changed), "+
-			"spotting (every line), as csv, html or pdf (-to adr.pdf, or the output's name says); srt or vtt, subtitles of the "+
-			"script's text at the cut's times (-to film.srt: as a file's name says it; the file is OUT); timing, the match as JSON for Accolade. "+
+		"The timing of the script's cut: SRT, WebVTT, Audacity labels (start⇥end⇥text) "+
+			"or CSV (start,end,text[,character][,reason][,notes]; a header row names the columns), "+
+			"or a timing layer -to timing wrote. Its lines are matched to the script's, in order; -to says what to write: "+
+			"adr (the lines to record again: those with a reason, and those the script has changed), "+
+			"spotting (every line), as csv, html or pdf (-to adr.pdf, or the output's name says); "+
+			"srt or vtt, subtitles of the script's text at the cut's times "+
+			"(-to film.srt: as a file's name says it; the file is OUT); timing, the match as JSON for Accolade. "+
 			"How the lines matched (added, ambiguous, cut) is said as it runs.")
 	fs.StringVar(&st.o.Timing.FPS, "fps", "",
-		"With -timing: the frame rate of the timecodes: "+strings.Join(timecode.RateNames(), ", ")+" (default 24; df: drop-frame).")
+		"With -timing: the frame rate of the timecodes: "+strings.Join(timecode.RateNames(), ", ")+
+			" (default 24; df: drop-frame).")
 	fs.StringVar(&st.o.Timing.Cue, "cue", "",
-		"With -timing: how ADR cues are numbered: {initials} (JOHN: JOH), {name}, {reel}, {n} (the line's number among those "+
-			"the rest gives the same text), {n:03} with zeros (default "+report.DefaultCuePattern+").")
+		"With -timing: how ADR cues are numbered: {initials} (JOHN: JOH), {name}, {reel}, "+
+			"{n} (the line's number among those the rest gives the same text), {n:03} with zeros "+
+			"(default "+report.DefaultCuePattern+").")
 	fs.StringVar(&st.o.Timing.Reel, "reel", "",
-		"With -timing: how long a reel runs, for the reel column and {reel}: 20m, 1200 (seconds) or 00:20:00:00 (default: one reel).")
+		"With -timing: how long a reel runs, for the reel column and {reel}: "+
+			"20m, 1200 (seconds) or 00:20:00:00 (default: one reel).")
 	fs.IntVar(&st.o.Timing.MaxLine, "sublength", 0,
-		"With -timing and -to srt or vtt: the most characters a subtitle's line takes (default 42); longer lines are reported, never cut.")
+		"With -timing and -to srt or vtt: the most characters a subtitle's line takes (default 42); "+
+			"longer lines are reported, never cut.")
 	fs.Float64Var(&st.o.Timing.MaxCPS, "subspeed", 0,
-		"With -timing and -to srt or vtt: the most characters a second a subtitle asks to be read at (default 17); faster ones are reported.")
+		"With -timing and -to srt or vtt: the most characters a second a subtitle asks to be read at (default 17); "+
+			"faster ones are reported.")
 	fs.BoolVar(&st.o.Timing.SDH, "sdh", false,
 		"With -timing: match the action lines too (subtitles for the deaf and hard of hearing: [a gull cries]).")
 	fs.StringVar(&st.o.LockFile, "lock", "",

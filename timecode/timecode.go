@@ -69,24 +69,9 @@ func RateNames() []string {
 // 30df and 60df are the drop-frame ones too, ndf the others.
 func ParseRate(s string) (Rate, error) {
 	k := strings.ToLower(strings.Join(strings.Fields(s), ""))
-	k = strings.NewReplacer("-", "", "_", "", "fps", "").Replace(k)
-	drop := false
-	switch {
-	case strings.HasSuffix(k, "ndf"):
-		k = strings.TrimSuffix(k, "ndf")
-	case strings.HasSuffix(k, "df"):
-		k, drop = strings.TrimSuffix(k, "df"), true
-	}
-	switch k {
-	case "23.98", "23.976":
-		k = "23.976"
-	case "29.97", "30df":
-		k = "29.97"
-	case "59.94", "60df":
-		k = "59.94"
-	}
-	if drop {
-		k += "df"
+	k = strings.TrimSuffix(strings.NewReplacer("-", "", "_", "", "fps", "").Replace(k), "ndf")
+	if a, ok := rateAliases[k]; ok {
+		k = a
 	}
 	for _, r := range Rates {
 		if r.Name == k {
@@ -95,6 +80,9 @@ func ParseRate(s string) (Rate, error) {
 	}
 	return Rate{}, fmt.Errorf("no frame rate %q: choose from %s", s, strings.Join(RateNames(), ", "))
 }
+
+// rateAliases are other names of Rates.
+var rateAliases = map[string]string{"23.98": "23.976", "30df": "29.97df", "60df": "59.94df"}
 
 // String is the rate's name as ParseRate reads it.
 func (r Rate) String() string {
@@ -175,8 +163,8 @@ func (t Timecode) Fields() (h, m, s, f int64) {
 	b := t.Rate.Base
 	if t.Rate.Drop {
 		d := t.Rate.dropped()
-		perMin := b*60 - d          // a minute that drops: 1798 frames at 29.97
-		per10 := b*600 - 9*d        // ten minutes: 17982
+		perMin := b*60 - d   // a minute that drops: 1798 frames at 29.97
+		per10 := b*600 - 9*d // ten minutes: 17982
 		tens, rest := n/per10, n%per10
 		n += 9 * d * tens
 		if rest > d {
@@ -263,42 +251,58 @@ func Parse(s string, r Rate) (Timecode, error) {
 // seconds alone, 12.5 (an Audacity label's).
 func ParseClock(s string) (time.Duration, error) {
 	t := strings.TrimSpace(s)
-	bad := func() (time.Duration, error) { return 0, fmt.Errorf("%q: %w", s, ErrSyntax) }
-	if t == "" {
-		return bad()
-	}
 	neg := strings.HasPrefix(t, "-")
-	t = strings.TrimPrefix(t, "-")
-	whole, frac, hasFrac := strings.Cut(strings.Replace(t, ",", ".", 1), ".")
-	parts := strings.Split(whole, ":")
-	if len(parts) > 3 {
-		return bad()
-	}
-	var d time.Duration
-	for k, p := range parts {
-		n, err := strconv.ParseInt(p, 10, 64)
-		if err != nil || p == "" || p[0] == '+' || p[0] == '-' || k > 0 && n > 59 {
-			return bad()
-		}
-		d = d*60 + time.Duration(n)*time.Second
-	}
+	whole, frac, hasFrac := strings.Cut(strings.Replace(strings.TrimPrefix(t, "-"), ",", ".", 1), ".")
+	d, ok := clockFields(whole)
 	if hasFrac {
-		if frac == "" || len(frac) > 9 {
-			return bad()
-		}
-		n, err := strconv.ParseInt(frac, 10, 64)
-		if err != nil || frac[0] == '+' || frac[0] == '-' {
-			return bad()
-		}
-		for range 9 - len(frac) {
-			n *= 10
-		}
-		d += time.Duration(n)
+		f, fok := fraction(frac)
+		d, ok = d+f, ok && fok
+	}
+	if !ok {
+		return 0, fmt.Errorf("%q: %w", s, ErrSyntax)
 	}
 	if neg {
 		d = -d
 	}
 	return d, nil
+}
+
+// digits reads a number of digits only.
+func digits(p string) (int64, bool) {
+	if p == "" || p[0] < '0' || p[0] > '9' {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(p, 10, 64)
+	return n, err == nil
+}
+
+// clockFields reads [[HH:]MM:]SS: the minutes and seconds under 60.
+func clockFields(whole string) (time.Duration, bool) {
+	parts := strings.Split(whole, ":")
+	if len(parts) > 3 {
+		return 0, false
+	}
+	var d time.Duration
+	for k, p := range parts {
+		n, ok := digits(p)
+		if !ok || k > 0 && n > 59 {
+			return 0, false
+		}
+		d = d*60 + time.Duration(n)*time.Second
+	}
+	return d, true
+}
+
+// fraction reads a second's fraction's digits (to the nanosecond).
+func fraction(frac string) (time.Duration, bool) {
+	n, ok := digits(frac)
+	if !ok || len(frac) > 9 {
+		return 0, false
+	}
+	for range 9 - len(frac) {
+		n *= 10
+	}
+	return time.Duration(n), true
 }
 
 // ParseAny reads a time as either: a SMPTE timecode at rate r (four

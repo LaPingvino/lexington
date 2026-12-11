@@ -60,18 +60,7 @@ const (
 // a file's name would (adr.csv, film.srt): the file written is OUT (or
 // -o), standard output without one.
 func timingOutput(to, output string) (kind, format string, err error) {
-	reports := report.TimingKinds
-	tables := []string{formatCSV, internal.FormatHTML, internal.FormatPDF}
 	ext := func(name string) string { return strings.TrimPrefix(strings.ToLower(filepath.Ext(name)), ".") }
-	subtitle := func(f string) (string, string, bool) {
-		switch f {
-		case formatSRT, formatVTT:
-			return f, f, true
-		case formatJSON, timingLayer:
-			return timingLayer, formatJSON, true
-		}
-		return "", "", false
-	}
 	named := output != "" && output != "-"
 	to = strings.ToLower(strings.TrimSpace(to))
 	if to == "" {
@@ -87,21 +76,40 @@ func timingOutput(to, output string) (kind, format string, err error) {
 		return k, f, nil
 	}
 	if !strings.Contains(to, ".") {
-		if slices.Contains(reports, to) {
+		if slices.Contains(report.TimingKinds, to) {
 			f := formatCSV
-			if named && slices.Contains(tables, ext(output)) {
+			if named && slices.Contains(timingTables, ext(output)) {
 				f = ext(output)
 			}
 			return to, f, nil
 		}
 		return "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
 	}
-	// adr.csv, film.adr.html; film.srt
+	return dottedOutput(to)
+}
+
+// timingTables are the formats a timing report is written in.
+var timingTables = []string{formatCSV, internal.FormatHTML, internal.FormatPDF}
+
+// subtitle is the kind and format of a subtitle (or layer) output's name.
+func subtitle(f string) (kind, format string, ok bool) {
+	switch f {
+	case formatSRT, formatVTT:
+		return f, f, true
+	case formatJSON, timingLayer:
+		return timingLayer, formatJSON, true
+	}
+	return "", "", false
+}
+
+// dottedOutput is timingOutput of a -to as a file's name: adr.csv,
+// film.adr.html; film.srt.
+func dottedOutput(to string) (kind, format string, err error) {
 	parts := strings.Split(to, ".")
 	e := parts[len(parts)-1]
 	for _, p := range parts[:len(parts)-1] {
-		if slices.Contains(reports, p) {
-			if !slices.Contains(tables, e) {
+		if slices.Contains(report.TimingKinds, p) {
+			if !slices.Contains(timingTables, e) {
 				return "", "", fmt.Errorf("-to %s: a %s is written as csv, html or pdf", to, p)
 			}
 			return p, e, nil
@@ -129,24 +137,20 @@ func timingRun(o Options, screenplay lex.Screenplay) (*timing.Result, timecode.R
 	}
 	defer f.Close()
 	if strings.EqualFold(filepath.Ext(t.File), ".json") {
-		l, err := timing.ReadLayer(f)
-		if err != nil {
-			return nil, rate, fmt.Errorf("%s: %w", t.File, err)
+		l, lerr := timing.ReadLayer(f)
+		if lerr != nil {
+			return nil, rate, fmt.Errorf("%s: %w", t.File, lerr)
 		}
-		sc := timing.NewScript(screenplay, l.SDH) // (its fragments are of those words)
-		if t.FPS == "" && l.Rate != "" {
-			if r, err := timecode.ParseRate(l.Rate); err == nil {
-				rate = r
-			}
+		if r, rerr := timecode.ParseRate(l.Rate); t.FPS == "" && rerr == nil {
+			rate = r
 		}
-		return timing.Resolve(l, sc), rate, nil
+		return timing.Resolve(l, timing.NewScript(screenplay, l.SDH)), rate, nil // (its fragments are of those words)
 	}
-	sc := timing.NewScript(screenplay, t.SDH)
 	es, err := timing.Read(f, t.File, "", rate)
 	if err != nil {
 		return nil, rate, fmt.Errorf("%s: %w", t.File, err)
 	}
-	return timing.Align(sc, es), rate, nil
+	return timing.Align(timing.NewScript(screenplay, t.SDH), es), rate, nil
 }
 
 // reelLength reads -reel: a length (20m, 1h, 90s), seconds (1200), or a
@@ -182,12 +186,14 @@ func matchSummary(w io.Writer, name string, res *timing.Result) {
 	if len(res.Cut) == 1 {
 		cut = "script line cut"
 	}
-	fmt.Fprintf(w, "%s: %d timed lines: %s; %d %s\n", filepath.Base(name), len(res.Entries), strings.Join(parts, ", "), len(res.Cut), cut)
+	fmt.Fprintf(w, "%s: %d timed lines: %s; %d %s\n", filepath.Base(name), len(res.Entries), strings.Join(parts,
+		", "), len(res.Cut), cut)
 	for i, m := range res.Matches {
 		e := res.Entries[i]
 		switch m.Quality {
 		case timing.Ambiguous:
-			fmt.Fprintf(w, "  ambiguous at %s, in the script %d times: %q\n", timecode.Clock(e.Start, ','), len(m.Candidates), oneLine(e.Text))
+			fmt.Fprintf(w, "  ambiguous at %s, in the script %d times: %q\n", timecode.Clock(e.Start, ','),
+				len(m.Candidates), oneLine(e.Text))
 		case timing.Added:
 			fmt.Fprintf(w, "  added at %s: %q\n", timecode.Clock(e.Start, ','), oneLine(e.Text))
 		}
@@ -212,12 +218,14 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 	if err != nil {
 		return err
 	}
-	if o.Output != "-" && o.Output != "" {
-		if a, b := filepath.Clean(o.Output), filepath.Clean(o.Timing.File); a == b {
-			return fmt.Errorf("%s is the timing: give another output (-o)", o.Output)
-		}
+	if o.Output != "-" && o.Output != "" && filepath.Clean(o.Output) == filepath.Clean(o.Timing.File) {
+		return fmt.Errorf("%s is the timing: give another output (-o)", o.Output)
 	}
 	res, rate, err := timingRun(o, screenplay)
+	if err != nil {
+		return err
+	}
+	reel, err := reelLength(o.Timing.Reel, rate)
 	if err != nil {
 		return err
 	}
@@ -236,29 +244,11 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 		case timingLayer:
 			return res.Layer(o.Timing.File, rate.String()).Write(w)
 		}
-		reel, err := reelLength(o.Timing.Reel, rate)
-		if err != nil {
-			return err
+		t, terr := report.TimingTable(kind, res, report.TimingOptions{Rate: rate, CuePattern: o.Timing.Cue, ReelLength: reel})
+		if terr != nil {
+			return terr
 		}
-		t, err := report.TimingTable(kind, res, report.TimingOptions{Rate: rate, CuePattern: o.Timing.Cue, ReelLength: reel})
-		if err != nil {
-			return err
-		}
-		if kind == report.KindADR && len(t.Rows) == 0 {
-			log.Printf("no line is marked for ADR: a reason column (CSV) marks one, and so does a line the script has changed; "+
-				"-to spotting lists them all")
-		}
-		title := t.Title
-		if o.Input != "" && o.Input != "-" {
-			title += ": " + filepath.Base(o.Input)
-		}
-		switch format {
-		case internal.FormatHTML:
-			return report.WriteHTML(w, title, timingNote(rate, o.Timing.File), t)
-		case internal.FormatPDF:
-			return writeADRPDF(w, o, conf, t, title)
-		}
-		return t.WriteCSV(w)
+		return writeTimingTable(w, o, conf, t, format, rate)
 	}
 	out, closeOut, err := openOutput(o)
 	if err != nil {
@@ -268,6 +258,26 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 		return errors.Join(err, closeOut())
 	}
 	return closeOut()
+}
+
+// writeTimingTable writes a timing report as format: csv, html or pdf.
+func writeTimingTable(w io.Writer, o Options, conf rules.TOMLConf, t report.Table, format string,
+	rate timecode.Rate) error {
+	if t.Kind == report.KindADR && len(t.Rows) == 0 {
+		log.Printf("no line is marked for ADR: a reason column (CSV) marks one, and so does a line the script has changed; " +
+			"-to spotting lists them all")
+	}
+	title := t.Title
+	if o.Input != "" && o.Input != "-" {
+		title += ": " + filepath.Base(o.Input)
+	}
+	switch format {
+	case internal.FormatHTML:
+		return report.WriteHTML(w, title, timingNote(rate, o.Timing.File), t)
+	case internal.FormatPDF:
+		return writeADRPDF(w, o, conf, t, title)
+	}
+	return t.WriteCSV(w)
 }
 
 // timingNote is the line under a timing report's title: the timing and

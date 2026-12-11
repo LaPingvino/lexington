@@ -71,64 +71,93 @@ type Script struct {
 // NewScript is a screenplay's units: its speeches, and its action
 // paragraphs too with action (for SDH).
 func NewScript(s lex.Screenplay, action bool) *Script {
-	var units []Unit
-	scene := ""
-	cur := -1 // the unit being read
-	var dual []int
-	inDual := false
-	plain := func(c string) string { return strings.TrimSpace(lex.Unstyled(lex.StripNotes(c))) }
-	add := func(u *Unit, row int, text string) {
-		if text == "" {
-			return
-		}
-		if u.Text != "" {
-			u.Text += " "
-		}
-		u.Text += text
-		u.Rows = append(u.Rows, row)
-	}
+	r := unitReader{action: action, cur: -1}
 	for i, l := range s {
-		switch l.Type {
-		case lex.TypeScene:
-			scene, _ = lex.SceneNumber(l.Contents)
-			scene = strings.TrimSpace(scene)
-			cur = -1
-		case lex.TypeSpeaker:
-			units = append(units, Unit{Kind: lex.TypeDialog, Speaker: CueName(l.Contents), Cue: plain(l.Contents),
-				Source: l.Source, Scene: scene, Translation: -1, Translates: -1})
-			cur = len(units) - 1
-			if inDual {
-				dual = append(dual, cur)
-			}
-		case lex.TypeDialog, lex.TypeLyrics:
-			if cur >= 0 && units[cur].Kind == lex.TypeDialog {
-				add(&units[cur], i, plain(l.Contents))
-			}
-		case lex.TypeParen:
-		case lex.TypeAction:
-			if !action {
-				cur = -1
-				continue
-			}
-			if cur < 0 || units[cur].Kind != lex.TypeAction {
-				units = append(units, Unit{Kind: lex.TypeAction, Source: l.Source, Scene: scene, Translation: -1, Translates: -1})
-				cur = len(units) - 1
-			}
-			add(&units[cur], i, plain(l.Contents))
-		case lex.TypeDualOpen:
-			inDual, dual = true, nil
-		case lex.TypeDualNext:
-		case lex.TypeDualClose:
-			inDual = false
-			pairTranslations(units, dual)
-			cur = -1
-		default:
-			cur = -1
-		}
+		r.row(i, l)
 	}
+	return newScript(r.units, action)
+}
+
+// unitReader reads a screenplay's rows into units.
+type unitReader struct {
+	action bool
+	units  []Unit
+	scene  string
+	cur    int   // the unit being read, -1 none
+	dual   []int // the units of the dual dialogue being read
+	inDual bool
+}
+
+// plain is a row's text without notes and emphasis.
+func plain(c string) string { return strings.TrimSpace(lex.Unstyled(lex.StripNotes(c))) }
+
+// open starts a unit.
+func (r *unitReader) open(u Unit) {
+	u.Scene, u.Translation, u.Translates = r.scene, -1, -1
+	r.units = append(r.units, u)
+	r.cur = len(r.units) - 1
+}
+
+// add adds a row's text to the unit being read.
+func (r *unitReader) add(row int, text string) {
+	if text == "" {
+		return
+	}
+	u := &r.units[r.cur]
+	if u.Text != "" {
+		u.Text += " "
+	}
+	u.Text += text
+	u.Rows = append(u.Rows, row)
+}
+
+// reading reports whether a unit of a kind is being read.
+func (r *unitReader) reading(kind lex.ElementType) bool {
+	return r.cur >= 0 && r.units[r.cur].Kind == kind
+}
+
+func (r *unitReader) row(i int, l lex.Line) {
+	switch l.Type {
+	case lex.TypeScene:
+		r.scene, _ = lex.SceneNumber(l.Contents)
+		r.scene, r.cur = strings.TrimSpace(r.scene), -1
+	case lex.TypeSpeaker:
+		r.open(Unit{Kind: lex.TypeDialog, Speaker: CueName(l.Contents), Cue: plain(l.Contents), Source: l.Source})
+		if r.inDual {
+			r.dual = append(r.dual, r.cur)
+		}
+	case lex.TypeDialog, lex.TypeLyrics:
+		if r.reading(lex.TypeDialog) {
+			r.add(i, plain(l.Contents))
+		}
+	case lex.TypeParen, lex.TypeDualNext:
+	case lex.TypeAction:
+		switch {
+		case !r.action:
+			r.cur = -1
+		case !r.reading(lex.TypeAction):
+			r.open(Unit{Kind: lex.TypeAction, Source: l.Source})
+			fallthrough
+		default:
+			r.add(i, plain(l.Contents))
+		}
+	case lex.TypeDualOpen:
+		r.inDual, r.dual = true, nil
+	case lex.TypeDualClose:
+		r.inDual, r.cur = false, -1
+		pairTranslations(r.units, r.dual)
+	default:
+		r.cur = -1
+	}
+}
+
+// newScript is the script of units: those with text, their words
+// indexed.
+func newScript(units []Unit, action bool) *Script {
 	var b strings.Builder
 	var kept []Unit
-	for _, u := range units {
+	index := map[int]int{} // each unit kept's place among them
+	for i, u := range units {
 		if u.Text == "" {
 			continue
 		}
@@ -136,19 +165,11 @@ func NewScript(s lex.Screenplay, action bool) *Script {
 			b.WriteString("\n\n")
 		}
 		b.WriteString(u.Text)
+		index[i] = len(kept)
 		kept = append(kept, u)
 	}
-	// (the translations' indices, among the units kept)
-	index := map[int]int{}
-	n := 0
-	for i, u := range units {
-		if u.Text != "" {
-			index[i] = n
-			n++
-		}
-	}
 	re := func(i int) int {
-		if j, ok := index[i]; ok && i >= 0 {
+		if j, ok := index[i]; ok {
 			return j
 		}
 		return -1
@@ -158,35 +179,26 @@ func NewScript(s lex.Screenplay, action bool) *Script {
 	}
 	sc := &Script{Units: kept, Action: action, Text: textfrag.NewText(b.String())}
 	sc.unitOf = make([]int, len(sc.Words))
-	ends := make([]int, len(kept)) // each unit's end in the text, in bytes
-	at := 0
-	for i, k := range kept {
-		if i > 0 {
-			at += 2
-		}
-		at += len(k.Text)
-		ends[i] = at
+	end, u := 0, 0 // the unit's end in the text, in bytes
+	if len(kept) > 0 {
+		end = len(kept[0].Text)
 	}
-	u := 0
 	for w := range sc.Words {
-		for u < len(kept)-1 && sc.Spans[w][0] >= ends[u] {
+		for u < len(kept)-1 && sc.Spans[w][0] >= end {
 			u++
+			end += 2 + len(kept[u].Text)
 		}
 		sc.unitOf[w] = u
 	}
 	for i := range kept {
-		kept[i].From, kept[i].To = -1, -1
+		kept[i].From, kept[i].To = 0, 0 // (no words: punctuation only)
 	}
-	for w, u := range sc.unitOf {
-		if kept[u].From < 0 {
-			kept[u].From = w
+	for w := len(sc.unitOf) - 1; w >= 0; w-- {
+		u := sc.unitOf[w]
+		if kept[u].To == 0 {
+			kept[u].To = w + 1
 		}
-		kept[u].To = w + 1
-	}
-	for i := range kept {
-		if kept[i].From < 0 { // no words: punctuation only
-			kept[i].From, kept[i].To = 0, 0
-		}
+		kept[u].From = w
 	}
 	return sc
 }

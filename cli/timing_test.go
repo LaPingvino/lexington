@@ -18,7 +18,7 @@ func runTiming(t *testing.T, dir, out string, args ...string) string {
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := Convert(context.Background(), o); err != nil {
+	if err = Convert(context.Background(), o); err != nil {
 		t.Fatalf("%v: %v", args, err)
 	}
 	data, err := os.ReadFile(out)
@@ -37,10 +37,12 @@ func TestTimingCommands(t *testing.T) {
 	out := func(name string) string { return filepath.Join(dir, name) }
 
 	got := runTiming(t, dir, out("adr.csv"), "-timing", csv, "-to", "adr.csv", script, out("adr.csv"))
-	if !strings.HasPrefix(got, "cue,reel,character,in,out,") || !strings.Contains(got, "TOM 1-002,1,TOM,00:00:12:00,") || strings.Count(got, "\r\n") != 4 {
+	if !strings.HasPrefix(got, "cue,reel,character,in,out,") ||
+		!strings.Contains(got, "TOM 1-002,1,TOM,00:00:12:00,") || strings.Count(got, "\r\n") != 4 {
 		t.Errorf("adr.csv:\n%s", got)
 	}
-	got = runTiming(t, dir, out("spotting.csv"), "-timing", srt, "-to", "spotting.csv", "-fps", "25", "-reel", "20s", "-cue", "{reel}-{n:02}", script, out("spotting.csv"))
+	got = runTiming(t, dir, out("spotting.csv"), "-timing", srt, "-to", "spotting.csv", "-fps", "25", "-reel",
+		"20s", "-cue", "{reel}-{n:02}", script, out("spotting.csv"))
 	if strings.Count(got, "\r\n") != 13 || !strings.Contains(got, "\r\n2-01,2,TOM,00:00:20:00,") {
 		t.Errorf("spotting.csv:\n%s", got)
 	}
@@ -56,7 +58,8 @@ func TestTimingCommands(t *testing.T) {
 	if !strings.HasPrefix(got, "WEBVTT\n") || !strings.Contains(got, "<v TOM>The harbour master closed the port at six.") {
 		t.Errorf("film.vtt:\n%s", got)
 	}
-	got = runTiming(t, dir, out("film.srt"), "-timing", filepath.Join(timingData, "film.vtt"), "-to", "srt", "-o", out("film.srt"), "-i", script)
+	got = runTiming(t, dir, out("film.srt"), "-timing", filepath.Join(timingData, "film.vtt"), "-to", "srt", "-o",
+		out("film.srt"), "-i", script)
 	if !strings.Contains(got, "\n- Are you sure?\n- Yes.\n") {
 		t.Errorf("film.srt:\n%s", got)
 	}
@@ -65,7 +68,8 @@ func TestTimingCommands(t *testing.T) {
 	if !strings.HasPrefix(got, "1\n00:00:01,000 --> ") {
 		t.Errorf("named.srt:\n%s", got)
 	}
-	o, _, err := parseFlags([]string{"-config", filepath.Join(dir, "none.toml"), "-timing", srt, "-to", "film.srt", script})
+	o, _, err := parseFlags([]string{"-config", filepath.Join(dir, "none.toml"), "-timing", srt, "-to", "film.srt",
+		script})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +79,13 @@ func TestTimingCommands(t *testing.T) {
 		t.Errorf("-timing film.srt -to film.srt: %v\n%s", err, b.String())
 	}
 	// the layer, and the layer read back as the timing
-	layer := runTiming(t, dir, out("film.json"), "-timing", srt, "-to", "timing", "-fps", "29.97df", "-o", out("film.json"), "-i", script)
+	layer := runTiming(t, dir, out("film.json"), "-timing", srt, "-to", "timing", "-fps", "29.97df", "-o",
+		out("film.json"), "-i", script)
 	if !strings.Contains(layer, `"rate": "29.97df"`) || !strings.Contains(layer, `"fragment": "text=`) {
 		t.Errorf("layer:\n%s", layer)
 	}
-	got = runTiming(t, dir, out("again.csv"), "-timing", out("film.json"), "-to", "spotting", "-o", out("again.csv"), "-i", script)
+	got = runTiming(t, dir, out("again.csv"), "-timing", out("film.json"), "-to", "spotting", "-o",
+		out("again.csv"), "-i", script)
 	if !strings.Contains(got, ",00:00:08;17,") { // 8.6 s at 29.97 DF, the layer's rate: frame 257
 		t.Errorf("from the layer:\n%s", got)
 	}
@@ -93,7 +99,7 @@ func TestTimingErrors(t *testing.T) {
 		{"-timing", srt, script},                                   // no -to
 		{"-timing", srt, "-to", "pdfx", script},                    // no such output
 		{"-timing", srt, "-to", "adr.srt", script},                 // a sheet as subtitles
-		{"-timing", srt, "-to", "srt", "-o", srt, "-i", script},         // over the timing
+		{"-timing", srt, "-to", "srt", "-o", srt, "-i", script},    // over the timing
 		{"-timing", srt, "-to", "adr", "-fps", "48", script},       // no such rate
 		{"-timing", srt, "-to", "adr", "-reel", "a while", script}, // no such length
 	} {

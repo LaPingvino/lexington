@@ -89,31 +89,11 @@ func Resolve(l Layer, sc *Script) *Result {
 	found := make([]bool, len(es))
 	cursor := 0
 	for i, lk := range l.Links { // first the fragments
-		if lk.Fragment == "" {
-			continue
+		if mt, ok := m.fragment(lk.Fragment, i, cursor); ok {
+			res.Matches[i], found[i] = mt, true
+			m.take(mt)
+			cursor = mt.To
 		}
-		d, err := textfrag.ParseDirective(trimText(lk.Fragment))
-		if err != nil {
-			continue
-		}
-		rs := sc.Find(d)
-		if len(rs) == 0 {
-			continue
-		}
-		r := rs[0]
-		for _, c := range rs {
-			if c.From >= cursor && m.free(c) {
-				r = c
-				break
-			}
-		}
-		mt := Match{Quality: Exact, Range: r}
-		if dist := textfrag.Distance(m.ws[i], sc.Words[r.From:r.To]); dist > 0 {
-			mt.Quality, mt.Distance = Near, dist
-		}
-		res.Matches[i], found[i] = mt, true
-		m.take(mt)
-		cursor = r.To
 	}
 	// then the others, between the found ones
 	cursor, back := 0, 0
@@ -141,6 +121,34 @@ func Resolve(l Layer, sc *Script) *Result {
 	}
 	res.Cut = m.cut()
 	return res
+}
+
+// fragment is where a link's fragment finds entry i's words: the first
+// place after cursor no entry took, else the first.
+func (m *matcher) fragment(frag string, i, cursor int) (Match, bool) {
+	if frag == "" {
+		return Match{}, false
+	}
+	d, err := textfrag.ParseDirective(trimText(frag))
+	if err != nil {
+		return Match{}, false
+	}
+	rs := m.sc.Find(d)
+	if len(rs) == 0 {
+		return Match{}, false
+	}
+	r := rs[0]
+	for _, c := range rs {
+		if c.From >= cursor && m.free(c) {
+			r = c
+			break
+		}
+	}
+	mt := Match{Quality: Exact, Range: r}
+	if dist := textfrag.Distance(m.ws[i], m.sc.Words[r.From:r.To]); dist > 0 {
+		mt.Quality, mt.Distance = Near, dist
+	}
+	return mt, true
 }
 
 // trimText is a directive without its text= (as Link.Fragment has it).
