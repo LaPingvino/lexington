@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Timing: a line changed at its last (or first) word lost that word in the line to record, the ADR page and the subtitles (`Listen. Do you hear that` for `…that humming?` shot as `…buzzing?`): a near match now covers the whole script line it matched, over the words no other cue took, so a speech said in several cues keeps each its part. The timing layer's fragment names the whole line, and a layer written by 1.86.0 is read back whole too.
 - Timing: symbols and emoji at a line's start or end (`… told us. 🟙`) were left out of the line to record and the subtitles; the line is the script's text as written.
-- Timing: malformed cues were dropped without a word. A cue without a timing line it reads, a cue (label, CSV row) without text, and one ending before it starts (kept) are now said on stderr with their line in the file, and listed by the readers (`timing.Malformed`, a second result of `timing.Read`, `ReadSRT`, `ReadVTT`, `ReadLabels`, `ReadCSV`); the rest is read.
+- Timing: malformed cues were dropped without a word. A cue without a timing line it reads, a cue (label, CSV row) without text (a CSV row with a reason or notes is kept), and one ending before it starts (kept) are now said on stderr with their line in the file, and listed by the readers (`timing.Malformed`, a second result of `timing.Read`, `ReadSRT`, `ReadVTT`, `ReadLabels`, `ReadCSV`); the rest is read.
 
 ## [1.86.0] - 2026-12-11
 

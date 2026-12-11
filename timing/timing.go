@@ -503,7 +503,8 @@ func csvHeader(row []string) (cols [fieldCount]int, ok bool) {
 // character, speaker; reason; notes; cue, id); without one the columns
 // are start,end,text,character,reason,notes. Times are clock times
 // (00:00:01,500, 00:01.5, seconds) or SMPTE timecodes at rate r. A row
-// without text is left out, Malformed.
+// without text is Malformed: left out, or kept when it has a reason or
+// notes (a breath, a line still to write).
 func ReadCSV(r io.Reader, rate timecode.Rate) ([]Entry, []Malformed, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -553,8 +554,11 @@ func ReadCSV(r io.Reader, rate timecode.Rate) ([]Entry, []Malformed, error) {
 		e := Entry{Start: start, End: end, Text: get(fieldText), Speaker: get(fieldSpeaker),
 			Reason: get(fieldReason), Notes: get(fieldNotes), ID: get(fieldID)}
 		if e.Text == "" {
-			bad.add(lines[n], "a row without text; left out", "")
-			continue
+			if e.Reason == "" && e.Notes == "" {
+				bad.add(lines[n], "a row without text; left out", "")
+				continue
+			}
+			bad.add(lines[n], "a row without text; kept for its reason and notes", e.Reason)
 		}
 		bad.times(lines[n], start, end, e.Text)
 		out = append(out, e)

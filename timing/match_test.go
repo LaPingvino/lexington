@@ -258,7 +258,9 @@ func TestNearCoversTheLine(t *testing.T) {
 	if m := Resolve(l, sc).Matches[0]; m.Quality != Near || sc.Line(m.Range) != want[0].line {
 		t.Errorf("old layer: %s %q", m.Quality, sc.Line(m.Range))
 	}
-	// subtitles out and read back: the whole lines, the cut's times
+	// subtitles out and read back: the whole lines, the cut's times; the
+	// subtitles say the script's words, so they match it word for word
+	// (only the layer keeps a line near)
 	subs, _ := res.Subtitles(SubtitleOptions{})
 	var srt bytes.Buffer
 	if err = WriteSRT(&srt, subs); err != nil {
@@ -271,7 +273,7 @@ func TestNearCoversTheLine(t *testing.T) {
 	again := Align(sc, es)
 	for i, w := range want {
 		m := again.Matches[i]
-		if !m.Found() || sc.Line(m.Range) != w.line || strings.Join(strings.Fields(es[i].Text), " ") != w.line {
+		if m.Quality != Exact || sc.Line(m.Range) != w.line || strings.Join(strings.Fields(es[i].Text), " ") != w.line {
 			t.Errorf("read back, entry %d: %s %q (%q), want %q", i+1, m.Quality, sc.Line(m.Range), es[i].Text, w.line)
 		}
 	}

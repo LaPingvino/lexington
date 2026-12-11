@@ -163,8 +163,10 @@ func TestMalformed(t *testing.T) {
 	if err != nil || len(bad) != 2 || bad[0].Line != 2 || bad[1].Line != 3 {
 		t.Errorf("labels: %v", bad)
 	}
-	_, bad, err = ReadCSV(strings.NewReader("start,end,text\n1,2,Hello\n3,4,\n\"6\",5,\"Bye,\nthen\"\n"), timecode.R24)
-	if err != nil || len(bad) != 2 || bad[0].Line != 3 || bad[1].Line != 4 {
-		t.Errorf("csv: %v", bad)
+	es, bad, err = ReadCSV(strings.NewReader("start,end,text,character,reason\n1,2,Hello\n3,4,\n\"6\",5,\"Bye,\nthen\"\n"+
+		"7,8,,MARA,breath\n"), timecode.R24)
+	if err != nil || len(bad) != 3 || bad[0].Line != 3 || bad[1].Line != 4 || bad[2].Line != 6 ||
+		!strings.Contains(bad[2].What, "kept") || len(es) != 3 || es[2].Reason != "breath" {
+		t.Errorf("csv: %v %+v", bad, es)
 	}
 }
