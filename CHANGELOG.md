@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.87.0] - 2026-12-11
+
 ### Changed
 - ADR cue sheets no longer list a line just because the script has changed it since it was shot (a near match): `-changed` turns that on, reason "line changed" (`report.TimingOptions.MarkChanged`). Off by default, because with a transcription (Whisper and the like) as the timing, near matches are mostly the transcription's slips. The spotting list still shows such lines as `near`.
 
