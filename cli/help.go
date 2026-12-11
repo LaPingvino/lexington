@@ -104,7 +104,8 @@ var helpTopics = []helpTopic{
 		Intro: "The timing of a cut (SRT, WebVTT, Audacity labels, CSV) matched to the script's lines, in order, " +
 			"tolerant of lines changed on the set: an ADR cue sheet or a spotting list (csv, html, pdf), " +
 			"subtitles of the script's text at the cut's times, or the match as a layer for Accolade. " +
-			"The script is never changed.",
+			"The script is never changed. To mark lines for ADR: -to spotting.csv, fill in the reason column " +
+			"in a spreadsheet, then -timing spotting.csv -to adr.pdf.",
 		Flags: []string{"timing", "fps", "cue", "reel", "sublength", "subspeed", "sdh"}},
 }
 

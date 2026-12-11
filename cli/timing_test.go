@@ -91,6 +91,29 @@ func TestTimingCommands(t *testing.T) {
 	}
 }
 
+// Marking lines: the spotting list, reasons filled in, read back as the
+// timing: the ADR sheet of those lines.
+func TestTimingMarkingRoute(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(timingData, "film.fountain")
+	spotting := filepath.Join(dir, "spotting.csv")
+	got := runTiming(t, dir, spotting, "-timing", filepath.Join(timingData, "film.srt"), "-to", "spotting.csv",
+		script, spotting)
+	rows := strings.Split(got, "\r\n")
+	rows[7] = strings.Replace(rows[7], ",Yes.,Yes.,,,", ",Yes.,Yes.,noise,plane,", 1)               // TOM's second Yes.
+	rows[12] = strings.Replace(rows[12], ",,not in the script,", ",new line,not in the script,", 1) // Hold the rail.
+	if err := os.WriteFile(spotting, []byte(strings.Join(rows, "\r\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	adr := filepath.Join(dir, "adr.csv")
+	got = runTiming(t, dir, adr, "-timing", spotting, "-to", "adr.csv", script, adr)
+	want := "TOM 1-002,1,TOM,00:00:11:12,00:00:12:09,00:21,Yes.,Yes.,noise,plane,,exact\r\n" +
+		"1-001,1,,00:00:27:12,00:00:28:12,01:00,Hold the rail.,,new line,not in the script,,added\r\n"
+	if !strings.HasSuffix(got, want) || strings.Count(got, "\r\n") != 4 {
+		t.Errorf("adr.csv:\n%s", got)
+	}
+}
+
 func TestTimingErrors(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(timingData, "film.fountain")

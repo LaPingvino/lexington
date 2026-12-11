@@ -179,9 +179,11 @@ func timingRow(res *timing.Result, i int, o TimingOptions) []Cell {
 	}
 }
 
+// join is a note after the notes there are (once: a sheet read back as
+// the timing has it already).
 func join(a, b string) string {
-	if a == "" {
-		return b
+	if a == "" || strings.Contains(a, b) {
+		return cmp.Or(a, b)
 	}
 	return a + "; " + b
 }
