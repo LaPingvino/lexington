@@ -1,0 +1,13 @@
+1.000000	2.500000	ANNA: Is the lamp still burning?
+\	100.0	2000.0
+3.0	3.6	TOM: Yes.
+4	6	Then we wait for the boat.
+6.5	8.5	The boat is not coming tonight.
+8.6	11	The harbour master closed the harbour at six.
+11.5	12	Are you sure?
+12	12.4	Yes.
+20	22	Look, there on the water.
+22.5	23	Yes.
+23.2	25	It's the boat after all.
+25.5	27	Ahoy, lighthouse!
+27.5	28.5	Hold the rail.

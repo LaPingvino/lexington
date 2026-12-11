@@ -1,0 +1,43 @@
+WEBVTT
+Kind: captions
+
+NOTE made up for the tests
+
+STYLE
+::cue { color: yellow }
+
+intro
+00:00:01.000 --> 00:00:02.500 align:start
+<v Anna>Is the lamp still burning?
+
+00:00:03.000 --> 00:00:03.600
+<v Tom>Yes.
+
+00:00:04.000 --> 00:00:06.000
+<v Anna>Then we wait for the boat.</v>
+
+00:00:06.500 --> 00:00:08.500
+<v Tom>The boat is not coming tonight.
+
+00:00:08.600 --> 00:00:11.000
+<v Tom>The harbour master closed
+the harbour at six.
+
+00:00:11.500 --> 00:00:12.400
+<v Anna>Are you sure?
+<v Tom>Yes.
+
+00:20.000 --> 00:22.000
+<v Tom>Look, there on the water.
+
+00:22.500 --> 00:23.000
+<v.loud Anna>Yes.
+
+00:23.200 --> 00:25.000
+<v Anna>It's the boat <b>after</b> all.
+
+00:25.500 --> 00:27.000
+<v Greta>Ahoy, lighthouse!
+
+00:27.500 --> 00:28.500
+<v Anna>Hold the rail.

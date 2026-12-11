@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Timed scripts: ADR cue sheets, spotting lists and subtitles** (Accolade's docs/TIMING.md, step 1). `lexington -timing film.srt -to adr.csv film.fountain adr.csv` matches the timing of a cut to the script's lines and writes:
+  - `-to adr` (`.csv`, `.html`, `.pdf`): the ADR cue sheet, the lines to record again (those the timing gives a reason, and those the script has changed since they were shot), columns cue, reel, character, in, out, duration, line as shot, line to record, reason, notes, take; `-cue '{initials} {reel}-{n:03}'`, `-reel 20m` and `-fps 23.976|24|25|29.97|29.97df|30|50|59.94|59.94df` set the numbering, reels and timecodes.
+  - `-to spotting`: the same for every line.
+  - `-to srt`, `-to vtt` (`-to film.srt` names the format as a file's name does; the file is OUT): subtitles of the script's current text at the cut's times, the speaker as WebVTT's `<v>` or SRT's dashes, a `(TRANSLATION)`/`(SUBTITLE)` side's text for its speech; lines over `-sublength` (42) and reading faster than `-subspeed` (17 characters a second) are reported, never cut.
+  - `-to timing`: the match as a layer (JSON) for Accolade, each line as a text fragment of the script; read back with `-timing film.json` it is found again in an edited script.
+  - How the lines matched is said as it runs: added lines (in the cut, not in the script), ambiguous ones, and the script's lines cut.
+  - Marking lines for ADR: `-to spotting.csv`, fill in the reason column in a spreadsheet, then `-timing spotting.csv -to adr.pdf` (a spotting list reads back as a timing).
+- Timing files read: SRT, WebVTT (`<v Name>`), Audacity/Tenacity labels, CSV (`start,end,text[,character][,reason][,notes]`, a header row with flexible names, comma, semicolon or tab). `-sdh` matches action lines too.
+- Packages `timecode` (SMPTE timecodes at exact frame rates, drop-frame included; clock times; arithmetic and conversion) and `timing` (the formats, the matcher, the layer, subtitles); `report.TimingTable` (kinds `adr`, `spotting`) and `report.ADRScript`.
+- The `adr` preset: the ADR sheet as a page, AV's rows side by side in three columns (cue and timecodes, character and line, reason and take). A `sidebyside` rule's `Pattern` names the headings over the columns (`VIDEO|AUDIO` by default); a third heading prints the transitions after a speech as a column of their own.
+- `textfrag.Text`: a text's words indexed, to find a directive (`Find`), write the shortest one that names a range alone (`Directive`) and find words edited a little (`Nearest`); `textfrag.PrefixDistance` and `textfrag.Distance` (Accolade's `prefixDistance`, moved).
+
 ## [1.85.1] - 2026-12-10
 
 ### Fixed

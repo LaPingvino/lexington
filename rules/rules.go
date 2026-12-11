@@ -55,7 +55,8 @@ type Format struct {
 	// pattern prints elsewhere ("{n}/{any}": 12/INT-SALON-JOUR). A
 	// slot the heading has no text for drops out with the text that
 	// joins it (FillKept). "" prints the heading as typed, its number in
-	// the margins (-scenenumbers). (ArrangeIn.)
+	// the margins (-scenenumbers). (ArrangeIn.) On sidebyside, the
+	// headings over the columns (SideHeadings).
 	Pattern string `toml:",omitempty"`
 	// Number is Pattern as it was written before there was Pattern: the
 	// heading's number before it by this Printf pattern ("%s/"), the
@@ -201,6 +202,27 @@ func (s Set) SideBySide() bool {
 	return ok && !f.Hide
 }
 
+// SideHeadings are the headings over the columns of a set that prints a
+// shot and its sound side by side: its sidebyside rule's Pattern, the
+// headings between |, else VIDEO and AUDIO. A third heading gives the
+// transitions after the speeches a column of their own (an ADR sheet's
+// reason and take), at their margins, on the row's lines.
+func (s Set) SideHeadings() []string {
+	p := s[KeySideBySide.String()].Pattern
+	if strings.TrimSpace(p) == "" {
+		return []string{"VIDEO", "AUDIO"}
+	}
+	var out []string
+	for _, h := range strings.Split(p, "|") {
+		out = append(out, strings.TrimSpace(h))
+	}
+	return out
+}
+
+// SideNotes reports whether a set side by side prints the transitions
+// after the speeches as a column of their own (SideHeadings: three).
+func (s Set) SideNotes() bool { return s.SideBySide() && len(s.SideHeadings()) >= 3 }
+
 // IsSwitch reports whether a key of a set switches something on rather
 // than formats an element (notecolors, pagination, sidebyside): it has no
 // margins to count.
@@ -325,7 +347,7 @@ func (s Set) validateFormat(key ConfigKey, f Format) error {
 	if f.Number != "" && strings.Count(f.Number, "%s") != 1 {
 		return fmt.Errorf("a scene number's pattern needs one %%s, got %q", f.Number)
 	}
-	if f.Pattern != "" && len(PatternSlots(f.Pattern)) == 0 {
+	if f.Pattern != "" && key != KeySideBySide && len(PatternSlots(f.Pattern)) == 0 { // (sidebyside's: its headings)
 		return fmt.Errorf("a heading pattern needs a slot ({n}, {io}, {place}, {time}, {any}), got %q", f.Pattern)
 	}
 

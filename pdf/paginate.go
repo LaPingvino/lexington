@@ -306,15 +306,7 @@ func (t *Tree) dualHeight(cols [2][]lex.Line, side bool) int {
 	if !side {
 		return t.piecesHeight(t.pieces(t.planDual(cols)), 2.5*t.sc())
 	}
-	height := func(rows []lex.Line) int { // a shot and its sound (sidebyside.go)
-		n := 0
-		for _, r := range rows {
-			f, text, w := t.sideCell(r)
-			n += t.lines(f, text, w)
-		}
-		return n
-	}
-	return max(height(cols[0]), height(cols[1]))
+	return max(t.sideHeight(cols[0]), t.sideHeight(cols[1])) // a shot and its sound (sidebyside.go)
 }
 
 // pageRoom is how many lines a page holds, from its top margin to its

@@ -94,12 +94,32 @@ func TestAVPreset(t *testing.T) {
 		t.Errorf("speaker %+v", sp)
 	}
 	for _, q := range Presets() {
-		if q.Key != "av" && q.Elements.SideBySide() {
+		if q.Key != "av" && q.Key != "adr" && q.Elements.SideBySide() {
 			t.Errorf("%s prints side by side", q.Key)
 		}
 	}
 	if (Set{"sidebyside": {Hide: true}}).SideBySide() {
 		t.Error("a hidden sidebyside is on")
+	}
+	if h := p.Elements.SideHeadings(); len(h) != 2 || h[0] != "VIDEO" || p.Elements.SideNotes() {
+		t.Errorf("av headings %q", h)
+	}
+}
+
+// The ADR sheet: AV's rows side by side, in three columns, the third the
+// transitions' (the reason and take), right of the speeches'.
+func TestADRPreset(t *testing.T) {
+	p, ok := GetPreset("adr")
+	if !ok {
+		t.Fatal("no adr preset")
+	}
+	e := p.Elements
+	if h := e.SideHeadings(); len(h) != 3 || h[0] != "CUE" || !e.SideNotes() {
+		t.Errorf("headings %q", h)
+	}
+	action, dialog, trans := e.Get("action"), e.Get("dialog"), e.Get("trans")
+	if 8.5-action.Right > dialog.Left || 8.5-dialog.Right > trans.Left || e.Get("speaker").Postfix != "" {
+		t.Errorf("columns: action %+v, dialog %+v, trans %+v", action, dialog, trans)
 	}
 }
 

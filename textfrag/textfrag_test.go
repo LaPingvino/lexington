@@ -132,3 +132,47 @@ func TestWords(t *testing.T) {
 		t.Errorf("places %v", places)
 	}
 }
+
+func TestTextDirective(t *testing.T) {
+	tx := NewText("Is it on? Yes. Then go. Are you sure? Yes. I never trusted him. Yes.")
+	yes := tx.Occurrences([]string{"yes"})
+	if len(yes) != 3 {
+		t.Fatalf("yes at %v", yes)
+	}
+	for _, w := range yes {
+		r := Range{w, w + 1}
+		d, unique := tx.Directive(r)
+		if !unique {
+			t.Errorf("Yes at %d: not unique: %+v", w, d)
+		}
+		if got := tx.Find(d); len(got) != 1 || got[0] != r {
+			t.Errorf("Yes at %d: %s finds %v", w, d.String(false), got)
+		}
+	}
+	r := Range{yes[0] + 1, yes[1]} // Then go. Are you sure?
+	d, unique := tx.Directive(r)
+	if !unique || d.Start != "Then" || d.End != "" && tx.Find(d)[0] != r {
+		t.Errorf("range: %s %v", d.String(false), unique)
+	}
+	if tx.Shown(r.From, r.To) != "Then go. Are you sure" {
+		t.Errorf("shown: %q", tx.Shown(r.From, r.To))
+	}
+}
+
+func TestNearest(t *testing.T) {
+	tx := NewText("The boat is not coming tonight. The harbour master closed the port at six. Yes.")
+	got := tx.Nearest(Words("The harbour master closed the harbour at six"), 0, len(tx.Words), 2)
+	if len(got) != 1 || got[0].Distance != 1 ||
+		tx.Shown(got[0].From, got[0].To) != "The harbour master closed the port at six" {
+		t.Errorf("near: %+v", got)
+	}
+	if got := tx.Nearest(Words("something else entirely here"), 0, len(tx.Words), 1); got != nil {
+		t.Errorf("nothing near: %+v", got)
+	}
+	if d := Distance(Words("a b c d"), Words("a x c d e")); d != 2 {
+		t.Errorf("distance %d", d)
+	}
+	if d := PrefixDistance(Words("a b c"), Words("a b x d e f"), 1, nil); d != 1 {
+		t.Errorf("prefix distance %d", d)
+	}
+}

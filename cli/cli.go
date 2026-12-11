@@ -39,6 +39,7 @@ import (
 	"github.com/LaPingvino/lexington/pdfin"
 	"github.com/LaPingvino/lexington/report"
 	"github.com/LaPingvino/lexington/rules"
+	"github.com/LaPingvino/lexington/timecode"
 	"github.com/LaPingvino/lexington/titlepage"
 	"github.com/LaPingvino/lexington/trelby"
 	"github.com/LaPingvino/lexington/writer"
@@ -256,6 +257,12 @@ type Options struct {
 	// locations, characters, cast) instead of the script; with To html,
 	// as a web page to print (report.WriteHTML).
 	Report string
+	// Timing is a run with the timing of the script's cut (timing.go):
+	// To says what it writes (adr, spotting, srt, vtt, timing).
+	Timing TimingOptions
+	// timingTo is what -to said in a run with a timing (To is then
+	// the script's own: lex).
+	timingTo string
 	// Revisions prints the lines' revisions (lex.Line.Revision): the PDF's
 	// marks, changed pages' headers, those pages only or on coloured
 	// paper; the FDX's <Revisions> and RevisionIDs. nil: none.
@@ -735,6 +742,33 @@ func newFlagSet(st *flagState) *flag.FlagSet {
 			"breakdown, oneliner and dood with -to pdf (or OUT a .pdf) as Accolade prints them. "+
 			"A Fountain script's cast is who speaks and who is introduced in capitals in the action. "+
 			"Pages are measured as -e and -page print them.")
+	fs.StringVar(&st.o.Timing.File, "timing", "",
+		"The timing of the script's cut: SRT, WebVTT, Audacity labels (start⇥end⇥text) "+
+			"or CSV (start,end,text[,character][,reason][,notes]; a header row names the columns), "+
+			"or a timing layer -to timing wrote. Its lines are matched to the script's, in order; -to says what to write: "+
+			"adr (the lines to record again: those with a reason, and those the script has changed), "+
+			"spotting (every line), as csv, html or pdf (-to adr.pdf, or the output's name says); "+
+			"srt or vtt, subtitles of the script's text at the cut's times "+
+			"(-to film.srt: as a file's name says it; the file is OUT); timing, the match as JSON for Accolade. "+
+			"How the lines matched (added, ambiguous, cut) is said as it runs.")
+	fs.StringVar(&st.o.Timing.FPS, "fps", "",
+		"With -timing: the frame rate of the timecodes: "+strings.Join(timecode.RateNames(), ", ")+
+			" (default 24; df: drop-frame).")
+	fs.StringVar(&st.o.Timing.Cue, "cue", "",
+		"With -timing: how ADR cues are numbered: {initials} (JOHN: JOH), {name}, {reel}, "+
+			"{n} (the line's number among those the rest gives the same text), {n:03} with zeros "+
+			"(default "+report.DefaultCuePattern+").")
+	fs.StringVar(&st.o.Timing.Reel, "reel", "",
+		"With -timing: how long a reel runs, for the reel column and {reel}: "+
+			"20m, 1200 (seconds) or 00:20:00:00 (default: one reel).")
+	fs.IntVar(&st.o.Timing.MaxLine, "sublength", 0,
+		"With -timing and -to srt or vtt: the most characters a subtitle's line takes (default 42); "+
+			"longer lines are reported, never cut.")
+	fs.Float64Var(&st.o.Timing.MaxCPS, "subspeed", 0,
+		"With -timing and -to srt or vtt: the most characters a second a subtitle asks to be read at (default 17); "+
+			"faster ones are reported.")
+	fs.BoolVar(&st.o.Timing.SDH, "sdh", false,
+		"With -timing: match the action lines too (subtitles for the deaf and hard of hearing: [a gull cries]).")
 	fs.StringVar(&st.o.LockFile, "lock", "",
 		"Keep the locked pages in this file (as -lockpages writes them): each page's breaks and number, A-pages (12A) for text that grew; the FDX gets them as <LockedPages>.")
 	fs.BoolVar(&st.o.LockPages, "lockpages", false,
@@ -969,6 +1003,9 @@ func Convert(ctx context.Context, o Options) error {
 }
 
 func convert(ctx context.Context, o Options) error {
+	if o.Timing.File != "" { // -to is the timing's output; the script is read as itself
+		o.timingTo, o.To = o.To, internal.FormatLex
+	}
 	conf := confOf(o)
 	detectFormats(&o, conf)
 	if err := sniffInput(&o); err != nil {
@@ -1150,6 +1187,9 @@ func write(ctx context.Context, o Options, conf rules.TOMLConf, screenplay lex.S
 	screenplay, err := readyToPrint(&o, conf, screenplay)
 	if err != nil {
 		return err
+	}
+	if o.Timing.File != "" {
+		return writeTiming(o, conf, screenplay)
 	}
 	if o.Report != "" {
 		return writeReport(o, conf, screenplay)
