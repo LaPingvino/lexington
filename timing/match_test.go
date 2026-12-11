@@ -209,9 +209,10 @@ func TestLayerSDH(t *testing.T) {
 	}
 }
 
-// A line changed at its last or first word is still the whole script
-// line (each unit's text as it is), symbols at its ends too; a near
-// cue in a speech split over cues keeps to its part.
+// A line changed at its last or first word is still the whole sentence
+// of the script (its text as it is), symbols at its ends too, and no
+// more: not the speech's other sentences, cut from the film, nor a
+// cue's part of a speech said in several.
 func TestNearCoversTheLine(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("testdata", "changed.fountain"))
 	if err != nil {
@@ -225,11 +226,14 @@ func TestNearCoversTheLine(t *testing.T) {
 	}{
 		{Near, "Listen. Do you hear that humming?"},
 		{Near, "The fox jumps over the fence too."},
-		{Near, "Quiet now. Old ships come back with the tide."},
+		{Near, "Old ships come back with the tide."},
 		{Near, "Wait for the boat to come home."},
 		{Exact, "We only did what the star told us. 🟙"},
 		{Near, "The gulls are loud tonight."},
 		{Exact, "They always are before a storm comes in."},
+		{Near, "Fetch the ropes from the old barn!"},
+		{Near, "We sail at dusk. 🟙"},
+		{Near, "Ask Dr. Moreau about the noise in the tower tonight."},
 	}
 	if len(res.Matches) != len(want) {
 		t.Fatalf("%d matches", len(res.Matches))

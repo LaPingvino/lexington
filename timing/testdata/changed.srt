@@ -25,3 +25,15 @@ The gulls are noisy tonight.
 7
 00:00:17,500 --> 00:00:20,000
 They always are before a storm comes in.
+
+8
+00:00:21,000 --> 00:00:23,000
+Fetch the ropes from the old shed!
+
+9
+00:00:24,000 --> 00:00:25,000
+We sail at dawn.
+
+10
+00:00:26,000 --> 00:00:28,000
+Ask Dr. Moreau about the noise in the tower today.
