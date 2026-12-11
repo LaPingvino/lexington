@@ -124,36 +124,37 @@ func dottedOutput(to string) (kind, format string, err error) {
 	return "", "", fmt.Errorf("-to %s: with -timing, choose from adr, spotting (.csv, .html, .pdf), srt, vtt, timing", to)
 }
 
-// timingRun reads the timing of a run, and matches it to the script.
-func timingRun(o Options, screenplay lex.Screenplay) (*timing.Result, timecode.Rate, error) {
+// timingRun reads the timing of a run, and matches it to the script;
+// what the timing has that is not a timed line as it should be, too.
+func timingRun(o Options, screenplay lex.Screenplay) (*timing.Result, []timing.Malformed, timecode.Rate, error) {
 	t := o.Timing
 	rate := timecode.R24
 	if t.FPS != "" {
 		var err error
 		if rate, err = timecode.ParseRate(t.FPS); err != nil {
-			return nil, rate, err
+			return nil, nil, rate, err
 		}
 	}
 	f, err := os.Open(t.File)
 	if err != nil {
-		return nil, rate, err
+		return nil, nil, rate, err
 	}
 	defer f.Close()
 	if strings.EqualFold(filepath.Ext(t.File), ".json") {
 		l, lerr := timing.ReadLayer(f)
 		if lerr != nil {
-			return nil, rate, fmt.Errorf("%s: %w", t.File, lerr)
+			return nil, nil, rate, fmt.Errorf("%s: %w", t.File, lerr)
 		}
 		if r, rerr := timecode.ParseRate(l.Rate); t.FPS == "" && rerr == nil {
 			rate = r
 		}
-		return timing.Resolve(l, timing.NewScript(screenplay, l.SDH)), rate, nil // (its fragments are of those words)
+		return timing.Resolve(l, timing.NewScript(screenplay, l.SDH)), nil, rate, nil // (its fragments are of those words)
 	}
-	es, err := timing.Read(f, t.File, "", rate)
+	es, bad, err := timing.Read(f, t.File, "", rate)
 	if err != nil {
-		return nil, rate, fmt.Errorf("%s: %w", t.File, err)
+		return nil, nil, rate, fmt.Errorf("%s: %w", t.File, err)
 	}
-	return timing.Align(timing.NewScript(screenplay, t.SDH), es), rate, nil
+	return timing.Align(timing.NewScript(screenplay, t.SDH), es), bad, rate, nil
 }
 
 // reelLength reads -reel: a length (20m, 1h, 90s), seconds (1200), or a
@@ -173,8 +174,12 @@ func reelLength(s string, r timecode.Rate) (time.Duration, error) {
 }
 
 // matchSummary says how the timing matched the script: how many lines
-// of each kind, and the script lines cut, the ambiguous and added ones.
-func matchSummary(w io.Writer, name string, res *timing.Result) {
+// of each kind, and the script lines cut, the ambiguous and added ones;
+// first what of the timing was not read as it should be (bad).
+func matchSummary(w io.Writer, name string, res *timing.Result, bad []timing.Malformed) {
+	for _, b := range bad {
+		fmt.Fprintf(w, "%s: %s\n", filepath.Base(name), b)
+	}
 	count := map[timing.Quality]int{}
 	for _, m := range res.Matches {
 		count[m.Quality]++
@@ -224,7 +229,7 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 	if o.Output != "-" && o.Output != "" && filepath.Clean(o.Output) == filepath.Clean(o.Timing.File) {
 		return fmt.Errorf("%s is the timing: give another output (-o)", o.Output)
 	}
-	res, rate, err := timingRun(o, screenplay)
+	res, bad, rate, err := timingRun(o, screenplay)
 	if err != nil {
 		return err
 	}
@@ -232,7 +237,7 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 	if err != nil {
 		return err
 	}
-	matchSummary(log.Writer(), o.Timing.File, res)
+	matchSummary(log.Writer(), o.Timing.File, res, bad)
 	write := func(w io.Writer) error {
 		switch kind {
 		case formatSRT, formatVTT:
