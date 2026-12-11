@@ -194,7 +194,8 @@ func ElementKeys() []Field {
 		{Key: KeyPagination.String(), Kind: "tables", Doc: "A switch: how page breaks keep things together; its Style says what is on " +
 			"(keep: headings and cues go over with what follows; widows: two lines of a paragraph on each page; more: (MORE) and CONT'D)."},
 		{Key: KeySideBySide.String(), Kind: "tables", Doc: "A switch: a shot (action) and the speeches after it printed side by side, " +
-			"each at its own margins, as an AV script's video and audio columns (in the PDF)."},
+			"each at its own margins, as an AV script's video and audio columns (in the PDF). Its Pattern is the headings over the columns, " +
+			"| between them (VIDEO|AUDIO if none); a third (CUE|LINE|REASON) prints the transitions after the speeches as a column of their own."},
 	}
 }
 

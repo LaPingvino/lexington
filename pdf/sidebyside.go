@@ -71,6 +71,11 @@ func (t *Tree) sideBySide(all lex.Screenplay) (lex.Screenplay, []int) {
 			shot++
 		}
 		sound, end := speechesAfter(rows, shot)
+		if t.Rules.SideNotes() && end > sound { // the transitions after the sound: its third column
+			for end < len(rows) && rows[end].Type == lex.TypeTrans {
+				end++
+			}
+		}
 		if sound == end || !t.fitsAPage(rows[i:shot], rows[sound:end]) {
 			keep(i, shot)
 			i = shot
@@ -133,15 +138,28 @@ func (t *Tree) fitsAPage(shot, sound lex.Screenplay) bool {
 	_, foot := t.PDF.GetAutoPageBreak()
 	_, top, _, _ := t.PDF.GetMargins()
 	lines := int((h - foot - top - 2*lineHeight + 1e-6) / lineHeight) // (room for a CONTINUED)
-	height := func(rows lex.Screenplay) int {
-		n := 0
-		for _, r := range rows {
-			f, text, w := t.sideCell(r)
-			n += t.lines(f, text, w)
-		}
-		return n
+	return max(t.sideHeight(shot), t.sideHeight(sound)) <= lines
+}
+
+// sideHeight is how many lines a column of a row side by side takes:
+// with a third column (rules.Set.SideNotes), the taller of the speeches
+// and the transitions after them, which print beside them.
+func (t *Tree) sideHeight(rows []lex.Line) int {
+	var n [2]int
+	for _, r := range rows {
+		f, text, w := t.sideCell(r)
+		n[t.sideColumn(r)] += t.lines(f, text, w)
 	}
-	return max(height(shot), height(sound)) <= lines
+	return max(n[0], n[1])
+}
+
+// sideColumn is 1 for a row of the third column of a row side by side
+// (a transition, with rules.Set.SideNotes), else 0.
+func (t *Tree) sideColumn(r lex.Line) int {
+	if r.Type == lex.TypeTrans && t.Rules.SideNotes() {
+		return 1
+	}
+	return 0
 }
 
 // sideCell is where a line of a row side by side prints: its format
@@ -157,17 +175,23 @@ func (t *Tree) sideCell(line lex.Line) (rules.Format, string, float64) {
 // sideBySideHeaders are the VIDEO and AUDIO over the columns of an AV
 // script's pages (above the text, in the top margin): at the shots' and
 // the speeches' left margins (and the cell margin their text is drawn
-// with), bold and underlined.
+// with), bold and underlined; the set's own (rules.Set.SideHeadings),
+// a third over the transitions'.
 func (t *Tree) sideBySideHeaders(cell float64) {
 	if !t.Rules.SideBySide() {
 		return
 	}
 	_, top, _, _ := t.PDF.GetMargins()
 	y := top - 1.75*lineHeight
-	for _, h := range []struct {
-		key  lex.ElementType
-		text string
-	}{{lex.TypeAction, "VIDEO"}, {lex.TypeDialog, "AUDIO"}} {
+	keys := []lex.ElementType{lex.TypeAction, lex.TypeDialog, lex.TypeTrans}
+	for i, text := range t.Rules.SideHeadings() {
+		if i >= len(keys) || text == "" {
+			continue
+		}
+		h := struct {
+			key  lex.ElementType
+			text string
+		}{keys[i], text}
 		f := t.Rules.Get(h.key)
 		fontName, _ := t.Fonts.font(f.Font, h.text)
 		pageFont(t.PDF, fontName, f.Size)
@@ -182,15 +206,7 @@ func (t *Tree) sideBySideHeaders(cell float64) {
 // which keeps it whole otherwise): a row is never split, its two columns
 // printed from the same line.
 func (t *Tree) sideRowFits(shot, sound []lex.Line) {
-	height := func(rows []lex.Line) int {
-		n := 0
-		for _, r := range rows {
-			f, text, w := t.sideCell(r)
-			n += t.lines(f, text, w)
-		}
-		return n
-	}
-	if !t.atTop() && max(height(shot), height(sound)) > t.room() {
+	if !t.atTop() && max(t.sideHeight(shot), t.sideHeight(sound)) > t.room() {
 		t.breaking(true, 0)
 		t.PDF.AddPage()
 	}

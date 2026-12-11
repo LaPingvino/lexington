@@ -47,6 +47,10 @@ func TestTimingCommands(t *testing.T) {
 	if !strings.Contains(got, "<h1>ADR cue sheet: film.fountain</h1>") || !strings.Contains(got, "say port") {
 		t.Errorf("adr.html:\n%s", got)
 	}
+	got = runTiming(t, dir, out("adr.pdf"), "-timing", csv, "-to", "adr.pdf", "-i", script, "-o", out("adr.pdf"))
+	if !strings.HasPrefix(got, "%PDF-") {
+		t.Errorf("adr.pdf: %.40q", got)
+	}
 	got = runTiming(t, dir, out("film.vtt"), "-timing", srt, script, out("film.vtt"))
 	if !strings.HasPrefix(got, "WEBVTT\n") || !strings.Contains(got, "<v TOM>The harbour master closed the port at six.") {
 		t.Errorf("film.vtt:\n%s", got)

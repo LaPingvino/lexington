@@ -1,0 +1,52 @@
+Name = "ADR cue sheet (three columns)"
+Base = "av"
+Description = """
+The ADR sheet of a dubbing stage, read across as an AV script is: the \
+cue and its timecodes (in, out, duration) on the left, the character and \
+the line to record in the middle (the line as shot under it when it \
+differs), the reason and the takes in a narrow column on the right. \
+Lexington lays it out from a script and the timing of its cut \
+(-timing film.srt -to adr.pdf): a cue is a shot (its action lines), its \
+line a speech, its reason and take the transitions after it."""
+
+[Elements.sidebyside]
+Pattern = "CUE|LINE|REASON / TAKE"
+
+[Elements.scene]
+Left = 0.5
+Right = 0.5
+Style = "b"
+
+[Elements.section]
+Left = 0.5
+Right = 0.5
+Style = "b"
+Align = "C"
+
+[Elements.action]
+Left = 0.5
+Right = 6.3
+
+[Elements.speaker]
+Left = 2.4
+Right = 2.0
+Style = "b"
+
+[Elements.dialog]
+Left = 2.4
+Right = 2.0
+
+[Elements.paren]
+Left = 2.4
+Right = 2.0
+Style = "i"
+
+[Elements.lyrics]
+Left = 2.4
+Right = 2.0
+Style = "i"
+
+[Elements.trans]
+Left = 6.7
+Right = 0.4
+Align = "L"

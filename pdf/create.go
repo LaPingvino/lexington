@@ -917,16 +917,18 @@ func (t *Tree) flushDualDialogue() {
 		startY := t.PDF.GetY()
 		bottom := startY
 		for c, elements := range [][]lex.Line{leftElements, rightElements} {
-			y := startY
+			ys := [2]float64{startY, startY} // the speeches', the transitions' beside them (SideNotes)
 			for _, line := range elements {
+				k := t.sideColumn(line)
+				y := ys[k]
 				f, text, width := t.sideCell(line)
 				t.PDF.SetXY(f.Left, y)
 				page := t.PDF.PageNo()
 				h := t.renderDualDialogueLine(f, text, width)
-				t.layWrapped(line.Type, "", f, text, f.Left, width, c+1, []span{{page, y, y + h}})
-				y += h
+				t.layWrapped(line.Type, "", f, text, f.Left, width, c+1+k, []span{{page, y, y + h}})
+				ys[k] = y + h
 			}
-			bottom = max(bottom, y)
+			bottom = max(bottom, ys[0], ys[1])
 		}
 		t.PDF.SetY(bottom)
 		return

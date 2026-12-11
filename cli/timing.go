@@ -261,7 +261,7 @@ func writeTiming(o Options, conf rules.TOMLConf, screenplay lex.Screenplay) erro
 		case internal.FormatHTML:
 			return report.WriteHTML(w, title, timingNote(rate, o.Timing.File), t)
 		case internal.FormatPDF:
-			return writeADRPDF(w, o, conf, t, title, rate)
+			return writeADRPDF(w, o, conf, t, title)
 		}
 		return t.WriteCSV(w)
 	}
@@ -281,7 +281,24 @@ func timingNote(r timecode.Rate, file string) string {
 	return fmt.Sprintf("Timing: %s, at %s fps", filepath.Base(file), r)
 }
 
-// writeADRPDF writes the ADR sheet as a page in the ADR layout.
-func writeADRPDF(w io.Writer, o Options, conf rules.TOMLConf, t report.Table, title string, r timecode.Rate) error {
-	return errors.New("the ADR layout is not there yet")
+// writeADRPDF writes a timing report as a page in the ADR layout
+// (report.ADRScript, the adr preset; -e names another), on o's paper.
+func writeADRPDF(w io.Writer, o Options, conf rules.TOMLConf, t report.Table, title string) error {
+	if o.Elements == "" || o.Elements == rules.ScreenplayPreset {
+		o.Elements = report.ADRPreset
+	}
+	if _, ok := conf.Elements[o.Elements]; !ok {
+		return fmt.Errorf("no element settings %q in %s or the presets", o.Elements, o.ConfigFile)
+	}
+	pw, err := pdfWriter(o, conf)
+	if err != nil {
+		return err
+	}
+	pw.TitlePage, pw.SceneNumbers = nil, ""
+	data, err := pw.Render(report.ADRScript(t, title))
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(data)
+	return err
 }

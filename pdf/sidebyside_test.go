@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaPingvino/inquire/canvas"
 	"github.com/LaPingvino/lexington/fountain"
+	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/pdf"
 	"github.com/LaPingvino/lexington/rules"
 )
@@ -164,5 +165,52 @@ func TestAVOtherRows(t *testing.T) {
 	}
 	if rules.Default.SideBySide() {
 		t.Error("the screenplay prints side by side")
+	}
+}
+
+// The ADR layout: three columns read across, the transitions after a
+// speech (its reason and take) a column of their own, from the row's
+// first line; the next row below the tallest; three headings.
+func TestADRThreeColumns(t *testing.T) {
+	p, ok := rules.GetPreset("adr")
+	if !ok {
+		t.Fatal("no adr preset")
+	}
+	var s lex.Screenplay
+	add := func(typ lex.ElementType, texts ...string) {
+		for _, x := range texts {
+			s = append(s, lex.Line{Type: typ, Contents: x})
+		}
+	}
+	add(lex.TypeAction, "TOM 1-001", "IN  00:00:08:15", "OUT 00:00:11:00", "DUR 02:09")
+	add(lex.TypeSpeaker, "THOMAS")
+	add(lex.TypeDialog, "The harbour master closed the port at six.")
+	add(lex.TypeTrans, "wrong word", "say port", "TAKE ____")
+	add(lex.TypeEmpty, "")
+	add(lex.TypeAction, "ANN 1-001", "IN  00:00:27:12")
+	add(lex.TypeSpeaker, "ANNA")
+	add(lex.TypeDialog, "Hold the rail.")
+	add(lex.TypeTrans, "TAKE ____")
+	var d canvas.Drawing
+	w := &pdf.PDFWriter{Elements: p.Elements, Record: &d}
+	if _, err := w.Render(s); err != nil {
+		t.Fatal(err)
+	}
+	cue, name, reason, take := find(t, d, "TOM 1-001"), find(t, d, "THOMAS"), find(t, d, "wrong word"), find(t, d, "TAKE")
+	if name.Y != cue.Y || reason.Y != cue.Y || !(cue.X < name.X && name.X < reason.X) {
+		t.Errorf("row: cue %v,%v name %v,%v reason %v,%v", cue.X, cue.Y, name.X, name.Y, reason.X, reason.Y)
+	}
+	if take.X != reason.X || take.Y <= reason.Y {
+		t.Errorf("take %v,%v under reason %v,%v", take.X, take.Y, reason.X, reason.Y)
+	}
+	next, dur := find(t, d, "ANN 1-001"), find(t, d, "DUR")
+	if next.Y <= dur.Y || next.Y <= take.Y {
+		t.Errorf("the next row at %v, the cue's last line at %v, the take at %v", next.Y, dur.Y, take.Y)
+	}
+	for _, h := range []string{"CUE", "LINE", "REASON / TAKE"} {
+		find(t, d, h)
+	}
+	if hd := find(t, d, "REASON"); hd.X-reason.X > 1 || reason.X-hd.X > 1 {
+		t.Errorf("heading at %v, column at %v", hd.X, reason.X)
 	}
 }

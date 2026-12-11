@@ -96,3 +96,25 @@ func TestInitials(t *testing.T) {
 		}
 	}
 }
+
+// The sheet as a script in the ADR layout: a cue a shot, its line a
+// speech (as shot beside it when it differs), its reason, notes and take
+// transitions; a heading per reel when there are several.
+func TestADRScript(t *testing.T) {
+	tb, _ := TimingTable(KindADR, timed(t, "film.timing.csv"), TimingOptions{ReelLength: 20 * time.Second})
+	var got []string
+	for _, l := range ADRScript(tb, "ADR") {
+		got = append(got, l.Type+": "+l.Contents)
+	}
+	s := strings.Join(got, "\n")
+	for _, want := range []string{
+		"section: # ADR\nempty: \nsection: ## REEL 1\nempty: \naction: TOM 1-001\naction: IN  00:00:08:15\naction: OUT 00:00:11:00\naction: DUR 02:09\n" +
+			"speaker: TOM\ndialog: The harbour master closed the port at six.\nparen: (shot: The harbour master closed the harbour at six.)\n" +
+			"trans: wrong word\ntrans: say port\ntrans: TAKE ____\nempty: ",
+		"section: ## REEL 2\nempty: \naction: ANN 2-001",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no\n%s\nin\n%s", want, s)
+		}
+	}
+}

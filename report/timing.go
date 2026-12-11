@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/LaPingvino/lexington/lex"
 	"github.com/LaPingvino/lexington/timecode"
 	"github.com/LaPingvino/lexington/timing"
 )
@@ -254,4 +255,55 @@ func Initials(name string) string {
 		}
 	}
 	return strings.ToUpper(b.String())
+}
+
+// ADRPreset is the page layout of an ADR sheet (rules/presets/adr.toml).
+const ADRPreset = "adr"
+
+// ADRScript is an ADR sheet's (or a spotting list's) table as a script
+// to print in the ADR layout (ADRPreset), the table and the page one
+// thing shown two ways: a cue a row read across, its cue and timecodes
+// the shot (action lines), its character and line to record the speech
+// (the line as shot under it, in brackets, when it differs), its reason,
+// notes and take the transitions after it; under a heading of the title,
+// and one for each reel when there are several.
+func ADRScript(t Table, title string) lex.Screenplay {
+	var s lex.Screenplay
+	add := func(typ lex.ElementType, text string) {
+		s = append(s, lex.Line{Type: typ, Contents: text})
+	}
+	if title != "" {
+		add(lex.TypeSection, "# "+title)
+		add(lex.TypeEmpty, "")
+	}
+	reels := map[string]bool{}
+	for _, r := range t.Rows {
+		reels[r[ColReel].Text] = true
+	}
+	reel := ""
+	for _, r := range t.Rows {
+		if len(reels) > 1 && r[ColReel].Text != reel {
+			reel = r[ColReel].Text
+			add(lex.TypeSection, "## REEL "+reel)
+			add(lex.TypeEmpty, "")
+		}
+		add(lex.TypeAction, cmp.Or(r[ColCue].Text, "—"))
+		add(lex.TypeAction, "IN  "+r[ColIn].Text)
+		add(lex.TypeAction, "OUT "+r[ColOut].Text)
+		add(lex.TypeAction, "DUR "+r[ColDuration].Text)
+		add(lex.TypeSpeaker, cmp.Or(r[ColCharacter].Text, "?"))
+		line, shot := r[ColToRecord].Text, r[ColAsShot].Text
+		add(lex.TypeDialog, cmp.Or(line, shot))
+		if line != "" && shot != "" && line != shot {
+			add(lex.TypeParen, "(shot: "+shot+")")
+		}
+		for _, n := range []string{r[ColReason].Text, r[ColNotes].Text} {
+			if n != "" {
+				add(lex.TypeTrans, n)
+			}
+		}
+		add(lex.TypeTrans, "TAKE "+cmp.Or(r[ColTake].Text, "____"))
+		add(lex.TypeEmpty, "")
+	}
+	return s
 }
